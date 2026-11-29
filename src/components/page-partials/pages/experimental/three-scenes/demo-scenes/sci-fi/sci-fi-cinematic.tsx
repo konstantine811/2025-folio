@@ -1,5 +1,5 @@
 import { useGLTF } from "@react-three/drei";
-import { createPortal, useFrame } from "@react-three/fiber";
+import { addAfterEffect, createPortal, useFrame } from "@react-three/fiber";
 import { RefObject, useEffect, useMemo, useRef } from "react";
 import { BackSide, Group, Material, Mesh, Vector3 } from "three";
 import { sciFiCinematicDuration } from "./sci-fi-intro.config";
@@ -68,6 +68,14 @@ export function SciFiCinematic({ running, timeRef, room, doorOpenRef, onComplete
   }, [scene, back.scene]);
 
   useEffect(() => () => ownedMaterials.forEach((material) => material.dispose()), [ownedMaterials]);
+  useEffect(() => addAfterEffect(() => {
+    // React/Rapier effects can create bodies between frames (including the
+    // chair's deferred colliders and the scroll-to-controller handoff).
+    // Never leave the presentation offset in their parent world matrices:
+    // Rapier caches the inverse parent matrix when a body is created.
+    room.position.set(0, 0, 0);
+    room.updateMatrixWorld(true);
+  }), [room]);
   useEffect(() => () => {
     room.position.set(0, 0, 0);
     room.updateMatrixWorld(true);
@@ -76,7 +84,7 @@ export function SciFiCinematic({ running, timeRef, room, doorOpenRef, onComplete
 
   // Physics and Verlet ropes simulate in the room's original coordinates.
   // Reset before simulation, then move the COMPLETE rendered assembly just
-  // before EffectComposer (priority 1). No rigid bodies are teleported.
+  // before EffectComposer (priority 1), and restore it after rendering.
   useFrame(() => {
     if (room.position.lengthSq() === 0) return;
     room.position.set(0, 0, 0);
