@@ -1,5 +1,5 @@
 import { useGLTF } from "@react-three/drei";
-import { addAfterEffect, createPortal, useFrame } from "@react-three/fiber";
+import { createPortal, useFrame } from "@react-three/fiber";
 import { RefObject, useEffect, useMemo, useRef } from "react";
 import { BackSide, Group, Material, Mesh, Vector3 } from "three";
 import { sciFiCinematicDuration } from "./sci-fi-intro.config";
@@ -29,11 +29,12 @@ type Props = {
   running: boolean;
   timeRef: RefObject<number>;
   room: Group;
+  background: Group;
   doorOpenRef: RefObject<boolean>;
   onComplete: () => void;
 };
 
-export function SciFiCinematic({ running, timeRef, room, doorOpenRef, onComplete }: Props) {
+export function SciFiCinematic({ running, timeRef, room, background, doorOpenRef, onComplete }: Props) {
   const ship = useRef<Group>(null);
   const completed = useRef(false);
   const flightOffset = useMemo(() => new Vector3(0, 8, 150), []);
@@ -68,42 +69,24 @@ export function SciFiCinematic({ running, timeRef, room, doorOpenRef, onComplete
   }, [scene, back.scene]);
 
   useEffect(() => () => ownedMaterials.forEach((material) => material.dispose()), [ownedMaterials]);
-  useEffect(() => addAfterEffect(() => {
-    // React/Rapier effects can create bodies between frames (including the
-    // chair's deferred colliders and the scroll-to-controller handoff).
-    // Never leave the presentation offset in their parent world matrices:
-    // Rapier caches the inverse parent matrix when a body is created.
-    room.position.set(0, 0, 0);
-    room.updateMatrixWorld(true);
-  }), [room]);
   useEffect(() => () => {
-    room.position.set(0, 0, 0);
-    room.updateMatrixWorld(true);
+    background.position.set(0, 0, 0);
+    background.updateMatrixWorld(true);
     doorOpenRef.current = false;
-  }, [room, doorOpenRef]);
-
-  // Physics and Verlet ropes simulate in the room's original coordinates.
-  // Reset before simulation, then move the COMPLETE rendered assembly just
-  // before EffectComposer (priority 1), and restore it after rendering.
-  useFrame(() => {
-    if (room.position.lengthSq() === 0) return;
-    room.position.set(0, 0, 0);
-    // Update the parent only. World-space queries refresh their own branches;
-    // the renderer updates descendants once before drawing, as usual.
-    room.updateWorldMatrix(false, false);
-  }, -1000);
-
-  useFrame(() => {
-    if (completed.current || flightOffset.lengthSq() === 0) return;
-    room.position.copy(flightOffset);
-    room.updateWorldMatrix(false, false);
-  }, 0.5);
+  }, [background, doorOpenRef]);
 
   useFrame(({ camera }, delta) => {
     if (running && !completed.current && document.visibilityState !== "hidden") {
       timeRef.current = Math.min(sciFiCinematicDuration, timeRef.current + Math.min(delta, 0.1));
     }
     const time = timeRef.current;
+    const arrival = smooth((time - arrivalStart) / (arrivalEnd - arrivalStart));
+    // Keep every physics parent stationary, including during rendering and
+    // asynchronous model/collider mounts. Translate the camera and background
+    // by the inverse flight offset instead; the rendered flight is identical.
+    // Moving the room even briefly lets Rapier cache a translated parent matrix.
+    flightOffset.set(0, 8 * (1 - smooth((arrival - 0.86) / 0.14)), 150 * (1 - arrival));
+    background.position.copy(flightOffset).negate();
     const cameraProgress = smooth(
       (time - cameraMoveStart) / (sciFiCinematicDuration - cameraMoveStart),
     );
@@ -111,17 +94,16 @@ export function SciFiCinematic({ running, timeRef, room, doorOpenRef, onComplete
     // A continuous shallow arc clears the portal hall's central projector.
     camera.position.x += 1.6 * Math.sin(Math.PI * cameraProgress) * smooth((time - 10) / 2);
     look.lerpVectors(lookStart, lookEnd, cameraProgress);
+    camera.position.sub(flightOffset);
+    look.sub(flightOffset);
     camera.lookAt(look);
 
-    const arrival = smooth((time - arrivalStart) / (arrivalEnd - arrivalStart));
     if (ship.current) {
       // The bow starts BEHIND the camera, flies overhead along -Z, then settles
       // into the playable room's exact coordinates. No lateral movement.
-      ship.current.visible = time >= arrivalStart && camera.position.z > rearHatchZ - 0.5;
+      ship.current.visible = time >= arrivalStart && camera.position.z + flightOffset.z > rearHatchZ - 0.5;
       ship.current.position.set(0, 0, 0);
     }
-    // The longer aft deck must clear the camera before the ship descends.
-    flightOffset.set(0, 8 * (1 - smooth((arrival - 0.86) / 0.14)), 150 * (1 - arrival));
     doorOpenRef.current = time >= 12;
     if (time >= sciFiCinematicDuration && !completed.current) {
       completed.current = true;

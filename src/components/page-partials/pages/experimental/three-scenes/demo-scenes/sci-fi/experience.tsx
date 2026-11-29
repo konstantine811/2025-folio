@@ -55,6 +55,7 @@ const InspectCameraControls = () => {
 
 const Experience = ({ cameraMode, scrollProgressRef, introComplete, introRunning, introTimeRef, onIntroComplete }: ExperienceProps) => {
   const room = useMemo(() => new Group(), []);
+  const background = useMemo(() => new Group(), []);
   const doorOpenRef = useRef(false);
   const cinematic = !introComplete && cameraMode === "Scroll";
   const isPaused = usePauseStore((s) => s.isPaused);
@@ -79,7 +80,7 @@ const Experience = ({ cameraMode, scrollProgressRef, introComplete, introRunning
   return (
     <>
       {cinematic ? (
-        <SciFiCinematic running={introRunning} timeRef={introTimeRef} room={room} doorOpenRef={doorOpenRef} onComplete={onIntroComplete} />
+        <SciFiCinematic running={introRunning} timeRef={introTimeRef} room={room} background={background} doorOpenRef={doorOpenRef} onComplete={onIntroComplete} />
       ) : useSciFiScrollCamera ? (
         <SciFiCameraController
           isPaused={isPaused}
@@ -119,6 +120,7 @@ const Experience = ({ cameraMode, scrollProgressRef, introComplete, introRunning
       <SkillHolograms scrollProgressRef={scrollProgressRef} enabled={!cinematic} />
       </primitive>
       </SciFiShipSpace.Provider>
+      <primitive object={background}>
       <Stars
         radius={1}
         depth={500}
@@ -129,6 +131,7 @@ const Experience = ({ cameraMode, scrollProgressRef, introComplete, introRunning
         fade
       />
       <Earth />
+      </primitive>
       <EffectComposer multisampling={0}>
         <Bloom
           intensity={0.55}
