@@ -38,9 +38,20 @@ const gameLoaders: Record<
     import(
       "@/components/page-partials/pages/experimental/three-scenes/games/stylized-world/init"
     ),
+  "processed": () =>
+    import("@/components/page-partials/pages/experimental/three-scenes/games/processed/init"),
 };
 
 export const THREE_GAME_DEMOS: ThreeGameDemoDefinition[] = [
+  {
+    slug: "three-processed",
+    folder: "processed",
+    id: "experimental-three-processed",
+    icon: "🗂️",
+    description: "ОБРОБЛЕНІ — прототип survival horror у стилі PS1: грудень 1999, кімната сортування, термінал правил.",
+    imageName: "processed",
+    imageFormat: "svg",
+  },
   {
     slug: "three-rts-farmer",
     folder: "rts-farmer",

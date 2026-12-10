@@ -1,7 +1,7 @@
 import { transitionSound } from "@/config/sounds";
 import { useSoundEnabledStore } from "@/storage/soundEnabled";
 import { useTransitionStore } from "@/storage/transitionRoutePath";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, type NavigateOptions } from "react-router";
 
 const TRANSITION_DELAY = 700;
 
@@ -11,7 +11,7 @@ const useTransitionRouteTo = () => {
   const navigate = useNavigate();
   const isSoundEnabled = useSoundEnabledStore((state) => state.isSoundEnabled);
   
-  return (routePath: string) => {
+  return (routePath: string | number, options?: NavigateOptions) => {
     // Перевіряємо, чи вже на цій сторінці
     if (location.pathname === routePath) {
       return;
@@ -26,7 +26,8 @@ const useTransitionRouteTo = () => {
     
     // Викликаємо navigate після затримки, щоб анімація встигла показатись
     setTimeout(() => {
-      navigate(routePath);
+      if (typeof routePath === "number") navigate(routePath);
+      else navigate(routePath, options);
     }, TRANSITION_DELAY);
   };
 };

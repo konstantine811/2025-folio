@@ -40,12 +40,16 @@ type CharacterControllerProps = {
   minimumGroundY?: number;
   gravityScale?: number;
   moveSpeed?: number;
+  walkSpeedMultiplier?: number;
   jumpForce?: number;
   /** Seconds of anticipation animation before the takeoff impulse. */
   jumpStartDelay?: number;
   /** Optional anticipation override for jumps initiated while moving. */
   movingJumpStartDelay?: number;
   airControl?: number;
+  groundSnapEnabled?: boolean;
+  friction?: number;
+  linearDamping?: number;
 
   renderCharacter: (props: CharacterRenderProps) => ReactNode;
 };
@@ -64,10 +68,14 @@ export function CharacterController({
   minimumGroundY,
   gravityScale = 3,
   moveSpeed,
+  walkSpeedMultiplier,
   jumpForce,
   jumpStartDelay,
   movingJumpStartDelay,
   airControl,
+  groundSnapEnabled,
+  friction = 0.5,
+  linearDamping = 1,
   renderCharacter,
 }: CharacterControllerProps) {
   const playerRef = useRef<EntityType>(null);
@@ -92,10 +100,12 @@ export function CharacterController({
     manageCamera,
     cameraMode,
     moveSpeed,
+    walkSpeedMultiplier,
     jumpForce,
     jumpStartDelay,
     movingJumpStartDelay,
     airControl,
+    groundSnapEnabled,
   });
   return (
     <>
@@ -108,8 +118,8 @@ export function CharacterController({
             enabledRotations={[false, false, false]}
             lockRotations
             gravityScale={gravityScale}
-            friction={0.5}
-            linearDamping={1}
+            friction={friction}
+            linearDamping={linearDamping}
             angularDamping={1}
             restitution={0}
             ccd={true}

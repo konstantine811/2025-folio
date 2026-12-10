@@ -19,6 +19,7 @@ import { useSmoothScroll } from "./hooks/useSmoothScroll";
 import { preloadSounds } from "./config/sounds";
 import { setSoundsReady } from "./services/subscribeHoverAudio";
 import { useLocation } from "react-router";
+import LabsBackButton from "./components/page-partials/pages/experimental/labs-back-button";
 
 function App() {
   subscribeToHoverSound();
@@ -103,6 +104,7 @@ function App() {
         }
       >
         <Header />
+        <LabsBackButton />
         <div
           className={
             useFullViewportShell

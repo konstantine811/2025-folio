@@ -22,6 +22,8 @@ import { recoverBelowFloor } from "./physics/ground-support";
  * At lower FPS each frame blends harder toward target speed (FPS-independent feel).
  */
 const MOVE_SMOOTH_RATE = -60 * Math.log(0.75);
+const GROUND_BRAKE_RATE = 14;
+const MOVE_ANIM_SPEED_THRESHOLD = 0.42;
 
 type UseCharacterControllerPhysicsParams = {
   playerRef: RefObject<EntityType | null>;
@@ -50,10 +52,14 @@ type UseCharacterControllerPhysicsParams = {
   cameraMode?: "third-person" | "first-person";
 
   moveSpeed?: number;
+  /** Multiplier applied when not holding sprint. Default 0.35. */
+  walkSpeedMultiplier?: number;
   jumpForce?: number;
   jumpStartDelay?: number;
   movingJumpStartDelay?: number;
   airControl?: number;
+  /** Downward gap correction and fall impulse while grounded. Default true. */
+  groundSnapEnabled?: boolean;
 };
 
 export function useCharacterControllerPhysics({
@@ -69,10 +75,12 @@ export function useCharacterControllerPhysics({
   manageCamera = true,
   cameraMode = "third-person",
   moveSpeed = 9,
+  walkSpeedMultiplier = 0.35,
   jumpForce = 2.5,
   jumpStartDelay = 0,
   movingJumpStartDelay = jumpStartDelay,
   airControl = 0.75,
+  groundSnapEnabled = true,
 }: UseCharacterControllerPhysicsParams) {
   const setPlayerPosition = usePlayerPositionStore((s) => s.setPosition);
 
@@ -250,10 +258,9 @@ export function useCharacterControllerPhysics({
     );
 
     const hasMoveInput = forward || backward || leftward || rightward;
-    const isActuallyMoving = horizontalSpeed > 0.5;
     const isMoving =
-      hasMoveInput && (isGroundedStable || isActuallyMoving) && !inSpawnGrace;
-    const isSprinting = isMoving && run;
+      !inSpawnGrace && horizontalSpeed > MOVE_ANIM_SPEED_THRESHOLD;
+    const isSprinting = isMoving && run && hasMoveInput;
 
     /**
      * Camera-relative movement
@@ -268,8 +275,8 @@ export function useCharacterControllerPhysics({
 
     if (pivotAngle !== null) {
       const moveForce = moveSpeed * (isGroundedStable ? 1 : airControl);
-      const sprintMultiplier = run ? 1 : 0.35;
-      const speed = moveForce * sprintMultiplier;
+      const speed =
+        moveForce * (run ? 1 : walkSpeedMultiplier);
 
       const dirX = Math.sin(pivotAngle);
       const dirZ = Math.cos(pivotAngle);
@@ -314,12 +321,23 @@ export function useCharacterControllerPhysics({
 
       characterRigidBody.setLinvel(velocity, true);
       targetRotation.current = pivotAngle;
+    } else if (isGroundedStable) {
+      const step = Math.min(delta, 1 / 20);
+      const braking = 1 - Math.exp(-GROUND_BRAKE_RATE * step);
+      characterRigidBody.setLinvel(
+        {
+          x: linvel.x * (1 - braking),
+          y: linvel.y,
+          z: linvel.z * (1 - braking),
+        },
+        true,
+      );
     } else {
       characterRigidBody.setLinvel(
         {
-          x: 0,
+          x: linvel.x * 0.92,
           y: linvel.y,
-          z: 0,
+          z: linvel.z * 0.92,
         },
         true,
       );
@@ -353,8 +371,12 @@ export function useCharacterControllerPhysics({
         : null;
     } else if (jumpPressed && isGroundedStable && !inSpawnGrace && linvel.y <= 0.2) {
       // Latch the takeoff mode; releasing movement midair must not start a crouch.
-      movingJumpRef.current = isMoving;
-      jumpPreparationRef.current = Math.max(0, isMoving ? movingJumpStartDelay : jumpStartDelay);
+      const movingJump = hasMoveInput && horizontalSpeed > 0.25;
+      movingJumpRef.current = movingJump;
+      jumpPreparationRef.current = Math.max(
+        0,
+        movingJump ? movingJumpStartDelay : jumpStartDelay,
+      );
     }
 
     if (jumpPreparationRef.current !== null && jumpPreparationRef.current <= 1e-6) {
@@ -371,18 +393,24 @@ export function useCharacterControllerPhysics({
     /**
      * Ground snap
      */
-    if (isGroundedStable && !jump && !inSpawnGrace && linvel.y <= 0) {
-      const snapForce = createFallForce(0.5);
-      characterRigidBody.applyImpulse(snapForce, true);
+    if (
+      groundSnapEnabled &&
+      isGroundedStable &&
+      !jump &&
+      !inSpawnGrace &&
+      linvel.y <= 0
+    ) {
+      if (linvel.y < -0.08) {
+        characterRigidBody.applyImpulse(createFallForce(0.5), true);
+      }
 
       if (closestHit && closestHitRay) {
         const point = closestHitRay.pointAt(closestHit.timeOfImpact);
         const targetY = point.y + capsuleHalfHeight + capsuleRadius;
 
-        // Let contacts hold the capsule on the ground. Teleporting every frame
-        // invalidates interpolation; only snap a small downward gap on descent.
+        // Only correct a real air gap on the way down — not micro float every frame.
         const gap = translationStable.y - targetY;
-        if (gap > 0.02 && gap < 0.3) {
+        if (gap > 0.06 && gap < 0.28 && linvel.y <= 0.05) {
           characterRigidBody.setTranslation(
             { x: translationStable.x, y: targetY, z: translationStable.z },
             true,
@@ -391,16 +419,39 @@ export function useCharacterControllerPhysics({
       }
     }
 
-    setControllerState({
-      moveSpeed,
-      jumpForce,
-      airControl,
-      isGrounded: isGroundedStable && linvel.y <= 0.2,
-      isJumpPreparing: jumpPreparationRef.current !== null,
-      isMovingJump: movingJumpRef.current,
-      isMoving,
-      isSprinting,
-      velocity: linvel,
+    const isGroundedPublished = isGroundedStable && linvel.y <= 0.2;
+    const isJumpPreparing = jumpPreparationRef.current !== null;
+
+    setControllerState((prev) => {
+      const vyDelta = Math.abs(prev.velocity.y - linvel.y);
+      const needsVelocity =
+        !isGroundedPublished ||
+        isJumpPreparing ||
+        vyDelta > 0.12 ||
+        Math.abs(linvel.y) > 0.25;
+
+      if (
+        prev.isGrounded === isGroundedPublished &&
+        prev.isMoving === isMoving &&
+        prev.isSprinting === isSprinting &&
+        prev.isJumpPreparing === isJumpPreparing &&
+        prev.isMovingJump === movingJumpRef.current &&
+        !needsVelocity
+      ) {
+        return prev;
+      }
+
+      return {
+        moveSpeed,
+        jumpForce,
+        airControl,
+        isGrounded: isGroundedPublished,
+        isJumpPreparing,
+        isMovingJump: movingJumpRef.current,
+        isMoving,
+        isSprinting,
+        velocity: linvel,
+      };
     });
   });
 

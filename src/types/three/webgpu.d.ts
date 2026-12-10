@@ -1,3 +1,5 @@
+import "three/webgpu";
+
 /** WebGPU-only exports missing from older @types/three snapshots. */
 declare module "three/webgpu" {
   export class IndirectStorageBufferAttribute {

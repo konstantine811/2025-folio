@@ -1,21 +1,40 @@
-import { useState, useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
+import { useLocation } from "react-router";
 import Card from "@/components/ui-abc/card/card";
 import {
   EXPERIMENTAL_ROUTERS,
-  ExperimentalTypes,
 } from "@/config/router-config";
 import useTransitionRouteTo from "@/hooks/useRouteTransitionTo";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import LabsHeader from "./main/header";
 import { Pagination } from "@/components/ui-abc/pagination";
 import { ExperimentalFilters } from "@/components/ui-abc/experimental-filters";
+import { useLabsNavigationStore } from "@/storage/labs-navigation-store";
+import { restoreWindowScroll } from "@/hooks/useSmoothScroll";
 
 const Test = () => {
   const hs = useHeaderSizeStore((s) => s.size);
   const navigateTo = useTransitionRouteTo();
-  const [selectedType, setSelectedType] = useState<
-    ExperimentalTypes | "ALL" | null
-  >("ALL");
+  const location = useLocation();
+  const selectedType = useLabsNavigationStore((state) => state.selectedType);
+  const setSelectedType = useLabsNavigationStore((state) => state.setType);
+  const page = useLabsNavigationStore((state) => state.page);
+  const setPage = useLabsNavigationStore((state) => state.setPage);
+
+  useLayoutEffect(() => {
+    const saved = useLabsNavigationStore.getState();
+    if (!saved.restorePending) return;
+
+    // Allow the saved page/filter to lay out before restoring; also runs on
+    // native browser Back and after refreshing an example.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        restoreWindowScroll(saved.scrollY);
+        saved.finishRestore();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // Filter items based on selected type
   const filteredItems = useMemo(() => {
@@ -38,11 +57,16 @@ const Test = () => {
       <Pagination
         items={filteredItems}
         itemsPerPage={8}
+        page={page}
+        onPageChange={setPage}
         renderItem={(item) => (
           <Card
             onClick={() => {
+              const returnPath = location.pathname + location.search + location.hash;
+              useLabsNavigationStore.getState().saveReturnPosition(returnPath, window.scrollY);
               navigateTo(
-                item.path.startsWith("/") ? item.path : `/${item.path}`
+                item.path.startsWith("/") ? item.path : `/${item.path}`,
+                { state: { labsReturnPath: returnPath } },
               );
             }}
             srcImage={item.imageUrl}

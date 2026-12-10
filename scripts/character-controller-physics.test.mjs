@@ -27,7 +27,19 @@ function simulate(renderHz, jumpStartDelay = 0, holdJump = false, movingJumpStar
   let publishedState;
   const controls = { forward: true, backward: false, rightward: false, leftward: false, run: false, jump: false };
   const modules = {
-    react: { useRef: current => refs[refIndex++] ?? (refs[refIndex - 1] = { current }), useMemo: fn => fn(), useState: value => [value, next => { publishedState = next; }] },
+    react: {
+      useRef: current => refs[refIndex++] ?? (refs[refIndex - 1] = { current }),
+      useMemo: fn => fn(),
+      useState: initial => {
+        let state = initial;
+        const setState = next => {
+          state = typeof next === 'function' ? next(state) : next;
+          publishedState = state;
+        };
+        publishedState = state;
+        return [state, setState];
+      },
+    },
     '@react-three/fiber': { useFrame: fn => { frame = fn; } },
     '@react-three/rapier': {
       useRapier: () => ({ rapier: RAPIER, world }),

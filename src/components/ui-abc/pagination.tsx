@@ -9,6 +9,8 @@ interface PaginationProps<T> {
   renderItem: (item: T, index: number) => ReactNode;
   className?: string;
   gridClassName?: string;
+  page?: number;
+  onPageChange?: (page: number) => void;
 }
 
 export function Pagination<T>({
@@ -17,15 +19,22 @@ export function Pagination<T>({
   renderItem,
   className,
   gridClassName,
+  page,
+  onPageChange,
 }: PaginationProps<T>) {
-  const [currentPage, setCurrentPage] = useState(1);
+  const [internalPage, setInternalPage] = useState(1);
+  const totalPages = Math.ceil(items.length / itemsPerPage);
+  const currentPage = Math.max(1, Math.min(page ?? internalPage, totalPages || 1));
+  const setCurrentPage = (next: number) => {
+    if (page === undefined) setInternalPage(next);
+    onPageChange?.(next);
+  };
 
   // Reset to page 1 when items change (e.g., when filter changes)
   useEffect(() => {
-    setCurrentPage(1);
-  }, [items]);
+    if (page === undefined) setInternalPage(1);
+  }, [items, page]);
 
-  const totalPages = Math.ceil(items.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = Math.min(startIndex + itemsPerPage, items.length);
   const currentItems = useMemo(
@@ -40,11 +49,11 @@ export function Pagination<T>({
   const displayEnd = endIndex;
 
   const handlePreviousPage = () => {
-    setCurrentPage((prev) => Math.max(1, prev - 1));
+    setCurrentPage(Math.max(1, currentPage - 1));
   };
 
   const handleNextPage = () => {
-    setCurrentPage((prev) => Math.min(totalPages, prev + 1));
+    setCurrentPage(Math.min(totalPages, currentPage + 1));
   };
 
   const handlePageClick = (page: number) => {

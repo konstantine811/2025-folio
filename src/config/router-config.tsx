@@ -234,6 +234,11 @@ const ThreeCharacterController = lazyPage(
     import("../components/page-partials/pages/experimental/three-scenes/character-controller/init"),
 );
 
+const ThreeStarterHub = lazyPage(
+  () =>
+    import("../components/page-partials/pages/experimental/three-scenes/games/starter-hub/init"),
+);
+
 const LoginPage = lazyPage(
   () => import("../components/page-partials/pages/Login"),
 );
@@ -246,6 +251,11 @@ const ThreeLearnCamera = lazyPage(
 const ThreeSciFi = lazyPage(
   () =>
     import("../components/page-partials/pages/experimental/three-scenes/demo-scenes/sci-fi/init"),
+);
+
+const ThreeTslPractice = lazyPage(
+  () =>
+    import("../components/page-partials/pages/experimental/three-scenes/tsl-practice/init"),
 );
 
 const AnimationStudio = lazyPage(
@@ -300,8 +310,10 @@ export enum RoutPath {
   EXPERIMENTAL_THREE_RAYCAST_NAVIGATION = "three-raycast-navigation",
   EXPERIMENTAL_THREE_BAKING_TEXTURE = "three-baking-texture",
   EXPERIMENTAL_THREE_CHARACTER_CONTROLLER = "three-character-controller",
+  EXPERIMENTAL_THREE_STARTER_HUB = "three-starter-hub",
   EXPERIMENTAL_THREE_LEARN_CAMERA = "three-learn-camera",
   EXPERIMENTAL_THREE_SCI_FI = "three-sci-fi",
+  EXPERIMENTAL_THREE_TSL_PRACTICE = "three-tsl-practice",
   EXPERIMENTAL_ANIMATION_STUDIO = "animation-studio",
 }
 
@@ -683,6 +695,16 @@ export const EXPERIMENTAL_ROUTERS: AppRoute[] = [
     type: ExperimentalTypes.games,
   },
   {
+    path: RoutPath.EXPERIMENTAL_THREE_STARTER_HUB,
+    Component: ThreeStarterHub,
+    id: "experimental-three-starter-hub",
+    icon: "🏁",
+    description:
+      "Starter zone in the character-sample style — toon balls, final-texture arena, sample GLB character with your controller.",
+    imageUrl: imagePath("character-controller"),
+    type: ExperimentalTypes.games,
+  },
+  {
     path: RoutPath.EXPERIMENTAL_THREE_LEARN_CAMERA,
     Component: ThreeLearnCamera,
     id: "experimental-three-learn-camera",
@@ -699,6 +721,15 @@ export const EXPERIMENTAL_ROUTERS: AppRoute[] = [
     description: "A sci-fi scene created with Three.js.",
     imageUrl: imagePath("sci-fi"),
     type: ExperimentalTypes.demoScenes,
+  },
+  {
+    path: RoutPath.EXPERIMENTAL_THREE_TSL_PRACTICE,
+    Component: ThreeTslPractice,
+    id: "experimental-three-tsl-practice",
+    icon: "🧪",
+    description: "TSL Practice — тренувальна сцена React Three Fiber для Three.js Shading Language.",
+    imageUrl: imagePath("tsl-practice", "svg"),
+    type: ExperimentalTypes.webgpu,
   },
   ...THREE_GAME_DEMO_ROUTES,
 ];

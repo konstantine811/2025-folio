@@ -16,13 +16,15 @@ const CODEWORLDS_ASSETS = {
   idleClip: "Root.001|mixamo.com|Layer0",
 } as const;
 
-export function CodeworldsCharacter({ isMoving, isSprinting, isGrounded, isJumpPreparing, isMovingJump, verticalVelocity }: {
+export function CodeworldsCharacter({ isMoving, isSprinting, isGrounded, isJumpPreparing, isMovingJump, verticalVelocity, timeScale }: {
   isMoving: boolean;
   isSprinting: boolean;
   isGrounded: boolean;
   isJumpPreparing: boolean;
   isMovingJump: boolean;
   verticalVelocity: number;
+  /** Optional animation playback speed (default 1). */
+  timeScale?: number;
 }) {
   const model = useGLTF(CODEWORLDS_ASSETS.model);
   const idle = useGLTF(CODEWORLDS_ASSETS.idle);
@@ -49,5 +51,5 @@ export function CodeworldsCharacter({ isMoving, isSprinting, isGrounded, isJumpP
   }), [model.animations, idle.animations, run.animations, jump.animations, falling.animations]);
   return <AnimatedLocomotionCharacter sourceScene={model.scene} clips={clips}
     isMoving={isMoving} isSprinting={isSprinting} isGrounded={isGrounded}
-    isJumpPreparing={isJumpPreparing} isMovingJump={isMovingJump} verticalVelocity={verticalVelocity} />;
+    isJumpPreparing={isJumpPreparing} isMovingJump={isMovingJump} verticalVelocity={verticalVelocity} timeScale={timeScale} />;
 }

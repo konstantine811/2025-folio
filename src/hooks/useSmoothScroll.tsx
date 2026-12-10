@@ -1,6 +1,17 @@
 import { useEffect, useRef } from "react";
 import Lenis from "lenis";
 
+let activeLenis: Lenis | null = null;
+
+/** Keep Lenis' internal target in sync when restoring a saved list position. */
+export function restoreWindowScroll(top: number) {
+  if (activeLenis) {
+    activeLenis.scrollTo(top, { immediate: true, force: true });
+  } else {
+    window.scrollTo({ top, behavior: "instant" });
+  }
+}
+
 /**
  * Хук для реалізації smooth scroll через Lenis
  */
@@ -31,6 +42,7 @@ export function useSmoothScroll(enabled: boolean = true) {
     });
 
     lenisRef.current = lenis;
+    activeLenis = lenis;
 
     // Функція для оновлення Lenis
     function raf(time: number) {
@@ -47,6 +59,7 @@ export function useSmoothScroll(enabled: boolean = true) {
         rafIdRef.current = null;
       }
       lenis.destroy();
+      if (activeLenis === lenis) activeLenis = null;
       lenisRef.current = null;
     };
   }, [enabled]);

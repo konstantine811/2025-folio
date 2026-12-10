@@ -12,7 +12,7 @@ export type LocomotionState = {
   verticalVelocity: number;
 };
 
-export function AnimatedLocomotionCharacter({ sourceScene, clips, isMoving, isSprinting, isGrounded, isJumpPreparing, isMovingJump, verticalVelocity }: LocomotionState & { sourceScene: Object3D; clips: AnimationClip[] }) {
+export function AnimatedLocomotionCharacter({ sourceScene, clips, isMoving, isSprinting, isGrounded, isJumpPreparing, isMovingJump, verticalVelocity, timeScale = 1 }: LocomotionState & { sourceScene: Object3D; clips: AnimationClip[]; /** Playback speed of every clip. Default 1. */ timeScale?: number }) {
   const ref = useRef<Group>(null);
   const { scene, scale, offset } = useMemo(() => {
     const scene = clone(sourceScene);
@@ -53,9 +53,9 @@ export function AnimatedLocomotionCharacter({ sourceScene, clips, isMoving, isSp
     action.reset();
     action.setLoop(animation === "jump" ? LoopOnce : LoopRepeat, Infinity);
     action.clampWhenFinished = animation === "jump";
-    action.setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.15).play();
+    action.setEffectiveTimeScale(timeScale).setEffectiveWeight(1).fadeIn(0.15).play();
     return () => { action.fadeOut(0.15); };
-  }, [actions, animation]);
+  }, [actions, animation, timeScale]);
 
   return <group ref={ref} position={[0, offset, 0]} scale={scale}>
     <primitive object={scene} />

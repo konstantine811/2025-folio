@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600">
+  <defs>
+    <radialGradient id="background"><stop stop-color="#253446"/><stop offset="1" stop-color="#111111"/></radialGradient>
+    <linearGradient id="knot" x2="1" y2="1"><stop stop-color="#d8e4ff"/><stop offset="0.5" stop-color="#ffffff"/><stop offset="1" stop-color="#596d96"/></linearGradient>
+  </defs>
+  <rect width="960" height="600" fill="url(#background)"/>
+  <path d="M100 420 480 300 860 420 480 550Z" fill="#302b28" stroke="#62564a"/>
+  <ellipse cx="480" cy="428" rx="110" ry="22" fill="#000" opacity=".5"/>
+  <g fill="none" stroke="url(#knot)" stroke-width="35">
+    <ellipse cx="480" cy="270" rx="125" ry="68" transform="rotate(-50 480 270)"/>
+    <ellipse cx="480" cy="270" rx="125" ry="68" transform="rotate(50 480 270)"/>
+    <ellipse cx="480" cy="270" rx="125" ry="68"/>
+  </g>
+  <text x="48" y="65" fill="#a3bddc" font-family="monospace" font-size="16" letter-spacing="4">REACT THREE FIBER</text>
+  <text x="48" y="118" fill="#ffffff" font-family="sans-serif" font-size="38">TSL Practice</text>
+</svg>
