@@ -7,12 +7,15 @@ type SampleHubCharacterModelProps = {
   isMoving: boolean;
   isSprinting: boolean;
   isGrounded: boolean;
+  /** extra locomotion clip speed (e.g. slower walk up stairs) */
+  animTimeScale?: number;
 };
 
 export function SampleHubCharacterModel({
   isMoving,
   isSprinting,
   isGrounded,
+  animTimeScale = 1,
 }: SampleHubCharacterModelProps) {
   const group = useRef<Group>(null);
   const activeClip = useRef<string | null>(null);
@@ -36,7 +39,7 @@ export function SampleHubCharacterModel({
       targetAnimation = sampleHubConfig.animationNames.run;
     }
 
-    const runSpeed = isMoving && isSprinting ? 1.25 : 1;
+    const runSpeed = (isMoving && isSprinting ? 1.25 : 1) * (isMoving ? animTimeScale : 1);
 
     if (activeClip.current === targetAnimation) {
       const action = actions[targetAnimation];
@@ -65,7 +68,7 @@ export function SampleHubCharacterModel({
       nextAction.timeScale = runSpeed;
     }
     activeClip.current = targetAnimation;
-  }, [actions, isGrounded, isMoving, isSprinting]);
+  }, [actions, isGrounded, isMoving, isSprinting, animTimeScale]);
 
   return <primitive ref={group} object={scene} />;
 }

@@ -7,6 +7,8 @@ export type CharacterControllerState = {
   isGrounded: boolean;
   isJumpPreparing: boolean;
   isMovingJump: boolean;
+  /** Optional: scale for the locomotion clip (walking slows on stairs). */
+  animTimeScale?: number;
   velocity: {
     x: number;
     y: number;

@@ -3,6 +3,7 @@ import { ReactNode, useMemo, useRef } from "react";
 import { Group } from "three";
 
 import { useCharacterControllerPhysics } from "../useCharacterControllerPhysics";
+import { capsuleVolume } from "../physics/float-support";
 import { Component, Entity, EntityType } from "../ecs";
 import { WeaponSensor } from "../character-attachment/weapon-sensor";
 import { CharacterRenderProps } from "../store/character-controller-store";
@@ -42,12 +43,21 @@ type CharacterControllerProps = {
   moveSpeed?: number;
   walkSpeedMultiplier?: number;
   jumpForce?: number;
+  /** Jump apex height in metres (mass-independent). Overrides jumpForce. */
+  jumpHeight?: number;
   /** Seconds of anticipation animation before the takeoff impulse. */
   jumpStartDelay?: number;
   /** Optional anticipation override for jumps initiated while moving. */
   movingJumpStartDelay?: number;
   airControl?: number;
   groundSnapEnabled?: boolean;
+  /** Highest ledge (m) the character walks up without jumping — stairs. Default 0.45. */
+  maxStepHeight?: number;
+  /**
+   * Floating capsule (m): the collider bottom sits this far above the feet and
+   * a spring holds the height — smooth stairs/slopes. 0 = classic. Try 0.4.
+   */
+  floatHeight?: number;
   friction?: number;
   linearDamping?: number;
 
@@ -70,10 +80,13 @@ export function CharacterController({
   moveSpeed,
   walkSpeedMultiplier,
   jumpForce,
+  jumpHeight,
   jumpStartDelay,
   movingJumpStartDelay,
   airControl,
   groundSnapEnabled,
+  maxStepHeight,
+  floatHeight = 0,
   friction = 0.5,
   linearDamping = 1,
   renderCharacter,
@@ -81,6 +94,8 @@ export function CharacterController({
   const playerRef = useRef<EntityType>(null);
   const modelRef = useRef<Group>(null);
   const weaponAttachmentRef = useRef<Group>(null);
+  /** Eases the visual model after step-up / step-down teleports of the capsule. */
+  const stepSmoothRef = useRef<Group>(null);
   // Rapier reapplies transforms when userData changes. A fresh object on each
   // controller-state render rewinds physics to the interpolated visual position.
   const rigidBodyUserData = useMemo(
@@ -102,11 +117,23 @@ export function CharacterController({
     moveSpeed,
     walkSpeedMultiplier,
     jumpForce,
+    jumpHeight,
     jumpStartDelay,
     movingJumpStartDelay,
     airControl,
     groundSnapEnabled,
+    maxStepHeight,
+    stepSmoothRef,
+    floatHeight,
   });
+  // Floating: same top, bottom raised by floatHeight (radius kept)
+  const colliderHalfHeight = Math.max(0.05, capsuleHalfHeight - floatHeight / 2);
+  const colliderOffsetY = floatHeight / 2;
+  // Rapier derives mass from collider volume: keep it equal to the classic
+  // capsule, otherwise the same jump impulse throws a lighter body higher.
+  const colliderDensity =
+    capsuleVolume(capsuleHalfHeight, capsuleRadius) /
+    capsuleVolume(colliderHalfHeight, capsuleRadius);
   return (
     <>
       <Entity isPlayer ref={playerRef}>
@@ -127,16 +154,19 @@ export function CharacterController({
             userData={rigidBodyUserData}
           >
             <CapsuleCollider
-              args={[capsuleHalfHeight, capsuleRadius]}
-              position={[0, 0, 0]}
+              args={[colliderHalfHeight, capsuleRadius]}
+              position={[0, colliderOffsetY, 0]}
+              density={colliderDensity}
               collisionGroups={capsuleCollisionGroups}
             />
 
-            {renderCharacter({
-              modelRef,
-              weaponAttachmentRef,
-              controllerState,
-            })}
+            <group ref={stepSmoothRef}>
+              {renderCharacter({
+                modelRef,
+                weaponAttachmentRef,
+                controllerState,
+              })}
+            </group>
           </RigidBody>
         </Component>
       </Entity>

@@ -1,0 +1,127 @@
+import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
+
+/** Capsule center sits this far above the PlayerStart marker (feet). */
+export const SPAWN_CAPSULE_LIFT = 1.3;
+
+export const PLAYER_START_TYPE: LevelObjectType = "playerStart";
+
+export type ContentItem = {
+  key: string;
+  label: string;
+  category: "Shapes" | "Building" | "Lights" | "Models";
+  icon: string;
+  make: () => Omit<LevelObject, "id" | "position">;
+};
+
+const base = {
+  rotation: [0, 0, 0] as Vec3,
+  physics: "static" as const,
+};
+
+export const CONTENT_ITEMS: ContentItem[] = [
+  { key: "cube", label: "Cube", category: "Shapes", icon: "◼", make: () => ({ ...base, type: "box", name: "Cube", scale: [1, 1, 1], color: "#a5b4fc" }) },
+  { key: "cylinder", label: "Cylinder", category: "Shapes", icon: "⬤", make: () => ({ ...base, type: "cylinder", name: "Cylinder", scale: [1, 1, 1], color: "#fca5a5" }) },
+  { key: "sphere", label: "Sphere", category: "Shapes", icon: "●", make: () => ({ ...base, type: "sphere", name: "Sphere", scale: [1, 1, 1], color: "#fde68a" }) },
+  { key: "ramp", label: "Ramp", category: "Shapes", icon: "◢", make: () => ({ ...base, type: "ramp", name: "Ramp", scale: [2, 1, 3], color: "#86efac" }) },
+
+  { key: "floor", label: "Floor 4×4", category: "Building", icon: "▭", make: () => ({ ...base, type: "box", name: "Floor", scale: [4, 0.2, 4], color: "#d4d4d8" }) },
+  { key: "wall", label: "Wall 4×3", category: "Building", icon: "▯", make: () => ({ ...base, type: "box", name: "Wall", scale: [4, 3, 0.2], color: "#e5e7eb" }) },
+  { key: "pillar", label: "Pillar", category: "Building", icon: "▮", make: () => ({ ...base, type: "box", name: "Pillar", scale: [0.5, 3, 0.5], color: "#cbd5e1" }) },
+  { key: "stairs", label: "Stairs", category: "Building", icon: "▟", make: () => ({ ...base, type: "stairs", name: "Stairs", scale: [2, 2, 4], steps: 8, color: "#fdba74" }) },
+  { key: "platform", label: "Platform", category: "Building", icon: "▬", make: () => ({ ...base, type: "box", name: "Platform", scale: [3, 0.4, 3], color: "#93c5fd" }) },
+  { key: "crate", label: "Physics crate", category: "Building", icon: "▣", make: () => ({ ...base, type: "box", name: "Crate", scale: [0.8, 0.8, 0.8], color: "#b45309", physics: "dynamic" }) },
+
+  { key: "point-light", label: "Point light", category: "Lights", icon: "✦", make: () => ({ ...base, type: "pointLight", name: "Point light", scale: [1, 1, 1], color: "#ffe9b0", intensity: 8, distance: 12, physics: "none" }) },
+
+  ...(
+    [
+      ["tree", "Tree", "/3d-models/cubic-worlds-model/tree.glb", "🌲"],
+      ["rock-m", "Rock", "/3d-models/cubic-worlds-model/rock_middle.glb", "🪨"],
+      ["rock-s", "Small rock", "/3d-models/cubic-worlds-model/rock_small.glb", "🪨"],
+      ["tent", "Tent", "/3d-models/cubic-worlds-model/tent.glb", "⛺"],
+      ["campfire", "Campfire", "/3d-models/cubic-worlds-model/campfire.glb", "🔥"],
+      ["house", "House", "/3d-models/cubic-worlds-model/house.glb", "🏠"],
+      ["box-glb", "Wood box", "/3d-models/cubic-worlds-model/simple_box.glb", "📦"],
+      ["plank", "Plank", "/3d-models/cubic-worlds-model/plank.glb", "🪵"],
+      ["lamp", "Lamp", "/3d-models/cubic-worlds-model/propeller-lamp.glb", "💡"],
+      ["bedroll", "Bedroll", "/3d-models/cubic-worlds-model/bedroll.glb", "🛏"],
+    ] as const
+  ).map(
+    ([key, label, asset, icon]): ContentItem => ({
+      key,
+      label,
+      category: "Models",
+      icon,
+      make: () => ({ ...base, type: "glb", name: label, scale: [1, 1, 1], asset }),
+    }),
+  ),
+];
+
+export function contentItemByKey(key: string) {
+  return CONTENT_ITEMS.find((item) => item.key === key) ?? null;
+}
+
+/** Distance from object origin down to its lowest point (local origin conventions). */
+export function bottomOffset(object: Pick<LevelObject, "type" | "scale">): number {
+  switch (object.type) {
+    case "glb":
+    case "playerStart":
+      return 0; // origin at the feet / model bottom
+    case "pointLight":
+      return -2; // float lights 2 m above the hit point
+    default:
+      return object.scale[1] / 2;
+  }
+}
+
+export function createObject(
+  partial: Omit<LevelObject, "id" | "position">,
+  position: Vec3,
+): LevelObject {
+  return { ...partial, id: crypto.randomUUID(), position };
+}
+
+export function cloneObject(source: LevelObject, offset: Vec3 = [0, 0, 0]): LevelObject {
+  return {
+    ...source,
+    id: crypto.randomUUID(),
+    position: [
+      source.position[0] + offset[0],
+      source.position[1] + offset[1],
+      source.position[2] + offset[2],
+    ],
+    rotation: [...source.rotation],
+    scale: [...source.scale],
+  };
+}
+
+export function isPlayerStart(object: LevelObject) {
+  return object.type === "playerStart";
+}
+
+export function spawnFromLevel(level: LevelDocument): Vec3 {
+  const start = level.objects.find(isPlayerStart);
+  if (!start) return level.spawn;
+  return [start.position[0], start.position[1] + SPAWN_CAPSULE_LIFT, start.position[2]];
+}
+
+/** Old drafts had no PlayerStart object — create one from `spawn`. */
+export function migrateLevel(level: LevelDocument): LevelDocument {
+  if (level.objects.some(isPlayerStart)) return level;
+  const [x, y, z] = level.spawn ?? [0, 1.3, 0];
+  return {
+    ...level,
+    objects: [
+      ...level.objects,
+      {
+        id: crypto.randomUUID(),
+        type: "playerStart",
+        name: "PlayerStart",
+        position: [x, Math.max(0, y - SPAWN_CAPSULE_LIFT), z],
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1],
+        physics: "none",
+      },
+    ],
+  };
+}

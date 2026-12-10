@@ -10,6 +10,7 @@ export function StarterHubCharacter({
     <SampleHubCharacterModel
       isMoving={controllerState.isMoving}
       isSprinting={controllerState.isSprinting}
+      animTimeScale={controllerState.animTimeScale}
       isGrounded={controllerState.isGrounded}
     />
   );
