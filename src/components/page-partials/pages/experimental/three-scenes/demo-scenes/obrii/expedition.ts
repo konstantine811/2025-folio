@@ -133,6 +133,10 @@ export function consoleEvent(state: Expedition, event: "ready" | "cancel" | "don
   if (event === "cancel" && state.terminal === "choose") {
     return { ...state, terminal: "leave", preview: undefined };
   }
+  // Closing the terminal while the pilot types: step back, the portal stays as it was.
+  if (event === "cancel" && state.terminal === "approach") {
+    return { ...state, terminal: "leave" };
+  }
   if (event === "done" && (state.terminal === "approach" || state.terminal === "leave")) {
     return { ...state, terminal: undefined };
   }

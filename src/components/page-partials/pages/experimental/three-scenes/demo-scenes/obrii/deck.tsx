@@ -90,7 +90,7 @@ export function Deck({
       <DeckLife deck={deck} actor={actor} inspecting={inspecting} trip={trip} />
       <DeckDetails deck={deck} actor={actor} trip={trip} playing={playing} />
       <ShipPower deck={deck} materials={activity.materials} trip={trip} playing={playing} />
-      <ShipExtras actor={actor} playing={playing} />
+      <ShipExtras actor={actor} playing={playing} trip={trip} />
       <Receiver trip={trip} />
       <PortalConsole motion={systems.terminal} route={systems.expedition.preview ?? systems.expedition.portal} trip={trip} />
       <Terminal door={systems.expedition.door} />

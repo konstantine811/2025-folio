@@ -169,6 +169,42 @@ function stat(cut) {
   }), .6);
 }
 
+// The window globe drawing a country's border: a soft glass tone that blooms as the
+// line is traced, crystalline sparkles running along it, then a quiet bell-like lock.
+function trace(cut) {
+  const glints = [];
+  for (let at = .05, gap = .09; at < .7; gap *= .84, at += max(.022, gap * (.7 + .6 * random()))) {
+    glints.push([at, 2600 + 2600 * random() + 1800 * at, .4 + .6 * at]);
+  }
+  const root = 660 * (.94 + .12 * random());
+  const partials = [[1, 1], [2.76, .32], [5.4, .12], [1.003, .7]];
+  return master(room(render(seconds(cut), t => {
+    const bloom = smooth(0, .28, t) * exp(-max(0, t - .3) * 3.6);
+    const glide = 1 + .5 * smooth(0, .75, t);
+    const glass = partials.reduce((sum, [ratio, gain]) => sum + gain * sin(tau * root * ratio * glide * t), 0) * bloom * .3;
+    let sparkle = 0;
+    for (const [at, hz, gain] of glints) {
+      const u = t - at;
+      if (u >= 0 && u < .09) sparkle += gain * smooth(0, .002, u) * exp(-u * 70) * sin(tau * hz * u);
+    }
+    const u = t - .74;
+    const lock = u < 0 ? 0 : smooth(0, .003, u) * exp(-u * 6) * (sin(tau * root * 2 * u) + .45 * sin(tau * root * 3.01 * u) + .2 * sin(tau * root * 5.42 * u));
+    return glass + .55 * sparkle + .5 * lock;
+  }), .8, [[13, .22], [23, -.18], [37, .15], [53, .12], [71, -.1], [97, .08], [131, -.06], [173, .04], [229, -.03]]), .5);
+}
+
+// An ElevenLabs take from scripts/obrii-sfx.mjs (raw 16-bit 24 kHz), trimmed of
+// its leading silence and levelled; else the synthesized trace above.
+function sfx(name, fallback) {
+  const file = `outputs/obrii/audio/originals/sfx/${name}.pcm`;
+  if (!existsSync(file)) return fallback();
+  const raw = readFileSync(file);
+  const pcm = Float32Array.from({ length: raw.length >> 1 }, (_, i) => raw.readInt16LE(i * 2) / 32768);
+  const top = pcm.reduce((m, x) => max(m, abs(x)), 1e-9);
+  const start = max(0, pcm.findIndex(x => abs(x) > top * .02) - frames(.004));
+  return master(pcm.subarray(start), .62, frames(.004));
+}
+
 // --- loops ------------------------------------------------------------------
 
 // A beacon keying the ship's name in Morse, then repeating after a pause.
@@ -232,7 +268,7 @@ function take(line, text) {
 
 function announcement(line, text) {
   const voice = horn(take(line, text));
-  const bell = chime(lifeCues.chime);
+  const bell = sfx("chime", () => chime(lifeCues.chime));
   const gap = frames(.25), tail = frames(.6);
   const out = new Float32Array(bell.length + gap + voice.length + tail);
   out.set(bell.map(x => x * .55));
@@ -242,7 +278,8 @@ function announcement(line, text) {
 
 // A numbers station: a music-box interval, then a calm voice reading digits.
 function numbers() {
-  const voice = horn(speak("Увага. Сім. Два. Дев'ять. Чотири. Нуль. Повторюю. Сім. Два. Дев'ять. Чотири. Нуль.", "Lesya", "numbers"));
+  // ElevenLabs take in originals/pa/numbers.pcm when present, else macOS.
+  const voice = horn(take("numbers", "Увага. Сім. Два. Дев'ять. Чотири. Нуль. Повторюю. Сім. Два. Дев'ять. Чотири. Нуль."));
   const intro = render(1.6, t => [0, .4, .8, 1.2].reduce((s, at, k) => {
     const u = t - at;
     return u < 0 ? s : s + sin(tau * [880, 659, 740, 494][k] * u) * exp(-u * 5);
@@ -288,10 +325,12 @@ const fit = (clip, cut) => {
 try {
   const c = lifeCues;
   save("life",
-    fit(squeak(c.squeak), c.squeak), fit(squeak(c.squeal, 2300, .5), c.squeal), fit(scurry(c.scurry), c.scurry),
-    fit(nibble(c.nibble), c.nibble), fit(steam(c.steam), c.steam),
-    fit(klaxon(c.klaxon), c.klaxon), fit(breaker(c.breaker), c.breaker), fit(powerdown(c.powerdown), c.powerdown),
-    fit(chime(c.chime), c.chime), fit(stat(c.static), c.static));
+    // ElevenLabs takes (scripts/obrii-sfx.mjs or the MCP picks), else the synthesis below.
+    fit(sfx("squeak", () => squeak(c.squeak)), c.squeak), fit(sfx("squeal", () => squeak(c.squeal, 2300, .5)), c.squeal),
+    fit(sfx("scurry", () => scurry(c.scurry)), c.scurry), fit(sfx("nibble", () => nibble(c.nibble)), c.nibble),
+    fit(sfx("steam", () => steam(c.steam)), c.steam), fit(sfx("klaxon", () => klaxon(c.klaxon)), c.klaxon),
+    fit(sfx("breaker", () => breaker(c.breaker)), c.breaker), fit(sfx("powerdown", () => powerdown(c.powerdown)), c.powerdown),
+    fit(sfx("chime", () => chime(c.chime)), c.chime), fit(sfx("static", () => stat(c.static)), c.static), ...[c.trace1, c.trace2, c.trace3].map((cut, i) => fit(sfx("trace-" + (i + 1), () => trace(cut)), cut)));
   save("radio-morse", morse());
   save("radio-pulsar", pulsar());
   save("radio-numbers", numbers());

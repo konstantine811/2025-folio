@@ -31,7 +31,8 @@ type Props = {
   update: Dispatch<SetStateAction<Expedition>>;
 };
 
-function PikSpeech({ link, cue }: { link: PikLink; cue?: PikCue }) {
+/** `hold` keeps the bubble up while its instruction still applies. */
+function PikSpeech({ link, cue, hold = false }: { link: PikLink; cue?: PikCue; hold?: boolean }) {
   const [active, setActive] = useState<PikCue>();
   const last = useRef<{ cue: PikCue; time: number } | null>(null);
 
@@ -58,12 +59,12 @@ function PikSpeech({ link, cue }: { link: PikLink; cue?: PikCue }) {
       if (link.speaking) timer = window.setTimeout(finish, 200);
       else setActive(undefined);
     };
-    let timer = window.setTimeout(finish, Math.max(4900, 1500 + pikText[active].length * 100));
+    let timer = hold ? 0 : window.setTimeout(finish, Math.max(4900, 1500 + pikText[active].length * 100));
     return () => {
       window.clearTimeout(timer);
       link.cue = undefined;
     };
-  }, [active, link]);
+  }, [active, link, hold]);
 
   if (!active) return null;
   return <div ref={link.bubble} className="obrii-speech" role="status" aria-atomic="true" lang="uk">
@@ -205,6 +206,9 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   // A remark on life aboard holds the bubble for a few seconds, under any story.
   const latest = useShipLife(s => s.remark);
   const [aside, setAside] = useState<PikCue>();
+  // The pilot waits at the portal desk for the visitor's ENTER: Pik says so until it is pressed.
+  const launch = useShipLife(s => s.launch);
+  const launching = !!launch;
   useEffect(() => {
     if (!latest) return;
     setAside(latest.cue);
@@ -289,7 +293,8 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   });
 
   return <>
-    {state.online && state.terminal !== "approach" && <PikSpeech link={link} cue={story ?? aside ?? hint} />}
+    {state.online && (state.terminal !== "approach" || launching)
+      && <PikSpeech link={link} hold={launching} cue={launch ? (launch.command.startsWith("retune") ? "retune" : "launch") : story ?? aside ?? hint} />}
     <ShipHud trip={trip} canvas={canvas} state={state} update={update}
       taken={targets.filter(t => actionAt(state, t) && actionAt(state, t) !== "choose").length}
       blocked={!!state.terminal || questions || (!targets.length && !!nearby.note && !!trip.album)} />

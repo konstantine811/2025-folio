@@ -20,7 +20,7 @@ export function extraAt(x: number, z: number, alarm: boolean): Extra | undefined
 const eye = new Vector3(0, 1.72, -48.75);
 // Towards the limb of the globe, a little above its centre. Drag turns the
 // view a little around it; the wheel zooms.
-const ahead = new Spherical().setFromVector3(new Vector3(-.2, -.2, -.96));
+const ahead = new Spherical().setFromVector3(new Vector3(-.2, -.06, -.97));
 const aim = new Spherical(), look = new Vector3();
 
 /** Scripted shot for the follow camera, like the console's. */

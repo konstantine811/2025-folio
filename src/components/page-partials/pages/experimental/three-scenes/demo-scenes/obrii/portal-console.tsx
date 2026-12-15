@@ -8,7 +8,7 @@ import { destinations } from "./expedition";
 import { workstations } from "./deck-layout";
 import { drawInsignia } from "./insignia";
 import { deckTheme } from "./palette";
-import { desk, homeRow, keyDepth, keyPitch, keyTop, keyZ, runAt, sequence, yaw, type ConsoleMotion } from "./console-motion";
+import { desk, holdAt, homeRow, keyDepth, keyPitch, keyTop, keyZ, runAt, sequence, yaw, type ConsoleMotion } from "./console-motion";
 import type { Journey } from "./journey";
 
 function panel(w: number, h: number) {
@@ -163,10 +163,12 @@ function highlight(line: string) {
   }
   return runs;
 }
+// The pilot types up to the last line; the visitor runs that call from the terminal.
 const sources = Object.fromEntries(Object.entries(programs).map(([mode, { code }]) => [mode, {
   lines: code.map(highlight),
   total: code.reduce((sum, line) => sum + line.length + 1, 0),
-}])) as Record<Mode, { lines: ReturnType<typeof highlight>[]; total: number }>;
+  pilot: code.slice(0, -1).reduce((sum, line) => sum + line.length + 1, 0),
+}])) as Record<Mode, { lines: ReturnType<typeof highlight>[]; total: number; pilot: number }>;
 
 const SCALE = 1.5; // canvas pixels per layout unit, for legible code in the close shot
 const SEGMENTS = 8;
@@ -196,7 +198,7 @@ function scanlines(c: CanvasRenderingContext2D) {
 }
 
 /** Code editor: `chars` typed so far, `shown` output lines after ENTER. */
-function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: number, shown: number, cursor: boolean) {
+function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: number, shown: number, cursor: boolean, waiting = false) {
   const { file, output } = programs[mode];
   const { lines, total } = sources[mode];
   const running = shown > 0, done = shown >= output.length;
@@ -208,7 +210,7 @@ function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: num
   c.fillStyle = mode === "power" ? amber : mint;
   c.fillRect(258,27,6,6);
   text(c,file,270,35,13,white,136);
-  text(c,done ? "ОНЛАЙН" : running ? "▶ RUN" : "НАБІР",418,35,16,done ? mint : amber,80);
+  text(c,done ? "ОНЛАЙН" : running ? "▶ RUN" : waiting ? "ЧЕКАЄ ↵" : "НАБІР",418,35,16,done || waiting ? mint : amber,80);
   c.fillStyle = line;
   c.fillRect(22,53,468,1);
   c.fillRect(22,241,468,1);
@@ -240,7 +242,10 @@ function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: num
     c.fillRect(cx + 1, cy - 9.5, 6.5, 12);
   }
 
-  if (!running) {
+  if (waiting) {
+    text(c,"ЗАПУСТИ З БОРТОВОГО ТЕРМІНАЛУ  ↵",22,262,13,mint,468);
+    text(c,"> " + programs[mode].code[programs[mode].code.length - 1],22,281,13,muted,468);
+  } else if (!running) {
     const progress = Math.round(100 * chars / total);
     text(c,"З’ЄДНАННЯ  /  НАБІР КОДУ  " + progress + "%",22,274,15,amber,300);
     c.fillStyle = muted;
@@ -334,6 +339,12 @@ export function PortalConsole({ motion, route, trip }: {
       last.mode = route === "off" ? "power" : "retune";
       last.ran = false;
       last.typed = -1;
+      if (motion) {
+        const { code, file } = programs[last.mode];
+        motion.code = code;
+        motion.command = code[code.length - 1];
+        motion.file = file;
+      }
     }
     const typed = motion?.typed ?? 0;
     const next = sequence[typed];
@@ -350,7 +361,10 @@ export function PortalConsole({ motion, route, trip }: {
     if (motion && (!motion.opened || route === "off")) {
       const t = motion.time;
       const progress = MathUtils.clamp((t - firstStroke + .06) / (lastLetter - firstStroke + .06), 0, 1);
-      const chars = Math.round(progress * sources[last.mode].total);
+      const { pilot, total } = sources[last.mode];
+      // Once released, the visitor's line lands in the editor just before ENTER.
+      const chars = Math.round(progress * pilot) + Math.round(MathUtils.clamp((t - holdAt) / .2, 0, 1) * (total - pilot));
+      const waiting = motion.held && t <= holdAt;
       const shown = t < runAt + .12 ? 0 : t < runAt + .5 ? 1 : 2;
       if (shown && !last.ran) {
         last.ran = true;
@@ -358,8 +372,8 @@ export function PortalConsole({ motion, route, trip }: {
       }
       // Solid while keys are moving, blinking while it waits or runs.
       const cursor = (t > firstStroke - .1 && t < lastLetter + .2) || Math.floor(t * 2.6) % 2 === 0;
-      view = `${last.mode}|${chars}|${shown}|${cursor}`;
-      if (view !== last.view) editor(screen, last.mode, chars, shown, cursor);
+      view = `${last.mode}|${chars}|${shown}|${cursor}|${waiting}`;
+      if (view !== last.view) editor(screen, last.mode, chars, shown, cursor, waiting);
     } else {
       view = String(route);
       if (view !== last.view && route !== "off") routeView(screen, route);

@@ -10,6 +10,8 @@ export type RopeState = {
   initialized: boolean;
   points: RopePoint[];
   previousAnchor: Vector3;
+  /** Let go by a dock: lies as heavy, stiff cable until it is picked up again. */
+  loose?: boolean;
 };
 
 // Owned by the mode switcher so remounting the model preserves Verlet history.

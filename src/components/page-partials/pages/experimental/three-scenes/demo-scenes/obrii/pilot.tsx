@@ -161,6 +161,12 @@ function PilotRig({ trip, inspection, cableWorld, playing, systems }: PilotProps
     crossing.advance(dt);
     effect.current?.update(crossing.time, size.height * viewport.dpr);
   }, -1);
+  // Looking out of the bow window: the pilot and the cables would block the view.
+  useFrame(() => {
+    const hidden = windowShot.mix > .35;
+    if (model.visible === hidden) model.visible = !hidden;
+    if (cables.current) cables.current.visible = !hidden && inspection !== "face";
+  });
   const clips = useStableWalkAnimations({
     animations: source.animations, walkAnimationNames: stable,
     stableBoneTracks: sciFiCharacterConfig.stableWalkBoneTracks,

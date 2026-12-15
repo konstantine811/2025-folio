@@ -9,6 +9,7 @@ import { usePlayerPositionStore } from "../../character-controller/physics-world
 import type { DeckCableWorld } from "./cable-colliders";
 import type { PikLink } from "./pik-dialogue";
 import { shipPulse } from "./ship-life";
+import { windowShot } from "./ship-view";
 import { contactMap } from "./contact-map";
 import { CompanionTrail, companionBody, dock } from "./expedition";
 
@@ -97,6 +98,7 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     const walk = MathUtils.smoothstep(path.speed, .04, 1.9);
     const phase = path.phase;
     root.current!.rotation.y = path.yaw;
+    root.current!.visible = windowShot.mix < .35;
     rig.speech.value = online ? link.level : 0;
     rig.power.value = MathUtils.smoothstep(t, .13, .56);
     rig.blink.value = Math.min(MathUtils.smoothstep(t, .37, .76),

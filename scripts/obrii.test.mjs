@@ -673,6 +673,9 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts
   assert.equal(approach.terminal, "approach");
   assert.equal(interact(approach, consoleArea, 0), approach);
   assert.equal(guide.consoleEvent(approach, "done").terminal, undefined);
+  const stepBack = guide.consoleEvent(approach, "cancel");
+  assert.equal(stepBack.terminal, "leave", "Closing the terminal mid-typing walks the pilot away");
+  assert.equal(stepBack.portal, approach.portal);
   assert.equal(guide.consoleEvent(start, "ready"), start);
   const selecting = guide.consoleEvent(approach, "ready");
   assert.equal(selecting.terminal, "choose");
@@ -1403,7 +1406,17 @@ let stops;
   for (const [x,z,aspect] of [[0,-1.53,16/9],[-1.24,.12,390/787],[.68,.83,844/333]]) {
     const start = new Vector3(x,0,z).applyQuaternion(terminal.turn).add(terminal.desk);
     let ready = false;
-    const motion = new terminal.ConsoleMotion(event => { ready = event === "ready"; });
+    let held = false;
+    // The pilot stops before ENTER; the visitor's terminal releases it.
+    const motion = new terminal.ConsoleMotion(event => {
+      if (event === "await") {
+        assert.equal(motion.typedText(), "import x;\nrender();\n", "The pilot types all but the visitor's line");
+        held = true;
+        motion.run();
+      }
+      else if (event !== "typing") ready = event === "ready";
+    });
+    motion.code = ["import x;", "render();", "mount();"];
     for (let i=0;i<720;i++) {
       const move = motion.drive(start, terminal.yaw, true, 1/60);
       start.x += move.vx/60;
@@ -1411,7 +1424,7 @@ let stops;
       assert.ok(!overlap(start.x,start.z), "Console path intersects equipment at " + start.toArray());
       motion.update({ type() {} },1/60);
     }
-    assert.ok(ready);
+    assert.ok(held && ready);
     const camera = new PerspectiveCamera(48,aspect,.15,100);
     const target = start.clone();
     target.y = 2.12;
@@ -2367,7 +2380,8 @@ console.log("PASS: Textured pilot, matching neck normals and continuous seam whi
   const vertex = new Vector3(), toLocal = turn.clone().invert();
   for (const [fps,x,z] of [[30,0,-1.6],[60,-1.4,.12],[120,.36,1.04]]) {
     const events = [];
-    const motion = new ConsoleMotion(event => events.push(event));
+    // The visitor's terminal ENTER releases the held last stroke at once.
+    const motion = new ConsoleMotion(event => event === "await" ? motion.run() : event !== "typing" && events.push(event));
     const dt = 1 / fps;
     scene.position.set(x,.49,z).applyQuaternion(turn).add(desk);
     scene.rotation.y = Math.PI;

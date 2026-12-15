@@ -26,6 +26,8 @@ sequence.forEach((stroke, i) => {
 });
 /** ENTER: the console runs the code it has typed. */
 export const runAt = sequence[sequence.length - 1].at;
+/** The pilot leaves the last line and ENTER to the visitor's bridge terminal. */
+export const holdAt = runAt - .3;
 /** The run output settles and the route picker takes over. */
 export const openAt = runAt + .8;
 export const keyDepth = (delta: number) => ease(delta, -.074, -.012) * (1 - ease(delta, .032, .115));
@@ -55,7 +57,29 @@ export class ConsoleMotion {
   leaving = false;
   steppingBack = false;
 
-  constructor(private readonly event: (event: "ready" | "done") => void) {}
+  /** The component on the portal screen (set by it); its last line is the visitor's. */
+  code: string[] = [];
+  command = "";
+  file = "";
+  private started = false;
+  /** Typed all but the last line; waiting for the visitor's ENTER. */
+  held = false;
+  private released = false;
+
+  constructor(private readonly event: (event: "typing" | "await" | "ready" | "done") => void) {}
+
+  /** What the pilot has typed so far, keystroke for keystroke with the portal screen. */
+  typedText() {
+    const first = sequence[0].at, last = sequence[sequence.length - 2].at;
+    const progress = MathUtils.clamp((this.time - first + .06) / (last - first + .06), 0, 1);
+    const pilot = this.code.slice(0, -1).map(line => line + "\n").join("");
+    return pilot.slice(0, Math.round(progress * pilot.length));
+  }
+
+  /** The visitor ran the call: the pilot's right hand strikes ENTER. */
+  run() {
+    this.released = true;
+  }
 
   // Clear the corners of the rotated desk even when starting behind the monitor.
   drive: GuidedMovement = (position, angle, grounded, dt) => {
@@ -102,7 +126,18 @@ export class ConsoleMotion {
       return;
     }
     const step = Math.min(.065, dt);
+    if (!this.started) {
+      this.started = true;
+      this.event("typing");
+    }
     this.time += step;
+    if (!this.released && this.time > holdAt) {
+      this.time = holdAt;
+      if (!this.held) {
+        this.held = true;
+        this.event("await");
+      }
+    }
     if (this.leaving) this.exit += step;
     const lift = ease(this.time, 0, .57) * (1 - ease(this.exit, .04, .66));
     hands.type(this.time, lift);

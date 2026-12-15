@@ -31,6 +31,7 @@ export const portalCues = cuts("portal", {
 
 // Small life aboard: rodents, drips, failing fixtures, the alarm and the PA.
 export const lifeCues = cuts("life", {
-  squeak: 300, squeal: 420, scurry: 650, nibble: 700, steam: 1700,
-  klaxon: 1500, breaker: 1100, powerdown: 1400, chime: 1500, static: 900,
+  squeak: 480, squeal: 600, scurry: 1000, nibble: 1200, steam: 2000,
+  klaxon: 1480, breaker: 1280, powerdown: 2000, chime: 1600, static: 1000,
+  trace1: 1100, trace2: 1100, trace3: 1100,
 });

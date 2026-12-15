@@ -161,10 +161,34 @@ function Obrii() {
   const still = consoleOpen || viewing;
   useEffect(() => { if (still) useControlStore.getState().resetControls(); }, [still]);
   useEffect(() => { if (!playing) resetShipLife(); }, [playing]);
-  const terminal = useMemo(() => atDesk ? new ConsoleMotion(event => {
-    setExpedition(prev => consoleEvent(prev, event));
-    if (event === "ready") trip.audio?.respond("power");
-  }) : undefined, [atDesk, trip]);
+  const terminal = useMemo(() => {
+    if (!atDesk) return undefined;
+    const motion: ConsoleMotion = new ConsoleMotion(event => {
+      // The pilot has typed all but the last call: the visitor runs it from the bridge terminal.
+      // The terminal opens as the pilot starts typing and mirrors every keystroke.
+      if (event === "typing") {
+        useShipLife.setState({ console: true, launch: {
+          command: motion.command, file: motion.file, held: false,
+          typed: () => motion.typedText(), run: () => motion.run(),
+          cancel: () => setExpedition(prev => consoleEvent(prev, "cancel")),
+        } });
+        return;
+      }
+      if (event === "await") {
+        useShipLife.setState(s => s.launch ? { launch: { ...s.launch, held: true } } : s);
+        return;
+      }
+      setExpedition(prev => consoleEvent(prev, event));
+      if (event === "ready") trip.audio?.respond("power");
+    });
+    return motion;
+  }, [atDesk, trip]);
+  // Leaving the desk withdraws the pending call and its terminal.
+  useEffect(() => {
+    if (terminal) return;
+    const { launch } = useShipLife.getState();
+    if (launch) useShipLife.setState({ launch: undefined, console: false });
+  }, [terminal]);
   useLayoutEffect(() => {
     if (terminal) terminal.leaving = expedition.terminal === "leave";
   }, [terminal, expedition.terminal]);
@@ -245,8 +269,9 @@ function Obrii() {
   }, [seek, trip]);
 
   useEffect(() => {
-    if (playing && !crossing && canvas.current) return bindPlayPointer(canvas.current, setLook);
-  }, [playing, crossing]);
+    // The window and the terminal use the cursor themselves.
+    if (playing && !crossing && !still && canvas.current) return bindPlayPointer(canvas.current, setLook);
+  }, [playing, crossing, still]);
 
   function returnToPortfolio(from: "chair" | "restart") {
     if (from === "restart") sound.reset();

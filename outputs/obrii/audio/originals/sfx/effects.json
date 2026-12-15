@@ -1,0 +1,29 @@
+{
+ "source": "ElevenLabs eleven_text_to_sound_v3 via MCP",
+ "prompt": "Delicate futuristic holographic UI scan, soft glassy shimmer rising in pitch with tiny crystalline sparkles, ending in a gentle soft chime, close-mic, clean, quiet",
+ "duration_seconds": 1.2,
+ "prompt_influence": 0.6,
+ "picked": {
+  "trace-1": "take-1",
+  "trace-2": "take-3",
+  "trace-3": "take-4"
+ },
+ "layered": {
+  "trace-1": "warm-3 + .28 take-1",
+  "trace-2": "warm-4 + .28 take-3",
+  "trace-3": "warm-1 + .28 take-4"
+ },
+ "warm_prompt": "Premium sci-fi interface hover, warm soft analog synth swell blooming smoothly with a subtle airy tonal shimmer, rounded and gentle, close-mic, no clicks, no beeps, no whoosh",
+ "life_picks": {
+  "breaker": "life/breaker-2",
+  "chime": "life/chime-1",
+  "klaxon": "life/klaxon-1",
+  "nibble": "life/nibble-1",
+  "powerdown": "life/powerdown-2",
+  "scurry": "life/scurry-2",
+  "squeak": "life/squeak-1",
+  "squeal": "life/squeal-1",
+  "static": "life/static-2",
+  "steam": "life/steam-2"
+ }
+}
