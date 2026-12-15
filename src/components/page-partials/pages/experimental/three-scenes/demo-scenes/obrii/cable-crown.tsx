@@ -44,10 +44,13 @@ const fragmentShader = /* glsl */ `
     float rim = pow(1. - clamp(dot(V,N),0.,1.), 3.);
     float strip = smoothstep(.91, .995, abs(R.x*.94 + R.z*.31));
     float edge = smoothstep(.93, .998, abs(R.z*.83 - R.x*.55));
-    float sky = .45 + .4*N.y + .15*N.z;
-    vec3 c = paint.rgb * (.38 + .7*sky);
+    float sky = .48 + .35*N.y + .17*N.z;
+    // Contact shadows where adjacent rings meet and cool reflections from
+    // the overhead lights along the otherwise dark side of the cylinders.
+    float seam = smoothstep(0.,.19,min(st.y,1.-st.y));
+    vec3 c = paint.rgb * (.18 + .9*sky) * (.67 + .33*seam);
     float shine = max(paint.w,.12);
-    if (paint.w == -1.) {
+    if (paint.w < -.5 && paint.w > -1.5) {
       vec2 tile = vec2(fract(16.*st.x),st.y);
       c *= .21 + .79*smoothstep(.005,.021,min(tile.x,1.-tile.x));
       if (tile.x>.13 && tile.x<.31 && abs(tile.y-.5)<.29) {
@@ -56,17 +59,24 @@ const fragmentShader = /* glsl */ `
       if (abs(tile.x-.8)<.044) c = vec3(.56,.21,.083);
       if (abs(tile.x-.5)>.44 && abs(tile.y-.5)<.16) c *= .16;
       shine = .28;
-    } else if (paint.w == -2.) {
+    } else if (paint.w < -1.5 && paint.w > -2.5) {
       c = mix(vec3(.024), paint.rgb, step(.23,fract(st.x*12.))) * .80;
-    } else if (paint.w == -3.) {
+    } else if (paint.w < -2.5 && paint.w > -3.5) {
       float rib = smoothstep(.02,.09,abs(fract(st.x*4.)-.5));
       c = vec3(.023,.041,.045) + rib * (paint.rgb*state.y*1.68 + vec3(1.,.42,.09)*state.z*2.);
-    } else if (paint.w == -4.) {
+    } else if (paint.w < -4.5) {
+      vec2 tile = vec2(fract(st.x*4.),st.y);
+      c *= .46 + .54*smoothstep(0.,.055,min(tile.x,1.-tile.x));
+      vec2 screw = (tile - vec2(.18,.64)) * vec2(1.85,1.);
+      c *= .13 + .87*smoothstep(.08,.115,length(screw));
+      if (abs(tile.x-.6)<.18 && abs(tile.y-.52)<.11) c = vec3(.044,.058,.067);
+      shine = .18;
+    } else if (paint.w < -3.5) {
       float grooves = smoothstep(.12,.21,abs(fract(4.*st.y)-.5));
       c *= mix(.22 + .78*grooves,.74,smoothstep(.05,.21,fwidth(st.y)));
       shine = .25;
     }
-    c += (vec3(.40,.74,.85) * (strip*.95 + .46*rim) + vec3(.88,.79,.62)*edge*.62)*shine;
+    c += (vec3(.40,.74,.85) * (strip*.85 + .33*rim) + vec3(.88,.79,.62)*edge*.58)*shine;
     gl_FragColor = vec4(c,1.);
     #include <colorspace_fragment>
   }

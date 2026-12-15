@@ -5,7 +5,7 @@ import { dockPorts, dockRing } from "./deck-layout";
 // reflection strength. Negative values identify the diffusers and markings.
 const finishes = {
   seal: [0x10171d, .08], graphite: [0x303e45, .23], chrome: [0x73838b, .95],
-  brass: [0xca8654, .46], ceramic: [0xbec8c6, .26], enamel: [0xc5ccc7, -1],
+  brass: [0xb17749, .46], ceramic: [0xd2d2c7, -5], enamel: [0xc5ccc7, -1],
   slit: [0xbfe9ef, -2], lamp: [0xfff6da, -3], flutes: [0x41494c, -4],
 } as const;
 type Finish = keyof typeof finishes;
@@ -52,7 +52,7 @@ export function dockGeometry() {
     turn(a, new Vector3().subVectors(b,a).normalize(), 5, [[0,.009,"chrome",1],[a.distanceTo(b),.009,"chrome"]]);
   }
   function hose(path: Vector3[], radius: number, finish: Finish, flexible = false) {
-    const tube = new TubeGeometry(new CatmullRomCurve3(path), 10, radius, 4);
+    const tube = new TubeGeometry(new CatmullRomCurve3(path), path.length > 4 ? 14 : 10, radius, 4);
     const {position,normal,uv} = tube.attributes;
     const first = xyz.length / 3;
     for (let i = 0; i < position.count; i++) {
@@ -113,16 +113,16 @@ export function dockGeometry() {
     // The inner bore stays dark after ejection. The ferrule, luminous glass
     // and ceramic collet travel together while the service loop flexes.
     turn(base,axis,10,[
-      [.028,0],[.028,.032,"seal"],[0,.032,"graphite"],[0,.048,"chrome"],
+      [.028,0],[.028,.023,"seal"],[-.024,.023,"seal"],[-.024,.036,"graphite"],[0,.048,"chrome"],
       [.032,.048,"brass"],[.034,.065,"seal"],[.065,.065,"flutes"],
       [.074,.078,"chrome"],[.124,.078,"lamp"],[.129,.084,"chrome"],
       [.198,.084,"ceramic"],[.216,.066,"graphite"],[.216,.036,"seal"],
     ],1);
     const bow = .055 + .032 * lane;
     hose([local(.06,length-.1,0),local(.13+bow,length-.16,.038),
-      local(.16+bow,.235,.046),local(.07,.156,0)],.012,"graphite",true);
-    hose([local(-.04,length+.04,.08),local(-.145,length-.11,.125),
-      local(-.11,.255,.104),local(-.064,.165,.043)],.008,"chrome",true);
+      local(.16+bow,.235,.046),local(.066,.153,0)],.012,"graphite",true);
+    hose([local(-.045,length-.065,.06),local(-.145,length-.14,.125),
+      local(-.11,.255,.104),local(-.059,.165,.041)],.008,"graphite",true);
     if (lane % 2 === 1) {
       const a = (lane === 1 ? .38 : 1.11) * side;
       hose([radial(a,radius+.035,y-.026),local(.16,length-.12,.19),

@@ -81,14 +81,7 @@ export function createCableDock(trip: Journey) {
 
     if (lead.locked && !reset) {
       lead.elapsed = 0;
-      // Only the free end gets a kick. The bend travels down the existing rope.
-      for (let j = 1; j < points.length; j++) {
-        const p = points[j];
-        const impulse = MathUtils.smoothstep(j / (points.length - 1), .48, 1) * Math.min(dt, 1/30);
-        p.previous.x -= side * (.96 + .27 * lane) * impulse;
-        p.previous.y += (3.35 + .23 * lane) * impulse;
-        p.previous.z -= (1.46 + .18 * lane) * impulse;
-      }
+      // No kick: the latch lets go and the lead simply drops under gravity.
       if (!cut && lead.armed && lane % 2 === 0) trip.audio?.unplug(side, lead.latch);
     }
     lead.locked = false;

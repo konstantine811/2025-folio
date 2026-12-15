@@ -89,6 +89,7 @@ const constraintIterations = 8;
 const boxCollisionPasses = 3;
 const damping = 0.91;
 const floorFriction = 0.98;
+const releasedFloorFriction = 0.35;
 const floorContactEpsilon = 0.03;
 const pinnedArcPhysicsPointCount = 10;
 const pinnedArcRenderPointCount = 30;
@@ -654,8 +655,10 @@ export function HelmetCableRopes({
       }
       const length = spool?.length ?? segmentLength;
       const recoil = spool?.recoil ?? 0;
-      // Keep the initial fall in seconds, including on high refresh displays.
-      const drag = recoil ? damping + (Math.exp(-1.8 * dt) - damping) * recoil : damping;
+      // A released dock lead keeps full damping and grips the deck, so it
+      // falls and settles where it lands instead of sliding apart.
+      const drag = damping;
+      const friction = spool ? releasedFloorFriction : floorFriction;
       if (reset) {
         const deck = floorAt(tmpAnchor.z, tmpAnchor.x);
         if (sockets) {
@@ -721,14 +724,6 @@ export function HelmetCableRopes({
         iteration < constraintIterations;
         iteration += 1
       ) {
-        // A newly ejected lead has compressive slack. Relax short folds while
-        // it pays out, before each collision pass, so it falls in a broad arc.
-        if (spool) {
-          for (let i = firstFree + 1; i < points.length - 1; i++) {
-            tmpDelta.lerpVectors(points[i - 1].current, points[i + 1].current, .5);
-            points[i].current.lerp(tmpDelta, .13);
-          }
-        }
         satisfyDistance(points[firstFree - 1], points[firstFree], firstLength, 0);
         for (let index = firstFree; index < points.length - 1; index++) {
           satisfyDistance(points[index], points[index + 1], length, .5);
@@ -745,8 +740,8 @@ export function HelmetCableRopes({
 
           if (point.current.y < floorPointY) {
             tmpDelta.subVectors(point.current, point.previous);
-            tmpDelta.x *= floorFriction;
-            tmpDelta.z *= floorFriction;
+            tmpDelta.x *= friction;
+            tmpDelta.z *= friction;
 
             point.current.y = floorPointY;
             point.previous.set(

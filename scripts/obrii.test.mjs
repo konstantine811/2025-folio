@@ -2119,6 +2119,36 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
   });
   const journey = { progress: 0, target: TOTAL, audio };
   const { leads, tether } = createCableDock(journey);
+  const { dockGeometry } = loadTS("obrii/dock-geometry.ts", { "./deck-layout": layout });
+  const crown = dockGeometry();
+  const { position, stroke, finish } = crown.attributes;
+  assert.ok(crown.index.count / 3 < 8000, "Keep the moving overhead rig in one low-poly mesh");
+  assert.equal(position.count, stroke.count);
+  assert.equal(position.count, finish.count);
+  const bores = new Set();
+  const point = new Vector3(), shift = new Vector3();
+  for (let j = 0; j < position.count; ++j) {
+    const socket = stroke.getW(j);
+    point.fromBufferAttribute(position, j);
+    shift.fromBufferAttribute(stroke, j);
+    assert.ok(point.y > 2.3 && point.y + shift.y <= layout.dockRing.ceiling + .013);
+    if (socket < 0) {
+      assert.equal(shift.lengthSq(), 0);
+      continue;
+    }
+    const { axis, port } = leads[socket];
+    const distance = shift.dot(axis);
+    assert.ok(distance >= 0 && distance <= layout.dockRing.travel + 1e-6);
+    assert.ok(shift.addScaledVector(axis, -distance).length() < 1e-6, "Sleeves slide along the plug axis");
+    // A moving centre at the back of each bore. The mating face is 28 mm below it.
+    if (point.addScaledVector(axis, -.028).distanceTo(port) < 1e-5) {
+      assert.ok(Math.abs(distance - layout.dockRing.travel) < 1e-6);
+      bores.add(socket);
+    }
+  }
+  assert.equal(bores.size, ports.length);
+  crown.dispose();
+  console.log("PASS: The overhead ring stays fixed, all eight bores match the helmet leads and retract inside the ceiling limit");
   const ropes = ports.map(() => Array.from({ length: 48 }, () => ({ current: new Vector3(), previous: new Vector3() })));
   const tick = (progress, reset = false) => {
     journey.progress = progress;
@@ -2130,7 +2160,9 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
       assert.ok(root.equals(points[0].current));
       if (state?.locked && state.catchUp === 1) {
         assert.ok(points.at(-1).current.equals(leads[i].port));
-        assert.ok(root.x * leads[i].port.x > 0, "The banks follow the orientation of the real helmet");
+        assert.ok(root.x * leads[i].port.x > 0, "The fan follows the orientation of the real helmet");
+        const tangent = new Vector3().subVectors(points.at(-1).current, points.at(-2).current).normalize();
+        assert.ok(tangent.dot(leads[i].axis) > .98, "Plugs enter their sockets axially");
         assert.ok(points.every(({ current }) => current.y > .2), "Suspended above the deck");
         assert.ok(points.slice(1).every(({ current }, j) => current.distanceTo(points[j].current) < .155));
       }
