@@ -585,6 +585,41 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts
     assert.ok(!canTargetPik(player, 0, follower), "No buttons while PIK follows");
     if (step > 120) assert.ok(canTargetPik(player, Math.PI, follower), "Turn back to interact");
   }
+  // Dead end: the pilot turns back and presses into PIK. It backs out along
+  // its own trace instead of trapping the pilot.
+  const blocker = new CompanionTrail();
+  let pz = dock.z;
+  for (let k = 0; k < 240; k++) { pz = dock.z + k / 40; blocker.follow(dock.x, pz, 1 / 60, 1, false, 0, 1); }
+  const pressAt = blocker.z + .84;
+  for (let k = 0; k < 30; k++) blocker.follow(dock.x, pressAt, 1 / 60, 1, false, 0, 0);
+  const before = pressAt - blocker.z;
+  for (let k = 0; k < 60; k++) blocker.follow(dock.x, pressAt, 1 / 60, 1, false, 0, -1);
+  assert.ok(pressAt - blocker.z > before + .6, "PIK backs off a pilot pressing into it");
+  assert.ok(Math.abs(blocker.x - dock.x) < .01, "PIK retreats along ground it already walked");
+  assert.ok(Math.abs(Math.atan2(Math.sin(blocker.yaw), Math.cos(blocker.yaw))) < .3, "PIK keeps facing the pilot while backing off");
+  for (let k = 0; k < 120; k++) blocker.follow(dock.x, pressAt, 1 / 60, 1, false, 0, 0);
+  assert.equal(blocker.yielding, 0);
+  // Alarm: PIK stops following and leads to the breaker, round the chair.
+  const { breakerPost, detour } = guide;
+  const leader = new CompanionTrail();
+  leader.x = -1.4; leader.z = -31;
+  leader.goal = breakerPost;
+  let nearest = Infinity;
+  for (let k = 0; k < 600 && !leader.arrived; k++) {
+    leader.follow(-1.4, -32.5, 1 / 60, 2);
+    nearest = Math.min(nearest, Math.hypot(leader.x, leader.z + 25.2));
+  }
+  assert.ok(leader.arrived && Math.hypot(leader.x - breakerPost.x, leader.z - breakerPost.z) < .07, "PIK reaches the breaker in an alarm");
+  assert.ok(nearest > 1.2, "PIK walks round the observation chair");
+  assert.deepEqual(detour({ x: 3, z: -30 }, breakerPost), breakerPost, "Straight when the chair is not in the way");
+  for (let k = 0; k < 60; k++) leader.follow(-1.4, -32.5, 1 / 60, 2);
+  assert.ok(leader.arrived, "PIK stays at the breaker");
+  const facing = Math.atan2(-1.4 - leader.x, -32.5 - leader.z);
+  assert.ok(Math.abs(Math.atan2(Math.sin(facing - leader.yaw), Math.cos(facing - leader.yaw))) < .2, "PIK waits facing the pilot");
+  const bridge = new CompanionTrail();
+  bridge.goal = breakerPost;
+  for (let k = 0; k < 120; k++) bridge.follow(dock.x, dock.z + k / 60, 1 / 60, 2);
+  assert.ok(bridge.z < -41 && !bridge.arrived, "On the bridge PIK keeps following, never cuts through the bulkhead");
   console.log("PASS: PIK prompts require proximity and pilot facing, with a stable edge during turns");
 }
 {

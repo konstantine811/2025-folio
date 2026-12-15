@@ -11,7 +11,7 @@ import {
   createJumpImpulse,
   createMovementVelocity,
 } from "@/components/common/game-controller/utils/physics";
-import { usePlayerPositionStore } from "@/components/page-partials/pages/experimental/three-scenes/character-controller/physics-world/usePlayerPositionStore";
+import { playerIntent, usePlayerPositionStore } from "@/components/page-partials/pages/experimental/three-scenes/character-controller/physics-world/usePlayerPositionStore";
 import { CharacterControllerState } from "./store/character-controller-store";
 import { EntityType } from "./ecs";
 import { recoverBelowFloor } from "./physics/ground-support";
@@ -429,7 +429,10 @@ export function useCharacterControllerPhysics({
      * 3) Camera-relative movement
      */
     const pivotAngle = getPivotMovingDirection(forward, backward, leftward, rightward, pivot);
+    playerIntent.x = playerIntent.z = 0;
     if (guided) {
+      const pace = Math.hypot(guided.vx, guided.vz);
+      if (pace > 0) { playerIntent.x = guided.vx / pace; playerIntent.z = guided.vz / pace; }
       turningInPlaceRef.current = false;
       const angle = guided.facing - currentRotation.current;
       targetRotation.current = currentRotation.current + Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -484,6 +487,7 @@ export function useCharacterControllerPhysics({
       const wallRay = braking ? null : cast(pos, { x: dirX, y: 0, z: dirZ }, capsuleRadius * 1.2);
       const wallHit = !!wallRay && !isWalkable(wallRay);
 
+      playerIntent.x = dirX; playerIntent.z = dirZ;
       const velocity = wallHit
         ? createMovementVelocity(0, 0, 0, linvel.y)
         : createMovementVelocity(dirX, dirZ, speed, linvel.y);

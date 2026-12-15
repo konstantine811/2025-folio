@@ -5,13 +5,13 @@ import { useEffect, useMemo, useRef } from "react";
 import { MathUtils, type Group, type MeshStandardMaterial, type SkinnedMesh, type Vector3 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { starterHubCollision } from "../../games/starter-hub/starter-hub-collision";
-import { usePlayerPositionStore } from "../../character-controller/physics-world/usePlayerPositionStore";
+import { playerIntent, usePlayerPositionStore } from "../../character-controller/physics-world/usePlayerPositionStore";
 import type { DeckCableWorld } from "./cable-colliders";
 import type { PikLink } from "./pik-dialogue";
-import { shipPulse } from "./ship-life";
+import { shipPulse, useShipLife } from "./ship-life";
 import { windowShot } from "./ship-view";
 import { contactMap } from "./contact-map";
-import { CompanionTrail, companionBody, dock } from "./expedition";
+import { breakerPost, CompanionTrail, companionBody, dock } from "./expedition";
 
 function prepare(source: Group) {
   const model = clone(source);
@@ -19,14 +19,15 @@ function prepare(source: Group) {
   const material = (body.material as MeshStandardMaterial).clone();
   body.material = material;
   body.userData.camExcludeCollision = true;
-  const power = { value: 0 }, blink = { value: 1 }, speech = { value: 0 };
+  const power = { value: 0 }, blink = { value: 1 }, speech = { value: 0 }, alert = { value: 0 };
   // The top half of the atlas contains the same glass with and without
   // phosphors. Only display fragments read a second texel during a blink.
   material.onBeforeCompile = shader => {
     shader.uniforms.power = power;
     shader.uniforms.blink = blink;
     shader.uniforms.speech = speech;
-    shader.fragmentShader = "uniform float power, blink, speech;\n" + shader.fragmentShader.replace(
+    shader.uniforms.alert = alert;
+    shader.fragmentShader = "uniform float power, blink, speech, alert;\n" + shader.fragmentShader.replace(
       "#include <opaque_fragment>",
       `if (vMapUv.y < .375 && vMapUv.x > .5) {
         vec2 p = (vMapUv * 1024. - vec2(516., 4.)) / vec2(504., 376.);
@@ -47,6 +48,8 @@ function prepare(source: Group) {
         }
         float standby = (1. - power) * (1. - smoothstep(.038, .046, length((p - vec2(.5,.79)) * vec2(1.,7.))));
         outgoingLight = glass * (.7 + 1.08 * power + .26 * speech) + vec3(.08,.28,.98) * standby;
+        // Alarm: the visor phosphors run red.
+        outgoingLight = mix(outgoingLight, vec3(1., .16, .08) * (.35 + 1.6 * dot(outgoingLight, vec3(.3, .55, .15))), alert * power);
       }
       #include <opaque_fragment>`,
     );
@@ -55,7 +58,7 @@ function prepare(source: Group) {
   const legs = ["L", "R"].map(s => ({
     arm: bone("Arm" + s), hip: bone("Hip" + s), knee: bone("Knee" + s), foot: bone("Foot" + s),
   }));
-  return { model, body, legs, frame: bone("Frame"), head: bone("Visor"), power, blink, speech, material, patch: contactMap() };
+  return { model, body, legs, frame: bone("Frame"), head: bone("Visor"), power, blink, speech, alert, material, patch: contactMap() };
 }
 
 export function Companion({ player, cableWorld, online, link, hatchClosed }: {
@@ -65,7 +68,7 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
   const rig = useMemo(() => prepare(source.scene), [source]);
   const root = useRef<Group>(null);
   const body = useRef<RapierRigidBody>(null);
-  const motion = useMemo(() => ({ path: new CompanionTrail(), time: 0, poseTime: 0 }), []);
+  const motion = useMemo(() => ({ path: new CompanionTrail(), time: 0, poseTime: 0, point: 0 }), []);
   useEffect(() => () => {
     rig.material.dispose();
     rig.patch.dispose();
@@ -85,7 +88,9 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     }
     const pilot = usePlayerPositionStore.getState().position ?? player;
     motion.time += world.timestep;
-    motion.path.follow(pilot.x, pilot.z, world.timestep, motion.time, hatchClosed);
+    // An alarm switches PIK from following to leading the pilot to the breaker.
+    motion.path.goal = useShipLife.getState().alarm ? breakerPost : undefined;
+    motion.path.follow(pilot.x, pilot.z, world.timestep, motion.time, hatchClosed, playerIntent.x, playerIntent.z);
     body.current.setNextKinematicTranslation(motion.path);
   });
 
@@ -118,6 +123,19 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
       leg.foot.rotation.x = -leg.hip.rotation.x - leg.knee.rotation.x - rig.frame.rotation.x;
       leg.arm.rotation.x = walk * .46 * Math.sin(swing) - .075;
       leg.arm.rotation.z = (i ? -1 : 1) * (.075 + .07 * walk + .035 * Math.sin(t * 3));
+    }
+    // Alarm: the visor pulses red; at the breaker PIK points at the panel.
+    const alarm = online && useShipLife.getState().alarm;
+    rig.alert.value = alarm ? .55 + .45 * Math.sin(performance.now() / 1000 * 6.3) : Math.max(0, rig.alert.value - delta * 2);
+    motion.point += ((alarm && path.arrived ? 1 : 0) - motion.point) * (1 - Math.exp(-6 * delta));
+    if (motion.point > .001 && shipPulse.breaker) {
+      // The arm on the panel's side lifts towards it; the visor glances over.
+      const toPanel = Math.atan2(shipPulse.breaker.x - path.x, shipPulse.breaker.z - path.z) - path.yaw;
+      const side = Math.sin(toPanel) > 0 ? 0 : 1;
+      const arm = rig.legs[side].arm;
+      arm.rotation.x += motion.point * (-1.25 - .08 * Math.sin(t * 5));
+      arm.rotation.z += motion.point * (side ? -1 : 1) * .35;
+      rig.head.rotation.y = MathUtils.lerp(rig.head.rotation.y, MathUtils.clamp(Math.atan2(Math.sin(toPanel), Math.cos(toPanel)), -.8, .8), motion.point * (.5 + .5 * Math.sin(t * 1.3)));
     }
     // pik.dance() from the bridge terminal: bounce, sway and wave both arms.
     const party = online ? Math.max(0, Math.min(1, shipPulse.danceUntil - performance.now() / 1000, (performance.now() / 1000 - shipPulse.danceUntil + 6) * 3)) : 0;

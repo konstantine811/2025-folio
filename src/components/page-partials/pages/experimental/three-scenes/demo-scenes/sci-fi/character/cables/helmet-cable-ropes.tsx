@@ -96,8 +96,9 @@ const releasedFloorFriction = 0.8;
 // chord as a share of their length along the cable, stiffness]. The longer
 // spans stop the slack piling into tight curls; it lies in broad bends.
 const releasedBends = [[2, .985, 1], [4, .95, .85], [8, .88, .65], [16, .76, .5], [28, .62, .35]] as const;
-// Heavy leads lose their swing quickly in the air.
-const releasedDamping = 0.88;
+// Long-span stiffness only acts on links resting on the deck, and only in
+// the deck plane: in the air it would prop the hanging drop up off the floor.
+const releasedDeckSpan = 8;
 const floorContactEpsilon = 0.03;
 const pinnedArcPhysicsPointCount = 10;
 const pinnedArcRenderPointCount = 30;
@@ -669,7 +670,7 @@ export function HelmetCableRopes({
       const recoil = spool?.recoil ?? 0;
       // A released dock lead keeps full damping and grips the deck, so it
       // falls and settles where it lands instead of sliding apart.
-      const drag = heavy ? releasedDamping : damping;
+      const drag = damping;
       const friction = heavy ? releasedFloorFriction : floorFriction;
       if (reset) {
         const deck = floorAt(tmpAnchor.z, tmpAnchor.x);
@@ -731,6 +732,14 @@ export function HelmetCableRopes({
       }
       if (sockets) swayCableExit(points[firstFree], anchorWorldMatrix, lane, socketSpread, clock.elapsedTime, dt);
 
+      const grounded = heavy ? (rope.grounded ??= []) : undefined;
+      if (grounded) {
+        grounded.length = points.length;
+        for (let index = 0; index < points.length; index++) {
+          const { current } = points[index];
+          grounded[index] = current.y <= floorAt(current.z, current.x) + cableRadius + 2 * floorContactEpsilon;
+        }
+      }
       for (
         let iteration = 0;
         iteration < constraintIterations;
@@ -743,14 +752,17 @@ export function HelmetCableRopes({
         // Released dock leads are stiff cable, not cloth.
         // Alternate the sweep direction so the solve cannot bias every lead
         // into curling the same way.
-        if (heavy) {
+        if (grounded) {
           const backward = iteration % 2 === 1;
           for (const [step, straightness, stiffness] of releasedBends) {
             const span = step * length * straightness;
+            const flat = step >= releasedDeckSpan;
             for (let k = firstFree; k < points.length - step; k++) {
               const index = backward ? points.length - step - 1 - (k - firstFree) : k;
+              if (flat && !(grounded[index] && grounded[index + step])) continue;
               const a = points[index].current, b = points[index + step].current;
               tmpDelta.subVectors(b, a);
+              if (flat) tmpDelta.y = 0;
               const distance = tmpDelta.length();
               if (distance === 0 || distance >= span) continue;
               const push = (distance - span) / distance * .5 * stiffness;

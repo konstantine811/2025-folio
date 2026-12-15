@@ -12,6 +12,8 @@ export type RopeState = {
   previousAnchor: Vector3;
   /** Let go by a dock: lies as heavy, stiff cable until it is picked up again. */
   loose?: boolean;
+  /** Links resting on the deck this frame (heavy leads only). */
+  grounded?: boolean[];
 };
 
 // Owned by the mode switcher so remounting the model preserves Verlet history.

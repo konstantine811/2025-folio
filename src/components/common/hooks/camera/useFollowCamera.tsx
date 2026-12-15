@@ -30,6 +30,19 @@ interface Props {
 
 let isMouseDown = false;
 
+// Browsers report the first mousemove after entering pointer lock relative to
+// the cursor's old on-screen position, so it can carry hundreds of pixels and
+// fling the camera to its pitch limit. Ignore movement for a moment after the
+// lock starts, and drop single-event spikes no hand produces.
+const LOCK_SETTLE_MS = 120;
+const MAX_LOOK_STEP_PX = 250;
+let lockedAt = -Infinity;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement) lockedAt = performance.now();
+  });
+}
+
 const useFollowCamera = ({
   disableFollowCam = false,
   disableFollowCamPos = null,
@@ -94,6 +107,8 @@ const useFollowCamera = ({
   // Mouse move event
   const onDocumentMouseMove = useCallback(
     (e: MouseEvent) => {
+      if (document.pointerLockElement && (performance.now() - lockedAt < LOCK_SETTLE_MS
+        || Math.abs(e.movementX) > MAX_LOOK_STEP_PX || Math.abs(e.movementY) > MAX_LOOK_STEP_PX)) return false;
       if (document.pointerLockElement || isMouseDown) {
         pivot.rotation.y -= e.movementX * 0.002 * camMoveSpeed;
         const vy = followCam.rotation.x + e.movementY * 0.002 * camMoveSpeed;

@@ -209,6 +209,8 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   // The pilot waits at the portal desk for the visitor's ENTER: Pik says so until it is pressed.
   const launch = useShipLife(s => s.launch);
   const launching = !!launch;
+  // An alarm keeps Pik on the job until the breaker is reset.
+  const alarm = useShipLife(s => s.alarm);
   useEffect(() => {
     if (!latest) return;
     setAside(latest.cue);
@@ -294,7 +296,7 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
 
   return <>
     {state.online && (state.terminal !== "approach" || launching)
-      && <PikSpeech link={link} hold={launching} cue={launch ? (launch.command.startsWith("retune") ? "retune" : "launch") : story ?? aside ?? hint} />}
+      && <PikSpeech link={link} hold={launching || alarm} cue={launch ? (launch.command.startsWith("retune") ? "retune" : "launch") : alarm ? "alarm" : story ?? aside ?? hint} />}
     <ShipHud trip={trip} canvas={canvas} state={state} update={update}
       taken={targets.filter(t => actionAt(state, t) && actionAt(state, t) !== "choose").length}
       blocked={!!state.terminal || questions || (!targets.length && !!nearby.note && !!trip.album)} />
