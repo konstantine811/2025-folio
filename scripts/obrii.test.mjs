@@ -135,7 +135,7 @@ let coreBytes = 0, audioBytes = 0;
 for (const [cue, duration] of Object.entries({
   hull: 12, steps: 10 * .36, hologram: 1.32, scan: 1.45, engine: 10, vent: 5.48,
   drive: 9, terminal: 6.48, rift: 10, arc: .91, tuner: 1.84,
-  "pik-steps": 1, "pik-servo": 1,
+  "pik-steps": 1, "pik-servo": 1, unplug: .66,
 })) {
   const file = read("public/sound/obrii/" + cue + ".flac");
   assert.equal(file.toString("ascii", 0, 4), "fLaC");
@@ -1402,7 +1402,7 @@ let stops;
     const start = new Vector3(x,0,z).applyQuaternion(terminal.turn).add(terminal.desk);
     let ready = false;
     const motion = new terminal.ConsoleMotion(event => { ready = event === "ready"; });
-    for (let i=0;i<540;i++) {
+    for (let i=0;i<720;i++) {
       const move = motion.drive(start, terminal.yaw, true, 1/60);
       start.x += move.vx/60;
       start.z += move.vz/60;
@@ -1591,6 +1591,11 @@ assert.equal(new Set(stops.map(s => s.module.kind)).size, 6);
   });
   const ship = createDeckCableWorld();
   const closed = createDeckCableWorld(true);
+  for (const { position: [x, y, z], half } of layout.dockSupports) {
+    const end = new Vector3(x, y, z);
+    ship.constrain(new Vector3(x, y - 1, z), end);
+    assert.ok(end.y < y - half[1] - CABLE_RADIUS, "The ceiling dock stops loose ends");
+  }
   {
     const { position: [x,y,z], half } = layout.receiverMount;
     const end = new Vector3(x,y,z);
@@ -2095,6 +2100,65 @@ assert.ok(raisedPort.y - seatedPort.y > 0.2, "The socket follows the head when s
 assert.ok(head.worldToLocal(raisedPort).distanceTo(ports[0].position) < 1e-6, "Cable socket in head space");
 assert.ok(end.y - start.y > 0.36, "Pilot rises from the chair");
 assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing and walking");
+{
+  const sockets = loadTS("sci-fi/character/cables/cable-socket.ts");
+  const { createCableDock, plugGeometry } = loadTS("obrii/cable-dock.ts", {
+    "./deck-layout": layout, "./journey": { LIFT },
+    "../sci-fi/character/cables/cable-socket": sockets,
+  });
+  const plug = plugGeometry();
+  assert.equal(plug.attributes.color.count, plug.attributes.position.count);
+  const cues = [];
+  const audio = Object.assign(Object.create(DeckAudio.prototype), {
+    ready: true, ctx: { state: "running" }, clips: new Map([["unplug", { duration: .66 }]]),
+    play(buffer, gain, pan, rate, delay, offset, length, to) {
+      assert.ok(gain > 0 && rate > 0 && length >= .24 && offset + length <= buffer.duration);
+      assert.ok(Math.abs(to) < Math.abs(pan) && !delay);
+      cues.push(Math.sign(pan));
+    },
+  });
+  const journey = { progress: 0, target: TOTAL, audio };
+  const { leads, tether } = createCableDock(journey);
+  const ropes = ports.map(() => Array.from({ length: 48 }, () => ({ current: new Vector3(), previous: new Vector3() })));
+  const tick = (progress, reset = false) => {
+    journey.progress = progress;
+    return ropes.map((points, i) => {
+      const root = ports[i].getWorldPosition(new Vector3());
+      root.z -= SEAT + Math.max(0, progress - LIFT);
+      points[0].current.copy(root);
+      const state = tether(i, points, reset, 1 / 60, .13);
+      assert.ok(root.equals(points[0].current));
+      if (state?.locked && state.catchUp === 1) {
+        assert.ok(points.at(-1).current.equals(leads[i].port));
+        assert.ok(root.x * leads[i].port.x > 0, "The banks follow the orientation of the real helmet");
+        assert.ok(points.every(({ current }) => current.y > .2), "Suspended above the deck");
+        assert.ok(points.slice(1).every(({ current }, j) => current.distanceTo(points[j].current) < .155));
+      }
+      return state;
+    });
+  };
+  for (let i = 0; i <= 50; i++) {
+    mixer.setTime(stand.getClip().duration * i / 50);
+    assert.ok(tick(LIFT * i / 50, i === 0).every(state => state.locked));
+  }
+  assert.equal(cues.length, 0);
+  for (let i = 1; i <= 75; i++) tick(LIFT + i / 100);
+  assert.deepEqual(cues, [1, -1, 1, -1]);
+  assert.ok(ropes.every(rope => rope.at(-1).previous.y > rope.at(-1).current.y), "Downward release velocity");
+  for (let i = 0; i < 100; i++) tick(LIFT + .75);
+  assert.ok(tick(LIFT + .75).every(state => !state), "Free Verlet ropes after settling");
+  for (let i = 74; i >= 0; i--) tick(LIFT + i / 100);
+  assert.ok(leads.every(lead => lead.locked && lead.catchUp === 1));
+  tick(TOTAL, true);
+  tick(0, true);
+  assert.equal(cues.length, 4, "Rewind and chapter jumps are silent");
+  for (let i = 0; i <= 38; i++) tick(LIFT + i / 50);
+  assert.equal(cues.length, 8, "A new walk rearms the four latches");
+  audio.ctx.state = "suspended";
+  audio.unplug(1, 0);
+  assert.equal(cues.length, 8);
+  console.log("PASS: Helmet stays docked through StandUp, four stereo releases, rewind and silent seeks");
+}
 stand.stop();
 // Check the planted ankle on the actual skeleton throughout the last step.
 const walk = mixer.clipAction(clips.get("SadWalking")).play();
@@ -2275,7 +2339,7 @@ console.log("PASS: Textured pilot, matching neck normals and continuous seam whi
     scene.rotation.y = Math.PI;
     mixer.setTime(.02*fps);
     let strokes = 0;
-    for (let frame=0; frame < fps*10; frame++) {
+    for (let frame=0; frame < fps*13; frame++) {
       const step = motion.drive(scene.position, scene.rotation.y, true, dt);
       if (!step) break;
       scene.position.x += dt * step.vx;
@@ -2303,7 +2367,7 @@ console.log("PASS: Textured pilot, matching neck normals and continuous seam whi
       }
       hands.restore();
       assert.ok(base.equals(neck.quaternion), "Mixer restores neck on each step");
-      if (events[0] === "ready" && motion.time > 2.95) motion.leaving = true;
+      if (events[0] === "ready" && motion.time > terminal.openAt + .53) motion.leaving = true;
     }
     assert.equal(strokes,sequence.length);
     assert.deepEqual(events,["ready","done"]);

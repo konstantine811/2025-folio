@@ -1,14 +1,14 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import {
-  BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4,
+  BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, MathUtils, Matrix4,
   MeshBasicMaterial, SRGBColorSpace,
 } from "three";
 import { destinations } from "./expedition";
 import { workstations } from "./deck-layout";
 import { drawInsignia } from "./insignia";
 import { deckTheme } from "./palette";
-import { desk, homeRow, keyDepth, keyPitch, keyTop, keyZ, sequence, yaw, type ConsoleMotion } from "./console-motion";
+import { desk, homeRow, keyDepth, keyPitch, keyTop, keyZ, runAt, sequence, yaw, type ConsoleMotion } from "./console-motion";
 import type { Journey } from "./journey";
 
 function panel(w: number, h: number) {
@@ -99,33 +99,177 @@ function keyboard() {
   return { geometry, material, texture, press, bank };
 }
 
-// The eight stations on the dial latch to the very same key presses as
-// the keyboard. Redraw only on an input or a change of destination.
-function display({ texture, c }: ReturnType<typeof panel>, typed: number, route: number | "off") {
-  const online = typeof route === "number";
-  const white = "#f0f1eb", muted = "#9daab1", line = "#465359";
-  const tint = online ? "#b3e5d8" : "#f7c897";
-  const count = online ? sequence.length : typed;
+// The component the pilot types, then runs with ENTER. Power-on writes the
+// portal from scratch; a later visit writes the retune hook for a new channel.
+type Mode = "power" | "retune";
+const programs: Record<Mode, { file: string; code: string[]; output: string[] }> = {
+  power: {
+    file: "open-portal.tsx",
+    code: [
+      'import { useEffect } from "react";',
+      'import { usePortal } from "@obrii/rift";',
+      "",
+      "export function OpenPortal() {",
+      "  const rift = usePortal({ deck: 3 });",
+      "  useEffect(() => {",
+      "    rift.charge(1.21);",
+      "    return rift.open();",
+      "  }, [rift]);",
+      "  return null;",
+      "}",
+      "",
+      "mount(<OpenPortal />);",
+    ],
+    output: ["rift.charge(1.21)   1.21 ГВт", "✓ ПОРТАЛ ВІДКРИТО  ·  ОБЕРИ СВІТ"],
+  },
+  retune: {
+    file: "retune.tsx",
+    code: [
+      'import { useCallback } from "react";',
+      'import { usePortal } from "@obrii/rift";',
+      "",
+      "export function useRetune() {",
+      "  const rift = usePortal({ deck: 3 });",
+      "  return useCallback((channel: number) => {",
+      "    rift.release();",
+      "    rift.align(rift.channels[channel]);",
+      "  }, [rift]);",
+      "}",
+      "",
+      "const retune = useRetune();",
+      "retune(next);",
+    ],
+    output: ["rift.release()   канал вільний", "✓ КІЛЬЦЕ ГОТОВЕ  ·  ОБЕРИ СВІТ"],
+  },
+};
+
+const syntax = {
+  keyword: "#c9a8ff", call: "#8cc8ff", string: "#b4e2a0", number: "#f4b183",
+  tag: "#7fe0d6", plain: "#e6e9e2", punctuation: "#8d9aa1",
+};
+const keywords = new Set(["import", "from", "export", "function", "const", "return", "null", "number"]);
+const token = /(\s+)|("[^"]*")|(\d+(?:\.\d+)?)|(<\/?[A-Z][\w]*|\/>)|([A-Za-z_$][\w$]*)|(.)/g;
+
+// Split each line into coloured runs once; typing only slices them.
+function highlight(line: string) {
+  const runs: { text: string; color: string }[] = [];
+  for (const m of line.matchAll(token)) {
+    const [text, space, string, number, tag, word] = m;
+    const next = line[m.index + text.length];
+    const color = space ? syntax.plain : string ? syntax.string : number ? syntax.number : tag ? syntax.tag
+      : word ? keywords.has(word) ? syntax.keyword : next === "(" || /^use[A-Z]/.test(word) ? syntax.call : syntax.plain
+      : syntax.punctuation;
+    runs.push({ text, color });
+  }
+  return runs;
+}
+const sources = Object.fromEntries(Object.entries(programs).map(([mode, { code }]) => [mode, {
+  lines: code.map(highlight),
+  total: code.reduce((sum, line) => sum + line.length + 1, 0),
+}])) as Record<Mode, { lines: ReturnType<typeof highlight>[]; total: number }>;
+
+const SCALE = 1.5; // canvas pixels per layout unit, for legible code in the close shot
+const SEGMENTS = 8;
+const white = "#f0f1eb", muted = "#9daab1", line = "#465359", amber = "#f7c897", mint = "#b3e5d8";
+const firstStroke = sequence[0].at, lastLetter = sequence[sequence.length - 2].at;
+
+function frame(c: CanvasRenderingContext2D) {
+  c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   const gradient = c.createLinearGradient(0,0,0,296);
   gradient.addColorStop(0,"#1b2227");
   gradient.addColorStop(1,"#080c10");
   c.fillStyle = gradient;
   c.fillRect(0,0,512,296);
-  const text = (s: string, x: number, y: number, px: number, color: string, max = 249) => {
-    c.fillStyle = color;
-    c.font = 'bold ' + px + 'px "JetBrains Mono", monospace';
-    c.fillText(s,x,y,max);
-  };
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+}
+
+function text(c: CanvasRenderingContext2D, s: string, x: number, y: number, px: number, color: string, max = 249) {
+  c.fillStyle = color;
+  c.font = 'bold ' + px + 'px "JetBrains Mono", monospace';
+  c.fillText(s,x,y,max);
+}
+
+function scanlines(c: CanvasRenderingContext2D) {
+  c.fillStyle = "#05070836";
+  for (let y=0;y<296;y+=4) c.fillRect(0,y,512,1);
+}
+
+/** Code editor: `chars` typed so far, `shown` output lines after ENTER. */
+function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: number, shown: number, cursor: boolean) {
+  const { file, output } = programs[mode];
+  const { lines, total } = sources[mode];
+  const running = shown > 0, done = shown >= output.length;
+  frame(c);
   drawInsignia(c,20,13,40,white,deckTheme.primary);
-  text("ОБРІЙ  /  03",73,35,18,white);
-  text(online ? "КАНАЛ  0" + (route+1) : "ДОСТУП",377,35,18,tint);
+  text(c,"ОБРІЙ  /  03",73,35,18,white);
+  c.fillStyle = "#26323a";
+  c.fillRect(250,18,160,24);
+  c.fillStyle = mode === "power" ? amber : mint;
+  c.fillRect(258,27,6,6);
+  text(c,file,270,35,13,white,136);
+  text(c,done ? "ОНЛАЙН" : running ? "▶ RUN" : "НАБІР",418,35,16,done ? mint : amber,80);
+  c.fillStyle = line;
+  c.fillRect(22,53,468,1);
+  c.fillRect(22,241,468,1);
+
+  const top = 70, step = 12.6, x0 = 50;
+  c.font = 'bold 11.5px "JetBrains Mono", monospace';
+  const advance = c.measureText("M").width;
+  let left = chars, cx = x0, cy = top;
+  for (let row = 0; row < lines.length && left >= 0; row++) {
+    cy = top + row * step;
+    c.fillStyle = "#53626a";
+    c.textAlign = "right";
+    c.fillText(String(row + 1), 40, cy);
+    c.textAlign = "left";
+    cx = x0;
+    for (const run of lines[row]) {
+      if (left <= 0) break;
+      const piece = run.text.slice(0, left);
+      c.fillStyle = run.color;
+      c.fillText(piece, cx, cy);
+      cx += piece.length * advance;
+      left -= piece.length;
+    }
+    if (left > 0) left--; // the newline
+    else break;
+  }
+  if (cursor) {
+    c.fillStyle = mode === "power" ? amber : mint;
+    c.fillRect(cx + 1, cy - 9.5, 6.5, 12);
+  }
+
+  if (!running) {
+    const progress = Math.round(100 * chars / total);
+    text(c,"З’ЄДНАННЯ  /  НАБІР КОДУ  " + progress + "%",22,274,15,amber,300);
+    c.fillStyle = muted;
+    for (let i=0;i<=30;i++) c.fillRect(308+i*6,261,1.5,i%5 ? 6 : 12);
+    c.fillStyle = amber;
+    c.fillRect(308,281,180 * chars / total,3);
+  } else {
+    output.slice(0, shown).forEach((s, i) => {
+      text(c,(i === output.length - 1 ? "" : "› ") + s,22,262 + i * 19,13,i === output.length - 1 ? mint : muted,468);
+    });
+  }
+  scanlines(c);
+  texture.needsUpdate = true;
+}
+
+// The eight stations on the dial. Redraw only on a change of destination.
+function routeView({ texture, c }: ReturnType<typeof panel>, route: number) {
+  const tint = mint;
+  frame(c);
+  drawInsignia(c,20,13,40,white,deckTheme.primary);
+  text(c,"ОБРІЙ  /  03",73,35,18,white);
+  text(c,"КАНАЛ  0" + (route+1),377,35,18,tint);
   c.fillStyle = line;
   c.fillRect(22,53,468,1);
   c.fillRect(22,241,468,1);
 
   c.save();
   c.translate(119,147);
-  const step = Math.PI * 2 / sequence.length;
+  const step = Math.PI * 2 / SEGMENTS;
   c.strokeStyle = line;
   for (const r of [38,56,71,86]) {
     c.beginPath(); c.arc(0,0,r,0,2*Math.PI); c.stroke();
@@ -136,15 +280,15 @@ function display({ texture, c }: ReturnType<typeof panel>, typed: number, route:
     c.fillRect(-.65,-85,1.3,major ? 10 : 4);
     c.rotate(step/8);
   }
-  for (let i=0;i<sequence.length;i++) {
+  for (let i=0;i<SEGMENTS;i++) {
     c.beginPath();
     c.arc(0,0,64,-Math.PI/2+.046,-Math.PI/2+step-.046);
     c.lineWidth = 6;
-    c.strokeStyle = i<count ? tint : line;
+    c.strokeStyle = tint;
     c.stroke();
     c.rotate(step);
   }
-  c.rotate((online ? route+1 : count) * step - .4);
+  c.rotate((route+1) * step - .4);
   c.lineWidth = 1.6;
   c.strokeStyle = tint;
   c.beginPath(); c.ellipse(0,0,55,17,0,0,2*Math.PI); c.stroke();
@@ -152,18 +296,16 @@ function display({ texture, c }: ReturnType<typeof panel>, typed: number, route:
   c.restore();
   drawInsignia(c,87,122,67,white,deckTheme.primary);
 
-  text(online ? "ПРИЗНАЧЕННЯ" : "КОД СИНХРОНІЗАЦІЇ",232,103,16,muted);
-  const code = sequence.map((s,i) => (i === 4 ? " " : "") + (i < typed ? s.label : "_")).join("");
-  text(online ? destinations[route].title.toUpperCase() : code,232,159,39,white,258);
-  for (let i=0;i<sequence.length;i++) {
-    c.fillStyle = i<count ? tint : line;
+  text(c,"ПРИЗНАЧЕННЯ",232,103,16,muted);
+  text(c,destinations[route].title.toUpperCase(),232,159,39,white,258);
+  for (let i=0;i<SEGMENTS;i++) {
+    c.fillStyle = tint;
     c.fillRect(232+33*i,194,26,5);
   }
-  text(online ? "СИГНАЛ СТАБІЛЬНИЙ" : "З’ЄДНАННЯ  /  " + typed + " З " + sequence.length,22,274,16,tint);
+  text(c,"СИГНАЛ СТАБІЛЬНИЙ",22,274,16,tint);
   c.fillStyle = muted;
   for (let i=0;i<=30;i++) c.fillRect(308+i*6,261,1.5,i%5 ? 6 : 12);
-  c.fillStyle = "#05070836";
-  for (let y=0;y<296;y+=4) c.fillRect(0,y,512,1);
+  scanlines(c);
   texture.needsUpdate = true;
 }
 
@@ -171,8 +313,11 @@ export function PortalConsole({ motion, route, trip }: {
   motion?: ConsoleMotion; route: number | "off"; trip: Journey;
 }) {
   const keys = useMemo(keyboard, []);
-  const screen = useMemo(() => panel(512,296), []);
-  const previous = useRef({ typed: -1, route: -1 as number | "off", pressed: "" });
+  const screen = useMemo(() => panel(512 * SCALE, 296 * SCALE), []);
+  const previous = useRef({
+    typed: -1, view: "", pressed: "",
+    motion: undefined as ConsoleMotion | undefined, mode: "power" as Mode, ran: false,
+  });
   useEffect(() => () => {
     keys.texture.dispose();
     keys.material.dispose();
@@ -183,6 +328,13 @@ export function PortalConsole({ motion, route, trip }: {
   }, [keys, screen]);
   useFrame(() => {
     const last = previous.current;
+    if (last.motion !== motion) {
+      // Decide once per visit: the committed route changes while the pilot leaves.
+      last.motion = motion;
+      last.mode = route === "off" ? "power" : "retune";
+      last.ran = false;
+      last.typed = -1;
+    }
     const typed = motion?.typed ?? 0;
     const next = sequence[typed];
     const active = motion && next && next.at - motion.time < .074 ? next : sequence[typed - 1];
@@ -191,12 +343,28 @@ export function PortalConsole({ motion, route, trip }: {
     if (last.pressed && last.pressed !== label) keys.press(last.pressed, 0);
     if (label) keys.press(label, depth);
     last.pressed = label;
-    const screenRoute = motion && !motion.opened ? "off" : route;
-    if (last.typed === typed && last.route === screenRoute) return;
-    if (typed > last.typed && typed) trip.audio?.keystroke(typed - 1);
-    display(screen, typed, screenRoute);
+    if (motion && typed > last.typed && typed && last.typed >= 0) trip.audio?.keystroke(typed - 1);
     last.typed = typed;
-    last.route = screenRoute;
+
+    let view: string;
+    if (motion && (!motion.opened || route === "off")) {
+      const t = motion.time;
+      const progress = MathUtils.clamp((t - firstStroke + .06) / (lastLetter - firstStroke + .06), 0, 1);
+      const chars = Math.round(progress * sources[last.mode].total);
+      const shown = t < runAt + .12 ? 0 : t < runAt + .5 ? 1 : 2;
+      if (shown && !last.ran) {
+        last.ran = true;
+        if (last.mode === "power") trip.audio?.ignite();
+      }
+      // Solid while keys are moving, blinking while it waits or runs.
+      const cursor = (t > firstStroke - .1 && t < lastLetter + .2) || Math.floor(t * 2.6) % 2 === 0;
+      view = `${last.mode}|${chars}|${shown}|${cursor}`;
+      if (view !== last.view) editor(screen, last.mode, chars, shown, cursor);
+    } else {
+      view = String(route);
+      if (view !== last.view && route !== "off") routeView(screen, route);
+    }
+    last.view = view;
   });
   return <>
     <primitive object={keys.bank} />

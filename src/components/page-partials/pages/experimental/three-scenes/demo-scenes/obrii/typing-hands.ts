@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import { rotateBoneWorld } from "../../character-controller/character-animation/ik-utils";
-import { desk, keyDepth, keyTop, keyZ, sequence, turn } from "./console-motion";
+import { desk, keyDepth, keyTop, keyZ, openAt, sequence, turn } from "./console-motion";
 import { ArmIK } from "./reader-arm";
 
 const ease = MathUtils.smootherstep;
@@ -59,7 +59,7 @@ export class TypingHands {
     for (const { bone, base } of this.saved) base.copy(bone.quaternion);
     this.applied = true;
     rotateBoneWorld(this.spine, this.rotation.setFromAxisAngle(forward, .44 * lift));
-    const glance = .14 - .37 * ease(t, 1.81, 2.41) + .018 * Math.sin(6 * t);
+    const glance = .14 - .37 * ease(t, openAt - .61, openAt - .01) + .018 * Math.sin(6 * t);
     rotateBoneWorld(this.neck, this.rotation.setFromAxisAngle(forward, glance * lift));
     for (const h of this.arms) {
       // Shift the wrist between strikes, keeping the active fingertip over

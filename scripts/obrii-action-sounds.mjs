@@ -332,12 +332,46 @@ function jump() {
   save("jump", master(lift, .063, .052), master(impact, .093, .08));
 }
 
+// A spring-loaded double contact in a hollow metal rail. Each half has
+// a different jaw spacing, shell resonance and pressure release.
+function unplug() {
+  const jaws = [1, .84].map((pitch, index) => {
+    const duration = index ? .42 : .24;
+    const noise = render(duration, () => random() * 2 - 1);
+    const teeth = band(noise, 2850 * pitch, 1.9);
+    const valve = band(noise, 1860 * pitch, .83);
+    const body = band(noise, 325 * pitch, 1.4);
+    const air = lowpass(noise, 710);
+    const dry = render(duration, (t, i) => {
+      let value = 0;
+      for (const [at, weight] of [[.005, .76], [.021 + .009 * index, 1], [.062, .26], [.104, .1]]) {
+        const u = t - at;
+        if (u < 0) continue;
+        const p = tau * u * pitch;
+        const shell = .19 * sin(419*p) + .14 * sin(673*p) + .21 * sin(1257*p) + .17 * sin(2466*p);
+        value += weight * (1 - exp(-2600*u)) * (
+          (3.1 * teeth[i] + 1.17 * valve[i]) * exp(-276*u) + shell * exp(-49*u)
+          + (index ? 1 : .32) * (2.4 * body[i] + .57 * sin((106 + 67 * exp(-59*u))*p)) * exp(-33*u));
+      }
+      const u = Math.max(0, t - .022);
+      const hiss = (index ? 1.46 : .35) * valve[i] * (1 - exp(-62*u)) * exp(-9*u);
+      const whip = (air[i] + .53 * body[i]) * sin(Math.PI * u / duration) ** 1.4 * exp(-3.8*u);
+      const spring = sin(tau * (1810 + 1304*exp(-8*u)) * u * pitch) * (1 - exp(-92*u)) * exp(-26*u);
+      return value + hiss + .11 * spring + (index ? 2.6 : 1.38) * whip;
+    });
+    return master(room(dry, .96), index ? .084 : .061, .064);
+  });
+  save("unplug", ...jaws);
+}
+
 try {
   interfaces();
   seed = 1218398116; // Keep the jump foley independent of particle generation.
   jump();
   seed = 298027;
   footsteps();
+  seed = 59117;
+  unplug();
 } finally {
   rmSync(wav, { force: true });
   rmdirSync(dir);

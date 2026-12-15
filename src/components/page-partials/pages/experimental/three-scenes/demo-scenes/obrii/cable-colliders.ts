@@ -4,7 +4,7 @@ import { deckBarriers } from "./glazing";
 import { deckHeight, SEAT, type Station } from "./journey";
 import { PAD_HEIGHT, PAD_RADIUS } from "./projector-base";
 import { hatch, reader } from "./expedition";
-import { cycleRack, receiverMount } from "./deck-layout";
+import { cycleRack, dockSupports, receiverMount } from "./deck-layout";
 
 export const CABLE_RADIUS = .016;
 // A 13 cm link needs to start rising slightly before the tread. Otherwise
@@ -60,6 +60,9 @@ export function createDeckCableWorld(shut = false) {
     solid(s * .26, -SEAT + .293, .096, .511, .194);
   }
 
+  for (const { position: [x, y, z], half } of dockSupports) {
+    box(x, y, z, 2 * half[0], 2 * half[1], 2 * half[2]);
+  }
   for (const { position, half, quaternion } of deckBarriers) {
     box(...position, 2 * half[0], 2 * half[1], 2 * half[2], quaternion);
   }

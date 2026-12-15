@@ -2,7 +2,7 @@ import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Color, Group, LoopOnce, MathUtils, PerspectiveCamera, Quaternion, Vector3, type AnimationClip, type DirectionalLight, type HemisphereLight, type Mesh, type Object3D } from "three";
+import { Color, Group, LoopOnce, MathUtils, PerspectiveCamera, Quaternion, Vector3, type AnimationClip, type DirectionalLight, type HemisphereLight, type Mesh, type Object3D, type PointLight } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { isMobileDevice } from "@/utils/device-capabilities";
 import { pilotDissolve } from "./pilot-dissolve";
@@ -27,7 +27,9 @@ import { ContactShadows } from "./contact-shadows";
 import { createDeckCamera } from "./deck-camera";
 import { deckLight, inPassage } from "./deck-light";
 import { CABLE_RADIUS, cableFloorAt, type DeckCableWorld } from "./cable-colliders";
-import { APPROACH, CAMERA_DISTANCE, CAMERA_FOV, END, SCALE, SEAT, WALK_CYCLE, WALK_SPEED, advance, tourFraming, pose, type Journey } from "./journey";
+import { createCableDock, plugGeometry } from "./cable-dock";
+import { CableCrown } from "./cable-crown";
+import { APPROACH, CAMERA_DISTANCE, CAMERA_FOV, END, LIFT, SCALE, SEAT, WALK_CYCLE, WALK_SPEED, advance, tourFraming, pose, type Journey } from "./journey";
 
 const stable = [sciFiCharacterConfig.animations.walk, "Walk", "Run", "Idle"];
 const origin: [number, number, number] = [0, 0, 0];
@@ -96,6 +98,9 @@ function ActorLights({ head, tint, inspection, trip }: { head: Object3D; tint: C
 
 function PilotRig({ trip, inspection, cableWorld, playing, systems }: PilotProps) {
   const cables = useRef<Group>(null);
+  const dock = useMemo(() => createCableDock(trip), [trip]);
+  const plug = useMemo(plugGeometry, []);
+  useLayoutEffect(() => () => plug.dispose(), [plug]);
   const { crossing } = systems;
   const effect = useRef<ReturnType<typeof pilotDissolve> | null>(null);
   const scene = useThree(state => state.scene);
@@ -174,12 +179,14 @@ function PilotRig({ trip, inspection, cableWorld, playing, systems }: PilotProps
       {inspection && <PortraitCamera head={head} mode={inspection} />}
       <HelmetCableRopes
         frozen={!!crossing} cablesRef={cables}
+        plug={plug} tether={playing ? undefined : dock.tether}
         head={head} skeletonRoot={hips} bodyProxyCollisionsEnabled
         helmetPosition={origin} helmetRotation={origin} helmetScale={1}
         sockets={sockets} ambient={tint} radius={CABLE_RADIUS} visible={inspection !== "face"}
         world={cableWorld} floorAt={(z, x) => cableFloorAt(z, x, trip.stations)}
         segments={cablePoints} backClearance={0.39}
       />
+      <CableCrown dock={dock} />
     </>
   );
 }
@@ -354,6 +361,7 @@ export function Pilot(props: PilotProps) {
   const { trip, playing, inspection } = props;
   const cables = useRef<RopeState[] | null>(null);
   const key = useRef<Group>(null);
+  const couplerLight = useRef<PointLight>(null);
   useFrame(({ camera, size }, delta) => {
     if (playing) return;
     if (!inspection) advance(trip, delta);
@@ -362,6 +370,11 @@ export function Pilot(props: PilotProps) {
     const distance = MathUtils.lerp(SEAT, root, t);
     key.current!.position.set(0, 0, -distance);
     if (inspection) return;
+    // Reuse the portrait light for the cool spill from the dock until release.
+    const contact = 1 - MathUtils.smoothstep(trip.progress, LIFT + .32, LIFT + .96);
+    const lamp = couplerLight.current!;
+    lamp.position.set(2.2 * (1-contact), 2.9 - .23 * contact, 1.7 - .93 * contact);
+    lamp.color.setRGB(1 - .44 * contact, .922 + .06 * contact, .799 + .201 * contact);
     const { x, y, fov } = tourFraming(trip.stations, trip.progress, size.width / size.height);
     if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
       camera.fov = fov;
@@ -373,7 +386,7 @@ export function Pilot(props: PilotProps) {
   return (
     <CableRopeStateContext.Provider value={cables}>
       {!playing && <group ref={key}>
-        <pointLight color="#fff6e7" intensity={8} distance={9} position={[2.2, 2.9, 1.7]} />
+        <pointLight ref={couplerLight} color="#fff6e7" intensity={8} distance={9} position={[2.2, 2.9, 1.7]} />
         <pointLight color={inspection ? "#f4f7ff" : "#aac8c4"} intensity={inspection ? 12 : 23} distance={7} position={[-1.3, 2.1, -1.3]} />
       </group>}
       <PilotRig key={playing ? "play" : "tour"} {...props} />

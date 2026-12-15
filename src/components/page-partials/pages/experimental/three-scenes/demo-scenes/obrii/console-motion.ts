@@ -13,10 +13,21 @@ const stanceZ = -.69;
 export const keyZ = -.173, keyTop = 1.469, keyPitch = .047;
 export const homeRow = ["CAP", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "ENTER"];
 export const keyX = (i: number) => (5.5 - i) * keyPitch;
-export const sequence = [..."DKFLSJDL"].map((label, i) => ({
-  label, at: [.7, .88, 1.02, 1.18, 1.46, 1.63, 1.82, 1.98][i],
-  x: keyX(homeRow.indexOf(label)), middle: label === "S" || label === "L",
-}));
+// The pilot types the portal component on screen (portal-console.tsx). Hands
+// alternate as in the opening burst, each hand at least ~.3 s between strikes,
+// then the right hand reaches for ENTER to run it.
+const opening = [.7, .88, 1.02, 1.18, 1.46, 1.63, 1.82, 1.98];
+const rhythm = [.17, .15, .18, .16, .19, .15];
+const letters = [..."DKFLSJDL" + "GHFKSJDLGHFK" + "SJDL", "ENTER"];
+export const sequence = letters.map(label => ({ label, at: 0, x: keyX(homeRow.indexOf(label)), middle: label === "S" || label === "L" }));
+sequence.forEach((stroke, i) => {
+  stroke.at = i < opening.length ? opening[i]
+    : sequence[i - 1].at + (stroke.label === "ENTER" ? .42 : rhythm[(i - opening.length) % rhythm.length]);
+});
+/** ENTER: the console runs the code it has typed. */
+export const runAt = sequence[sequence.length - 1].at;
+/** The run output settles and the route picker takes over. */
+export const openAt = runAt + .8;
 export const keyDepth = (delta: number) => ease(delta, -.074, -.012) * (1 - ease(delta, .032, .115));
 
 const closeTarget = new Vector3(-.025, 1.69, -.24).applyQuaternion(turn).add(desk);
@@ -96,7 +107,7 @@ export class ConsoleMotion {
     const lift = ease(this.time, 0, .57) * (1 - ease(this.exit, .04, .66));
     hands.type(this.time, lift);
     if (this.typed < sequence.length && this.time >= sequence[this.typed].at) this.typed++;
-    if (!this.opened && this.time >= 2.42) {
+    if (!this.opened && this.time >= openAt) {
       this.opened = true;
       this.event("ready");
     }
@@ -111,7 +122,7 @@ export class ConsoleMotion {
   frame(camera: Camera, target: Vector3) {
     const mix = ease(this.time, 0, .67) * (1 - ease(this.exit, .26, release));
     if (!mix) return;
-    const wide = ease(this.time, 2.01, 2.86);
+    const wide = ease(this.time, openAt - .41, openAt + .44);
     const portrait = ease(camera.projectionMatrix.elements[0], 2.1, 4.8);
     this.focus.copy(closeTarget).lerp(wideTarget, wide);
     this.focus.x -= wide * portrait * 1.65;

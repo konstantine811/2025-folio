@@ -14,7 +14,7 @@ import { CableSparks } from "./cable-sparks";
 import { Receiver } from "./receiver";
 import { PortalConsole } from "./portal-console";
 import { deckActivity, fitCollection } from "./equipment";
-import { cycleRack, receiverMount } from "./deck-layout";
+import { cycleRack, dockSupports, receiverMount } from "./deck-layout";
 import type { DeckCableWorld } from "./cable-colliders";
 import { reader } from "./expedition";
 import { Companion } from "./companion";
@@ -118,6 +118,9 @@ function DeckColliders({ meshes }: { meshes: Mesh[] }) {
           quaternion={mesh.quaternion}
           collisionGroups={starterHubCollision.world}
         />
+      ))}
+      {dockSupports.map(({ position, half }) => (
+        <CuboidCollider key={position[0]} position={[...position]} args={[...half]} collisionGroups={starterHubCollision.world} />
       ))}
       <CuboidCollider args={receiverMount.half} position={receiverMount.position} collisionGroups={starterHubCollision.world} />
       <CuboidCollider args={cycleRack.half} position={cycleRack.position} collisionGroups={starterHubCollision.world} />

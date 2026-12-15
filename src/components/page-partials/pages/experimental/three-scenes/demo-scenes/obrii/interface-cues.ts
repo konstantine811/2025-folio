@@ -1,6 +1,6 @@
 // Lengths in milliseconds. Shared by the offline synthesizer and Web Audio.
 // All cuts start/end at zero so adjacent gestures can be played independently.
-export type Cut = { bank: "assembly" | "hologram"; offset: number; length: number };
+export type Cut = { bank: "assembly" | "hologram" | "portal"; offset: number; length: number };
 
 function cuts<K extends string>(bank: Cut["bank"], lengths: Record<K, number>) {
   const spans = {} as Record<K, Cut>;
@@ -21,4 +21,10 @@ export const particles = cuts("assembly", {
 
 export const signals = cuts("hologram", {
   tick: 65, ping: 125, close: 245, confirm: 315, power: 570,
+});
+
+// The ring itself: the charge and bloom after the console runs its code, the
+// channel lock on a route change, and the pilot breaking into light.
+export const portalCues = cuts("portal", {
+  ignite: 2800, retune: 1300, dissolve: 3300,
 });

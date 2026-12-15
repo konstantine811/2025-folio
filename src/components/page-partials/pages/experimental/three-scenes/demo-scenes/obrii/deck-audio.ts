@@ -1,4 +1,4 @@
-import { particles, signals, type Cut } from "./interface-cues";
+import { particles, portalCues, signals, type Cut } from "./interface-cues";
 import { chapters, type ProjectionKind } from "./portfolio-route";
 import { soundField, sourceAt, type Ear } from "./acoustics";
 import type { Point } from "./deck-layout";
@@ -35,7 +35,7 @@ const STEP_LENGTH = .36; // 10 heel-to-toe takes in steps.flac
 const PIK_STEP = .2; // Five sole and latch variations in pik-steps.flac
 
 type Cue = "hull" | "engine" | "drive" | "vent" | "terminal" | "rift" | "arc" | "signal"
-  | "tuner" | "steps" | "hologram" | "scan" | "pik-steps" | "pik-servo" | "keys" | "assembly" | "jump";
+  | "tuner" | "steps" | "hologram" | "scan" | "pik-steps" | "pik-servo" | "keys" | "assembly" | "jump" | "unplug" | "portal";
 type Loop = { voice: AudioBufferSourceNode; volume: GainNode; eq: BiquadFilterNode; stereo: StereoPannerNode };
 // The grain clusters converge on the projector in time with the shader.
 const cascade = [.105, .267, .421, .56, .68, .794, .883, .95];
@@ -107,7 +107,9 @@ export class DeckAudio {
     ]);
     if (this.abort.signal.aborted) return;
     this.ready = true;
+    this.warm("unplug");
     this.warm("assembly");
+    this.warm("portal");
     this.ambience.connect(this.bus);
     this.bus.connect(this.ctx.destination);
     this.bus.gain.setValueAtTime(0, this.ctx.currentTime);
@@ -214,7 +216,7 @@ export class DeckAudio {
     const pan = i % 2 ? .13 : -.13;
     if (sample) this.play(sample, .4, pan, 1 - .018 * (i % 5), 0, (i % 4) * .1, .1);
     // The eight segments of the console light up under the pilot's fingers.
-    this.signal(signals.tick, .26, pan, .73 + .052 * i, .016);
+    this.signal(signals.tick, .26, pan, .73 + .052 * (i % 8), .016);
   }
 
   respond(action: "wake" | "sleep" | "unlock" | "power" | "choose" | "preview" | "cancel" | "play" | "enter") {
@@ -228,6 +230,8 @@ export class DeckAudio {
         this.signal(particles.sweep, .54, -.24, .65, 1.07);
         this.signal(particles.glass, .42, .18, 1.31, 1.41);
         this.signal(particles.seal, .64, 0, .75, 1.93);
+        // The pilot's body breaks into light on the same clock as the dissolve.
+        this.signal(portalCues.dissolve, .86, 0, 1);
         break;
       case "wake":
         this.signal(tick, .47, .07, .89);
@@ -253,6 +257,8 @@ export class DeckAudio {
         }
         break;
       case "choose":
+        // The ring swings through the channels and latches on the new route.
+        this.signal(portalCues.retune, .7, .06, 1, .03);
         this.signal(confirm, .77, -.09, .89);
         this.play(scan, .26, -.32, 1.28, .052, 0, scan.duration, .29);
         this.signal(tick, .58, .13, .73, .145);
@@ -489,6 +495,12 @@ export class DeckAudio {
     projection.phase = phase;
   }
 
+  // The console has just run its code: the ring charges and catches .8 s
+  // later, as the deck reports the portal online and the rift bed fades in.
+  ignite() {
+    this.signal(portalCues.ignite, .78, .1, 1);
+  }
+
   // The controller publishes lift-off only after its anticipation and ground
   // checks. This covers keyboard and joystick without firing on a held key.
   jump(controls?: Pick<CharacterControllerState, "isGrounded" | "velocity" | "isMoving">) {
@@ -514,6 +526,17 @@ export class DeckAudio {
       }
     }
     this.grounded = isGrounded;
+  }
+
+  unplug(side: number, latch: number) {
+    const sound = this.clips.get("unplug");
+    if (!this.ready || !sound || this.ctx.state !== "running") return;
+    // The latch is on the wall. Pan the trailing air and cable back inwards.
+    const split = .24; // dry spring catch, followed by the longer pressure release
+    const second = latch % 2;
+    const rate = [1.06, .96, 1.13, .89][latch];
+    this.play(sound, latch === 3 ? .85 : .7, side * .67, rate, 0,
+      second ? split : 0, second ? sound.duration - split : split, side * .2);
   }
 
   walk(action: AnimationAction | null, distance: number, pace: number) {

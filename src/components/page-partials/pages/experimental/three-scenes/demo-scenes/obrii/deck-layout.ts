@@ -52,6 +52,34 @@ export const cycleRack = {
   half: [.9, .56, .283] as [number, number, number],
 };
 
+// A suspended ring just behind the chair. Each piston runs from the lip
+// of its socket to a point on the lower race, along the same axis as the plug.
+export const dockRing = { z: -24.35, y: 3.16, radius: 1.30, ceiling: 4.18, travel: .21 };
+export const dockPorts = Array.from({ length: 8 }, (_, i) => {
+  // The helmet faces -Z. Port01 is the outermost socket on the viewer's right.
+  const side = i < 4 ? 1 : -1;
+  const lane = Math.abs(i - 3.5) - .5;
+  const angle = side * [.195, .53, .91, 1.33][lane];
+  const { radius, z, y } = dockRing;
+  const mx = radius * Math.sin(angle), mz = z + radius * Math.cos(angle);
+  const mount = [mx, y, mz] as const;
+  // Spread the tips across the projected arc, with room for the name below.
+  const port = [side * [.17, .51, .875, 1.26][lane], [2.54, 2.425, 2.49, 2.59][lane], mz - .16] as const;
+  return { side, lane, mount, port };
+});
+// The avatar and the orbit camera only reach this assembly after release.
+export const dockSupports = [
+  { position: [0, (dockRing.y + dockRing.ceiling) / 2 - .04, dockRing.z],
+    half: [1.47, (dockRing.ceiling - dockRing.y) / 2 + .04, 1.47] } as const,
+  ...dockPorts.map(({ mount, port }) => {
+    const base = port[1] + dockRing.travel - .025;
+    return {
+      position: [(mount[0]+port[0])/2, (dockRing.y+base)/2, (mount[2]+port[2])/2],
+      half: [.16, (dockRing.y-base)/2, .18],
+    } as const;
+  }),
+];
+
 // The desk tops are below the old painted key planes by 4–8 mm.
 // +Z on a keyboard points away from the typist, towards the monitor.
 export const workstations = [

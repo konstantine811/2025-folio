@@ -8,6 +8,7 @@ import { CableRopeStateContext, type RopePoint, type RopeState } from "./cable-r
 import type { CableWorld } from "./cable-world";
 import {
   CatmullRomCurve3,
+  type BufferGeometry,
   Color,
   Euler,
   type Group,
@@ -59,6 +60,11 @@ type HelmetCableRopesProps = {
   world?: CableWorld;
   /** Route the loose ends over a low seat back when the simulation starts. */
   backClearance?: number;
+  /** A scene can hold the second end, then hand the same particles back to Verlet. */
+  tether?: (index: number, points: RopePoint[], reset: boolean, dt: number, length: number) =>
+    { locked: boolean; catchUp: number; length: number; recoil: number } | undefined;
+  /** Optional plug model. The mating face is at the origin, pointed along +Y. */
+  plug?: BufferGeometry;
   segments?: number;
 };
 
@@ -188,6 +194,7 @@ const tmpScale = new Vector3();
 const tmpOrbPosition = new Vector3();
 const tmpOrbMatrix = new Matrix4();
 const tmpOrbQuaternion = new Quaternion();
+const plugAxis = new Vector3(0, 1, 0);
 
 const smoothStep = (value: number) => value * value * (3 - 2 * value);
 
@@ -405,6 +412,8 @@ export function HelmetCableRopes({
   floorAt = flatFloor,
   world,
   backClearance = 0,
+  tether,
+  plug,
   segments = 94,
 }: HelmetCableRopesProps) {
   const { scene, clock } = useThree();
@@ -414,6 +423,7 @@ export function HelmetCableRopes({
   const firstLength = sockets ? EXIT_LENGTH : segmentLength;
   const shipSpace = useContext(SciFiShipSpace);
   const meshRefs = useRef<(Mesh | null)[]>([]);
+  const plugs = useRef<InstancedMesh>(null);
   const orbMeshRef = useRef<InstancedMesh>(null);
   const neonMaterialColor = useRef(new Color(cableNeonOrbDefaults.color));
 
@@ -613,10 +623,7 @@ export function HelmetCableRopes({
     propBoxes.current.push(...bodyBoxes.current);
     if (!world) appendSciFiVerletPropBoxes(propBoxes.current);
 
-    connectorLocalPositions.forEach((_, ropeIndex) => {
-      const mesh = meshRefs.current[ropeIndex];
-      if (!mesh) return;
-
+    const simulate = (ropeIndex: number) => {
       const anchorWorldMatrix = anchorWorldMatrices.current[ropeIndex];
       syncConnectorTransform(
         head,
@@ -638,6 +645,17 @@ export function HelmetCableRopes({
       const lane = ropeIndex - (connectorLocalPositions.length - 1) / 2;
       if (sockets) pinCableSocket(points[0], anchorWorldMatrix);
       else pinArcPoints(points, anchorWorldMatrix, ropeIndex, world);
+      const spool = tether?.(ropeIndex, points, reset, delta, segmentLength);
+      if (spool?.locked) {
+        if (world && spool.catchUp < 1) world.resolveChain(points, firstFree);
+        rope.previousAnchor.copy(tmpAnchor);
+        rope.initialized = true;
+        return;
+      }
+      const length = spool?.length ?? segmentLength;
+      const recoil = spool?.recoil ?? 0;
+      // Keep the initial fall in seconds, including on high refresh displays.
+      const drag = recoil ? damping + (Math.exp(-1.8 * dt) - damping) * recoil : damping;
       if (reset) {
         const deck = floorAt(tmpAnchor.z, tmpAnchor.x);
         if (sockets) {
@@ -672,6 +690,7 @@ export function HelmetCableRopes({
           if (sockets && link < 6 && movementSq < .04) {
             tmpFollowDelta.multiplyScalar(1 - .5 * (1 - link / 6));
           }
+          if (recoil) tmpFollowDelta.multiplyScalar(1 - recoil * pointIndex / points.length);
           if (world) {
             // Anchor transport moves both Verlet positions. Sweep before
             // applying it so a sprint cannot carry them past a thin wall.
@@ -690,7 +709,7 @@ export function HelmetCableRopes({
         const point = points[index];
         const velocity = tmpDelta
           .subVectors(point.current, point.previous)
-          .multiplyScalar(damping);
+          .multiplyScalar(drag);
 
         point.previous.copy(point.current);
         point.current.add(velocity).addScaledVector(gravity, dt * dt);
@@ -702,11 +721,19 @@ export function HelmetCableRopes({
         iteration < constraintIterations;
         iteration += 1
       ) {
+        // A newly ejected lead has compressive slack. Relax short folds while
+        // it pays out, before each collision pass, so it falls in a broad arc.
+        if (spool) {
+          for (let i = firstFree + 1; i < points.length - 1; i++) {
+            tmpDelta.lerpVectors(points[i - 1].current, points[i + 1].current, .5);
+            points[i].current.lerp(tmpDelta, .13);
+          }
+        }
         satisfyDistance(points[firstFree - 1], points[firstFree], firstLength, 0);
         for (let index = firstFree; index < points.length - 1; index++) {
-          satisfyDistance(points[index], points[index + 1], segmentLength, .5);
+          satisfyDistance(points[index], points[index + 1], length, .5);
         }
-        if (sockets) solveCableExit(points, segmentLength);
+        if (sockets) solveCableExit(points, length);
 
         for (
           let index = firstFree;
@@ -813,10 +840,25 @@ export function HelmetCableRopes({
           world.constrain(points[i - 1].current, current, previous);
         }
       }
+    };
+
+    connectorLocalPositions.forEach((_, ropeIndex) => {
+      const mesh = meshRefs.current[ropeIndex];
+      if (!mesh) return;
+      simulate(ropeIndex);
+      const anchorWorldMatrix = anchorWorldMatrices.current[ropeIndex];
+      const { points } = ropeStates.current[ropeIndex];
       const curve = curves[ropeIndex];
       syncCurve(curve, anchorWorldMatrix, ropeIndex, points, world);
       updateCableTube(tubes[ropeIndex], curve, sockets ? socketRadius : cableRadius);
 
+      if (plugs.current) {
+        const tip = points[points.length - 1].current;
+        tmpDirection.subVectors(tip, points[points.length - 2].current).normalize();
+        tmpQuat.setFromUnitVectors(plugAxis, tmpDirection);
+        tmpOrbMatrix.compose(tip, tmpQuat, tmpScale.setScalar(1));
+        plugs.current.setMatrixAt(ropeIndex, tmpOrbMatrix);
+      }
       const orbMesh = orbMeshRef.current;
       if (!neonOrbsEnabled || !orbMesh) return;
 
@@ -852,6 +894,7 @@ export function HelmetCableRopes({
       }
     });
 
+    if (plugs.current) plugs.current.instanceMatrix.needsUpdate = true;
     const orbMesh = orbMeshRef.current;
     if (orbMesh) {
       orbMesh.count = connectorLocalPositions.length * neonOrbsPerCable;
@@ -883,6 +926,10 @@ export function HelmetCableRopes({
         visible={neonOrbsEnabled}
         userData={{ camExcludeCollision: true }}
       />
+      {plug && <instancedMesh ref={plugs} args={[plug, undefined, connectorLocalPositions.length]}
+        frustumCulled={false} userData={{ camExcludeCollision: true }}>
+        <meshStandardMaterial vertexColors roughness={.54} metalness={.19} />
+      </instancedMesh>}
     </group>,
     shipSpace ?? scene,
   );
