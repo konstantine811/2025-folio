@@ -87,8 +87,10 @@ const { chapters, chapterCopy, chapterTitle, chapterSkills } = loadTS("obrii/por
 const layout = loadTS("obrii/deck-layout.ts");
 const acoustics = loadTS("obrii/acoustics.ts", { "./deck-layout": layout });
 const cuts = loadTS("obrii/interface-cues.ts");
+const pikRemarks = loadTS("obrii/pik-remarks.ts");
 const { contactSide, DeckAudio } = loadTS("obrii/deck-audio.ts", {
   "./acoustics": acoustics, "./interface-cues": cuts, "./portfolio-route": { chapters },
+  "./ship-announcements": loadTS("obrii/ship-announcements.ts"), "./deck-layout": layout, "./pik-remarks": pikRemarks,
 });
 for (const [clip, count] of Object.entries({ SadWalking: 2, Walk: 4, Run: 2 })) {
   for (const frames of [25, 30, 60, 100, 120, 144]) {
@@ -390,7 +392,7 @@ const arms = loadTS("obrii/reader-arm.ts", ik);
 const { ReaderArm } = arms;
 const terminal = loadTS("obrii/console-motion.ts");
 const { TypingHands } = loadTS("obrii/typing-hands.ts", { ...ik, "./console-motion": terminal, "./reader-arm": arms });
-const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts", { "./expedition": guide });
+const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts", { "./expedition": guide, "./pik-remarks": pikRemarks });
 {
   // Drive the real motion mixer with a controllable clock, without speakers.
   for (const fps of [30,60,120]) {

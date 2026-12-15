@@ -721,3 +721,126 @@
   .obrii-actions { bottom: 60px; }
   .obrii:has(.obrii-worlds) .obrii-leader { display: none; }
 }
+
+/* Life aboard: the extra action, alarm, PA, toasts, window labels, terminal. */
+.obrii-actions.obrii-extra { pointer-events: none; }
+.obrii-actions.obrii-extra[data-slot="1"] { bottom: max(142px, calc(env(safe-area-inset-bottom) + 124px)); }
+.obrii-actions.obrii-extra button { pointer-events: auto; }
+.obrii-actions.obrii-extra button kbd { background: var(--ob-label); color: var(--ob-ink); }
+.obrii:has(.obrii-alarm)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(ellipse at center, #ff1a0000 45%, #ff1a0040 100%);
+  animation: obrii-alarm 1.5s ease-in-out infinite;
+}
+@keyframes obrii-alarm { 50% { opacity: .15; } }
+.obrii-alarm, .obrii-pa, .obrii-toast {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(92cqw, 720px);
+  padding: 8px 14px;
+  font: 600 11px/1.4 var(--font-mono, monospace);
+  letter-spacing: .06em;
+  pointer-events: none;
+}
+.obrii-alarm {
+  top: 64px;
+  color: #ffd8d2;
+  background: #3a0805d9;
+  border: 1px solid #ff4a3a88;
+  text-transform: uppercase;
+  animation: obrii-blink 1s steps(2, jump-none) infinite;
+}
+@keyframes obrii-blink { 50% { border-color: #ff4a3a22; color: #ff8a7c; } }
+.obrii-pa {
+  top: 108px;
+  color: #e9efe9;
+  background: #0b1210cc;
+  border-left: 2px solid var(--ob-accent);
+  font-weight: 400;
+  animation: obrii-fade 8.5s ease both;
+}
+.obrii-pa svg { flex: none; color: var(--ob-accent); }
+.obrii-toast {
+  bottom: max(150px, calc(env(safe-area-inset-bottom) + 132px));
+  color: var(--ob-label);
+  background: #0b1210d9;
+  border: 1px solid #d4d4d42a;
+  animation: obrii-fade 4.5s ease both;
+}
+@keyframes obrii-fade { 0% { opacity: 0; } 6%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.obrii-cities { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.obrii-cities[data-shown=false] { display: none; }
+.obrii-cities span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 0 -4px;
+  font: 600 10px/1 var(--font-mono, monospace);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #f2f4ee;
+  text-shadow: 0 1px 3px #000c;
+  white-space: nowrap;
+}
+.obrii-cities i { width: 7px; height: 7px; border: 1px solid var(--ob-accent); border-radius: 50%; box-shadow: 0 0 6px var(--ob-accent); }
+.obrii-window-hint {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 74px));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font: 11px/1 var(--font-mono, monospace);
+  letter-spacing: .1em;
+  color: #d8e2dc;
+}
+.obrii-console {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(92cqw, 640px);
+  height: min(70cqh, 420px);
+  display: flex;
+  flex-direction: column;
+  background: #050a08f2;
+  border: 1px solid #7dffb44d;
+  box-shadow: 0 0 0 1px #000, 0 20px 60px #000a, inset 0 0 40px #7dffb40d;
+  font: 13px/1.5 var(--font-mono, monospace);
+  color: #b9f5cf;
+}
+.obrii-console header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid #7dffb426;
+  font-size: 11px;
+  letter-spacing: .1em;
+  color: #7dffb4;
+}
+.obrii-console-close { margin-left: auto; padding: 4px 8px; min-height: 0; }
+.obrii-console-log { flex: 1; overflow-y: auto; padding: 10px 14px; }
+.obrii-console-log p { margin: 0; white-space: pre-wrap; }
+.obrii-console-log p[data-kind=in] { color: #e8fff0; }
+.obrii-console-log p[data-kind=error] { color: #ff8f7a; }
+.obrii-console form { display: flex; gap: 8px; padding: 8px 14px 12px; border-top: 1px solid #7dffb41f; }
+.obrii-console form span { color: #7dffb4; }
+.obrii-console input { flex: 1; background: none; border: 0; outline: 0; color: #e8fff0; font: inherit; caret-color: #7dffb4; }
+.obrii-console input::placeholder { color: #7dffb455; }

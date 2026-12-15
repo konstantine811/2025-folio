@@ -90,6 +90,8 @@ const boxCollisionPasses = 3;
 const damping = 0.91;
 const floorFriction = 0.98;
 const releasedFloorFriction = 0.35;
+const releasedStraightness = 0.92;
+const releasedBendStiffness = 0.6;
 const floorContactEpsilon = 0.03;
 const pinnedArcPhysicsPointCount = 10;
 const pinnedArcRenderPointCount = 30;
@@ -727,6 +729,20 @@ export function HelmetCableRopes({
         satisfyDistance(points[firstFree - 1], points[firstFree], firstLength, 0);
         for (let index = firstFree; index < points.length - 1; index++) {
           satisfyDistance(points[index], points[index + 1], length, .5);
+        }
+        // Released dock leads are stiff cable, not cloth: keep every pair of
+        // links from folding tighter than ~45°, so they lie in long bends.
+        if (spool) {
+          const span = 2 * length * releasedStraightness;
+          for (let index = firstFree; index < points.length - 2; index++) {
+            const a = points[index].current, b = points[index + 2].current;
+            tmpDelta.subVectors(b, a);
+            const distance = tmpDelta.length();
+            if (distance === 0 || distance >= span) continue;
+            const push = (distance - span) / distance * .5 * releasedBendStiffness;
+            a.addScaledVector(tmpDelta, push);
+            b.addScaledVector(tmpDelta, -push);
+          }
         }
         if (sockets) solveCableExit(points, length);
 

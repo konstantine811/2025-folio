@@ -38,6 +38,7 @@ import { PAD_HEIGHT } from "./projector-base";
 import { createDeckCableWorld } from "./cable-colliders";
 import { chapters, chapterTitle } from "./portfolio-route";
 import { PortfolioCaption, PortfolioDetail, PortfolioIntro, type PortfolioPanel } from "./portfolio";
+import { resetShipLife, useShipLife } from "./ship-life";
 import "./obrii.css";
 
 const hudColors = {
@@ -154,6 +155,12 @@ function Obrii() {
     setCrossing(current => current ?? new Crossing(zone));
   }, [playing, expedition]);
   const atDesk = !!expedition.terminal;
+  // The bridge terminal and the window take the keyboard and the camera.
+  const consoleOpen = useShipLife(s => s.console);
+  const viewing = useShipLife(s => s.viewing);
+  const still = consoleOpen || viewing;
+  useEffect(() => { if (still) useControlStore.getState().resetControls(); }, [still]);
+  useEffect(() => { if (!playing) resetShipLife(); }, [playing]);
   const terminal = useMemo(() => atDesk ? new ConsoleMotion(event => {
     setExpedition(prev => consoleEvent(prev, event));
     if (event === "ready") trip.audio?.respond("power");
@@ -311,7 +318,7 @@ function Obrii() {
         <Flight canvasRef={canvas} trip={trip} playing={playing} inspection={inspection} load={setStations} update={update} onReady={warm}
           systems={{ expedition, link, onNearby: setNearby, opened, onRead, terminal, crossing, onEnter: enter }} />
         {crossing && <PortalTravel crossing={crossing} stay={() => setCrossing(undefined)} />}
-        {playing && !atDesk && !crossing && <InitKeyboardController isIgnorePause />}
+        {playing && !atDesk && !crossing && !still && <InitKeyboardController isIgnorePause />}
         {playing && !crossing && <GuideHud trip={trip} link={link} nearby={nearby} state={expedition} update={setExpedition} onEnter={enter}
           canvas={canvas} onPortfolio={() => returnToPortfolio("chair")} />}
         <div className="obrii-top">

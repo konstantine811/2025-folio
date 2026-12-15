@@ -8,6 +8,7 @@ import { starterHubCollision } from "../../games/starter-hub/starter-hub-collisi
 import { usePlayerPositionStore } from "../../character-controller/physics-world/usePlayerPositionStore";
 import type { DeckCableWorld } from "./cable-colliders";
 import type { PikLink } from "./pik-dialogue";
+import { shipPulse } from "./ship-life";
 import { contactMap } from "./contact-map";
 import { CompanionTrail, companionBody, dock } from "./expedition";
 
@@ -115,6 +116,19 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
       leg.foot.rotation.x = -leg.hip.rotation.x - leg.knee.rotation.x - rig.frame.rotation.x;
       leg.arm.rotation.x = walk * .46 * Math.sin(swing) - .075;
       leg.arm.rotation.z = (i ? -1 : 1) * (.075 + .07 * walk + .035 * Math.sin(t * 3));
+    }
+    // pik.dance() from the bridge terminal: bounce, sway and wave both arms.
+    const party = online ? Math.max(0, Math.min(1, shipPulse.danceUntil - performance.now() / 1000, (performance.now() / 1000 - shipPulse.danceUntil + 6) * 3)) : 0;
+    if (party > 0) {
+      const beat = t * 7.6;
+      rig.frame.position.y += party * .035 * Math.abs(Math.sin(beat));
+      rig.frame.rotation.z += party * .16 * Math.sin(beat / 2);
+      rig.head.rotation.y += party * .45 * Math.sin(beat / 2);
+      rig.head.rotation.z += party * .12 * Math.sin(beat);
+      for (const [i, leg] of rig.legs.entries()) {
+        leg.arm.rotation.x += party * (-1.5 + .5 * Math.sin(beat + i * Math.PI));
+        leg.arm.rotation.z += party * (i ? -1 : 1) * .3;
+      }
     }
     // Update after Rapier's interpolation (-.25) and before helmet ropes (0).
     rig.head.updateWorldMatrix(true, false);

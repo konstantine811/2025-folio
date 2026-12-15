@@ -23,6 +23,7 @@ import { ReaderArm } from "./reader-arm";
 import { ReaderMotion } from "./reader-motion";
 import { ConsoleMotion } from "./console-motion";
 import { TypingHands } from "./typing-hands";
+import { windowShot } from "./ship-view";
 import { ContactShadows } from "./contact-shadows";
 import { createDeckCamera } from "./deck-camera";
 import { deckLight, inPassage } from "./deck-light";
@@ -333,7 +334,8 @@ function FreePilot({ systems, ...actor }: ModelProps & { systems: Systems }) {
       startModelRotationY={Math.PI}
       manageCamera={ready}
       guidedMovement={motion?.drive}
-      constrainCamera={(camera, target, dt) => limitCamera(camera, target, dt, systems.crossing ?? motion)}
+      constrainCamera={(camera, target, dt) => limitCamera(camera, target, dt,
+        systems.crossing ?? motion ?? (windowShot.active ? windowShot : undefined))}
       capsuleHalfHeight={0.60}
       capsuleRadius={pilotRadius}
       capsuleCollisionGroups={starterHubCollision.player}

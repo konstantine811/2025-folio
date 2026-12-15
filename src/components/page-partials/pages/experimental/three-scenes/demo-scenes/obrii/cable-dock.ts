@@ -81,7 +81,12 @@ export function createCableDock(trip: Journey) {
 
     if (lead.locked && !reset) {
       lead.elapsed = 0;
-      // No kick: the latch lets go and the lead simply drops under gravity.
+      // The latch lets go straight down: no sideways or backward throw, so the
+      // leads drop under the helmet instead of fanning out across the deck.
+      for (let j = 1; j < points.length; j++) {
+        const impulse = MathUtils.smoothstep(j / (points.length - 1), .48, 1) * Math.min(dt, 1/30);
+        points[j].previous.y += (3.35 + .23 * lane) * impulse;
+      }
       if (!cut && lead.armed && lane % 2 === 0) trip.audio?.unplug(side, lead.latch);
     }
     lead.locked = false;

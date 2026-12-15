@@ -1,5 +1,6 @@
 import { MathUtils, Vector3, type Camera } from "three";
 import { destinations, type Area, type CompanionTrail, type Expedition } from "./expedition";
+import { pikRemarks } from "./pik-remarks";
 
 // Clip stems and subtitles stay paired.
 export const pikLines = {
@@ -21,7 +22,9 @@ export const pikLines = {
   guide: "Я Пік, бортовий помічник «Обрію». Знаю код від кожних дверей. Але до кнопок мені не дотягнутися.",
   radio: "У радіорубці грає «Далека орбіта». Я під неї вчуся танцювати. Поки що виходить тільки марширувати.",
 } as const;
-export type PikCue = keyof typeof pikLines;
+
+export const pikText: Record<PikCue, string> = { ...pikLines, ...pikRemarks };
+export type PikCue = keyof typeof pikLines | keyof typeof pikRemarks;
 export const pikTopics = [
   { title: "Про Костянтина", stories: ["creator", "fields"] },
   { title: "Про Піка", stories: ["guide", "radio"] },

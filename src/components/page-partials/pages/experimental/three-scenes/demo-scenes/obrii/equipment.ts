@@ -202,7 +202,9 @@ export function deckActivity(deck: Group, lightMap: Texture, art: Group, arc: Ve
     }
     mesh.material = material;
   }
-  return { time, portalLight, dispose: () => {
+  // The ship's power and alarm scale the baked light on every room surface.
+  const materials = [...atlas.values(), passage.material];
+  return { time, portalLight, materials, dispose: () => {
     passage.material.dispose();
     atlas.forEach(material => material.dispose());
   } };

@@ -43,6 +43,9 @@ const gate = [
   spot([-2.26,5,15.85], [-3.24,.48,15.7], 21, [4.29,6.1,6.45]),
 ];
 
+/** Room fixtures (just below each diffuser), for the insects around them. */
+export const fixtures = [garden, berth, cafe, radio, gate].flat().map(({ source }) => source);
+
 export function inPassage(x: number, z: number) {
   return z >= 0 && z < 12.57 && (abs(x) < 2.35 || z > 10.45);
 }

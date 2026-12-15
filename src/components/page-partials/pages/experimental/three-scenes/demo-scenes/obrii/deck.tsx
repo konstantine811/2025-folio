@@ -13,6 +13,11 @@ import { sillGroups } from "./deck-camera";
 import { CableSparks } from "./cable-sparks";
 import { Receiver } from "./receiver";
 import { PortalConsole } from "./portal-console";
+import { DeckAtmosphere } from "./deck-atmosphere";
+import { DeckLife } from "./deck-life";
+import { DeckDetails } from "./deck-details";
+import { ShipPower } from "./ship-power";
+import { ShipExtras } from "./ship-extras";
 import { deckActivity, fitCollection } from "./equipment";
 import { cycleRack, dockSupports, receiverMount } from "./deck-layout";
 import type { DeckCableWorld } from "./cable-colliders";
@@ -81,6 +86,11 @@ export function Deck({
       <primitive object={deck} dispose={null} />
       <primitive object={personal.art} dispose={null} />
       <Ventilation />
+      <DeckAtmosphere />
+      <DeckLife deck={deck} actor={actor} inspecting={inspecting} trip={trip} />
+      <DeckDetails deck={deck} actor={actor} trip={trip} playing={playing} />
+      <ShipPower deck={deck} materials={activity.materials} trip={trip} playing={playing} />
+      <ShipExtras actor={actor} playing={playing} />
       <Receiver trip={trip} />
       <PortalConsole motion={systems.terminal} route={systems.expedition.preview ?? systems.expedition.portal} trip={trip} />
       <Terminal door={systems.expedition.door} />

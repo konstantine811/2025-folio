@@ -1,6 +1,6 @@
 // Lengths in milliseconds. Shared by the offline synthesizer and Web Audio.
 // All cuts start/end at zero so adjacent gestures can be played independently.
-export type Cut = { bank: "assembly" | "hologram" | "portal"; offset: number; length: number };
+export type Cut = { bank: "assembly" | "hologram" | "portal" | "life"; offset: number; length: number };
 
 function cuts<K extends string>(bank: Cut["bank"], lengths: Record<K, number>) {
   const spans = {} as Record<K, Cut>;
@@ -27,4 +27,10 @@ export const signals = cuts("hologram", {
 // channel lock on a route change, and the pilot breaking into light.
 export const portalCues = cuts("portal", {
   ignite: 2800, retune: 1300, dissolve: 3300,
+});
+
+// Small life aboard: rodents, drips, failing fixtures, the alarm and the PA.
+export const lifeCues = cuts("life", {
+  squeak: 300, squeal: 420, scurry: 650, nibble: 700, steam: 1700,
+  klaxon: 1500, breaker: 1100, powerdown: 1400, chime: 1500, static: 900,
 });

@@ -1,8 +1,10 @@
-import { particles, portalCues, signals, type Cut } from "./interface-cues";
+import { lifeCues, particles, portalCues, signals, type Cut } from "./interface-cues";
+import { stations, type PaLine } from "./ship-announcements";
 import { chapters, type ProjectionKind } from "./portfolio-route";
 import { soundField, sourceAt, type Ear } from "./acoustics";
-import type { Point } from "./deck-layout";
+import { radio as radioPoint, type Point } from "./deck-layout";
 import type { CompanionTrail } from "./expedition";
+import { voiced } from "./pik-remarks";
 import type { PikCue, PikLink } from "./pik-dialogue";
 import type { CharacterControllerState } from "../../character-controller/store/character-controller-store";
 import type { AnimationAction } from "three";
@@ -35,7 +37,8 @@ const STEP_LENGTH = .36; // 10 heel-to-toe takes in steps.flac
 const PIK_STEP = .2; // Five sole and latch variations in pik-steps.flac
 
 type Cue = "hull" | "engine" | "drive" | "vent" | "terminal" | "rift" | "arc" | "signal"
-  | "tuner" | "steps" | "hologram" | "scan" | "pik-steps" | "pik-servo" | "keys" | "assembly" | "jump" | "unplug" | "portal";
+  | "tuner" | "steps" | "hologram" | "scan" | "pik-steps" | "pik-servo" | "keys" | "assembly" | "jump" | "unplug" | "portal"
+  | "life" | "radio-numbers" | "radio-morse" | "radio-pulsar";
 type Loop = { voice: AudioBufferSourceNode; volume: GainNode; eq: BiquadFilterNode; stereo: StereoPannerNode };
 // The grain clusters converge on the projector in time with the shader.
 const cascade = [.105, .267, .421, .56, .68, .794, .883, .95];
@@ -82,6 +85,11 @@ export class DeckAudio {
   private sample = 0;
   private ready = false;
   private tunedAt = Infinity;
+  private station = 0;
+  private ear?: Ear;
+  private siren = 0;
+  private nextSiren = 0;
+  private pa?: AudioBufferSourceNode;
   private pik?: { path: CompanionTrail; time: number; contact: number; yaw: number; neck: number; pitch: number };
 
   private async load(name: Cue) {
@@ -110,6 +118,7 @@ export class DeckAudio {
     this.warm("unplug");
     this.warm("assembly");
     this.warm("portal");
+    this.warm("life");
     this.ambience.connect(this.bus);
     this.bus.connect(this.ctx.destination);
     this.bus.gain.setValueAtTime(0, this.ctx.currentTime);
@@ -168,7 +177,7 @@ export class DeckAudio {
       volume.gain.value = 0;
       stereo.pan.value = pan;
       voice.connect(eq).connect(volume).connect(stereo).connect(this.ambience);
-      if (name === "signal") voice.start(Math.max(now, this.tunedAt), Math.max(0, now - this.tunedAt) % buffer.duration);
+      if (name === this.channel) voice.start(Math.max(now, this.tunedAt), Math.max(0, now - this.tunedAt) % buffer.duration);
       else voice.start(now, (now * rate) % buffer.duration);
       layer = { voice, volume, eq, stereo };
       this.loops.set(name, layer);
@@ -181,6 +190,21 @@ export class DeckAudio {
 
   get radioOn() { return this.tunedAt < Infinity; }
 
+  private get channel(): Cue { return stations[this.station || 0].clip; }
+
+  // Turn the dial to the next station: static while the needle travels.
+  tune(index: number) {
+    const next = ((index % stations.length) + stations.length) % stations.length;
+    if (next === this.station) return;
+    this.layer(this.channel, 0, 0, 0);
+    this.station = next;
+    this.warm(this.channel);
+    if (!this.radioOn || !this.ready || this.ctx.state !== "running") return;
+    const pan = this.ear ? sourceAt(this.ear, radioPoint, 7.7, 2.4).pan : 0;
+    this.signal(lifeCues.static, .5, pan, 1);
+    this.tunedAt = this.ctx.currentTime + lifeCues.static.length * .8;
+  }
+
   get tuning() {
     return Math.min(1, Math.max(0, 1 + (this.ctx.currentTime - this.tunedAt) / TUNE_SECONDS));
   }
@@ -191,7 +215,8 @@ export class DeckAudio {
     if (!this.radioOn) return 0;
     const elapsed = this.ctx.currentTime - this.tunedAt;
     const seeking = elapsed < 0;
-    const clip = seeking ? this.clips.get("tuner") : this.loops.get("signal")?.voice.buffer;
+    if (seeking && this.station) return .35 + .3 * Math.random();
+    const clip = seeking ? this.clips.get("tuner") : this.loops.get(this.channel)?.voice.buffer;
     if (!clip) return 0;
     const pcm = clip.getChannelData(0);
     const start = Math.max(0, Math.floor((seeking ? elapsed + TUNE_SECONDS : elapsed) * clip.sampleRate));
@@ -323,7 +348,7 @@ export class DeckAudio {
   private dialogue(ear: Ear, link?: PikLink) {
     if (link?.cue !== this.speech?.cue) {
       this.stopSpeech();
-      if (link?.cue) {
+      if (link?.cue && voiced(link.cue)) {
         this.speech = { cue: link.cue, link };
         void this.speak(this.speech);
       }
@@ -398,6 +423,7 @@ export class DeckAudio {
   }
 
   update(ear: Ear, portalPowered = false, link?: PikLink) {
+    this.ear = ear;
     // Replay can disconnect PIK mid-line or while a clip is decoding.
     if (!link && this.speech) this.stopSpeech();
     const now = this.ctx.currentTime;
@@ -429,15 +455,22 @@ export class DeckAudio {
     if (ear.z > -3 && ear.z < 16) this.warm("arc");
     if (ear.z > 3 && ear.z < 12 && ear.x < 1) {
       this.warm("tuner");
-      this.warm("signal");
+      this.warm(this.channel);
     }
     const tuner = this.clips.get("tuner");
-    if (!this.radioOn && field.atRadio && tuner && this.clips.has("signal")) {
+    if (!this.radioOn && field.atRadio && tuner && this.clips.has(this.channel)) {
       this.play(tuner, .57, receiver.pan);
       this.tunedAt = now + TUNE_SECONDS;
     }
     if (ear.x > -1.1 || ear.z < 4.85 || ear.z > 10.75) this.tunedAt = Infinity;
-    this.layer("signal", this.radioOn ? .65 * receiver.level : 0, receiver.pan, 550 + 4700 * receiver.level);
+    this.layer(this.channel, this.radioOn && now >= this.tunedAt - .05 ? .65 * receiver.level : 0, receiver.pan, 550 + 4700 * receiver.level);
+
+    // The alarm while it sounds.
+    if (this.siren && now >= this.nextSiren) {
+      this.nextSiren = now + 1.75;
+      this.signal(lifeCues.klaxon, .36 * this.siren, -.15, 1);
+      this.signal(lifeCues.klaxon, .3 * this.siren, .2, 1.003, .02);
+    }
   }
 
   spark(ear: Ear, position: Point) {
@@ -493,6 +526,50 @@ export class DeckAudio {
       this.signal(halo, previous < 1 ? .44 : .18, centre, rate, 0, output);
     }
     projection.phase = phase;
+  }
+
+  /** A positional one-shot from the life bank, heard from the pilot. */
+  effect(cut: Cut, at: Point, radius = 9, level = 1, rate = 1) {
+    if (!this.ear || !this.ready || this.ctx.state !== "running") return;
+    const sound = sourceAt(this.ear, at, radius, 1.1);
+    if (sound.level > .01) this.signal(cut, level * sound.level, sound.pan, rate);
+  }
+
+  /** A non-positional interface or ship-wide sound. */
+  cue(cut: Cut, level = .6, rate = 1, pan = 0) {
+    this.signal(cut, level, pan, rate);
+  }
+
+  alarm(level: number) {
+    if (level && !this.siren) this.nextSiren = 0;
+    this.siren = level;
+  }
+
+  // A chime and a voice from the ceiling horns. The ambience ducks beneath it.
+  async announce(line: PaLine) {
+    if (!this.ready) return;
+    try {
+      const res = await fetch(`/sound/obrii/pa/${line}.flac`, { signal: this.abort.signal });
+      if (!res.ok) throw Error("PA unavailable");
+      const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
+      if (this.abort.signal.aborted || this.ctx.state !== "running") return;
+      this.pa?.stop();
+      const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+      source.buffer = buffer;
+      gain.gain.value = .62;
+      source.connect(gain).connect(this.bus);
+      const start = this.ctx.currentTime;
+      this.ambience.gain.setTargetAtTime(.6, start, .2);
+      source.onended = () => {
+        if (this.pa !== source) return;
+        this.pa = undefined;
+        if (!this.speech?.playing) this.ambience.gain.setTargetAtTime(1, this.ctx.currentTime, .4);
+      };
+      this.pa = source;
+      source.start(start);
+    } catch {
+      if (!this.abort.signal.aborted) console.warn("PA unavailable", line);
+    }
   }
 
   // The console has just run its code: the ring charges and catches .8 s
@@ -567,6 +644,7 @@ export class DeckAudio {
     this.abort.abort();
     this.ready = false;
     this.tunedAt = Infinity;
+    this.pa?.stop();
     this.pik = undefined;
     this.assemblies.clear();
     this.clips.clear();

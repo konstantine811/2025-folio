@@ -4,9 +4,11 @@ import { actionAt, consoleEvent, destinations, interact, targetsAt, type Nearby,
 import { capturePointer, releasePointer } from "./play-pointer";
 import { DeckButton } from "./deck-button";
 import { QuadCorners } from "@/components/ui-abc/shapes/quad-corners";
-import { guidance, pikLines, pikTopics, type PikCue, type PikLink, type PikStory } from "./pik-dialogue";
+import { guidance, pikText, pikTopics, type PikCue, type PikLink, type PikStory } from "./pik-dialogue";
 import type { Journey } from "./journey";
 import { captions, type Keepsake } from "./keepsakes";
+import { ShipHud } from "./ship-hud";
+import { useShipLife } from "./ship-life";
 
 const buttons = {
   wake: { text: "Увімкнути Піка", Icon: Power },
@@ -56,7 +58,7 @@ function PikSpeech({ link, cue }: { link: PikLink; cue?: PikCue }) {
       if (link.speaking) timer = window.setTimeout(finish, 200);
       else setActive(undefined);
     };
-    let timer = window.setTimeout(finish, Math.max(4900, 1500 + pikLines[active].length * 100));
+    let timer = window.setTimeout(finish, Math.max(4900, 1500 + pikText[active].length * 100));
     return () => {
       window.clearTimeout(timer);
       link.cue = undefined;
@@ -67,7 +69,7 @@ function PikSpeech({ link, cue }: { link: PikLink; cue?: PikCue }) {
   return <div ref={link.bubble} className="obrii-speech" role="status" aria-atomic="true" lang="uk">
     <div key={active} className="obrii-dialogue">
       <span className="obrii-pik"><i aria-hidden="true" />Пік</span>
-      <span>{pikLines[active]}</span>
+      <span>{pikText[active]}</span>
       <Radio className="obrii-radio" size={15} aria-label="Радіозв’язок" />
     </div>
     <i className="obrii-leader" aria-hidden="true" />
@@ -200,6 +202,15 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   const [story, setStory] = useState<PikStory>();
   const nextStory = useRef(pikTopics.map(() => 0));
   const restoreLook = useRef(false);
+  // A remark on life aboard holds the bubble for a few seconds, under any story.
+  const latest = useShipLife(s => s.remark);
+  const [aside, setAside] = useState<PikCue>();
+  useEffect(() => {
+    if (!latest) return;
+    setAside(latest.cue);
+    const id = window.setTimeout(() => setAside(undefined), 6500);
+    return () => window.clearTimeout(id);
+  }, [latest]);
 
   // Selecting a topic replaces the current greeting. New navigation cues
   // take priority, and powering off must never replay a story on wake-up.
@@ -278,7 +289,10 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   });
 
   return <>
-    {state.online && state.terminal !== "approach" && <PikSpeech link={link} cue={story ?? hint} />}
+    {state.online && state.terminal !== "approach" && <PikSpeech link={link} cue={story ?? aside ?? hint} />}
+    <ShipHud trip={trip} canvas={canvas} state={state} update={update}
+      taken={targets.filter(t => actionAt(state, t) && actionAt(state, t) !== "choose").length}
+      blocked={!!state.terminal || questions || (!targets.length && !!nearby.note && !!trip.album)} />
     {state.terminal === "choose" && area === "console"
       ? <WorldPicker trip={trip} canvas={canvas} state={state} update={update} choose={index => interactHere(area, index)} />
       : canTalk && questions

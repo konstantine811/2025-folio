@@ -5,6 +5,7 @@ import { prefersLightweightTextures } from "@/utils/device-capabilities";
 import { earthConfig } from "../sci-fi/ship/earth.config";
 import { earthMaps, earthMaterial, updateEarthMotion } from "./earth-material";
 import { observationGeometry } from "./glazing";
+import { earthSeconds } from "./ship-view";
 
 const { radius, shader } = earthConfig;
 const cameraBarrier = { camIncludeCollision: true };
@@ -43,7 +44,7 @@ export function EarthWindow({ inspecting }: { inspecting: boolean }) {
 
   useFrame(({ clock }) => {
     if (inspecting) return;
-    updateEarthMotion(material, clock.elapsedTime, shader.rotationSpeed, shader.cloudSpeed);
+    updateEarthMotion(material, earthSeconds(clock.elapsedTime), shader.rotationSpeed, shader.cloudSpeed);
   });
 
   // Let Three cull against the final camera pose. This component's frame
