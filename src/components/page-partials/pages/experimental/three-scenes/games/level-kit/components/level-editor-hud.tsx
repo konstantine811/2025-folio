@@ -24,7 +24,7 @@ import {
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
-import { useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
+import { PLAY_CHARACTERS, useLevelEditorStore, type PlayCharacter, type SnapSettings } from "../use-level-editor-store";
 import { WorldSettingsPanel } from "./world-settings-panel";
 import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
@@ -345,6 +345,7 @@ export function LevelEditorHud() {
           >
             <FilePlus2 /> New
           </ToolButton>
+          <CharacterPicker />
           <button
             type="button"
             title="Play (Alt+P / F5)"
@@ -454,5 +455,27 @@ function DetailsTabs() {
         {tab === "details" ? <LevelDetailsPanel /> : <WorldSettingsPanel />}
       </div>
     </>
+  );
+}
+
+/** Who walks the level in Play: the hub traveller or the Obrii pilot. */
+function CharacterPicker() {
+  const character = useLevelEditorStore((s) => s.character);
+  return (
+    <label className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-full border border-border/30 px-2.5 font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
+      Герой
+      <select
+        aria-label="Персонаж для Play"
+        value={character}
+        onChange={(e) => useLevelEditorStore.getState().setCharacter(e.target.value as PlayCharacter)}
+        className="cursor-pointer bg-transparent text-[11px] tracking-normal text-foreground normal-case outline-none"
+      >
+        {(Object.keys(PLAY_CHARACTERS) as PlayCharacter[]).map((id) => (
+          <option key={id} value={id} className="bg-background">
+            {PLAY_CHARACTERS[id]}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

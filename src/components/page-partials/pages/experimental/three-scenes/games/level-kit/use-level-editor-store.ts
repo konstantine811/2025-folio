@@ -63,6 +63,8 @@ type LevelEditorState = {
   flySpeed: number;
   /** Play: the character's flashlight (F). Off on every Play start. */
   flashlightOn: boolean;
+  /** Who walks the level in Play. A per-browser preference, not part of the level. */
+  character: PlayCharacter;
   /** offset of the last Alt+drag copy — Ctrl+D repeats it (arrays of walls, pillars…) */
   duplicateOffset: Vec3 | null;
   clipboard: LevelObject[];
@@ -75,6 +77,7 @@ type LevelEditorState = {
 
   setMode: (mode: HubMode) => void;
   toggleFlashlight: () => void;
+  setCharacter: (character: PlayCharacter) => void;
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
 
@@ -138,6 +141,22 @@ function withSpawn(level: LevelDocument): LevelDocument {
   return { ...pruned, spawn: spawnFromLevel(pruned) };
 }
 
+export const PLAY_CHARACTERS = {
+  hub: "Мандрівник (хаб)",
+  obrii: "Пілот «Обрію»",
+} as const;
+export type PlayCharacter = keyof typeof PLAY_CHARACTERS;
+const CHARACTER_KEY = "level-kit:character";
+
+function storedCharacter(): PlayCharacter {
+  try {
+    const value = localStorage.getItem(CHARACTER_KEY);
+    return value && value in PLAY_CHARACTERS ? (value as PlayCharacter) : "hub";
+  } catch {
+    return "hub";
+  }
+}
+
 export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
   /** Every undoable change goes through here. */
   const commit = (
@@ -186,6 +205,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     scaleOneSided: true,
     flySpeed: 1,
     flashlightOn: false,
+    character: storedCharacter(),
     duplicateOffset: null,
     clipboard: [],
     clipboardGroups: [],
@@ -199,6 +219,14 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       set({ mode, flashlightOn: false });
     },
     toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
+    setCharacter: (character) => {
+      try {
+        localStorage.setItem(CHARACTER_KEY, character);
+      } catch {
+        // private mode: keep the choice for this session only
+      }
+      set({ character });
+    },
     setLevel: (level) =>
       commit(() => migrateLevel(level), { selectedIds: [] }),
     setLevelName: (name) =>

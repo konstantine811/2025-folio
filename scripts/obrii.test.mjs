@@ -135,7 +135,7 @@ assert.equal(contactSide("Run", .02, .4), 0, "A seek must not queue footfalls");
 
 let coreBytes = 0, audioBytes = 0;
 for (const [cue, duration] of Object.entries({
-  hull: 12, steps: 10 * .36, hologram: 1.32, scan: 1.45, engine: 10, vent: 5.48,
+  steps: 10 * .36, hologram: 1.32, scan: 1.45, engine: 10, vent: 5.48,
   drive: 9, terminal: 6.48, rift: 10, arc: .91, tuner: 1.84,
   "pik-steps": 1, "pik-servo": 1, unplug: .66,
 })) {
@@ -146,10 +146,14 @@ for (const [cue, duration] of Object.entries({
   const samples = file.readUIntBE(21, 5) % 2 ** 36;
   assert.ok(Math.abs(samples - duration * rate) <= 1, cue);
   audioBytes += file.length;
-  if (["hull", "steps", "hologram", "scan"].includes(cue)) coreBytes += file.length;
+  if (["steps", "hologram", "scan"].includes(cue)) coreBytes += file.length;
 }
 const broadcast = read("public/sound/obrii/signal.m4a");
 assert.equal(broadcast.toString("ascii", 4, 8), "ftyp");
+// The ambient hull bed streams in after the first sounds: AAC, own budget.
+const hullBed = read("public/sound/obrii/hull.m4a");
+assert.equal(hullBed.toString("ascii", 4, 8), "ftyp");
+assert.ok(hullBed.length < 450 * 1024, "hull bed stays small");
 assert.ok(coreBytes < 250 * 1024 && audioBytes + broadcast.length < 1200 * 1024);
 {
   const ctx = { currentTime: 0, state: "running" };

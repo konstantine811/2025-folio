@@ -33,5 +33,4 @@ export const portalCues = cuts("portal", {
 export const lifeCues = cuts("life", {
   squeak: 480, squeal: 600, scurry: 1000, nibble: 1200, steam: 2000,
   klaxon: 1480, breaker: 1280, powerdown: 2000, chime: 1600, static: 1000,
-  trace1: 1100, trace2: 1100, trace3: 1100,
 });

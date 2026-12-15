@@ -3,7 +3,7 @@ import { CharacterController } from "../../../character-controller/controller/ch
 import { FootIK } from "../../../character-controller/character-animation/foot-ik";
 import { Flashlight } from "../../../character-controller/character-attachment/flashlight";
 import { Cape } from "../../../character-controller/character-attachment/cape";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
@@ -15,6 +15,8 @@ import { useLevelEditorStore } from "../use-level-editor-store";
 import { LevelLighting } from "./level-lighting";
 import { DeformableSurface } from "./deformable-surface";
 import { GlbModel, isShape, LevelPointLight, ShapeMesh } from "./level-object-view";
+import { ObriiPilotCables, ObriiPilotCharacter, type ObriiPilotRig } from "./obrii-pilot-character";
+import { obriiPilotRig } from "./obrii-pilot-rig";
 
 /**
  * Level objects: group 1 (what the player's ground / IK / flashlight rays hit).
@@ -127,6 +129,9 @@ export function LevelPlayScene() {
     (FLASHLIGHT_BASE * (env.flashlightIntensity ?? FLASHLIGHT_DEFAULTS.intensity)) / Math.max(0.05, env.exposure);
   const flashlightRange = env.flashlightRange ?? FLASHLIGHT_DEFAULTS.range;
   const turnDriver = useMemo(() => new TurnInPlaceDriver(), []);
+  const character = useLevelEditorStore((s) => s.character);
+  const pilot = character === "obrii";
+  const [pilotRig, setPilotRig] = useState<ObriiPilotRig | null>(null);
 
   return (
     <>
@@ -140,17 +145,20 @@ export function LevelPlayScene() {
         </group>
 
         <CharacterController
+          // a different rig needs a fresh capsule
+          key={character}
           startPosition={spawnFromLevel(level)}
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
-          moveSpeed={8}
-          walkSpeedMultiplier={0.85}
+          moveSpeed={pilot ? obriiPilotRig.runSpeed : 8}
+          walkSpeedMultiplier={pilot ? obriiPilotRig.walkMultiplier : 0.85}
           maxStepHeight={0.32}
           floatHeight={0.4}
-          jumpHeight={2.2}
+          jumpHeight={pilot ? obriiPilotRig.jumpHeight : 2.2}
+          {...(pilot && { capsuleHalfHeight: obriiPilotRig.capsuleHalfHeight, capsuleRadius: obriiPilotRig.capsuleRadius })}
           cameraShoulderOffset={flashlightOn ? 0.6 : 0}
           turnToCamera={flashlightOn}
-          turnDriver={turnDriver}
+          turnDriver={pilot ? undefined : turnDriver}
           capsuleCollisionGroups={starterHubCollision.player}
           raycastFilterGroups={[1]}
           raycastMembershipGroup={0}
@@ -158,10 +166,14 @@ export function LevelPlayScene() {
             <group
               ref={modelRef}
               userData={{ snowDeformers: true }}
-              position={[0, sampleHubConfig.modelOffsetY, 0]}
-              scale={sampleHubConfig.modelScale}
+              position={[0, pilot ? -obriiPilotRig.centre + 0.005 : sampleHubConfig.modelOffsetY, 0]}
+              scale={pilot ? obriiPilotRig.scale : sampleHubConfig.modelScale}
             >
-              <StarterHubCharacter controllerState={controllerState} turnDriver={turnDriver} />
+              {pilot ? (
+                <ObriiPilotCharacter controllerState={controllerState} onRig={setPilotRig} />
+              ) : (
+                <StarterHubCharacter controllerState={controllerState} turnDriver={turnDriver} />
+              )}
               <FootIK
                 enabled={controllerState.isGrounded}
                 rayGroups={[1]}
@@ -176,11 +188,13 @@ export function LevelPlayScene() {
                 decay={1}
                 angle={0.48}
               />
-              {/* after the IK above: the cape reads the final pose */}
-              <Cape />
+              {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
+              {!pilot && <Cape />}
             </group>
           )}
         />
+        {/* world space, after the controller has posed the rig */}
+        {pilot && pilotRig && <ObriiPilotCables rig={pilotRig} />}
       </Physics>
     </>
   );

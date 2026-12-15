@@ -2,7 +2,6 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { Ray, Sphere, Vector2, Vector3, type Camera } from "three";
 import { earthConfig } from "../sci-fi/ship/earth.config";
-import { lifeCues } from "./interface-cues";
 import type { Journey } from "./journey";
 import { shipPulse, useShipLife } from "./ship-life";
 import {
@@ -10,9 +9,11 @@ import {
   windowOverlay, windowShot, type Country,
 } from "./ship-view";
 
-const traces = [lifeCues.trace1, lifeCues.trace2, lifeCues.trace3];
 const hemisphere = (lat: number, lon: number) =>
   `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? "пн. ш." : "пд. ш."} · ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? "сх. д." : "зх. д."}`;
+
+// The same country always sounds the same.
+const seedOf = (name: string) => [...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7);
 
 export function ShipExtras({ actor, playing, trip }: { actor: Vector3; playing: boolean; trip: Journey }) {
   const tools = useMemo(() => ({
@@ -81,7 +82,7 @@ export function ShipExtras({ actor, playing, trip }: { actor: Vector3; playing: 
       tools.hovered = country;
       // The border draws itself with a sound; sweeping fast across a coast stays quiet.
       const now = clock.elapsedTime;
-      if (country && now - tools.traced > .35) trip.audio?.cue(traces[Math.floor(Math.random() * traces.length)], .3, .97 + .06 * Math.random());
+      if (country && now - tools.traced > .35) trip.audio?.trace(seedOf(country.name));
       if (country) tools.traced = now;
       tip.querySelector("b")!.textContent = country ? country.name : "Світовий океан";
       tip.querySelector("em")!.textContent = country?.code && country.code !== "-99" ? country.code : "";

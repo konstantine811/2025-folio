@@ -39,6 +39,8 @@ const PIK_STEP = .2; // Five sole and latch variations in pik-steps.flac
 type Cue = "hull" | "engine" | "drive" | "vent" | "terminal" | "rift" | "arc" | "signal"
   | "tuner" | "steps" | "hologram" | "scan" | "pik-steps" | "pik-servo" | "keys" | "assembly" | "jump" | "unplug" | "portal"
   | "life" | "radio-numbers" | "radio-morse" | "radio-pulsar";
+// The hull bed: a 48 s ambient loop with .3 s of wrap-around on each side.
+const HULL_LOOP = { pad: .3, length: 48 };
 type Loop = { voice: AudioBufferSourceNode; volume: GainNode; eq: BiquadFilterNode; stereo: StereoPannerNode };
 // The grain clusters converge on the projector in time with the shader.
 const cascade = [.105, .267, .421, .56, .68, .794, .883, .95];
@@ -76,6 +78,7 @@ export class DeckAudio {
   private distance = 0;
   private nextFootfall = 0;
   private nextProjection = 0;
+  private tracing?: GainNode;
   private nextPreview = 0;
   private readonly assemblies = new Map<number, Assembly>();
   private grounded = false;
@@ -93,7 +96,7 @@ export class DeckAudio {
   private pik?: { path: CompanionTrail; time: number; contact: number; yaw: number; neck: number; pitch: number };
 
   private async load(name: Cue) {
-    const ext = name === "signal" ? "m4a" : name === "keys" ? "wav" : "flac";
+    const ext = name === "signal" || name === "hull" ? "m4a" : name === "keys" ? "wav" : "flac";
     const res = await fetch(`/sound/obrii/${name}.${ext}`, { signal: this.abort.signal });
     if (!res.ok) throw new Error(`Cannot load deck sound ${name}`);
     const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
@@ -111,10 +114,13 @@ export class DeckAudio {
 
   async start() {
     await Promise.all([
-      this.ctx.resume(), this.load("hull"), this.load("steps"), this.load("hologram"), this.load("scan"),
+      this.ctx.resume(), this.load("steps"), this.load("hologram"), this.load("scan"),
     ]);
     if (this.abort.signal.aborted) return;
     this.ready = true;
+    // The ambient bed is the largest clip: fade it in once decoded instead of
+    // holding the first sounds back for it.
+    this.warm("hull");
     this.warm("unplug");
     this.warm("assembly");
     this.warm("portal");
@@ -170,6 +176,11 @@ export class DeckAudio {
       const eq = this.ctx.createBiquadFilter();
       voice.buffer = buffer;
       voice.loop = true;
+      if (name === "hull") {
+        // Loop the exact bar between the AAC pads (scripts/obrii-hull-loop.mjs).
+        voice.loopStart = HULL_LOOP.pad;
+        voice.loopEnd = HULL_LOOP.pad + HULL_LOOP.length;
+      }
       voice.playbackRate.value = rate;
       eq.type = "lowpass";
       eq.frequency.value = cutoff;
@@ -178,6 +189,7 @@ export class DeckAudio {
       stereo.pan.value = pan;
       voice.connect(eq).connect(volume).connect(stereo).connect(this.ambience);
       if (name === this.channel) voice.start(Math.max(now, this.tunedAt), Math.max(0, now - this.tunedAt) % buffer.duration);
+      else if (name === "hull") voice.start(now, HULL_LOOP.pad + now % HULL_LOOP.length);
       else voice.start(now, (now * rate) % buffer.duration);
       layer = { voice, volume, eq, stereo };
       this.loops.set(name, layer);
@@ -440,8 +452,10 @@ export class DeckAudio {
     if (ear.z > 12) this.warm("keys");
     const { hull, window, cabinDepth, engine, drive, drivePan, vent, server, computer, portal, receiver } = field;
     const sway = Math.sin(now * .314);
+    // The hull bed is a tonal ambient pad: breathe its level and space, never
+    // its pitch, which would only sound out of tune.
     this.layer("hull", hull * (1 + .065 * sway), .12 * Math.sin(now * .266),
-      2450 - 1520 * cabinDepth - 970 * window, .982 + .012 * sway + .038 * window);
+      5200 - 3300 * cabinDepth - 1500 * window);
     this.layer("engine", engine * .85, drivePan * .5, 255 + engine * 520, .87 + .135 * engine);
     this.layer("drive", drive * .77, drivePan, 400 + 3650 * drive, .91 + .037 * Math.cos(now * .23));
     this.layer("vent", vent.level * .91, vent.pan, 360 + 6400 * vent.level, .91 + .075 * Math.sin(ear.z * .43));
@@ -526,6 +540,32 @@ export class DeckAudio {
       this.signal(halo, previous < 1 ? .44 : .18, centre, rate, 0, output);
     }
     projection.phase = phase;
+  }
+
+  /** A country outline on the bow-window globe draws in like a small hologram:
+   *  the globe projection's own swell, three clusters and halo, compressed.
+   *  `seed` keeps each country's voicing the same every time it is traced. */
+  trace(seed: number) {
+    const sound = this.clips.get("assembly");
+    if (!sound || !this.ready || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    // A quick sweep across countries replaces the last trace, never stacks.
+    this.tracing?.gain.setTargetAtTime(0, now, .03);
+    const output = this.ctx.createGain();
+    output.connect(this.ambience);
+    this.tracing = output;
+    const { pitch, cuts } = signatures.globe;
+    const rate = pitch * .68 * (.97 + .06 * ((seed * 7) % 5) / 4);
+    const side = seed % 2 ? 1 : -1;
+    // The last third of the swell: it rises in ~.3 s instead of .9 s.
+    const swell = drift.length * .66;
+    this.play(sound, .42, -.12 * side, rate, 0, drift.offset + swell, drift.length - swell, .1 * side, output);
+    for (let i = 0; i < 3; i++) {
+      const cut = cuts[(seed + i * 3) % cuts.length];
+      const at = .16 + .085 * i;
+      this.play(sound, .17 + .04 * i, side * (.3 - .25 * i), rate, at, cut.offset, cut.length, side * .08, output);
+    }
+    this.play(sound, .2, 0, rate, .42, halo.offset, halo.length, 0, output);
   }
 
   /** A positional one-shot from the life bank, heard from the pilot. */
