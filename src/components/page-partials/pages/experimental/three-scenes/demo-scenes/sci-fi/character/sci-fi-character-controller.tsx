@@ -1,4 +1,4 @@
-import { CableRopeStateContext, type RopeState } from "./cables/helmet-cable-ropes";
+import { CableRopeStateContext, type RopeState } from "./cables/cable-rope-state";
 import { SciFiCharacter } from "./sci-fi-character";
 import { CharacterAnimations } from "../../../character-controller/models/character-controller.model";
 import { CharacterController } from "../../../character-controller/controller/character-controller";

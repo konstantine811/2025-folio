@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { dropSelectionToFloor, editorRuntime, focusSelection } from "../editor-runtime";
+import { dropSelectionToFloor, editorRuntime, focusSelection, groupSelection } from "../editor-runtime";
 import { downloadLevelJson } from "../level-storage";
 import { useLevelEditorStore } from "../use-level-editor-store";
 
@@ -72,6 +72,12 @@ export function useLevelEditorHotkeys() {
             e.preventDefault();
             s.unhideAll();
             return;
+          case "KeyG":
+            // Ctrl+G group, Ctrl+Shift+G ungroup
+            e.preventDefault();
+            if (e.shiftKey) s.ungroupSelected();
+            else groupSelection();
+            return;
           case "Backquote":
             e.preventDefault();
             s.toggleSpace();
@@ -107,7 +113,9 @@ export function useLevelEditorHotkeys() {
           dropSelectionToFloor();
           break;
         case "KeyG":
-          s.toggleGameView();
+          // Shift+G — ungroup (Unreal); G — game view
+          if (e.shiftKey) s.ungroupSelected();
+          else s.toggleGameView();
           break;
         case "KeyH":
           s.hideSelected();

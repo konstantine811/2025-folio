@@ -1,6 +1,9 @@
-import { useAnimations, useGLTF } from "@react-three/drei";
-import { useEffect, useRef } from "react";
-import { Group, Mesh } from "three";
+import { useAnimations, useFBX, useGLTF } from "@react-three/drei";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { type AnimationAction, type AnimationClip, Group, MathUtils, Mesh, type Object3D } from "three";
+import { adaptMixamoClip, spreadArms } from "../../character-controller/character-animation/adapt-mixamo-clip";
+import { createTurnClip, type TurnInPlaceDriver } from "../../character-controller/character-animation/turn-in-place";
+import { type TurnClipSet, useTurnInPlace } from "../../character-controller/character-animation/use-turn-in-place";
 import { sampleHubConfig } from "./sample-hub.config";
 
 type SampleHubCharacterModelProps = {
@@ -9,18 +12,70 @@ type SampleHubCharacterModelProps = {
   isGrounded: boolean;
   /** extra locomotion clip speed (e.g. slower walk up stairs) */
   animTimeScale?: number;
+  /**
+   * Turn in place with the Locomotion Pack clips (loaded on demand). While it
+   * is set the pack's idle replaces the model's — its stance matches the
+   * turns' first and last frames, so idle ⇄ turn blends without a pop.
+   */
+  turnDriver?: TurnInPlaceDriver;
 };
+
+type PackClips = { idle: AnimationClip; turns: TurnClipSet };
+
+const PACK_IDLE = "PACK_IDLE";
+/**
+ * The pack's clips hold the arms ~7° from the body, this character's own idle
+ * ~15° — with these proportions the hands would brush the thighs.
+ */
+const PACK_ARM_SPREAD = MathUtils.degToRad(8);
+const packUrl = (file: string) => encodeURI(`${sampleHubConfig.locomotionPack.dir}/${file}`);
+
+/** Loads the Locomotion Pack FBX files and adapts them to this character. */
+function LocomotionPackLoader({ target, onLoad }: { target: Object3D; onLoad: (clips: PackClips) => void }) {
+  const { files } = sampleHubConfig.locomotionPack;
+  const idleFbx = useFBX(packUrl(files.idle));
+  const left90 = useFBX(packUrl(files.left90));
+  const right90 = useFBX(packUrl(files.right90));
+  const left180 = useFBX(packUrl(files.left180));
+  const right180 = useFBX(packUrl(files.right180));
+
+  const clips = useMemo<PackClips>(() => {
+    const idle = adaptMixamoClip({ source: idleFbx, target, name: PACK_IDLE, skipMissingBones: true });
+    const turn = (fbx: typeof left90, name: string) => {
+      const t = createTurnClip(fbx, target, name, idle);
+      spreadArms(t.clip, target, PACK_ARM_SPREAD);
+      return t;
+    };
+    const turns = {
+      left90: turn(left90, "TURN_L90"),
+      right90: turn(right90, "TURN_R90"),
+      left180: turn(left180, "TURN_L180"),
+      right180: turn(right180, "TURN_R180"),
+    };
+    spreadArms(idle, target, PACK_ARM_SPREAD); // after the turns: they rebase onto its first key
+    return { idle, turns };
+  }, [idleFbx, left90, right90, left180, right180, target]);
+
+  useEffect(() => onLoad(clips), [clips, onLoad]);
+  return null;
+}
 
 export function SampleHubCharacterModel({
   isMoving,
   isSprinting,
   isGrounded,
   animTimeScale = 1,
+  turnDriver,
 }: SampleHubCharacterModelProps) {
   const group = useRef<Group>(null);
   const activeClip = useRef<string | null>(null);
   const { scene, animations } = useGLTF(sampleHubConfig.modelPath);
-  const { actions } = useAnimations(animations, group);
+  const { actions, mixer } = useAnimations(animations, group);
+  const [pack, setPack] = useState<PackClips | null>(null);
+
+  const packIdle = useMemo(() => (pack ? mixer.clipAction(pack.idle, scene) : null), [pack, mixer, scene]);
+  const action = (name: string): AnimationAction | null =>
+    name === PACK_IDLE ? packIdle : (actions[name] ?? null);
 
   useEffect(() => {
     scene.traverse((child) => {
@@ -32,7 +87,7 @@ export function SampleHubCharacterModel({
   }, [scene]);
 
   useEffect(() => {
-    let targetAnimation = sampleHubConfig.animationNames.idle;
+    let targetAnimation: string = packIdle ? PACK_IDLE : sampleHubConfig.animationNames.idle;
     if (!isGrounded) {
       targetAnimation = sampleHubConfig.animationNames.fall;
     } else if (isMoving) {
@@ -42,12 +97,12 @@ export function SampleHubCharacterModel({
     const runSpeed = (isMoving && isSprinting ? 1.25 : 1) * (isMoving ? animTimeScale : 1);
 
     if (activeClip.current === targetAnimation) {
-      const action = actions[targetAnimation];
-      if (action) action.timeScale = runSpeed;
+      const current = action(targetAnimation);
+      if (current) current.timeScale = runSpeed;
       return;
     }
 
-    const nextAction = actions[targetAnimation];
+    const nextAction = action(targetAnimation);
     if (!nextAction) return;
 
     const prevName = activeClip.current;
@@ -58,7 +113,7 @@ export function SampleHubCharacterModel({
       return;
     }
 
-    const prevAction = actions[prevName];
+    const prevAction = action(prevName);
     if (prevAction) {
       nextAction.reset().fadeIn(0.15).play();
       nextAction.timeScale = runSpeed;
@@ -68,7 +123,27 @@ export function SampleHubCharacterModel({
       nextAction.timeScale = runSpeed;
     }
     activeClip.current = targetAnimation;
-  }, [actions, isGrounded, isMoving, isSprinting, animTimeScale]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `action` only reads actions / packIdle
+  }, [actions, packIdle, isGrounded, isMoving, isSprinting, animTimeScale]);
 
-  return <primitive ref={group} object={scene} />;
+  useTurnInPlace({
+    driver: turnDriver,
+    mixer,
+    root: scene,
+    clips: pack?.turns ?? null,
+    idle: packIdle,
+    isMoving,
+    isGrounded,
+  });
+
+  return (
+    <>
+      <primitive ref={group} object={scene} />
+      {turnDriver && (
+        <Suspense fallback={null}>
+          <LocomotionPackLoader target={scene} onLoad={setPack} />
+        </Suspense>
+      )}
+    </>
+  );
 }

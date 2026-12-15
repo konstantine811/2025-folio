@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { ExperimentalTypes } from "@/config/router-config";
 import type { AppRoute } from "@/types/route";
-import { cn } from "@/lib/utils";
+import { labsButtonStyle } from "./buttons/labs-button-style";
 import SoundHoverElement from "./sound-hover-element";
 import { HoverStyleElement, SoundTypeElement } from "@/types/sound";
 import WrapperHoverElement from "./wrapper-hover-element";
@@ -52,12 +52,9 @@ export function ExperimentalFilters({
         hoverTypeElement={SoundTypeElement.BUTTON}
         hoverStyleElement={HoverStyleElement.quad}
         onClick={() => onTypeChange("ALL")}
-        className={cn(
-          "px-4 py-1.5 rounded-md border font-mono text-[10px] uppercase font-bold tracking-wide transition-all duration-200 cursor-pointer",
-          selectedType === "ALL" || selectedType === null
-            ? "border-foreground/20 bg-foreground text-background"
-            : "border-foreground/10  text-muted-foreground hover:border-foreground/20 hover:text-foreground bg-background"
-        )}
+        className={selectedType === "ALL" || selectedType === null
+          ? labsButtonStyle(true, "bg-foreground")
+          : labsButtonStyle(false)}
       >
         ALL
       </SoundHoverElement>
@@ -71,12 +68,7 @@ export function ExperimentalFilters({
             hoverTypeElement={SoundTypeElement.BUTTON}
             hoverStyleElement={HoverStyleElement.quad}
             onClick={() => onTypeChange(type)}
-            className={cn(
-              "px-4 py-1.5 rounded-md border font-mono text-[10px] uppercase font-bold tracking-wide transition-all duration-200 cursor-pointer",
-              isActive
-                ? "border-foreground/20 bg-foreground/70 text-background"
-                : "border-foreground/10 text-muted-foreground hover:border-foreground/20 hover:text-foreground bg-background"
-            )}
+            className={labsButtonStyle(isActive)}
           >
             {formatTypeLabel(type)}
           </SoundHoverElement>

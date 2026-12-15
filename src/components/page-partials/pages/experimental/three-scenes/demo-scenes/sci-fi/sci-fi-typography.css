@@ -1,0 +1,64 @@
+.sci-fi-hero-title {
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.18),
+    0 5px 18px rgba(0, 0, 0, 0.62);
+  -webkit-text-stroke: 0.35px rgba(255, 255, 255, 0.12);
+}
+
+.sci-fi-title-letter {
+  display: inline-block;
+  width: var(--slot-width);
+  height: 1.04em;
+  text-align: center;
+  vertical-align: baseline;
+}
+
+.sci-fi-dial-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.04em;
+  line-height: 1.04em;
+}
+
+.sci-fi-scanline {
+  background:
+    linear-gradient(transparent 50%, rgba(148, 163, 184, 0.06) 50%),
+    linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.05), transparent);
+  background-size: 100% 4px, 100% 100%;
+}
+
+.sci-fi-matrix-type {
+  color: #86efac;
+  text-shadow:
+    0 0 8px rgba(74, 222, 128, 0.65),
+    0 0 20px rgba(16, 185, 129, 0.28);
+}
+
+.sci-fi-matrix-scramble {
+  color: #4ade80;
+  text-shadow: 0 0 12px rgba(74, 222, 128, 0.9);
+}
+
+.sci-fi-matrix-cursor {
+  margin-left: 1px;
+  color: #34d399;
+  text-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+  animation: sci-fi-matrix-cursor-blink 0.9s step-end infinite;
+}
+
+@keyframes sci-fi-matrix-cursor-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+
+  50%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sci-fi-matrix-cursor { animation: none; }
+}

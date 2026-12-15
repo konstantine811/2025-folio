@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import SoundHoverElement from "@/components/ui-abc/sound-hover-element";
 import { HoverStyleElement, SoundTypeElement } from "@/types/sound";
 import { Play } from "lucide-react";
-import { CSSProperties, RefObject, useEffect, useMemo, useState } from "react";
+import { CSSProperties, RefObject } from "react";
+import { MatrixTypewriter, SciFiHeroTitle } from "./sci-fi-typography";
 
 type SciFiScrollOverlayProps = {
   scrollContainerRef: RefObject<HTMLDivElement | null>;
@@ -15,16 +16,6 @@ const systemVersion = "ВЕРСІЯ СИСТЕМИ: 1.0.114";
 
 const heroDescription =
   "Перетворюю мільйони точок даних на інтерактивні 3D веб-проекти. Спеціалізуюся на WebGL, React Three Fiber та високопродуктивних картографічних системах.";
-
-const matrixTypeBaseMs = 26;
-const matrixTypeStartDelayMs = 1100;
-const matrixScrambleChars = "アイウエオカ01239$#%&<>[]{}|/\\";
-
-const getMatrixTypeDelay = (char: string) => {
-  if (char === "." || char === ",") return matrixTypeBaseMs * 5;
-  if (char === " ") return matrixTypeBaseMs * 0.55;
-  return matrixTypeBaseMs;
-};
 
 const projectStats = [
   { value: "12+", label: "WebGL сцен", tone: "cyan" },
@@ -40,25 +31,6 @@ const statLabelNeonClass: Record<
   mint: "text-emerald-300 drop-shadow-[0_0_10px_rgba(110,231,183,0.7)]",
   sky: "text-sky-300 drop-shadow-[0_0_10px_rgba(125,211,252,0.75)]",
 };
-
-const slotDigits = ["7", "2", "9", "4", "0", "6", "3", "8"];
-const dialFrames = 6;
-const dialFrameMs = 115;
-
-const letterWidths: Record<string, string> = {
-  A: "0.62em",
-  C: "0.58em",
-  D: "0.61em",
-  E: "0.52em",
-  G: "0.61em",
-  H: "0.6em",
-  I: "0.34em",
-  L: "0.48em",
-  R: "0.58em",
-  T: "0.55em",
-};
-
-const getSlotWidth = (letter: string) => letterWidths[letter] ?? "0.58em";
 
 const ScrollGlyphs = () => (
   <div className="pointer-events-none absolute top-0 left-1/2 z-0 min-h-full w-screen max-w-none -translate-x-1/2 overflow-hidden opacity-20">
@@ -79,185 +51,7 @@ const ScrollGlyphs = () => (
   </div>
 );
 
-const DialLetter = ({
-  letter,
-  index,
-  lineIndex,
-}: {
-  letter: string;
-  index: number;
-  lineIndex: number;
-}) => {
-  const frames = useMemo(
-    () =>
-      Array.from({ length: dialFrames }, (_, frameIndex) => {
-        return slotDigits[
-          (frameIndex + index + lineIndex * 2) % slotDigits.length
-        ];
-      }),
-    [index, lineIndex],
-  );
-  const [displayValue, setDisplayValue] = useState(frames[0]);
-
-  useEffect(() => {
-    const timers: number[] = [];
-    const startDelay = (lineIndex * 180 + index * 55);
-
-    frames.forEach((frame, frameIndex) => {
-      timers.push(
-        window.setTimeout(() => {
-          setDisplayValue(frame);
-        }, startDelay + frameIndex * dialFrameMs),
-      );
-    });
-
-    timers.push(
-      window.setTimeout(() => {
-        setDisplayValue(letter);
-      }, startDelay + frames.length * dialFrameMs),
-    );
-
-    return () => {
-      timers.forEach((timer) => window.clearTimeout(timer));
-    };
-  }, [frames, index, letter, lineIndex]);
-
-  return (
-    <span
-      className="sci-fi-title-letter"
-      style={
-        {
-          "--slot-width": getSlotWidth(letter),
-        } as CSSProperties
-      }
-    >
-      <span className="sci-fi-dial-cell">{displayValue}</span>
-    </span>
-  );
-};
-
-const MatrixTypewriter = ({
-  text,
-  startDelay = matrixTypeStartDelayMs,
-}: {
-  text: string;
-  startDelay?: number;
-}) => {
-  const [visibleCount, setVisibleCount] = useState(0);
-  const [scrambleChar, setScrambleChar] = useState("");
-  const [isActive, setIsActive] = useState(false);
-  const prefersReducedMotion = useMemo(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    [],
-  );
-
-  useEffect(() => {
-    if (prefersReducedMotion) {
-      setVisibleCount(text.length);
-      return;
-    }
-
-    const startTimer = window.setTimeout(() => setIsActive(true), startDelay);
-    return () => window.clearTimeout(startTimer);
-  }, [prefersReducedMotion, startDelay, text.length]);
-
-  useEffect(() => {
-    if (!isActive || prefersReducedMotion) return;
-    if (visibleCount >= text.length) {
-      setScrambleChar("");
-      return;
-    }
-
-    let cancelled = false;
-    const timers: number[] = [];
-    const nextChar = text[visibleCount];
-    const maxScrambleTicks = nextChar === " " ? 0 : 2;
-    const pauseBefore =
-      visibleCount === 0
-        ? 0
-        : getMatrixTypeDelay(text[visibleCount - 1] ?? " ");
-
-    const schedule = (delay: number, fn: () => void) => {
-      timers.push(window.setTimeout(fn, delay));
-    };
-
-    schedule(pauseBefore, () => {
-      if (cancelled) return;
-
-      let scrambleTicks = 0;
-
-      const runScramble = () => {
-        if (cancelled) return;
-
-        if (scrambleTicks >= maxScrambleTicks) {
-          setScrambleChar("");
-          setVisibleCount((count) => count + 1);
-          return;
-        }
-
-        const randomIndex = Math.floor(
-          Math.random() * matrixScrambleChars.length,
-        );
-        setScrambleChar(matrixScrambleChars[randomIndex] ?? "0");
-        scrambleTicks += 1;
-        schedule(matrixTypeBaseMs * 0.85, runScramble);
-      };
-
-      runScramble();
-    });
-
-    return () => {
-      cancelled = true;
-      timers.forEach((id) => window.clearTimeout(id));
-    };
-  }, [isActive, prefersReducedMotion, text, visibleCount]);
-
-  const typedText = text.slice(0, visibleCount);
-  const isComplete = visibleCount >= text.length;
-
-  if (prefersReducedMotion) {
-    return (
-      <p className="sci-fi-matrix-type max-w-2xl font-mono text-xs leading-7 tracking-[0.18em] uppercase sm:text-sm">
-        {text}
-      </p>
-    );
-  }
-
-  return (
-    <p
-      className="sci-fi-matrix-type max-w-2xl font-mono text-xs leading-7 tracking-[0.18em] uppercase sm:text-sm"
-      aria-label={text}
-    >
-      {typedText}
-      {!isComplete && scrambleChar ? (
-        <span className="sci-fi-matrix-scramble">{scrambleChar}</span>
-      ) : null}
-      <span className="sci-fi-matrix-cursor" aria-hidden>
-        ▌
-      </span>
-    </p>
-  );
-};
-
-const SlotWord = ({ word, lineIndex }: { word: string; lineIndex: number }) => {
-  return (
-    <span className="block whitespace-nowrap">
-      {word.split("").map((letter, index) => (
-        <DialLetter
-          key={`${word}-${index}`}
-          letter={letter}
-          index={index}
-          lineIndex={lineIndex}
-        />
-      ))}
-    </span>
-  );
-};
-
 export const SciFiScrollOverlay = ({
-  scrollContainerRef: _scrollContainerRef,
   onStart,
 }: SciFiScrollOverlayProps) => {
   return (
@@ -281,14 +75,7 @@ export const SciFiScrollOverlay = ({
         </div>
 
         <div className="mt-auto w-full max-w-[1180px] pb-[10vh] pt-[14vh]">
-          <h1
-            className="sci-fi-hero-title font-display text-[clamp(3rem,10.3vw,9.5rem)] leading-[1.02] font-normal uppercase text-zinc-200"
-            aria-label="Digital Architect"
-          >
-            {titleLines.map((line, index) => (
-              <SlotWord key={line} word={line} lineIndex={index} />
-            ))}
-          </h1>
+          <SciFiHeroTitle lines={titleLines} label="Digital Architect" />
 
           <div className="mt-12 grid max-w-5xl gap-8 border-l border-white/10 pl-5 sm:ml-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:pl-8">
             <MatrixTypewriter text={heroDescription} />
@@ -361,67 +148,6 @@ export const SciFiScrollOverlay = ({
       </section>
 
       <style>{`
-        .sci-fi-hero-title {
-          text-shadow:
-            0 1px 0 rgba(255, 255, 255, 0.18),
-            0 5px 18px rgba(0, 0, 0, 0.62);
-          -webkit-text-stroke: 0.35px rgba(255, 255, 255, 0.12);
-        }
-
-        .sci-fi-title-letter {
-          display: inline-block;
-          width: var(--slot-width);
-          height: 1.04em;
-          text-align: center;
-          vertical-align: baseline;
-        }
-
-        .sci-fi-dial-cell {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          height: 1.04em;
-          line-height: 1.04em;
-        }
-
-        .sci-fi-scanline {
-          background:
-            linear-gradient(transparent 50%, rgba(148, 163, 184, 0.06) 50%),
-            linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.05), transparent);
-          background-size: 100% 4px, 100% 100%;
-        }
-
-        .sci-fi-matrix-type {
-          color: #86efac;
-          text-shadow:
-            0 0 8px rgba(74, 222, 128, 0.65),
-            0 0 20px rgba(16, 185, 129, 0.28);
-        }
-
-        .sci-fi-matrix-scramble {
-          color: #4ade80;
-          text-shadow: 0 0 12px rgba(74, 222, 128, 0.9);
-        }
-
-        .sci-fi-matrix-cursor {
-          margin-left: 1px;
-          color: #34d399;
-          text-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
-          animation: sci-fi-matrix-cursor-blink 0.9s step-end infinite;
-        }
-
-        @keyframes sci-fi-matrix-cursor-blink {
-          0%,
-          45% {
-            opacity: 1;
-          }
-
-          50%,
-          100% {
-            opacity: 0.15;
-          }
-        }
-
         .sci-fi-overlay-enter {
           animation: sci-fi-overlay-enter 0.85s ease-out both;
         }
@@ -437,17 +163,8 @@ export const SciFiScrollOverlay = ({
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .sci-fi-scanline {
-            animation: none;
-          }
-
           .sci-fi-overlay-enter {
             animation: none;
-          }
-
-          .sci-fi-matrix-cursor {
-            animation: none;
-            opacity: 1;
           }
         }
       `}</style>

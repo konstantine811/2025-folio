@@ -91,6 +91,7 @@ const JoystickController = () => {
     <>
       <div
         ref={areaRef}
+        data-game-control="stick"
         className="fixed bottom-6 left-6 w-[100px] h-[100px] z-[10000]
              touch-none select-none
              [-webkit-user-select:none] [-webkit-touch-callout:none]
@@ -121,6 +122,7 @@ const JoystickController = () => {
       <div className="fixed flex gap-2 bottom-6 right-6 z-[10000]">
         <button
           draggable={false}
+          data-game-control="jump"
           className="w-[60px] h-[60px] rounded-full bg-blue-600 text-white text-sm font-semibold shadow-md
                active:scale-95 transition-transform
                touch-none select-none

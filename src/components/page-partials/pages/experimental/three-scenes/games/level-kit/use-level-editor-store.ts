@@ -2,11 +2,29 @@ import { create } from "zustand";
 import { createDefaultLevel } from "./default-level";
 import { loadDraftLevel, saveDraftLevel } from "./level-storage";
 import { cloneObject, isPlayerStart, migrateLevel, spawnFromLevel } from "./level-objects";
+import {
+  levelEnvironment,
+  resetEnvironmentPreset,
+  switchEnvironmentPreset,
+  type EnvironmentPresetId,
+  type LevelEnvironment,
+} from "./level-environment";
+import {
+  expandToGroups,
+  groupsOf,
+  membersOf,
+  nextGroupName,
+  pruneGroups,
+  regroupCopies,
+  transformGroup,
+} from "./level-groups";
 import type {
   EditorTransformMode,
   EditorTransformSpace,
   LevelDocument,
+  LevelGroup,
   LevelObject,
+  Vec3,
 } from "./level.types";
 
 export type HubMode = "edit" | "play";
@@ -18,9 +36,14 @@ export type SnapSettings = {
   rotateDeg: number;
   scaleOn: boolean;
   scale: number;
+  /** Unreal Surface Snapping: dragging a selected object slides it over surfaces */
+  surfaceOn: boolean;
 };
 
 export type ObjectTransform = Pick<LevelObject, "position" | "rotation" | "scale">;
+
+/** Gizmo drag result for a selected group: its new pivot. */
+export type GroupPivotUpdate = { id: string; pivot: ObjectTransform };
 
 const HISTORY_LIMIT = 120;
 const COALESCE_MS = 900;
@@ -32,41 +55,75 @@ type LevelEditorState = {
   transformMode: EditorTransformMode;
   space: EditorTransformSpace;
   snap: SnapSettings;
+  /** Scale gizmo moves only the dragged side; the opposite face stays put. */
+  scaleOneSided: boolean;
   /** Unreal "G" — hide grid, gizmos and editor-only markers. */
   gameView: boolean;
   /** Fly speed multiplier, changed with mouse wheel while RMB is held. */
   flySpeed: number;
+  /** Play: the character's flashlight (F). Off on every Play start. */
+  flashlightOn: boolean;
+  /** offset of the last Alt+drag copy — Ctrl+D repeats it (arrays of walls, pillars…) */
+  duplicateOffset: Vec3 | null;
   clipboard: LevelObject[];
+  /** groups of the copied objects, so a pasted whole group stays a group */
+  clipboardGroups: LevelGroup[];
   past: LevelDocument[];
   future: LevelDocument[];
   lastCommitKey: string | null;
   lastCommitAt: number;
 
   setMode: (mode: HubMode) => void;
+  toggleFlashlight: () => void;
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
 
-  select: (id: string | null, additive?: boolean) => void;
+  /**
+   * Viewport/Outliner selection. A group member selects its whole group;
+   * clicking inside an already selected group drills down to that object.
+   * `exact` skips the group expansion (Outliner member rows).
+   */
+  select: (id: string | null, additive?: boolean, exact?: boolean) => void;
+  selectGroup: (groupId: string, additive?: boolean) => void;
+  /** Box selection result (groups expand to all members). */
+  selectMany: (ids: string[], additive?: boolean) => void;
+  setDuplicateOffset: (offset: Vec3 | null) => void;
   selectAll: () => void;
   setTransformMode: (mode: EditorTransformMode) => void;
   cycleTransformMode: () => void;
   toggleSpace: () => void;
   setSnap: (patch: Partial<SnapSettings>) => void;
   toggleGameView: () => void;
+  toggleScaleOneSided: () => void;
   setFlySpeed: (speed: number) => void;
 
   addObject: (object: LevelObject) => void;
   patchObject: (id: string, patch: Partial<LevelObject>, coalesceKey?: string) => void;
   patchSelected: (patch: Partial<LevelObject>, coalesceKey?: string) => void;
-  applyTransforms: (transforms: Record<string, ObjectTransform>) => void;
+  applyTransforms: (transforms: Record<string, ObjectTransform>, group?: GroupPivotUpdate) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
-  /** Alt+drag: copy the selection in place and select the copies. Returns original id → copy id. */
-  duplicateInPlace: () => Record<string, string>;
+  /** Alt+drag: copy the selection in place and select the copies. Returns original → copy ids. */
+  duplicateInPlace: () => { objects: Record<string, string>; groups: Record<string, string> };
   copySelected: () => void;
   pasteClipboard: () => void;
   hideSelected: () => void;
   unhideAll: () => void;
+
+  /** Ctrl+G — group the selection around `pivot` (bounds bottom-center). */
+  groupSelected: (pivot: Vec3) => void;
+  /** Shift+G — dissolve the groups touched by the selection. */
+  ungroupSelected: () => void;
+  patchGroup: (id: string, patch: Partial<Pick<LevelGroup, "name">>, coalesceKey?: string) => void;
+  /** Details panel: set the group pivot; members follow. */
+  setGroupTransform: (id: string, pivot: ObjectTransform, coalesceKey?: string) => void;
+
+  /** World Settings edit; remembered for the active time of day. */
+  patchEnvironment: (patch: Partial<LevelEnvironment>, coalesceKey?: string) => void;
+  /** Switch time of day, keeping each one's own tweaks. */
+  applyEnvironmentPreset: (id: EnvironmentPresetId) => void;
+  /** Factory settings for the active time of day. */
+  resetEnvironmentPreset: () => void;
 
   undo: () => void;
   redo: () => void;
@@ -77,7 +134,8 @@ type LevelEditorState = {
 const initialLevel = migrateLevel(loadDraftLevel() ?? createDefaultLevel());
 
 function withSpawn(level: LevelDocument): LevelDocument {
-  return { ...level, spawn: spawnFromLevel(level) };
+  const pruned = pruneGroups(level);
+  return { ...pruned, spawn: spawnFromLevel(pruned) };
 }
 
 export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
@@ -122,10 +180,15 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       rotateDeg: 15,
       scaleOn: true,
       scale: 0.25,
+      surfaceOn: true,
     },
     gameView: false,
+    scaleOneSided: true,
     flySpeed: 1,
+    flashlightOn: false,
+    duplicateOffset: null,
     clipboard: [],
+    clipboardGroups: [],
     past: [],
     future: [],
     lastCommitKey: null,
@@ -133,24 +196,49 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
 
     setMode: (mode) => {
       get().persistDraft();
-      set({ mode });
+      set({ mode, flashlightOn: false });
     },
+    toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
     setLevel: (level) =>
       commit(() => migrateLevel(level), { selectedIds: [] }),
     setLevelName: (name) =>
       commit((level) => ({ ...level, name }), {}, "level-name"),
 
-    select: (id, additive = false) =>
+    select: (id, additive = false, exact = false) =>
       set((state) => {
-        if (id === null) return additive ? state : { selectedIds: [] };
-        if (!additive) return { selectedIds: [id] };
-        return state.selectedIds.includes(id)
-          ? { selectedIds: state.selectedIds.filter((s) => s !== id) }
-          : { selectedIds: [...state.selectedIds, id] };
+        if (id === null) return additive ? state : { selectedIds: [], duplicateOffset: null };
+        const object = state.level.objects.find((o) => o.id === id);
+        const groupId = object?.groupId;
+        // drill down: everything selected is inside this object's group
+        const insideGroup =
+          !!groupId &&
+          state.selectedIds.length > 0 &&
+          state.selectedIds.every((sid) => state.level.objects.find((o) => o.id === sid)?.groupId === groupId);
+        const ids = exact || insideGroup ? [id] : expandToGroups(state.level, [id]);
+        if (!additive) return { selectedIds: ids, duplicateOffset: null };
+        const allIn = ids.every((i) => state.selectedIds.includes(i));
+        return allIn
+          ? { selectedIds: state.selectedIds.filter((s) => !ids.includes(s)) }
+          : { selectedIds: [...new Set([...state.selectedIds, ...ids])] };
       }),
+    selectGroup: (groupId, additive = false) =>
+      set((state) => {
+        const ids = membersOf(state.level, groupId).map((o) => o.id);
+        return { selectedIds: additive ? [...new Set([...state.selectedIds, ...ids])] : ids, duplicateOffset: null };
+      }),
+    selectMany: (ids, additive = false) =>
+      set((state) => {
+        const expanded = expandToGroups(state.level, ids);
+        return {
+          selectedIds: additive ? [...new Set([...state.selectedIds, ...expanded])] : expanded,
+          duplicateOffset: null,
+        };
+      }),
+    setDuplicateOffset: (duplicateOffset) => set({ duplicateOffset }),
     selectAll: () =>
       set((state) => ({
         selectedIds: state.level.objects.filter((o) => !o.hidden).map((o) => o.id),
+        duplicateOffset: null,
       })),
     setTransformMode: (transformMode) => set({ transformMode }),
     cycleTransformMode: () =>
@@ -166,6 +254,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       set((state) => ({ space: state.space === "world" ? "local" : "world" })),
     setSnap: (patch) => set((state) => ({ snap: { ...state.snap, ...patch } })),
     toggleGameView: () => set((state) => ({ gameView: !state.gameView })),
+    toggleScaleOneSided: () => set((state) => ({ scaleOneSided: !state.scaleOneSided })),
     setFlySpeed: (flySpeed) => set({ flySpeed: Math.min(8, Math.max(0.125, flySpeed)) }),
 
     addObject: (object) =>
@@ -173,6 +262,35 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
         (level) => ({ ...level, objects: [...level.objects, object] }),
         { selectedIds: [object.id] },
       ),
+
+    patchEnvironment: (patch, coalesceKey) =>
+      commit(
+        (level) => {
+          const env = levelEnvironment(level.environment);
+          return {
+            ...level,
+            environment: {
+              ...env,
+              ...patch,
+              particles: { ...env.particles, ...patch.particles },
+              // stays on its time of day: the tweaks are remembered per preset
+              preset: env.preset,
+            },
+          };
+        },
+        {},
+        coalesceKey ? `env:${coalesceKey}` : null,
+      ),
+
+    applyEnvironmentPreset: (id) =>
+      commit((level) => {
+        const env = levelEnvironment(level.environment);
+        if (env.preset === id) return level;
+        return { ...level, environment: switchEnvironmentPreset(env, id) };
+      }),
+
+    resetEnvironmentPreset: () =>
+      commit((level) => ({ ...level, environment: resetEnvironmentPreset(levelEnvironment(level.environment)) })),
 
     patchObject: (id, patch, coalesceKey) =>
       commit(
@@ -197,9 +315,12 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       );
     },
 
-    applyTransforms: (transforms) =>
+    applyTransforms: (transforms, group) =>
       commit((level) => ({
         ...level,
+        groups: group
+          ? groupsOf(level).map((g) => (g.id === group.id ? { ...g, ...group.pivot } : g))
+          : level.groups,
         objects: level.objects.map((o) =>
           transforms[o.id] ? { ...o, ...transforms[o.id] } : o,
         ),
@@ -220,39 +341,59 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       const sources = selectedObjects().filter((o) => !isPlayerStart(o));
       if (!sources.length) return;
       const step = get().snap.translateOn ? get().snap.translate : 0.5;
-      const copies = sources.map((o) => cloneObject(o, [step, 0, step]));
+      // after an Alt+drag copy, Ctrl+D repeats the same offset (Unreal-style arrays)
+      const offset: Vec3 = get().duplicateOffset ?? [step, 0, step];
+      const level = get().level;
+      const { copies, groups } = regroupCopies(level, sources, sources.map((o) => cloneObject(o, offset)), offset);
       commit(
-        (level) => ({ ...level, objects: [...level.objects, ...copies] }),
+        (l) => ({ ...l, groups: [...groupsOf(l), ...groups], objects: [...l.objects, ...copies] }),
         { selectedIds: copies.map((c) => c.id) },
       );
     },
 
     duplicateInPlace: () => {
       const sources = selectedObjects().filter((o) => !isPlayerStart(o));
-      if (!sources.length) return {};
-      const copies = sources.map((o) => cloneObject(o));
+      if (!sources.length) return { objects: {}, groups: {} };
+      const { copies, groups, mapping: groupMapping } = regroupCopies(
+        get().level,
+        sources,
+        sources.map((o) => cloneObject(o)),
+      );
       const mapping: Record<string, string> = {};
       sources.forEach((o, i) => (mapping[o.id] = copies[i].id));
       commit(
-        (level) => ({ ...level, objects: [...level.objects, ...copies] }),
+        (level) => ({ ...level, groups: [...groupsOf(level), ...groups], objects: [...level.objects, ...copies] }),
         { selectedIds: copies.map((c) => c.id) },
       );
-      return mapping;
+      return { objects: mapping, groups: groupMapping };
     },
 
     copySelected: () => {
       const sources = selectedObjects().filter((o) => !isPlayerStart(o));
-      if (sources.length) set({ clipboard: sources.map((o) => ({ ...o })) });
+      if (!sources.length) return;
+      const groupIds = new Set(sources.map((o) => o.groupId).filter(Boolean));
+      set({
+        clipboard: sources.map((o) => ({ ...o })),
+        clipboardGroups: groupsOf(get().level).filter((g) => groupIds.has(g.id)),
+      });
     },
 
     pasteClipboard: () => {
-      const { clipboard, snap } = get();
+      const { clipboard, clipboardGroups, snap } = get();
       if (!clipboard.length) return;
       const step = snap.translateOn ? snap.translate : 0.5;
-      const copies = clipboard.map((o) => cloneObject(o, [step, 0, step]));
-      set({ clipboard: copies.map((o) => ({ ...o })) });
+      const offset: Vec3 = [step, 0, step];
+      const { copies, groups } = regroupCopies(
+        get().level,
+        clipboard,
+        clipboard.map((o) => cloneObject(o, offset)),
+        offset,
+        clipboardGroups,
+      );
+      // next paste continues from these copies
+      set({ clipboard: copies.map((o) => ({ ...o })), clipboardGroups: groups.length ? groups : clipboardGroups });
       commit(
-        (level) => ({ ...level, objects: [...level.objects, ...copies] }),
+        (level) => ({ ...level, groups: [...groupsOf(level), ...groups], objects: [...level.objects, ...copies] }),
         { selectedIds: copies.map((c) => c.id) },
       );
     },
@@ -268,6 +409,55 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
         { selectedIds: [] },
       );
     },
+
+    groupSelected: (pivot) => {
+      const ids = selectedObjects()
+        .filter((o) => !isPlayerStart(o))
+        .map((o) => o.id);
+      if (ids.length < 2) return;
+      const level = get().level;
+      const group: LevelGroup = {
+        id: crypto.randomUUID(),
+        name: nextGroupName(level),
+        position: pivot,
+        rotation: [0, 0, 0],
+        scale: [1, 1, 1],
+      };
+      // members of other groups move into the new one (the old ones are pruned if emptied)
+      commit(
+        (l) => ({
+          ...l,
+          groups: [...groupsOf(l), group],
+          objects: l.objects.map((o) => (ids.includes(o.id) ? { ...o, groupId: group.id } : o)),
+        }),
+        { selectedIds: ids },
+      );
+    },
+
+    ungroupSelected: () => {
+      const groupIds = new Set(selectedObjects().map((o) => o.groupId).filter(Boolean));
+      if (!groupIds.size) return;
+      commit((l) => ({
+        ...l,
+        groups: groupsOf(l).filter((g) => !groupIds.has(g.id)),
+        objects: l.objects.map((o) => {
+          if (!o.groupId || !groupIds.has(o.groupId)) return o;
+          const rest = { ...o };
+          delete rest.groupId;
+          return rest;
+        }),
+      }));
+    },
+
+    patchGroup: (id, patch, coalesceKey) =>
+      commit(
+        (level) => ({ ...level, groups: groupsOf(level).map((g) => (g.id === id ? { ...g, ...patch } : g)) }),
+        {},
+        coalesceKey ?? null,
+      ),
+
+    setGroupTransform: (id, pivot, coalesceKey) =>
+      commit((level) => transformGroup(level, id, pivot), {}, coalesceKey ?? null),
 
     unhideAll: () =>
       commit((level) => ({

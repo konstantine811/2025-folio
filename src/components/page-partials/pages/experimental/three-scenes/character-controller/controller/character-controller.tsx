@@ -2,10 +2,11 @@ import { CapsuleCollider, RigidBody } from "@react-three/rapier";
 import { ReactNode, useMemo, useRef } from "react";
 import { Group } from "three";
 
-import { useCharacterControllerPhysics } from "../useCharacterControllerPhysics";
+import { useCharacterControllerPhysics, type FollowCameraConstraint, type GuidedMovement } from "../useCharacterControllerPhysics";
 import { capsuleVolume } from "../physics/float-support";
 import { Component, Entity, EntityType } from "../ecs";
 import { WeaponSensor } from "../character-attachment/weapon-sensor";
+import type { TurnInPlaceDriver } from "../character-animation/turn-in-place";
 import { CharacterRenderProps } from "../store/character-controller-store";
 
 const DEFAULT_CAPSULE_HALF_HEIGHT = 0.8;
@@ -36,15 +37,25 @@ type CharacterControllerProps = {
   /** When false, external code drives the main camera during play. */
   manageCamera?: boolean;
   cameraMode?: "third-person" | "first-person";
+  constrainCamera?: FollowCameraConstraint;
+  guidedMovement?: GuidedMovement;
 
   /** Optional ground plane safety net, scoped to flat levels. */
   minimumGroundY?: number;
   gravityScale?: number;
   moveSpeed?: number;
   walkSpeedMultiplier?: number;
+  /** Seconds to brake from cruising speed before a wall. Zero retains the short wall ray. */
+  wallBrakeTime?: number;
   jumpForce?: number;
   /** Jump apex height in metres (mass-independent). Overrides jumpForce. */
   jumpHeight?: number;
+  /** Third-person camera shift to the right (m), e.g. over the shoulder while aiming. */
+  cameraShoulderOffset?: number;
+  /** Aiming: turn to face the camera while standing. */
+  turnToCamera?: boolean;
+  /** Animated turn in place (see TurnInPlaceDriver). */
+  turnDriver?: TurnInPlaceDriver;
   /** Seconds of anticipation animation before the takeoff impulse. */
   jumpStartDelay?: number;
   /** Optional anticipation override for jumps initiated while moving. */
@@ -75,12 +86,18 @@ export function CharacterController({
   startModelRotationY = 0,
   manageCamera = true,
   cameraMode = "third-person",
+  constrainCamera,
+  guidedMovement,
   minimumGroundY,
   gravityScale = 3,
   moveSpeed,
   walkSpeedMultiplier,
+  wallBrakeTime,
   jumpForce,
   jumpHeight,
+  cameraShoulderOffset,
+  turnToCamera,
+  turnDriver,
   jumpStartDelay,
   movingJumpStartDelay,
   airControl,
@@ -114,10 +131,16 @@ export function CharacterController({
     startModelRotationY,
     manageCamera,
     cameraMode,
+    constrainCamera,
+    guidedMovement,
     moveSpeed,
     walkSpeedMultiplier,
+    wallBrakeTime,
     jumpForce,
     jumpHeight,
+    cameraShoulderOffset,
+    turnToCamera,
+    turnDriver,
     jumpStartDelay,
     movingJumpStartDelay,
     airControl,

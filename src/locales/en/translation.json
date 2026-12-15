@@ -158,6 +158,65 @@
       "success_message": "Your message has been sent successfully. I will get back to you as soon as possible.",
       "close": "Close"
     },
+    "tour": {
+      "intro": "I build interactive maps and 3D worlds for the web.",
+      "fields": "Kernel fields",
+      "sites": "DREAM sites",
+      "engine": "Game engine",
+      "interactive": "Interactive mode",
+      "sound": {
+        "title": "Enable sound?",
+        "headphones": "Headphones recommended",
+        "with": "With sound",
+        "without": "Without sound",
+        "off": "Enable ship audio",
+        "loading": "Cancel loading audio",
+        "on": "Mute ship audio",
+        "error": "Audio unavailable. Try again"
+      },
+      "playNow": "Play · Explore the ship now",
+      "project": "Project",
+      "study": "Case study",
+      "landing": "Website",
+      "passport": "Field Passport",
+      "rise": "Scroll to stand up",
+      "explore": "Explore the ship",
+      "path": "Path to the window",
+      "chapters": {
+        "computools": {
+          "topic": "Frontend",
+          "summary": "From JavaScript sites to Angular apps."
+        },
+        "ixlayer_landing": {
+          "topic": "DNA tests",
+          "summary": "Patient registration and forms built with Vue.js."
+        },
+        "dashboard_fields": {
+          "topic": "Analytics",
+          "summary": "GPS tracks and 8,000 fields on one map."
+        },
+        "passport_field": {
+          "topic": "Kernel",
+          "summary": "Ten years of data for every field."
+        },
+        "map_dream": {
+          "topic": "Recovery",
+          "summary": "Mapping the funding for Ukraine’s recovery."
+        },
+        "gamification": {
+          "title": "3D websites",
+          "topic": "Gamification",
+          "summary": "I’ll build your site with quests and rewards.",
+          "quests": "Quests and rewards",
+          "tours": "Interactive tours",
+          "example": "Sample game",
+          "action": "Discuss your project",
+          "contactTitle": "A gamified 3D website",
+          "contactIntro": "Tell me about your product and what you’d like visitors to do on your site.",
+          "placeholder": "I’d like visitors to explore a 3D showroom and find a discount code."
+        }
+      }
+    },
     "project_slideover": {
       "project_details": "Project Details",
       "confidentiality_public": "CONFIDENTIALITY: PUBLIC",

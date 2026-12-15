@@ -1,5 +1,6 @@
 import MainWrapperOffset from "@/components/ui-abc/main-wrapper-offset";
 import { Canvas } from "@react-three/fiber";
+import { SceneLoadingOverlay, SceneReadyReporter } from "../scene-loading";
 import Experience from "./experience";
 import { SciFiCinematicOverlay } from "./sci-fi-cinematic-overlay";
 import { useSciFiEngineAudio } from "./use-sci-fi-engine-audio";
@@ -22,7 +23,6 @@ import { SciFiScrollOverlay } from "./sci-fi-scroll-overlay";
 import {
   sciFiCinematicDuration,
   sciFiLoadingFadeMs,
-  sciFiSceneReadyFrames,
   sciFiSceneWarmupMs,
 } from "./sci-fi-intro.config";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
@@ -33,54 +33,7 @@ export type CameraMode = "Scroll" | "CameraControls";
 
 const isDebugHash = () => window.location.hash === "#debug";
 
-type SceneReadyReporterProps = {
-  onReady: () => void;
-};
-
-const SceneReadyReporter = ({ onReady }: SceneReadyReporterProps) => {
-  useEffect(() => {
-    let frame = 0;
-    let rafId = 0;
-
-    const tick = () => {
-      frame += 1;
-      if (frame >= sciFiSceneReadyFrames) {
-        onReady();
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-
-    return () => cancelAnimationFrame(rafId);
-  }, [onReady]);
-
-  return null;
-};
-
 type IntroPhase = "loading" | "fade-out" | "ready" | "cinematic" | "content";
-
-const SciFiSceneLoadingOverlay = ({ progress }: { progress: number }) => {
-  const pct = Math.min(100, Math.max(0, progress));
-
-  return (
-    <div className="flex min-h-[var(--sci-fi-viewport-height)] items-center justify-center px-5 text-zinc-300">
-      <div className="w-full max-w-5xl">
-        <div className="mb-4 text-center font-mono text-[10px] uppercase tracking-[0.42em] text-cyan-100/70 sm:text-xs">
-          Loading {Math.floor(pct)}%
-        </div>
-        <div className="relative mx-auto h-px w-full overflow-hidden bg-white/10">
-          <div
-            className="h-px bg-cyan-100/80 shadow-[0_0_18px_rgba(165,243,252,0.82)] transition-[width] duration-300 ease-out"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-        <div className="mx-auto mt-3 h-px w-24 bg-gradient-to-r from-transparent via-white/25 to-transparent" />
-      </div>
-    </div>
-  );
-};
 
 const Init = () => {
   const scrollProgressRef = useRef(0);
@@ -311,7 +264,7 @@ const Init = () => {
                 handleLoadingFadeEnd();
               }}
             >
-              <SciFiSceneLoadingOverlay progress={displayProgress} />
+              <SceneLoadingOverlay progress={displayProgress} />
             </div>
           )}
           {(introPhase === "ready" || introPhase === "cinematic") && (

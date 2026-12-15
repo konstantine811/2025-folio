@@ -1,10 +1,68 @@
-import { Edges, useGLTF } from "@react-three/drei";
-import { Suspense, useMemo } from "react";
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Mesh, Vector3 } from "three";
+import { useGLTF } from "@react-three/drei";
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Box3,
+  BoxGeometry,
+  BufferGeometry,
+  EdgesGeometry,
+  Float32BufferAttribute,
+  Group,
+  type Material,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Vector3,
+} from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
+import { Line2NodeMaterial } from "three/webgpu";
+import { gridMaterial } from "../grid-material";
 import type { LevelObject } from "../level.types";
 
-export const SELECTION_COLOR = "#ffa53a";
+export const SELECTION_COLOR = "#22ff66";
+
+const edgeMaterials = {
+  front: new Line2NodeMaterial({ color: SELECTION_COLOR, linewidth: 3.5 }),
+  through: new Line2NodeMaterial({
+    color: SELECTION_COLOR,
+    linewidth: 1.5,
+    transparent: true,
+    opacity: 0.35,
+    depthTest: false,
+    depthWrite: false,
+  }),
+};
+
+/**
+ * Selection outline: thick bright edges, plus a faint copy drawn through
+ * other geometry so a selected object stays findable behind walls (Unreal).
+ * Mount it inside the mesh it outlines (reads the parent's geometry), like
+ * drei's <Edges> — rebuilt with WebGPU fat lines.
+ */
+export function SelectionEdges({ threshold = 15 }: { threshold?: number }) {
+  const ref = useRef<Group>(null);
+  const [lines, setLines] = useState<LineSegments2[] | null>(null);
+
+  useLayoutEffect(() => {
+    const parent = ref.current?.parent as Mesh | null;
+    if (!parent?.geometry) return;
+    const geometry = new LineSegmentsGeometry().fromEdgesGeometry(new EdgesGeometry(parent.geometry, threshold));
+    const front = new LineSegments2(geometry, edgeMaterials.front);
+    front.renderOrder = 10;
+    const through = new LineSegments2(geometry, edgeMaterials.through);
+    through.renderOrder = 11;
+    for (const line of [front, through]) line.raycast = () => {};
+    setLines([front, through]);
+    return () => geometry.dispose();
+  }, [threshold]);
+
+  return (
+    <group ref={ref}>
+      {lines?.map((line) => <primitive key={line.uuid} object={line} />)}
+    </group>
+  );
+}
 
 /* ---------- unit geometries (fit in a 1×1×1 box centered at origin) ---------- */
 
@@ -64,13 +122,45 @@ export function ShapeMesh({ object, selected = false }: { object: LevelObject; s
   return (
     <mesh castShadow receiveShadow>
       <ShapeGeometry object={object} />
-      <meshStandardMaterial color={object.color ?? "#a5b4fc"} roughness={0.8} metalness={0.05} />
-      {selected && <Edges color={SELECTION_COLOR} threshold={20} renderOrder={10} />}
+      {object.gridTexture === false ? (
+        <meshStandardMaterial color={object.color ?? "#a5b4fc"} roughness={0.8} metalness={0.05} />
+      ) : (
+        <primitive object={gridMaterial(object.color ?? "#a5b4fc")} attach="material" />
+      )}
+      {selected && <SelectionEdges threshold={20} />}
     </mesh>
   );
 }
 
 /* ---------- GLB models: re-centered so the origin is at the bottom center ---------- */
+
+/**
+ * Assets exported with KHR_materials_unlit load as MeshBasicMaterial, which
+ * ignores every light — they glow at night and the flashlight can't touch them.
+ * Swap each one for a lit material with the same texture (shared per source).
+ */
+const litMaterials = new WeakMap<Material, MeshStandardMaterial>();
+function litMaterial(material: Material): Material {
+  if (!(material instanceof MeshBasicMaterial)) return material;
+  let lit = litMaterials.get(material);
+  if (!lit) {
+    lit = new MeshStandardMaterial({
+      name: material.name,
+      map: material.map,
+      color: material.color,
+      vertexColors: material.vertexColors,
+      side: material.side,
+      transparent: material.transparent,
+      opacity: material.opacity,
+      alphaTest: material.alphaTest,
+      alphaMap: material.alphaMap,
+      roughness: 0.9,
+      metalness: 0,
+    });
+    litMaterials.set(material, lit);
+  }
+  return lit;
+}
 
 function GlbModelInner({ asset, selected }: { asset: string; selected: boolean }) {
   const { scene } = useGLTF(asset);
@@ -78,8 +168,12 @@ function GlbModelInner({ asset, selected }: { asset: string; selected: boolean }
     const clone = scene.clone(true);
     clone.traverse((child) => {
       if ((child as Mesh).isMesh) {
-        child.castShadow = true;
-        child.receiveShadow = true;
+        const mesh = child as Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(litMaterial)
+          : litMaterial(mesh.material);
       }
     });
     const box = new Box3().setFromObject(clone);
@@ -96,7 +190,7 @@ function GlbModelInner({ asset, selected }: { asset: string; selected: boolean }
         <mesh position={[0, size.y / 2, 0]} raycast={() => null}>
           <boxGeometry args={[size.x, size.y, size.z]} />
           <meshBasicMaterial visible={false} />
-          <Edges color={SELECTION_COLOR} />
+          <SelectionEdges />
         </mesh>
       )}
     </>
@@ -140,7 +234,7 @@ export function LightMarker({ object, selected }: { object: LevelObject; selecte
       <mesh>
         <sphereGeometry args={[0.18, 16, 8]} />
         <meshBasicMaterial color={object.color ?? "#ffffff"} />
-        {selected && <Edges color={SELECTION_COLOR} />}
+        {selected && <SelectionEdges />}
       </mesh>
       {selected && (
         <mesh raycast={() => null}>

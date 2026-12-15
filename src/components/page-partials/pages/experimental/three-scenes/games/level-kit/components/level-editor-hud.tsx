@@ -1,14 +1,82 @@
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
-import { useRef, type ReactNode } from "react";
+import { LabsBackButtonInline } from "@/components/page-partials/pages/experimental/labs-back-button";
+import {
+  Box,
+  FilePlus2,
+  FolderOpen,
+  Gamepad2,
+  Globe,
+  Grid3x3,
+  Magnet,
+  MoveHorizontal,
+  MoveRight,
+  Repeat,
+  Move,
+  Play,
+  Redo2,
+  RotateCw,
+  Save,
+  Scaling,
+  Square,
+  Undo2,
+  Video,
+} from "lucide-react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
 import { useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
+import { WorldSettingsPanel } from "./world-settings-panel";
 import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
 import { useLevelEditorHotkeys } from "./level-editor-hotkeys";
 import { LevelSceneOutliner } from "./level-scene-outliner";
 
-const RIGHT_W = "w-80";
-const BOTTOM_H = "h-44";
+/**
+ * Drag handle between panels (Unreal splitter). `onDrag` gets the pointer
+ * movement since the press; the caller turns it into a size.
+ */
+function Splitter({
+  orientation,
+  className,
+  style,
+  onStart,
+  onDrag,
+}: {
+  orientation: "vertical" | "horizontal";
+  className: string;
+  style: CSSProperties;
+  onStart: () => void;
+  onDrag: (dx: number, dy: number) => void;
+}) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return (
+    <div
+      role="separator"
+      aria-orientation={orientation}
+      className={`group/split pointer-events-auto absolute z-10 touch-none ${
+        orientation === "vertical" ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize"
+      } ${className}`}
+      style={style}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, y: e.clientY };
+        onStart();
+      }}
+      onPointerMove={(e) => {
+        if (start.current) onDrag(e.clientX - start.current.x, e.clientY - start.current.y);
+      }}
+      onPointerUp={() => (start.current = null)}
+      onPointerCancel={() => (start.current = null)}
+    >
+      <div
+        className={`absolute bg-primary opacity-0 transition-opacity group-hover/split:opacity-100 group-active/split:opacity-100 ${
+          orientation === "vertical" ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2" : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2"
+        }`}
+      />
+    </div>
+  );
+}
 
 function ToolButton({
   active,
@@ -28,8 +96,10 @@ function ToolButton({
       type="button"
       title={title}
       onClick={onClick}
-      className={`rounded px-2 py-1 transition-colors ${
-        active ? "bg-sky-600 text-white" : "bg-white/5 text-white/80 hover:bg-white/15"
+      className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2 font-mono text-[11px] tracking-wide uppercase transition-colors [&_svg]:size-3.5 ${
+        active
+          ? "border-primary/60 bg-primary/15 text-primary"
+          : "border-transparent text-foreground/80 hover:border-border/25 hover:bg-foreground/5 hover:text-foreground"
       } ${className}`}
     >
       {children}
@@ -47,7 +117,7 @@ function SnapControl({
   onToggle,
   onValue,
 }: {
-  label: string;
+  label: ReactNode;
   title: string;
   on: boolean;
   value: number;
@@ -57,21 +127,21 @@ function SnapControl({
   onValue: (v: number) => void;
 }) {
   return (
-    <div className="flex items-center overflow-hidden rounded bg-white/5" title={title}>
+    <div className="flex h-7 items-center overflow-hidden rounded-md border border-border/20 font-mono text-[11px]" title={title}>
       <button
         type="button"
         onClick={onToggle}
-        className={`px-2 py-1 ${on ? "bg-sky-600 text-white" : "text-white/60 hover:bg-white/15"}`}
+        className={`flex h-full items-center px-2 [&_svg]:size-3.5 ${on ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-foreground/10"}`}
       >
         {label}
       </button>
       <select
-        className="cursor-pointer bg-transparent px-1 py-1 text-white/90 outline-none"
+        className="h-full cursor-pointer border-l border-border/20 bg-transparent px-1 text-foreground outline-none"
         value={value}
         onChange={(e) => onValue(Number(e.target.value))}
       >
         {values.map((v) => (
-          <option key={v} value={v} className="bg-slate-900">
+          <option key={v} value={v} className="bg-background">
             {format(v)}
           </option>
         ))}
@@ -80,8 +150,26 @@ function SnapControl({
   );
 }
 
+function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="rounded border border-border/25 px-1 text-[9px] leading-[14px] text-muted-foreground">{children}</kbd>
+  );
+}
+
 function Divider() {
-  return <span className="mx-1 h-5 w-px bg-white/15" />;
+  return <span className="mx-1 h-5 w-px bg-border/20" />;
+}
+
+/** Play crosshair (flashlight aim): centered on the canvas, which starts below the header. */
+function Crosshair({ top }: { top: number }) {
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-center" style={{ top }}>
+      <div className="relative h-6 w-6">
+        <div className="absolute top-1/2 left-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/90 shadow-[0_0_3px_rgba(0,0,0,0.9)]" />
+        <div className="absolute inset-0 rounded-full border border-white/50 shadow-[0_0_3px_rgba(0,0,0,0.6)]" />
+      </div>
+    </div>
+  );
 }
 
 export function LevelEditorHud() {
@@ -94,62 +182,103 @@ export function LevelEditorHud() {
   const snap = useLevelEditorStore((s) => s.snap);
   const flySpeed = useLevelEditorStore((s) => s.flySpeed);
   const gameView = useLevelEditorStore((s) => s.gameView);
+  const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
+  const duplicateOffset = useLevelEditorStore((s) => s.duplicateOffset);
+  const scaleOneSided = useLevelEditorStore((s) => s.scaleOneSided);
   const canUndo = useLevelEditorStore((s) => s.past.length > 0);
   const canRedo = useLevelEditorStore((s) => s.future.length > 0);
   const store = useLevelEditorStore.getState;
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const layout = useEditorLayout();
+  const rightColumnRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef(0);
   const setSnap = (patch: Partial<SnapSettings>) => store().setSnap(patch);
 
   if (mode === "play") {
     return (
-      <div
-        className="pointer-events-none fixed inset-x-0 z-50 flex justify-center"
-        style={{ top: headerSize + 12 }}
-      >
-        <div className="pointer-events-auto flex items-center gap-3 rounded-lg bg-slate-950/80 px-3 py-2 text-xs text-white backdrop-blur-md">
-          <span className="font-semibold text-emerald-300">● Play</span>
-          <span className="text-white/70">WASD · Space · Shift · клік — захопити мишу</span>
-          <button
-            type="button"
-            className="rounded bg-rose-600 px-3 py-1 font-medium hover:bg-rose-500"
-            onClick={() => store().setMode("edit")}
-          >
-            ■ Stop (Esc)
-          </button>
+      <>
+        {flashlightOn && <Crosshair top={headerSize} />}
+        <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" style={{ top: headerSize + 12 }}>
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md">
+            <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
+              <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
+              Play
+            </span>
+            <span className="text-muted-foreground">
+              WASD · Space · Shift · F — ліхтарик (миша — прицілитись) · клік — захопити мишу
+            </span>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"
+              onClick={() => store().setMode("edit")}
+            >
+              <Square className="size-3 fill-current" /> Stop · Esc
+            </button>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50" style={{ top: headerSize }}>
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-50"
+      style={{ top: headerSize }}
+      // the site's smooth scroll (Lenis) eats the wheel — let the panels scroll natively
+      data-lenis-prevent
+      data-lenis-prevent-wheel
+      data-lenis-prevent-touch
+    >
       {/* ───── toolbar ───── */}
-      <div className="pointer-events-auto absolute inset-x-0 top-0 flex h-10 items-center gap-1.5 border-b border-white/10 bg-slate-950/90 pr-3 pl-44 text-xs text-white backdrop-blur-md">
-        <span className="mr-1 font-semibold text-sky-300">Level Kit</span>
+      <div className="pointer-events-auto absolute inset-x-0 top-0 flex h-10 items-center gap-1.5 border-b border-border/20 bg-background/90 px-2 text-xs text-foreground backdrop-blur-md">
+        <LabsBackButtonInline className="h-7 px-2.5 py-0" />
+        <Divider />
+        <span className="mr-1 font-display text-sm tracking-[0.2em] text-foreground uppercase">
+          Level<span className="text-primary">Kit</span>
+        </span>
         <Divider />
         <ToolButton title="Undo (Ctrl+Z)" onClick={() => store().undo()} className={canUndo ? "" : "opacity-40"}>
-          ↶
+          <Undo2 />
         </ToolButton>
         <ToolButton title="Redo (Ctrl+Y)" onClick={() => store().redo()} className={canRedo ? "" : "opacity-40"}>
-          ↷
+          <Redo2 />
         </ToolButton>
         <Divider />
         <ToolButton active={transformMode === "translate"} title="Move (1)" onClick={() => store().setTransformMode("translate")}>
-          ✥ Move <kbd className="opacity-60">1</kbd>
+          <Move /> Move <Kbd>1</Kbd>
         </ToolButton>
         <ToolButton active={transformMode === "rotate"} title="Rotate (2)" onClick={() => store().setTransformMode("rotate")}>
-          ⟳ Rotate <kbd className="opacity-60">2</kbd>
+          <RotateCw /> Rotate <Kbd>2</Kbd>
         </ToolButton>
         <ToolButton active={transformMode === "scale"} title="Scale (3)" onClick={() => store().setTransformMode("scale")}>
-          ⤡ Scale <kbd className="opacity-60">3</kbd>
+          <Scaling /> Scale <Kbd>3</Kbd>
+        </ToolButton>
+        <ToolButton
+          title={
+            scaleOneSided
+              ? "Масштаб з одного боку: протилежна грань стоїть (Ctrl/⌘ під час тягнення — в інший бік). Клік — симетрично"
+              : "Масштаб симетрично від центру (Unreal). Клік — з одного боку"
+          }
+          onClick={() => store().toggleScaleOneSided()}
+        >
+          {scaleOneSided ? <MoveRight /> : <MoveHorizontal />}
+          {scaleOneSided ? "1-side" : "Both"}
         </ToolButton>
         <ToolButton title="World / Local (Ctrl+`)" onClick={() => store().toggleSpace()}>
-          {space === "world" ? "🌐 World" : "📦 Local"}
+          {space === "world" ? (
+            <>
+              <Globe /> World
+            </>
+          ) : (
+            <>
+              <Box /> Local
+            </>
+          )}
         </ToolButton>
         <Divider />
         <SnapControl
-          label="▦"
+          label={<Grid3x3 />}
           title="Grid snap (translate)"
           on={snap.translateOn}
           value={snap.translate}
@@ -159,7 +288,7 @@ export function LevelEditorHud() {
           onValue={(v) => setSnap({ translate: v, translateOn: true })}
         />
         <SnapControl
-          label="∠"
+          label={<RotateCw />}
           title="Rotation snap"
           on={snap.rotateOn}
           value={snap.rotateDeg}
@@ -169,7 +298,7 @@ export function LevelEditorHud() {
           onValue={(v) => setSnap({ rotateDeg: v, rotateOn: true })}
         />
         <SnapControl
-          label="⤢"
+          label={<Scaling />}
           title="Scale snap"
           on={snap.scaleOn}
           value={snap.scale}
@@ -178,20 +307,35 @@ export function LevelEditorHud() {
           onToggle={() => setSnap({ scaleOn: !snap.scaleOn })}
           onValue={(v) => setSnap({ scale: v, scaleOn: true })}
         />
+        <ToolButton
+          active={snap.surfaceOn}
+          title="Surface snapping — перетягування виділеного об'єкта ковзає по поверхнях (вимк. — по сітці на тій самій висоті)"
+          onClick={() => setSnap({ surfaceOn: !snap.surfaceOn })}
+        >
+          <Magnet /> Surface
+        </ToolButton>
+        {duplicateOffset && (
+          <span
+            className="inline-flex items-center gap-1 rounded-md border border-[#65e396]/40 px-1.5 py-0.5 font-mono text-[10px] text-[#65e396]"
+            title={`Ctrl+D повторить зсув останньої Alt-копії: ${duplicateOffset.join(", ")}`}
+          >
+            <Repeat className="size-3" /> Ctrl+D
+          </span>
+        )}
         <Divider />
-        <span className="text-white/50" title="Camera speed — wheel while holding RMB">
-          🎥 ×{flySpeed.toFixed(flySpeed < 1 ? 2 : 1)}
+        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground" title="Camera speed — wheel while holding RMB">
+          <Video className="size-3.5" /> ×{flySpeed.toFixed(flySpeed < 1 ? 2 : 1)}
         </span>
         <ToolButton active={gameView} title="Game view (G)" onClick={() => store().toggleGameView()}>
-          G
+          <Gamepad2 /> <Kbd>G</Kbd>
         </ToolButton>
 
         <div className="ml-auto flex items-center gap-1.5">
           <ToolButton title="Save JSON (Ctrl+S)" onClick={() => downloadLevelJson(store().level)}>
-            💾 Save
+            <Save /> Save
           </ToolButton>
           <ToolButton title="Import JSON" onClick={() => fileRef.current?.click()}>
-            📂 Import
+            <FolderOpen /> Import
           </ToolButton>
           <ToolButton
             title="New level"
@@ -199,39 +343,74 @@ export function LevelEditorHud() {
               if (window.confirm("Почати новий рівень? (Ctrl+Z поверне)")) store().resetToDefault();
             }}
           >
-            ✚ New
+            <FilePlus2 /> New
           </ToolButton>
           <button
             type="button"
             title="Play (Alt+P / F5)"
             onClick={() => store().setMode("play")}
-            className="ml-1 rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500"
+            className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-full bg-[#65e396] px-3.5 font-mono text-[11px] font-semibold tracking-[0.15em] text-black uppercase transition-opacity hover:opacity-85"
           >
-            ▶ Play
+            <Play className="size-3 fill-current" /> Play
           </button>
         </div>
       </div>
 
       {/* ───── right column: outliner + details ───── */}
-      <div className={`pointer-events-auto absolute top-10 right-0 bottom-0 flex ${RIGHT_W} flex-col border-l border-white/10 bg-slate-950/92 text-xs text-white backdrop-blur-md`}>
-        <div className="min-h-0 flex-[2] border-b border-white/10">
+      <div
+        ref={rightColumnRef}
+        className="pointer-events-auto absolute top-10 right-0 bottom-0 flex flex-col border-l border-border/20 bg-background/90 text-xs text-foreground backdrop-blur-md"
+        style={{ width: layout.rightWidth }}
+      >
+        <div className="min-h-0 border-b border-border/20" style={{ flex: `${layout.outlinerShare} 1 0` }}>
           <LevelSceneOutliner />
         </div>
-        <div className="min-h-0 flex-[3]">
-          <LevelDetailsPanel />
+        <div className="flex min-h-0 flex-col" style={{ flex: `${1 - layout.outlinerShare} 1 0` }}>
+          <DetailsTabs />
         </div>
+        <Splitter
+          orientation="horizontal"
+          className="inset-x-0"
+          // sits on the Outliner / Details border
+          style={{ top: `calc(${layout.outlinerShare * 100}% - 4px)` }}
+          onStart={() => (dragStart.current = layout.outlinerShare)}
+          onDrag={(_, dy) => {
+            const h = rightColumnRef.current?.clientHeight ?? 1;
+            layout.set({ outlinerShare: clampLayout("outlinerShare", dragStart.current + dy / h) });
+          }}
+        />
       </div>
+      <Splitter
+        orientation="vertical"
+        className="top-10 bottom-0"
+        style={{ right: layout.rightWidth - 4 }}
+        onStart={() => (dragStart.current = layout.rightWidth)}
+        onDrag={(dx) => layout.set({ rightWidth: clampLayout("rightWidth", dragStart.current - dx) })}
+      />
 
       {/* ───── content browser ───── */}
-      <div className={`pointer-events-auto absolute bottom-0 left-0 right-80 ${BOTTOM_H} border-t border-white/10 bg-slate-950/92 text-xs text-white backdrop-blur-md`}>
+      <div
+        className="pointer-events-auto absolute bottom-0 left-0 border-t border-border/20 bg-background/90 text-xs text-foreground backdrop-blur-md"
+        style={{ right: layout.rightWidth, height: layout.bottomHeight }}
+      >
         <LevelContentBrowser />
       </div>
+      <Splitter
+        orientation="horizontal"
+        className="left-0"
+        style={{ right: layout.rightWidth, bottom: layout.bottomHeight - 4 }}
+        onStart={() => (dragStart.current = layout.bottomHeight)}
+        onDrag={(_, dy) => layout.set({ bottomHeight: clampLayout("bottomHeight", dragStart.current - dy) })}
+      />
 
       {/* ───── viewport help ───── */}
-      <div className="absolute bottom-[11.5rem] left-3 max-w-[60%] rounded bg-slate-950/60 px-2 py-1 text-[10.5px] leading-relaxed text-white/70">
-        <b className="text-white/90">WASD/QE</b> — політ (Shift — швидше) · <b className="text-white/90">ПКМ</b> — огляд, колесо з ПКМ — швидкість · <b className="text-white/90">1/2/3</b> — рух/поворот/масштаб · <b className="text-white/90">ЛКМ</b> — вибір
-        (Shift — додати) · Alt+ЛКМ — орбіта · СКМ — пан · <b className="text-white/90">F</b> — фокус ·{" "}
-        <b className="text-white/90">End</b> — на підлогу · Ctrl+D / Alt+тягни — копія · H / Ctrl+H — сховати / показати
+      <div
+        style={{ bottom: layout.bottomHeight + 8 }}
+        className="absolute left-3 max-w-[60%] rounded-md border border-border/15 bg-background/70 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-muted-foreground backdrop-blur-sm">
+        <b className="font-medium text-foreground">WASD/QE</b> — політ (Shift — швидше) · <b className="font-medium text-foreground">ПКМ</b> — огляд, колесо з ПКМ — швидкість · <b className="font-medium text-foreground">1/2/3</b> — рух/поворот/масштаб · <b className="font-medium text-foreground">ЛКМ</b> — вибір
+        (Shift — додати) · <b className="font-medium text-foreground">тягни виділене</b> — по поверхнях ·{" "}
+        <b className="font-medium text-foreground">V</b> при русі — до вершини · <b className="font-medium text-foreground">Ctrl+Alt+ЛКМ</b> — рамка · Alt+ЛКМ — орбіта · СКМ — пан · <b className="font-medium text-foreground">F</b> — фокус ·{" "}
+        <b className="font-medium text-foreground">End</b> — на підлогу · Alt+тягни — копія, далі Ctrl+D — повтор зсуву · H / Ctrl+H — сховати / показати · <b className="font-medium text-foreground">Ctrl+G</b> — група, Shift+G — розгрупувати
       </div>
 
       <input
@@ -251,5 +430,29 @@ export function LevelEditorHud() {
         }}
       />
     </div>
+  );
+}
+
+/** Unreal-style tabs over the lower right panel: object Details / World Settings. */
+function DetailsTabs() {
+  const [tab, setTab] = useState<"details" | "world">("details");
+  const tabClass = (active: boolean) =>
+    `px-2.5 py-1.5 text-[10px] font-mono tracking-[0.15em] uppercase ${
+      active ? "border-b-2 border-primary text-foreground" : "text-muted-foreground hover:text-foreground"
+    }`;
+  return (
+    <>
+      <div className="flex border-b border-border/20">
+        <button type="button" className={tabClass(tab === "details")} onClick={() => setTab("details")}>
+          Details
+        </button>
+        <button type="button" className={tabClass(tab === "world")} onClick={() => setTab("world")}>
+          World Settings
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {tab === "details" ? <LevelDetailsPanel /> : <WorldSettingsPanel />}
+      </div>
+    </>
   );
 }

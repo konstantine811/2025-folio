@@ -2,11 +2,15 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect } from "react";
 import { Vector3 } from "three";
 import {
+  beginSurfaceMove,
   editorRuntime,
+  endSurfaceMove,
   gizmoHovered,
+  idsInRect,
   orbitPivot,
   pickAt,
   saveCameraPose,
+  updateSurfaceMove,
 } from "../editor-runtime";
 import { useLevelEditorStore } from "../use-level-editor-store";
 
@@ -15,6 +19,8 @@ import { useLevelEditorStore } from "../use-level-editor-store";
  *  RMB + mouse        look around;  + W/A/S/D/Q/E fly, Shift faster, wheel = fly speed
  *  LMB drag (empty)   move forward/back + turn
  *  LMB click          select (Shift/Ctrl — add/remove)
+ *  LMB drag selected  slide it over surfaces (Surface Snapping) / along the grid
+ *  Ctrl+Alt+LMB drag  box selection (Shift — add)
  *  MMB drag / LMB+RMB pan
  *  Alt + LMB          orbit around selection
  *  Alt + RMB          dolly
@@ -25,7 +31,7 @@ const LOOK = 0.0032;
 const PITCH_LIMIT = Math.PI / 2 - 0.02;
 const BASE_FLY = 7;
 
-type DragKind = "pending" | "lmb-nav" | "fly" | "orbit" | "pan" | "dolly";
+type DragKind = "pending" | "lmb-nav" | "fly" | "orbit" | "pan" | "dolly" | "move" | "marquee";
 
 const forwardOf = (yaw: number, pitch: number, out = new Vector3()) =>
   out.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -65,7 +71,22 @@ export function EditorViewportControls() {
       startY: number;
       pointerId: number;
       pivot?: Vector3;
+      /** pressed on an object that is already selected → dragging moves it */
+      onSelected?: boolean;
     } | null = null;
+
+    // box-selection rectangle (fixed overlay over the page)
+    const marquee = document.createElement("div");
+    marquee.style.cssText =
+      "position:fixed;display:none;pointer-events:none;z-index:60;border:1px solid #4a80e8;background:rgba(74,128,232,0.12)";
+    document.body.appendChild(marquee);
+    const showMarquee = (x0: number, y0: number, x1: number, y1: number) => {
+      marquee.style.display = "block";
+      marquee.style.left = `${Math.min(x0, x1)}px`;
+      marquee.style.top = `${Math.min(y0, y1)}px`;
+      marquee.style.width = `${Math.abs(x1 - x0)}px`;
+      marquee.style.height = `${Math.abs(y1 - y0)}px`;
+    };
 
     const distanceScale = () => useLevelEditorStore.getState().flySpeed;
 
@@ -76,7 +97,10 @@ export function EditorViewportControls() {
       let kind: DragKind | null = null;
       if (e.button === 2) kind = e.altKey ? "dolly" : "fly";
       else if (e.button === 1) kind = "pan";
-      else if (e.button === 0) kind = e.altKey ? "orbit" : "pending";
+      else if (e.button === 0) {
+        if (e.altKey && (e.ctrlKey || e.metaKey)) kind = "marquee";
+        else kind = e.altKey ? "orbit" : "pending";
+      }
       if (!kind) return;
       e.preventDefault();
       if (kind === "fly") editorRuntime.rmbHeld = true;
@@ -87,9 +111,15 @@ export function EditorViewportControls() {
         startY: e.clientY,
         pointerId: e.pointerId,
         pivot: kind === "orbit" || kind === "dolly" ? orbitPivot() : undefined,
+        onSelected:
+          kind === "pending" &&
+          (() => {
+            const id = pickAt(e.clientX, e.clientY);
+            return !!id && useLevelEditorStore.getState().selectedIds.includes(id);
+          })(),
       };
       el.setPointerCapture(e.pointerId);
-      el.style.cursor = kind === "pending" ? "default" : "none";
+      el.style.cursor = kind === "pending" || kind === "marquee" ? "default" : "none";
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -98,7 +128,7 @@ export function EditorViewportControls() {
       const dy = e.movementY;
 
       // LMB + RMB together → pan (Unreal)
-      if ((e.buttons & 3) === 3 && drag.kind !== "pan") {
+      if ((e.buttons & 3) === 3 && drag.kind !== "pan" && drag.kind !== "move" && drag.kind !== "marquee") {
         drag.kind = "pan";
         editorRuntime.rmbHeld = false;
       }
@@ -106,9 +136,23 @@ export function EditorViewportControls() {
       switch (drag.kind) {
         case "pending": {
           if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4) {
-            drag.kind = "lmb-nav";
-            el.style.cursor = "none";
+            if (drag.onSelected && beginSurfaceMove(drag.startX, drag.startY)) {
+              drag.kind = "move";
+              el.style.cursor = "grabbing";
+              updateSurfaceMove(e.clientX, e.clientY);
+            } else {
+              drag.kind = "lmb-nav";
+              el.style.cursor = "none";
+            }
           }
+          break;
+        }
+        case "move": {
+          updateSurfaceMove(e.clientX, e.clientY);
+          break;
+        }
+        case "marquee": {
+          showMarquee(drag.startX, drag.startY, e.clientX, e.clientY);
           break;
         }
         case "lmb-nav": {
@@ -153,6 +197,13 @@ export function EditorViewportControls() {
         const id = pickAt(e.clientX, e.clientY);
         const additive = e.shiftKey || e.ctrlKey || e.metaKey;
         useLevelEditorStore.getState().select(id, additive);
+      }
+      if (drag.kind === "move") endSurfaceMove();
+      if (drag.kind === "marquee") {
+        marquee.style.display = "none";
+        const ids = idsInRect(drag.startX, drag.startY, e.clientX, e.clientY);
+        const store = useLevelEditorStore.getState();
+        if (ids.length || !e.shiftKey) store.selectMany(ids, e.shiftKey);
       }
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
       el.style.cursor = "";
@@ -212,6 +263,7 @@ export function EditorViewportControls() {
       window.removeEventListener("blur", onBlur);
       el.style.cursor = "";
       editorRuntime.rmbHeld = false;
+      marquee.remove();
       saveCameraPose();
     };
   }, [camera, gl]);

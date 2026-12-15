@@ -24,7 +24,7 @@ export default function StarterHubExperience() {
         shadow-normalBias={0.02}
       />
 
-      <Physics interpolate gravity={[0, -9.81, 0]} positionIterations={8} velocityIterations={6}>
+      <Physics interpolate gravity={[0, -9.81, 0]} numSolverIterations={8}>
         <CharacterController
           startPosition={[0, 6, 1]}
           gravityScale={3}

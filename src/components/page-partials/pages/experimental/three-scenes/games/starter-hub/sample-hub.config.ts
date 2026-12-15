@@ -6,6 +6,17 @@ export const sampleHubConfig = {
   /** Visual offset from capsule center (feet align to collider bottom ~−1.2). */
   modelOffsetY: -1.21,
   modelScale: 1.5,
+  /** Mixamo Locomotion Pack (FBX) — turn in place + its idle. */
+  locomotionPack: {
+    dir: "/3d-models/animations-pack/Locomotion Pack",
+    files: {
+      idle: "idle.fbx",
+      left90: "left turn 90.fbx",
+      right90: "right turn 90.fbx",
+      left180: "left turn.fbx",
+      right180: "right turn.fbx",
+    },
+  },
   animationNames: {
     idle: "IDLE",
     run: "RUN",

@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import { motion, useMotionValue, useSpring } from "motion/react";
 import { useHoverStore } from "@storage/hoverStore";
 import { HoverStyleElement } from "@custom-types/sound";
+import { QuadCorners } from "@/components/ui-abc/shapes/quad-corners";
 
 const StickCursor = () => {
   const defaultSize = 1;
@@ -17,7 +18,6 @@ const StickCursor = () => {
   const smoothMouseProps = { stiffness: 733, damping: 36, mass: 0.3 };
   const smoothSizeProps = { stiffness: 500, damping: 30, mass: 0.1 };
   const classBorderColor = "border-primary";
-  const classHoverLink = `${classBorderColor} absolute w-3 h-3`;
   // розмір курсора — плавний
   const sizeWidth = useMotionValue(defaultSize);
   const sizeHeight = useMotionValue(defaultSize);
@@ -98,30 +98,7 @@ const StickCursor = () => {
             height: animatedSizeHeight,
           }}
         >
-          {hoverStyleElement === HoverStyleElement.quad &&
-            isHoveringWrapper && (
-              <>
-                {/* top-left */}
-                <span
-                  className={`${classHoverLink} top-0 left-0 border-t-1 border-l-1 rounded-tl-sm`}
-                />
-
-                {/* top-right */}
-                <span
-                  className={`${classHoverLink} top-0 right-0 border-t-1 border-r-1 rounded-tr-sm`}
-                />
-
-                {/* bottom-left */}
-                <span
-                  className={`${classHoverLink} bottom-0 left-0 border-b-1 border-l-1 rounded-bl-sm`}
-                />
-
-                {/* bottom-right */}
-                <span
-                  className={`${classHoverLink} bottom-0 right-0 border-b-1 border-r-1 rounded-br-sm`}
-                />
-              </>
-            )}
+          {hoverStyleElement === HoverStyleElement.quad && isHoveringWrapper && <QuadCorners />}
         </motion.div>
       )}
     </>

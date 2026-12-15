@@ -49,6 +49,7 @@ const { default: Labs } = load('components/page-partials/pages/experimental/test
 function find(node, type) {
   if (!node || typeof node !== 'object') return;
   if (node.type === type) return node;
+  if (typeof node.type === 'function' && node.type.name === 'BackButton') return find(node.type(node.props), type);
   const children = node.props?.children;
   for (const child of Array.isArray(children) ? children : [children]) { const result = find(child, type); if (result) return result; }
 }
@@ -98,6 +99,11 @@ assert.equal(pageChanged, 3);
 
 const { default: BackButton } = load('components/page-partials/pages/experimental/labs-back-button.tsx', {
   ...modules,
+  zustand: { create: init => {
+    const inline = require('zustand/vanilla').createStore(init);
+    return select => select(inline.getState());
+  } },
+  '@/utils/classname': { cn: (...values) => values.filter(Boolean).join(' ') },
   '@/components/ui-abc/sound-hover-element': { default: 'SoundButton', __esModule: true },
   '@/components/ui-abc/wrapper-hover-element': { default: 'HoverWrapper', __esModule: true },
   '@/types/sound': { HoverStyleElement: { quad: 'quad' }, SoundTypeElement: { BUTTON: 'button' } },

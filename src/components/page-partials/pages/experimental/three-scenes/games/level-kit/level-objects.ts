@@ -8,7 +8,7 @@ export const PLAYER_START_TYPE: LevelObjectType = "playerStart";
 export type ContentItem = {
   key: string;
   label: string;
-  category: "Shapes" | "Building" | "Lights" | "Models";
+  category: "Shapes" | "Building" | "Surfaces" | "Lights" | "Models";
   icon: string;
   make: () => Omit<LevelObject, "id" | "position">;
 };
@@ -31,6 +31,10 @@ export const CONTENT_ITEMS: ContentItem[] = [
   { key: "platform", label: "Platform", category: "Building", icon: "▬", make: () => ({ ...base, type: "box", name: "Platform", scale: [3, 0.4, 3], color: "#93c5fd" }) },
   { key: "crate", label: "Physics crate", category: "Building", icon: "▣", make: () => ({ ...base, type: "box", name: "Crate", scale: [0.8, 0.8, 0.8], color: "#b45309", physics: "dynamic" }) },
 
+  // origin at the bottom of the layer; scale X/Z = area, Y = layer depth
+  { key: "snow", label: "Snow field", category: "Surfaces", icon: "❄", make: () => ({ ...base, type: "deformable", name: "Snow", surface: "snow", scale: [12, 0.3, 12], color: "#f4f7fb", physics: "none" }) },
+  { key: "sand", label: "Sand field", category: "Surfaces", icon: "≋", make: () => ({ ...base, type: "deformable", name: "Sand", surface: "sand", scale: [12, 0.15, 12], color: "#dcbb84", physics: "none" }) },
+
   { key: "point-light", label: "Point light", category: "Lights", icon: "✦", make: () => ({ ...base, type: "pointLight", name: "Point light", scale: [1, 1, 1], color: "#ffe9b0", intensity: 8, distance: 12, physics: "none" }) },
 
   ...(
@@ -45,6 +49,8 @@ export const CONTENT_ITEMS: ContentItem[] = [
       ["plank", "Plank", "/3d-models/cubic-worlds-model/plank.glb", "🪵"],
       ["lamp", "Lamp", "/3d-models/cubic-worlds-model/propeller-lamp.glb", "💡"],
       ["bedroll", "Bedroll", "/3d-models/cubic-worlds-model/bedroll.glb", "🛏"],
+      ["dune-tower", "Dune tower", "/3d-models/dune/tower.glb", "🗼"],
+      ["dirty-room", "Dirty room", "/3d-models/dirty-room/room.glb", "🏚"],
     ] as const
   ).map(
     ([key, label, asset, icon]): ContentItem => ({
@@ -65,6 +71,7 @@ export function contentItemByKey(key: string) {
 export function bottomOffset(object: Pick<LevelObject, "type" | "scale">): number {
   switch (object.type) {
     case "glb":
+    case "deformable":
     case "playerStart":
       return 0; // origin at the feet / model bottom
     case "pointLight":

@@ -1,5 +1,5 @@
 import { RefObject, useMemo, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, type Camera } from "@react-three/fiber";
 import { interactionGroups, useAfterPhysicsStep, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
 import { Group, MathUtils, Vector3 } from "three";
 
@@ -16,9 +16,10 @@ import { CharacterControllerState } from "./store/character-controller-store";
 import { EntityType } from "./ecs";
 import { recoverBelowFloor } from "./physics/ground-support";
 import { floatSupport, sampleGroundLine } from "./physics/float-support";
-import { createRayCaster, FLAT_NORMAL_Y, isWalkable } from "./physics/ray-cast";
+import { brakeAtWall, createRayCaster, FLAT_NORMAL_Y, isWalkable } from "./physics/ray-cast";
 import { findStepUp, probeGround } from "./physics/classic-ground";
 import { VisualStepSmoother } from "./physics/visual-step-smoother";
+import type { TurnInPlaceDriver } from "./character-animation/turn-in-place";
 
 /**
  * Grounded move blend rate. Tuned so at 60 FPS ≈ old fixed `smoothing = 0.25`:
@@ -28,8 +29,27 @@ import { VisualStepSmoother } from "./physics/visual-step-smoother";
 const MOVE_SMOOTH_RATE = -60 * Math.log(0.75);
 const GROUND_BRAKE_RATE = 14;
 const MOVE_ANIM_SPEED_THRESHOLD = 0.42;
+const STOP_SPEED = 0.2;
 /** Vertical speed below which a grounded body is not "rising" (jump checks). */
 const RISING_VY = 0.2;
+/** Aiming while standing: turn to the camera past this angle (rad). */
+const TURN_TO_CAMERA_DEADZONE = MathUtils.degToRad(30);
+/** Turn in place: eased (1/s) and capped (rad/s), instead of the walk snap. */
+const TURN_IN_PLACE_RATE = 7;
+const TURN_IN_PLACE_MAX_SPEED = MathUtils.degToRad(260);
+/**
+ * Animated turn: starts later than the eased one so each turn is a real step,
+ * not a 30° shuffle at triple speed while the camera keeps sweeping.
+ */
+const ANIM_TURN_DEADZONE = MathUtils.degToRad(55);
+
+/** A scene can resolve the requested orbit itself instead of the follow spring. */
+export type FollowCameraConstraint = (camera: Camera, target: Vector3, delta: number) => void;
+
+/** Optional short world-space interaction, still using the player's dynamic capsule. */
+export type GuidedMovement = (
+  position: { x: number; z: number }, yaw: number, grounded: boolean, dt: number,
+) => { vx: number; vz: number; facing: number } | undefined;
 
 type UseCharacterControllerPhysicsParams = {
   playerRef: RefObject<EntityType | null>;
@@ -56,13 +76,30 @@ type UseCharacterControllerPhysicsParams = {
   /** When false, pivot still tracks the player but camera is driven externally. */
   manageCamera?: boolean;
   cameraMode?: "third-person" | "first-person";
+  constrainCamera?: FollowCameraConstraint;
+  guidedMovement?: GuidedMovement;
 
   moveSpeed?: number;
   /** Multiplier applied when not holding sprint. Default 0.35. */
   walkSpeedMultiplier?: number;
+  wallBrakeTime?: number;
   jumpForce?: number;
   /** Jump apex height in metres (mass-independent). Overrides jumpForce. */
   jumpHeight?: number;
+  /** Third-person camera shift to the right (m), smoothed — over the shoulder. */
+  cameraShoulderOffset?: number;
+  /**
+   * Aiming: while standing, turn the character to face the camera once it
+   * looks more than TURN_TO_CAMERA_DEADZONE away (moving still faces the
+   * movement direction).
+   */
+  turnToCamera?: boolean;
+  /**
+   * Turn in place with an animation: the controller asks, the animator plays
+   * a turn clip and reports its root yaw, which the model follows exactly.
+   * Without it (or if the animator never answers) the turn is just eased.
+   */
+  turnDriver?: TurnInPlaceDriver;
   jumpStartDelay?: number;
   movingJumpStartDelay?: number;
   airControl?: number;
@@ -93,10 +130,16 @@ export function useCharacterControllerPhysics({
   spawnGroundGraceFrames = 20,
   manageCamera = true,
   cameraMode = "third-person",
+  constrainCamera,
+  guidedMovement,
   moveSpeed = 9,
   walkSpeedMultiplier = 0.35,
+  wallBrakeTime = 0,
   jumpForce = 2.5,
   jumpHeight,
+  cameraShoulderOffset = 0,
+  turnToCamera = false,
+  turnDriver,
   jumpStartDelay = 0,
   movingJumpStartDelay = jumpStartDelay,
   airControl = 0.75,
@@ -106,13 +149,14 @@ export function useCharacterControllerPhysics({
   floatHeight = 0,
 }: UseCharacterControllerPhysicsParams) {
   const floating = floatHeight > 0;
+  const brakeAtWalls = wallBrakeTime > 0;
   const supportDistance = capsuleHalfHeight + capsuleRadius;
   const setPlayerPosition = usePlayerPositionStore((s) => s.setPosition);
 
   const { rapier, world } = useRapier();
 
-  const { forward, backward, rightward, leftward, run, jump } =
-    useControlStore();
+  const controls = useControlStore();
+  const { forward, backward, rightward, leftward } = controls;
 
   const { pivot, followCam, cameraCollisionDetect } = useFollowCamera({
     disableFollowCam: false,
@@ -147,6 +191,8 @@ export function useCharacterControllerPhysics({
   /** True from the jump impulse until landing — only then may vy hide "grounded". */
   const jumpActiveRef = useRef(false);
   const wasGroundedRef = useRef(true);
+  /** seconds spent "in the air" without actually falling (see `resting`) */
+  const restTimeRef = useRef(0);
   /**
    * Classic mode: after a step-up the capsule bottom is on the new step but its
    * center is still over the lower one. Until the center reaches the step (or a
@@ -161,10 +207,18 @@ export function useCharacterControllerPhysics({
   const jumpPreparationRef = useRef<number | null>(null);
   const targetRotation = useRef(startModelRotationY);
   const currentRotation = useRef(startModelRotationY);
+  /** Standing turn toward the camera in progress (smoother than walking turns). */
+  const turningInPlaceRef = useRef(false);
+  /** Animated turn in progress: facing when it began (null = none). */
+  const animTurnRef = useRef<{ from: number } | null>(null);
   const isMovingRef = useRef(false);
+  const wasSprinting = useRef(false);
 
   const pivotPosition = useMemo(() => new Vector3(), []);
   const followCamPosition = useMemo(() => new Vector3(), []);
+  const shoulderShift = useMemo(() => new Vector3(), []);
+  const lookTarget = useMemo(() => new Vector3(), []);
+  const shoulderRef = useRef(0);
   const renderBodyPos = useMemo(() => new Vector3(), []);
   const stepSmoother = useMemo(() => new VisualStepSmoother(), []);
   const raycastFilter = useMemo(
@@ -210,9 +264,24 @@ export function useCharacterControllerPhysics({
       camera.rotation.set(-followCam.rotation.x, pivot.rotation.y + Math.PI, 0, "YXZ");
     } else {
       followCam.getWorldPosition(followCamPosition);
-      camera.position.lerp(followCamPosition, 1 - Math.exp(-11 * delta));
-      camera.lookAt(pivot.position);
-      cameraCollisionDetect(delta);
+      // over-the-shoulder: slide camera and look target along the camera's right
+      shoulderRef.current += (cameraShoulderOffset - shoulderRef.current) * (1 - Math.exp(-6 * delta));
+      shoulderShift.subVectors(pivot.position, followCamPosition).setY(0);
+      if (shoulderShift.lengthSq() > 1e-6) {
+        shoulderShift.normalize().set(-shoulderShift.z, 0, shoulderShift.x).multiplyScalar(shoulderRef.current);
+      } else shoulderShift.set(0, 0, 0);
+      followCamPosition.add(shoulderShift);
+      lookTarget.copy(pivot.position).add(shoulderShift);
+      if (constrainCamera) {
+        // Start from the requested zoom every frame. A collision may shorten
+        // the rendered view, but must never feed back into the next orbit.
+        camera.position.copy(followCamPosition);
+        constrainCamera(camera, lookTarget, delta);
+      } else {
+        camera.position.lerp(followCamPosition, 1 - Math.exp(-11 * delta));
+      }
+      camera.lookAt(lookTarget);
+      if (!constrainCamera) cameraCollisionDetect(delta);
     }
   });
 
@@ -235,7 +304,10 @@ export function useCharacterControllerPhysics({
     setPlayerPosition(pos);
 
     const cast = createRayCaster({ rapier, world }, raycastFilter, body);
-    const hasMoveInput = forward || backward || leftward || rightward;
+    const guided = guidedMovement?.(pos, currentRotation.current, wasGroundedRef.current && !jumpActiveRef.current, delta);
+    const jump = !guided && controls.jump;
+    const run = !guided && controls.run;
+    const hasMoveInput = guided ? !!(guided.vx || guided.vz) : forward || backward || leftward || rightward;
     const gravityY = world.gravity.y * body.gravityScale();
 
     /**
@@ -315,7 +387,17 @@ export function useCharacterControllerPhysics({
 
     const inSpawnGrace = spawnFrameRef.current < spawnGroundGraceFrames;
     spawnFrameRef.current += 1;
-    const isGroundedStable = isGrounded || inSpawnGrace;
+    // Wedged: the rays found no ground (e.g. the capsule hangs over a narrow gap,
+    // held up by the edges on both sides) yet the body isn't falling. Treat it
+    // as standing, so the player can walk or jump out instead of being stuck
+    // in the fall pose.
+    if (!isGrounded && Math.abs(linvel.y) < 0.25 && !(jumpActiveRef.current && linvel.y > 0)) {
+      restTimeRef.current += delta;
+    } else {
+      restTimeRef.current = 0;
+    }
+    const resting = restTimeRef.current > 0.12;
+    const isGroundedStable = isGrounded || inSpawnGrace || resting;
 
     if (inSpawnGrace && Math.abs(linvel.y) > 0.02) {
       body.setLinvel({ x: linvel.x, y: 0, z: linvel.z }, true);
@@ -326,14 +408,17 @@ export function useCharacterControllerPhysics({
      * 2) Movement state
      */
     const horizontalSpeed = Math.hypot(linvel.x, linvel.z);
-    // Hysteresis: a riser contact can zero the speed for a step — keep the clip
-    // running while the player still holds a direction.
+    // Classic step-ups can briefly zero speed. With predictive braking, input
+    // alone must never sustain a walk cycle against a stationary wall.
+    const sustainGait = hasMoveInput && isMovingRef.current && isGroundedStable &&
+      (!brakeAtWalls || horizontalSpeed > STOP_SPEED);
     const isMoving =
-      !inSpawnGrace &&
-      (horizontalSpeed > MOVE_ANIM_SPEED_THRESHOLD ||
-        (hasMoveInput && isMovingRef.current && isGroundedStable));
+      (!inSpawnGrace || (brakeAtWalls && hasMoveInput && isGrounded)) &&
+      (horizontalSpeed > MOVE_ANIM_SPEED_THRESHOLD || sustainGait);
     isMovingRef.current = isMoving;
-    const isSprinting = isMoving && run && hasMoveInput;
+    // Coast out of a sprint without restarting Walk for a few frames on key-up.
+    const isSprinting = isMoving && (hasMoveInput ? run : brakeAtWalls && wasSprinting.current);
+    wasSprinting.current = isSprinting;
 
     // Walking (not sprinting) slows down going UP stairs / slopes, like a
     // person does: ~0.55× on typical stairs, untouched on flat and downhill.
@@ -344,7 +429,16 @@ export function useCharacterControllerPhysics({
      * 3) Camera-relative movement
      */
     const pivotAngle = getPivotMovingDirection(forward, backward, leftward, rightward, pivot);
-    if (pivotAngle !== null) {
+    if (guided) {
+      turningInPlaceRef.current = false;
+      const angle = guided.facing - currentRotation.current;
+      targetRotation.current = currentRotation.current + Math.atan2(Math.sin(angle), Math.cos(angle));
+      body.setLinvel({ x: guided.vx, y: linvel.y, z: guided.vz }, true);
+    } else if (pivotAngle !== null) {
+      turningInPlaceRef.current = false;
+      // walking cancels an animated turn (the animator fades its clip out)
+      if (animTurnRef.current && turnDriver) turnDriver.request = null;
+      animTurnRef.current = null;
       const speed =
         moveSpeed *
         (isGroundedStable ? 1 : airControl) *
@@ -386,7 +480,8 @@ export function useCharacterControllerPhysics({
       }
 
       // A walkable slope in front is not a wall — walk up it.
-      const wallRay = cast(pos, { x: dirX, y: 0, z: dirZ }, capsuleRadius * 1.2);
+      const braking = brakeAtWalls && isGroundedStable;
+      const wallRay = braking ? null : cast(pos, { x: dirX, y: 0, z: dirZ }, capsuleRadius * 1.2);
       const wallHit = !!wallRay && !isWalkable(wallRay);
 
       const velocity = wallHit
@@ -405,13 +500,44 @@ export function useCharacterControllerPhysics({
             -(groundNormal.x * velocity.x + groundNormal.z * velocity.z) / groundNormal.y;
         }
       }
-      body.setLinvel(velocity, true);
       targetRotation.current = pivotAngle;
+      if (braking && brakeAtWall(world, body, raycastFilter, velocity, speed, wallBrakeTime)) {
+        const remaining = Math.hypot(velocity.x, velocity.z);
+        if (remaining < STOP_SPEED) {
+          // A near-normal approach to a tilted frame must not drift while idle.
+          velocity.x = velocity.z = 0;
+        } else if (remaining > MOVE_ANIM_SPEED_THRESHOLD) {
+          // Face the remaining travel on a diagonal approach, keeping the same yaw branch.
+          targetRotation.current += Math.atan2(
+            velocity.x * dirZ - velocity.z * dirX, velocity.x * dirX + velocity.z * dirZ,
+          );
+        }
+      }
+      body.setLinvel(velocity, true);
     } else {
       const keep = isGroundedStable
         ? Math.exp(-GROUND_BRAKE_RATE * Math.min(delta, 1 / 20))
         : 0.92;
       body.setLinvel({ x: linvel.x * keep, y: linvel.y, z: linvel.z * keep }, true);
+      if (turnToCamera && isGroundedStable && !animTurnRef.current) {
+        // shortest way from where we face to where the camera looks
+        const diff = Math.atan2(
+          Math.sin(pivot.rotation.y - targetRotation.current),
+          Math.cos(pivot.rotation.y - targetRotation.current),
+        );
+        const animated = !!turnDriver?.ready;
+        if (Math.abs(diff) > (animated ? ANIM_TURN_DEADZONE : TURN_TO_CAMERA_DEADZONE)) {
+          if (animated && turnDriver && !turnDriver.active) {
+            turnDriver.request = diff;
+            turnDriver.yaw = 0;
+            animTurnRef.current = { from: currentRotation.current };
+          } else if (!animated) {
+            // no turn clips (yet): plain eased turn
+            targetRotation.current += diff;
+            turningInPlaceRef.current = true;
+          }
+        }
+      }
     }
 
     /**
@@ -427,8 +553,28 @@ export function useCharacterControllerPhysics({
       linvel = body.linvel();
     }
 
-    // Smooth model rotation
-    currentRotation.current = MathUtils.lerp(currentRotation.current, targetRotation.current, 0.2);
+    // Model rotation
+    const animTurn = animTurnRef.current;
+    if (animTurn && turnDriver) {
+      // follow the turn clip's root yaw exactly → the feet don't slide
+      currentRotation.current = animTurn.from + turnDriver.yaw;
+      targetRotation.current = currentRotation.current;
+      // waiting for the animator to pick the request up, or playing
+      if (turnDriver.request === null && !turnDriver.active) {
+        animTurnRef.current = null; // finished (or cancelled by the animator)
+      }
+    }
+    const turnError = targetRotation.current - currentRotation.current;
+    if (animTurnRef.current) {
+      // rotation set above
+    } else if (turningInPlaceRef.current) {
+      const maxStep = TURN_IN_PLACE_MAX_SPEED * delta;
+      const step = turnError * (1 - Math.exp(-TURN_IN_PLACE_RATE * delta));
+      currentRotation.current += MathUtils.clamp(step, -maxStep, maxStep);
+      if (Math.abs(turnError) < 0.01) turningInPlaceRef.current = false;
+    } else {
+      currentRotation.current = MathUtils.lerp(currentRotation.current, targetRotation.current, 0.2);
+    }
     if (modelRef.current) modelRef.current.rotation.y = currentRotation.current;
 
     /**
@@ -507,7 +653,7 @@ export function useCharacterControllerPhysics({
     /**
      * 7) Publish state
      */
-    if (jumpActiveRef.current && isGrounded && notRising() && jumpPreparationRef.current === null) {
+    if (jumpActiveRef.current && (isGrounded || resting) && notRising() && jumpPreparationRef.current === null) {
       jumpActiveRef.current = false;
     }
     // Upward speed means "airborne" only after a jump — walking up a slope or
@@ -515,7 +661,10 @@ export function useCharacterControllerPhysics({
     const isGroundedPublished = isGroundedStable && (notRising() || !jumpActiveRef.current);
     const isJumpPreparing = jumpPreparationRef.current !== null;
     // quantized so React re-renders only on real changes
-    const animTimeScale = run ? 1 : Math.round(climbFactorRef.current * 20) / 20;
+    const gaitRate = brakeAtWalls
+      ? Math.min(1, horizontalSpeed / Math.max(.01, moveSpeed * (isSprinting ? 1 : walkSpeedMultiplier)))
+      : run ? 1 : climbFactorRef.current;
+    const animTimeScale = Math.round(gaitRate * 20) / 20;
 
     setControllerState((prev) => {
       const needsVelocity =

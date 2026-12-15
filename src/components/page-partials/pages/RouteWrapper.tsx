@@ -9,7 +9,6 @@ import { useLocation } from "react-router";
 const RouteWrapper = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const onTransition = useTransitionStore((state) => state.onIsTransition);
-  const isSoundEnabled = useSoundEnabledStore((state) => state.isSoundEnabled);
   const setHover = useHoverStore((s) => s.setHover);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -26,7 +25,8 @@ const RouteWrapper = ({ children }: { children: React.ReactNode }) => {
     // Затримка перед вимкненням transition, щоб анімація встигла завершитись
     // duration (300ms) + delayPerPixel (0.9) * maxDistance (~500-600ms) = ~800-900ms
     timeoutRef.current = setTimeout(() => {
-      if (isSoundEnabled) {
+      const { isSoundEnabled, sceneSound } = useSoundEnabledStore.getState();
+      if (isSoundEnabled && !sceneSound) {
         riserSound.play("first");
       }
       onTransition(false);
@@ -37,7 +37,7 @@ const RouteWrapper = ({ children }: { children: React.ReactNode }) => {
         clearTimeout(timeoutRef.current);
       }
     };
-  }, [location.pathname, onTransition, isSoundEnabled]);
+  }, [location.pathname, onTransition]);
 
   return <>{children}</>;
 };

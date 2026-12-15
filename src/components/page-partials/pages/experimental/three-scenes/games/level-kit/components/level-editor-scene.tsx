@@ -1,12 +1,16 @@
-import { Grid, TransformControls } from "@react-three/drei";
+import { TransformControls } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Euler, Group, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from "three";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Box3, Box3Helper, Color, Euler, Group, MathUtils, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { TransformControls as TransformControlsImpl } from "three-stdlib";
-import { editorRuntime } from "../editor-runtime";
+import { boundsOf, collectVertices, editorRuntime, nearestVertex, otherIds } from "../editor-runtime";
+import { contentItemByKey, createObject } from "../level-objects";
+import { selectedGroup } from "../level-groups";
 import type { LevelObject, Vec3 } from "../level.types";
 import { useLevelEditorStore, type ObjectTransform } from "../use-level-editor-store";
 import { EditorViewportControls } from "./editor-viewport-controls";
+import { EditorGrid } from "./editor-grid";
+import { DeformableBounds, DeformableSurface } from "./deformable-surface";
 import { LevelLighting } from "./level-lighting";
 import {
   GlbModel,
@@ -41,10 +45,17 @@ const EditorObject = memo(function EditorObject({
       ref={register}
       userData={{ levelId: object.id }}
       position={object.position}
-      rotation={object.rotation}
+      // deformable layers are axis aligned (their depth camera is)
+      rotation={object.type === "deformable" ? NO_ROTATION : object.rotation}
       scale={object.scale}
       visible={!object.hidden}
     >
+      {object.type === "deformable" && (
+        <>
+          <DeformableSurface object={object} />
+          <DeformableBounds selected={selected && !gameView} />
+        </>
+      )}
       {isShape(object) && <ShapeMesh object={object} selected={selected && !gameView} />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} />}
       {object.type === "pointLight" && (
@@ -58,6 +69,7 @@ const EditorObject = memo(function EditorObject({
   );
 });
 
+const NO_ROTATION: Vec3 = [0, 0, 0];
 const startPivot = new Matrix4();
 const invStartPivot = new Matrix4();
 const deltaMatrix = new Matrix4();
@@ -74,24 +86,39 @@ function SelectionGizmo() {
   const mode = useLevelEditorStore((s) => s.transformMode);
   const space = useLevelEditorStore((s) => s.space);
   const snap = useLevelEditorStore((s) => s.snap);
+  const scaleOneSided = useLevelEditorStore((s) => s.scaleOneSided);
 
   const pivot = useMemo(() => new Object3D(), []);
   const controlsRef = useRef<TransformControlsImpl>(null);
   const starts = useRef(new Map<string, Matrix4>());
+  /** group being dragged (its pivot is saved with the members) */
+  const dragGroupId = useRef<string | null>(null);
   /** ids whose scale must stay 1 (lights, PlayerStart) */
   const unscalable = useRef(new Set<string>());
+  /** vertex snap (V): the selection's vertices at drag start, and the pivot start */
+  const sourceVertices = useRef<Float32Array | null>(null);
+  const pivotStart = useRef(new Vector3());
+  const altCopied = useRef(false);
+  /** one-sided scale: per dragged axis, its world direction and the selection extent along it */
+  const scaleSides = useRef<{ index: 0 | 1 | 2; dir: Vector3; min: number; max: number; s0: number; sign: number }[]>([]);
 
   const selected = useMemo(
     () => level.objects.filter((o) => selectedIds.includes(o.id) && !o.hidden),
     [level.objects, selectedIds],
   );
+  const group = useMemo(() => selectedGroup(level, selectedIds), [level, selectedIds]);
   const onlyMarkers = selected.length > 0 && selected.every((o) => UNSCALABLE.has(o.type));
   const onlyPlayerStart = selected.length === 1 && selected[0].type === "playerStart";
 
   /* place the pivot on the selection whenever it changes (not mid-drag) */
   useLayoutEffect(() => {
     if (editorRuntime.gizmoDragging || !selected.length) return;
-    if (selected.length === 1) {
+    if (group) {
+      // a group: the gizmo sits on its own pivot, with its rotation and scale
+      pivot.position.set(...group.position);
+      pivot.rotation.set(...group.rotation);
+      pivot.scale.set(...group.scale);
+    } else if (selected.length === 1) {
       const o = selected[0];
       pivot.position.set(...o.position);
       pivot.rotation.set(...o.rotation);
@@ -104,7 +131,7 @@ function SelectionGizmo() {
       pivot.scale.copy(one);
     }
     pivot.updateMatrixWorld(true);
-  }, [selected, pivot]);
+  }, [selected, group, pivot]);
 
   // keep the shared ref current on every render…
   useEffect(() => {
@@ -135,6 +162,39 @@ function SelectionGizmo() {
     invStartPivot.copy(startPivot).invert();
     starts.current.clear();
     unscalable.current.clear();
+    dragGroupId.current = group?.id ?? null;
+    pivotStart.current.copy(pivot.position);
+    altCopied.current = false;
+    sourceVertices.current = mode === "translate" ? collectVertices(selected.map((o) => o.id)) : null;
+    scaleSides.current = [];
+    const tc = controlsRef.current as unknown as { axis: string | null; pointStart: Vector3 } | null;
+    if (mode === "scale" && scaleOneSided && tc?.axis && tc.axis !== "XYZ") {
+      const verts = collectVertices(selected.map((o) => o.id));
+      (["X", "Y", "Z"] as const).forEach((letter, index) => {
+        if (!tc.axis!.includes(letter)) return;
+        const dir = new Vector3().setComponent(index, 1).applyQuaternion(pivot.quaternion);
+        let min = Infinity;
+        let max = -Infinity;
+        for (let i = 0; i < verts.length; i += 3) {
+          const d =
+            (verts[i] - pivot.position.x) * dir.x +
+            (verts[i + 1] - pivot.position.y) * dir.y +
+            (verts[i + 2] - pivot.position.z) * dir.z;
+          min = Math.min(min, d);
+          max = Math.max(max, d);
+        }
+        if (!Number.isFinite(min)) return;
+        scaleSides.current.push({
+          index: index as 0 | 1 | 2,
+          dir,
+          min,
+          max,
+          s0: pivot.scale.getComponent(index) || 1,
+          // the handle that was grabbed: grow toward it
+          sign: tc.pointStart.dot(dir) >= 0 ? 1 : -1,
+        });
+      });
+    }
     selected.forEach((o) => {
       const node = editorRuntime.nodes.get(o.id);
       if (!node) return;
@@ -144,14 +204,58 @@ function SelectionGizmo() {
     });
     // Alt + drag (move) → copies are created in place and *they* get dragged (Unreal)
     if (altDown && mode === "translate") {
-      const mapping = useLevelEditorStore.getState().duplicateInPlace();
+      const { objects: mapping, groups: groupMapping } = useLevelEditorStore.getState().duplicateInPlace();
+      if (dragGroupId.current) dragGroupId.current = groupMapping[dragGroupId.current] ?? null;
       const next = new Map<string, Matrix4>();
       starts.current.forEach((m, id) => {
         if (mapping[id]) next.set(mapping[id], m);
         else next.set(id, m); // PlayerStart is never copied — it moves as usual
       });
       starts.current = next;
+      altCopied.current = true;
     }
+  };
+
+  /** One-sided scale: shift the pivot so the face opposite the dragged side stays put (Ctrl — the other way). */
+  const oneSidedScale = () => {
+    if (mode !== "scale" || !scaleSides.current.length) return;
+    pivot.position.copy(pivotStart.current);
+    scaleSides.current.forEach(({ index, dir, min, max, s0, sign }) => {
+      const k = pivot.scale.getComponent(index) / s0;
+      const growSign = editorRuntime.modHeld ? -sign : sign;
+      const fixedFace = growSign > 0 ? min : max;
+      pivot.position.addScaledVector(dir, fixedFace * (1 - k));
+    });
+  };
+
+  /** Hold V: move so the selection vertex nearest to the target vertex under the cursor lands on it. */
+  const vertexSnap = () => {
+    const src = sourceVertices.current;
+    if (!editorRuntime.vHeld || mode !== "translate" || !src?.length) {
+      editorRuntime.snapMarker = null;
+      return;
+    }
+    const exclude = [...starts.current.keys()];
+    const target = nearestVertex(otherIds(exclude), editorRuntime.pointer.x, editorRuntime.pointer.y);
+    if (!target) {
+      editorRuntime.snapMarker = null;
+      return;
+    }
+    const d = tPos.subVectors(pivot.position, pivotStart.current);
+    let best = Infinity;
+    let bx = 0, by = 0, bz = 0;
+    for (let i = 0; i < src.length; i += 3) {
+      const x = src[i] + d.x, y = src[i + 1] + d.y, z = src[i + 2] + d.z;
+      const dist = (x - target.x) ** 2 + (y - target.y) ** 2 + (z - target.z) ** 2;
+      if (dist < best) {
+        best = dist;
+        bx = x; by = y; bz = z;
+      }
+    }
+    pivot.position.x += target.x - bx;
+    pivot.position.y += target.y - by;
+    pivot.position.z += target.z - bz;
+    editorRuntime.snapMarker = target;
   };
 
   /** Where an object is right now, computed from the gizmo — no need for its node to be mounted. */
@@ -170,6 +274,8 @@ function SelectionGizmo() {
 
   const onObjectChange = () => {
     if (!editorRuntime.gizmoDragging) return;
+    vertexSnap();
+    oneSidedScale();
     pivot.updateMatrix();
     deltaMatrix.multiplyMatrices(pivot.matrix, invStartPivot);
     starts.current.forEach((start, id) => {
@@ -186,6 +292,9 @@ function SelectionGizmo() {
   const onMouseUp = () => {
     if (!editorRuntime.gizmoDragging) return;
     editorRuntime.gizmoDragging = false;
+    editorRuntime.snapMarker = null;
+    sourceVertices.current = null;
+    scaleSides.current = [];
     pivot.updateMatrix();
     deltaMatrix.multiplyMatrices(pivot.matrix, invStartPivot);
     const transforms: Record<string, ObjectTransform> = {};
@@ -198,9 +307,34 @@ function SelectionGizmo() {
       const o = useLevelEditorStore.getState().level.objects.find((x) => x.id === id);
       return !o || !same(o.position, t.position) || !same(o.rotation, t.rotation) || !same(o.scale, t.scale);
     });
+    // the dragged group keeps its pivot where the gizmo left it
+    const groupUpdate = dragGroupId.current
+      ? {
+          id: dragGroupId.current,
+          pivot: (() => {
+            pivot.updateMatrix();
+            pivot.matrix.decompose(tPos, tQuat, tScale);
+            tEuler.setFromQuaternion(tQuat);
+            const r = (v: number) => Math.round(v * 10000) / 10000;
+            return {
+              position: [r(tPos.x), r(tPos.y), r(tPos.z)] as Vec3,
+              rotation: [r(tEuler.x), r(tEuler.y), r(tEuler.z)] as Vec3,
+              scale: [tScale.x, tScale.y, tScale.z].map((v) => r(Math.max(0.01, Math.abs(v)))) as Vec3,
+            };
+          })(),
+        }
+      : undefined;
+    dragGroupId.current = null;
     if (changed.length) {
-      useLevelEditorStore.getState().applyTransforms(Object.fromEntries(changed));
+      useLevelEditorStore.getState().applyTransforms(Object.fromEntries(changed), groupUpdate);
     }
+    // Alt+drag copy: Ctrl+D now repeats this offset
+    if (altCopied.current) {
+      const r = (v: number) => Math.round(v * 10000) / 10000;
+      const o = tPos.subVectors(pivot.position, pivotStart.current);
+      useLevelEditorStore.getState().setDuplicateOffset(o.lengthSq() > 1e-8 ? [r(o.x), r(o.y), r(o.z)] : null);
+    }
+    altCopied.current = false;
   };
 
   const effectiveMode = onlyMarkers && mode === "scale" ? "translate" : mode;
@@ -228,28 +362,98 @@ function SelectionGizmo() {
   );
 }
 
+/** Frame around the selected group (follows the members while dragging). */
+function GroupBounds() {
+  const level = useLevelEditorStore((s) => s.level);
+  const selectedIds = useLevelEditorStore((s) => s.selectedIds);
+  const group = useMemo(() => selectedGroup(level, selectedIds), [level, selectedIds]);
+  const helper = useMemo(() => {
+    const h = new Box3Helper(new Box3(), new Color("#38bdf8"));
+    h.raycast = () => {};
+    return h;
+  }, []);
+  useEffect(() => () => helper.dispose(), [helper]);
+
+  useFrame(() => {
+    if (!group) return;
+    const box = boundsOf(selectedIds);
+    helper.visible = !!box;
+    if (box) helper.box.copy(box).expandByScalar(0.04);
+  });
+
+  if (!group) return null;
+  return <primitive object={helper} />;
+}
+
 /* Alt state must be known before TransformControls fires onMouseDown. */
 let altDown = false;
 if (typeof window !== "undefined") {
   window.addEventListener("pointerdown", (e) => (altDown = e.altKey), { capture: true });
 }
 
+/** Marker on the vertex the selection is snapped to (V). */
+function VertexSnapMarker() {
+  const ref = useRef<Mesh>(null);
+  useFrame(({ camera }) => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const p = editorRuntime.snapMarker;
+    mesh.visible = !!p;
+    if (p) {
+      mesh.position.copy(p);
+      mesh.scale.setScalar(camera.position.distanceTo(p) * 0.012);
+    }
+  });
+  return (
+    <mesh ref={ref} visible={false} renderOrder={20} raycast={() => {}}>
+      <sphereGeometry args={[1, 12, 8]} />
+      <meshBasicMaterial color="#facc15" depthTest={false} depthWrite={false} transparent />
+    </mesh>
+  );
+}
+
+/** Content Browser drag: ghost of the item where it would land. */
+function ContentPreview() {
+  const [key, setKey] = useState<string | null>(null);
+  const ref = useRef<Group>(null);
+  useFrame(() => {
+    const preview = editorRuntime.preview;
+    const next = preview?.key ?? null;
+    if (next !== key) setKey(next);
+    if (preview && ref.current) ref.current.position.copy(preview.position);
+  });
+  const object = useMemo(() => {
+    const item = key ? contentItemByKey(key) : null;
+    return item ? createObject(item.make(), [0, 0, 0]) : null;
+  }, [key]);
+  if (!object) return null;
+  return (
+    <group ref={ref} rotation={object.rotation} scale={object.scale}>
+      {isShape(object) && <ShapeMesh object={object} selected />}
+      {object.type === "glb" && <GlbModel asset={object.asset} selected />}
+      {object.type === "pointLight" && <LightMarker object={object} selected />}
+      {object.type === "deformable" && <DeformableBounds selected />}
+    </group>
+  );
+}
+
 export function LevelEditorScene() {
   const objects = useLevelEditorStore((s) => s.level.objects);
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
   const gameView = useLevelEditorStore((s) => s.gameView);
+  const snap = useLevelEditorStore((s) => s.snap);
+  // the grid shows the move snap step (Unreal)
+  const cell = snap.translateOn ? Math.max(0.1, snap.translate) : 0.5;
+  const section = cell < 0.25 ? 1 : cell * 4;
 
   return (
     <>
       <LevelLighting />
       {!gameView && (
-        <Grid
-          position={[0, 0.004, 0]}
-          infiniteGrid
-          cellSize={0.5}
-          sectionSize={2}
+        <EditorGrid
+          cellSize={cell}
+          sectionSize={section}
           fadeDistance={70}
-          fadeStrength={1.5}
           cellColor="#5b6475"
           sectionColor="#8892a6"
           cellThickness={0.6}
@@ -257,16 +461,22 @@ export function LevelEditorScene() {
         />
       )}
 
-      {objects.map((object) => (
-        <EditorObject
-          key={object.id}
-          object={object}
-          selected={selectedIds.includes(object.id)}
-          gameView={gameView}
-        />
-      ))}
+      {/* snowDeformers: these meshes dig into snow / sand */}
+      <group userData={{ snowDeformers: true }}>
+        {objects.map((object) => (
+          <EditorObject
+            key={object.id}
+            object={object}
+            selected={selectedIds.includes(object.id)}
+            gameView={gameView}
+          />
+        ))}
+      </group>
 
       {!gameView && <SelectionGizmo />}
+      {!gameView && <GroupBounds />}
+      <VertexSnapMarker />
+      <ContentPreview />
       <EditorViewportControls />
     </>
   );

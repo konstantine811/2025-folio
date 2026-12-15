@@ -1,0 +1,291 @@
+.obrii-story {
+  position: absolute;
+  isolation: isolate;
+  inset: 0;
+  pointer-events: none;
+  color: #f4f4f5;
+  font: 400 12px/1.5 var(--font-mono, monospace);
+  text-transform: uppercase;
+}
+.obrii-story .sci-fi-scanline {
+  position: absolute;
+  inset: 0;
+  opacity: .25;
+}
+.obrii-intro, .obrii-chapter { opacity: var(--ob-light, 1); }
+.obrii-story::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--ob-shade, 0);
+  background: linear-gradient(to bottom, #04060955, #02050994 35%, transparent 61%);
+}
+.obrii-story:has(.obrii-intro)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--ob-light, 1);
+  z-index: -1;
+  background: linear-gradient(100deg, #030609dd, #03060975 46%, #0002 78%),
+              linear-gradient(transparent 50%, #0009);
+}
+.obrii-story:has(.obrii-intro) + .obrii-bottom {
+  background: linear-gradient(transparent 40%, #000b 75%, #000f);
+}
+.obrii-chapter h2, .obrii-finale h2 {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 400;
+  line-height: 1.02;
+  text-transform: uppercase;
+  margin: 0;
+}
+.obrii-intro {
+  --reveal: var(--ob-intro, 0);
+  --remaining: clamp(0, 1 - var(--reveal) * 4, 1);
+  --settled: calc(1 - var(--remaining) * var(--remaining));
+  --name-size: 1.95;
+  --name-shift: min(19cqh, 200px);
+  position: absolute;
+  inset: max(70px, 9%) 11vw max(116px, 13%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+}
+.obrii-byline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  letter-spacing: .28em;
+  font-size: clamp(10px, .9cqw, 13px);
+  color: #c5ced8;
+  text-shadow: 0 1px 4px #000, 0 0 8px #000;
+  margin-bottom: auto;
+  transform-origin: left center;
+}
+.obrii-byline span { white-space: nowrap; }
+.obrii-byline::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: var(--ob-ice);
+  box-shadow: 0 0 12px var(--ob-accent);
+  border-radius: 50%;
+}
+/* Layout stays fixed. Only the signature runs on a clock. The letters,
+   description and figures follow the pilot's actual (reversible) progress. */
+.obrii-intro h1 { opacity: clamp(0, (var(--reveal) - .10) * 16, 1); }
+.obrii-intro h1 > span { --line-start: .1; }
+.obrii-intro h1 > span + span { --line-start: .29; }
+.obrii-intro .sci-fi-dial-cell {
+  --dial: clamp(0, (var(--reveal) - var(--line-start) - var(--slot-index) * .03) * 6.25, 1);
+  opacity: var(--dial);
+}
+.obrii-intro-info {
+  opacity: clamp(0, (var(--reveal) - .54) * 8, 1);
+  width: min(100%, 1024px);
+  margin-top: clamp(16px, 12cqh - 64px, 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 42%);
+  column-gap: 32px;
+  align-items: start;
+}
+.obrii-intro-info .sci-fi-matrix-type {
+  max-width: 28em;
+  padding-left: clamp(12px, 2cqw, 34px);
+  border-left: 1px solid #ffffff40;
+  font-size: clamp(12px, 1.02cqw, 15px);
+  min-height: 3.6em;
+  line-height: 1.8;
+  letter-spacing: .14em;
+}
+.obrii-intro-info p span:not(.sci-fi-matrix-cursor) {
+  opacity: clamp(0, (var(--reveal) - .54 - var(--word) * .33) * 10, 1);
+}
+.obrii-intro-info .sci-fi-matrix-cursor {
+  clip-path: inset(0 0 calc(100% * clamp(0, (.98 - var(--reveal)) * 14, 1)) 0);
+}
+.obrii-intro-info dl { display: flex; justify-content: space-between; gap: 16px; margin: 0; }
+.obrii-intro-info dl div {
+  --stat: clamp(0, (var(--reveal) - var(--start, .68)) * 6.25, 1);
+  opacity: var(--stat);
+  display: flex;
+  flex-direction: column-reverse;
+  flex: 1;
+  border-top: 1px solid #ffffff47;
+  padding-top: 10px;
+}
+.obrii-intro-info dl div:nth-child(2) { --start: .76; }
+.obrii-intro-info dl div:nth-child(3) { --start: .84; }
+.obrii-intro-info dt {
+  margin-top: 5px;
+  color: #a5f3fc;
+  font-size: clamp(9px, .7cqw, 11px);
+  letter-spacing: .16em;
+  text-shadow: 0 0 9px #67e8f990;
+}
+.obrii-intro-info dl div:nth-child(2) dt { color: #86efac; text-shadow: 0 0 9px #6ee7b790; }
+.obrii-intro-info dd { font: 400 clamp(21px, 2cqw, 32px)/1.1 var(--font-display), sans-serif; }
+
+.obrii-chapter {
+  --copy-width: min(42cqw, 72cqh, 640px);
+  --x: clamp(var(--ob-margin), var(--ob-x) - 50%, 100cqw - var(--ob-margin) - 100%);
+  --y: calc(var(--ob-y) - var(--ob-radius) - 100% - 2.5cqh);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--copy-width);
+  transform: translate3d(var(--x), var(--y), 0);
+  text-shadow: 0 1px 5px #000;
+}
+.obrii-topic {
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  margin-bottom: 1.4cqh;
+  color: #b3edf3;
+  font-size: clamp(10px, .85cqw, 13px);
+  letter-spacing: .3em;
+}
+.obrii-topic > span { color: #fff; border-right: 1px solid #ffffff60; padding-right: 1.3em; }
+.obrii-chapter button { pointer-events: auto; }
+.obrii-topic button {
+  margin-top: -7px;
+  padding-inline: 12px;
+}
+.obrii-topic:has(button) { margin-bottom: clamp(12px, 2.4cqh, 28px); }
+.obrii-chapter h2 {
+  font-size: min(calc(var(--copy-width) * .159), 11cqh);
+  letter-spacing: -.025em;
+}
+.obrii-chapter h2 button {
+  text-transform: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  display: inline-flex;
+  align-items: flex-start;
+  white-space: nowrap;
+  line-height: 1.08;
+}
+.obrii-chapter h2 svg {
+  width: .38em;
+  height: .38em;
+  margin: .15em 0 0 .15em;
+  stroke-width: 1.4;
+  color: #b3edf3;
+}
+.obrii-chapter h2 button:is(:hover,:focus-visible) { color: #a5f3fc; }
+.obrii-discuss {
+  margin-top: min(2.25cqh, 22px);
+  min-height: 37px;
+  font-size: 11px;
+}
+.obrii-discuss svg { width: 1.36em; height: 1.36em; }
+/* Keep the floating site menu below the portalled contact form. */
+#root:has(.obrii-discuss[data-state="open"]) { isolation: isolate; }
+.obrii-chapter p {
+  margin-top: 2.4cqh;
+  padding-left: 1.25em;
+  border-left: 1px solid #ffffff47;
+  font-size: clamp(12px, 1.01cqw, 16px);
+  line-height: 1.8;
+  letter-spacing: .13em;
+  text-wrap: balance;
+  text-shadow: 0 1px 5px black, 0 0 10px #4ade8070;
+}
+@keyframes obrii-signature {
+  from { clip-path: inset(-10px 100% -10px 0); }
+  to { clip-path: inset(-10px 0 -10px 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .obrii-byline {
+    transform: translateY(calc(var(--name-shift) * (1 - var(--settled))))
+      scale(calc(1 + (var(--name-size) - 1) * (1 - var(--settled))));
+  }
+  .obrii-byline span {
+    animation: obrii-signature .68s steps(var(--letters), end) calc(-.68s * var(--settled)) backwards;
+  }
+  .obrii-intro .sci-fi-dial-cell {
+    transform: translateY(calc(.34em * (1 - var(--dial)))) rotateX(calc(68deg * (1 - var(--dial))));
+  }
+  .obrii-intro-info dl div { translate: 0 calc(14px * (1 - var(--stat))); }
+  .obrii-chapter h2 { translate: 0 calc(12px * (1 - var(--ob-light, 1))); }
+  .obrii-chapter p { translate: 0 calc(20px * (1 - var(--ob-light, 1))); }
+  .obrii-chapter button svg { transition: transform .18s; }
+  .obrii-chapter button:hover svg { transform: translate(12%, -12%); }
+}
+@container (max-width: 1023px) {
+  .obrii-intro { inset-inline: 32px; }
+}
+@container (max-height: 620px) and (aspect-ratio > 6/5) {
+  .obrii-intro { inset-inline: 6%; }
+  .obrii-intro h1 { font-size: min(10.3vw, 19cqh); }
+  .obrii-intro-info .sci-fi-matrix-type { font-size: 12px; }
+}
+/* In a shallow panoramic viewport ARCHITECT reaches the pilot's eye line.
+   Align the copy to the deck controls and keep the camera centred. */
+@container (aspect-ratio > 2/1) and (max-height: 760px) {
+  .obrii-intro { inset-inline: var(--ob-margin); }
+  .obrii-intro h1 { max-width: 45vw; }
+  .obrii-intro h1 > span { display: flex; }
+  .obrii-intro .sci-fi-title-letter { min-width: 0; }
+  .obrii-intro-info { width: 100%; grid-template-columns: 1fr minmax(360px, 38%); }
+}
+@container (max-aspect-ratio: 6/5) {
+  .obrii-intro { inset: max(68px, 11%) 7% auto; --name-shift: 12cqh; --name-size: 1.55; }
+  .obrii-byline { margin-bottom: 2cqh; }
+  .obrii-intro h1 { font-size: min(17vw, 12cqh, 180px); }
+  .obrii-intro-info { display: block; width: min(100%, 490px); margin-top: 2cqh; }
+  .obrii-intro-info dl { display: none; }
+  .obrii-chapter { --copy-width: min(69cqw, 52cqh, 530px); text-align: center; }
+  .obrii-topic { justify-content: center; letter-spacing: .18em; }
+  .obrii-chapter p { padding: 0; border: 0; letter-spacing: .08em; line-height: 1.55; }
+}
+@container (max-height: 560px) or (max-width: 890px) {
+  .obrii-intro-info { display: block; margin-top: 2.6cqh; }
+  .obrii-intro-info dl { display: none; }
+  .obrii-intro-info p.sci-fi-matrix-type { font-size: 11px; line-height: 1.5; }
+  .obrii-chapter p { font-size: 11px; line-height: 1.5; letter-spacing: .06em; }
+  .obrii-topic { gap: .9em; letter-spacing: .15em; }
+  .obrii-topic button { padding: 4px 8px; font-size: 9px; margin-top: -4px; }
+  .obrii-offer .obrii-topic { gap: .7em; letter-spacing: .09em; }
+  .obrii-offer .obrii-topic > span { padding-right: .7em; }
+  .obrii-offer .obrii-topic button { letter-spacing: .08em; white-space: nowrap; }
+}
+@container (max-width: 420px) {
+  /* Leave the right edge free for the fixed menu next to the CTA. */
+  .obrii-offer { --x: clamp(var(--ob-margin), var(--ob-x) - 50%, 100cqw - 50% - 168px); }
+}
+@container (max-width: 360px) {
+  .obrii-intro { --name-size: 1.36; }
+}
+@container (max-height: 520px) {
+  .obrii-intro { top: 55px; }
+  .obrii-byline { margin-bottom: 2cqh; }
+  .obrii-intro-info p.sci-fi-matrix-type { min-height: 3em; }
+}
+@container (max-height: 520px) and (aspect-ratio > 6/5) {
+  .obrii-intro { bottom: 52px; justify-content: center; }
+}
+@container (max-height: 440px) {
+  .obrii-chapter { --copy-width: min(45cqw, 420px); --y: max(45px, var(--ob-y) - var(--ob-radius) - 100% - 6px); }
+  .obrii-chapter h2 { font-size: min(6cqw, 9cqh); }
+  .obrii-chapter p { margin-top: 1.5cqh; padding-left: 0; border: 0; }
+  .obrii-chapter button.obrii-discuss { margin-top: 5px; min-height: 29px; padding-block: .38em; }
+}
+@container (max-height: 440px) and (max-aspect-ratio: 6/5) {
+  .obrii-chapter { --copy-width: 73cqw; }
+}
+.obrii-detail, .obrii-detail::backdrop { background: transparent; }
+.obrii-detail {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+}

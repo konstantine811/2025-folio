@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { placeContentAtViewCenter } from "../editor-runtime";
+import { editorRuntime, placeContentAtViewCenter } from "../editor-runtime";
 import { CONTENT_ITEMS, type ContentItem } from "../level-objects";
 
 export const CONTENT_DRAG_MIME = "application/x-level-kit-item";
@@ -8,6 +8,7 @@ const CATEGORIES: Array<ContentItem["category"] | "All"> = [
   "All",
   "Shapes",
   "Building",
+  "Surfaces",
   "Lights",
   "Models",
 ];
@@ -18,8 +19,8 @@ export function LevelContentBrowser() {
 
   return (
     <div className="flex h-full">
-      <nav className="flex w-28 shrink-0 flex-col gap-0.5 border-r border-white/10 p-1.5">
-        <p className="px-1.5 pb-1 text-[10px] font-semibold tracking-wide text-white/60 uppercase">
+      <nav className="flex w-28 shrink-0 flex-col gap-0.5 border-r border-border/20 p-1.5">
+        <p className="px-1.5 pb-1 text-[10px] font-mono tracking-[0.15em] text-muted-foreground uppercase">
           Content
         </p>
         {CATEGORIES.map((c) => (
@@ -28,7 +29,7 @@ export function LevelContentBrowser() {
             type="button"
             onClick={() => setCategory(c)}
             className={`rounded px-1.5 py-1 text-left text-[11px] ${
-              category === c ? "bg-sky-700/70 text-white" : "text-white/70 hover:bg-white/10"
+              category === c ? "bg-primary/25 text-foreground" : "text-foreground/70 hover:bg-foreground/10"
             }`}
           >
             {c}
@@ -46,13 +47,18 @@ export function LevelContentBrowser() {
               onDragStart={(e) => {
                 e.dataTransfer.setData(CONTENT_DRAG_MIME, item.key);
                 e.dataTransfer.effectAllowed = "copy";
+                editorRuntime.dragContentKey = item.key;
+              }}
+              onDragEnd={() => {
+                editorRuntime.dragContentKey = null;
+                editorRuntime.preview = null;
               }}
               onClick={() => placeContentAtViewCenter(item.key)}
-              className="group flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-white/10 bg-white/5 p-1 text-white/85 hover:border-sky-500/70 hover:bg-sky-900/40 active:cursor-grabbing"
+              className="group flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-border/20 bg-foreground/5 p-1 text-foreground/90 hover:border-primary/60 hover:bg-primary/10 active:cursor-grabbing"
             >
               <span className="text-2xl leading-none">{item.icon}</span>
               <span className="w-full truncate text-center text-[10.5px]">{item.label}</span>
-              <span className="text-[9px] text-white/35">{item.category}</span>
+              <span className="text-[9px] text-muted-foreground/80">{item.category}</span>
             </button>
           ))}
         </div>

@@ -3,17 +3,21 @@ import InitKeyboardController from "@/components/common/game-controller/init-key
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { Canvas } from "@react-three/fiber";
 import { Suspense } from "react";
+import { WebGPURenderer } from "three/webgpu";
+import type { WebGPURendererParameters } from "three/src/renderers/webgpu/WebGPURenderer.js";
 import ThreeLoader from "../../common/three-loader";
 import { isDev } from "@/utils/check-env";
 import LevelKitExperience from "./experience";
 import { LevelEditorHud } from "./components/level-editor-hud";
+import { TOOLBAR_HEIGHT, useEditorLayout } from "./components/editor-layout";
 import { CONTENT_DRAG_MIME } from "./components/level-content-browser";
-import { placeContentAt } from "./editor-runtime";
+import { editorRuntime, placeContentAt, previewContentAt } from "./editor-runtime";
 import { useLevelEditorStore } from "./use-level-editor-store";
 
 function LevelKitPage() {
   const mode = useLevelEditorStore((s) => s.mode);
   const headerSize = useHeaderSizeStore((s) => s.size);
+  const layout = useEditorLayout();
   const editing = mode === "edit";
 
   return (
@@ -24,18 +28,21 @@ function LevelKitPage() {
 
       {/* In edit mode the viewport sits between the panels, like the Unreal viewport. */}
       <div
-        className="fixed z-0 bg-slate-900"
+        className="fixed z-0 bg-card"
         style={
           editing
-            ? { top: headerSize + 40, left: 0, right: "20rem", bottom: "11rem" }
+            ? { top: headerSize + TOOLBAR_HEIGHT, left: 0, right: layout.rightWidth, bottom: layout.bottomHeight }
             : { top: headerSize, left: 0, right: 0, bottom: 0 }
         }
         onDragOver={(e) => {
           if (editing && e.dataTransfer.types.includes(CONTENT_DRAG_MIME)) {
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
+            const key = editorRuntime.dragContentKey;
+            if (key) previewContentAt(key, e.clientX, e.clientY);
           }
         }}
+        onDragLeave={() => (editorRuntime.preview = null)}
         onDrop={(e) => {
           const key = e.dataTransfer.getData(CONTENT_DRAG_MIME);
           if (!editing || !key) return;
@@ -45,6 +52,17 @@ function LevelKitPage() {
       >
         <Canvas
           shadows
+          // WebGPU (falls back to its WebGL2 backend where WebGPU is missing):
+          // node materials everywhere + compute (snow / sand deformation)
+          gl={async (props) => {
+            const renderer = new WebGPURenderer({
+              ...(props as WebGPURendererParameters),
+              powerPreference: "high-performance",
+              antialias: true,
+            });
+            await renderer.init();
+            return renderer;
+          }}
           camera={{ position: [9, 7, 11], fov: 60, near: 0.05, far: 400 }}
           onPointerDown={(e) => {
             if (mode !== "play" || e.pointerType !== "mouse") return;

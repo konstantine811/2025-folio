@@ -44,3 +44,33 @@ export function createRayCaster(
 
 export const isWalkable = (hit: RayHit | null): hit is RayHit =>
   !!hit && hit.normal.y >= WALKABLE_NORMAL_Y;
+
+/** Limit only the component into a wall. The pilot can still walk along it. */
+export function brakeAtWall(
+  world: RapierContext["world"], body: RapierRigidBody, filter: number,
+  velocity: Vec3Like, cruise: number, brakeTime: number,
+) {
+  const speed = Math.hypot(velocity.x, velocity.z);
+  if (speed < 1e-5) return false;
+  // Sweep the real capsule so a low sill is detected before the pane behind it.
+  const capsule = body.collider(0);
+  const clearance = .03;
+  const hit = world.castShape(
+    capsule.translation(), capsule.rotation(), { x: velocity.x, y: 0, z: velocity.z },
+    capsule.shape, 0, brakeTime / 2 + clearance / speed, false, undefined, filter, undefined, body,
+  );
+  if (!hit || hit.normal1.y >= WALKABLE_NORMAL_Y) return false;
+  const { x, z } = hit.normal1;
+  const length = Math.hypot(x, z);
+  if (length < 1e-5) return false;
+  const approach = -(velocity.x * x + velocity.z * z) / length;
+  if (approach <= 0) return false;
+
+  // v² = 2ad, where d is the remaining perpendicular distance to the surface.
+  const gap = Math.max(0, hit.time_of_impact * approach - clearance);
+  const limit = Math.sqrt(2 * cruise * gap / brakeTime);
+  if (approach <= limit) return false;
+  velocity.x += (approach - limit) * x / length;
+  velocity.z += (approach - limit) * z / length;
+  return true;
+}

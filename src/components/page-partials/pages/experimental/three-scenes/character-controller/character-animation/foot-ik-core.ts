@@ -1,5 +1,6 @@
 import { Bone, MathUtils, Object3D, Quaternion, Vector3 } from "three";
 import { WALKABLE_NORMAL_Y } from "../physics/ray-cast";
+import { rotateBoneWorld, solveTwoBone } from "./ik-utils";
 
 /**
  * Foot IK core (no React / rapier): Unreal "Foot Placement" for Mixamo rigs.
@@ -45,13 +46,8 @@ const UP = new Vector3(0, 1, 0);
 const vA = new Vector3();
 const vB = new Vector3();
 const vC = new Vector3();
-const vT = new Vector3();
-const vAxis = new Vector3();
 const vTmp = new Vector3();
 const qTmp = new Quaternion();
-const qParent = new Quaternion();
-const qWorld = new Quaternion();
-const qFootWorld = new Quaternion();
 
 function findBone(root: Object3D, suffix: string): Bone | null {
   let found: Bone | null = null;
@@ -64,68 +60,6 @@ function findBone(root: Object3D, suffix: string): Bone | null {
   });
   return found;
 }
-
-/** Rotate a bone by a world-space rotation, keeping its children attached. */
-function rotateBoneWorld(bone: Object3D, rotation: Quaternion) {
-  bone.getWorldQuaternion(qWorld);
-  qWorld.premultiply(rotation);
-  bone.parent!.getWorldQuaternion(qParent);
-  bone.quaternion.copy(qParent.invert().multiply(qWorld));
-  bone.updateWorldMatrix(false, true);
-}
-
-function setBoneWorldQuaternion(bone: Object3D, world: Quaternion) {
-  bone.parent!.getWorldQuaternion(qParent);
-  bone.quaternion.copy(qParent.invert().multiply(world));
-  bone.updateWorldMatrix(false, true);
-}
-
-/**
- * Analytic two-bone IK: move `foot` to `target` by bending hip + knee.
- * `pole` is the direction the knee must point (forward, a bit outward). The
- * bend axis comes from it — never from the leg itself: a nearly straight leg
- * gives a random axis and the knees caved in / crossed.
- */
-function solveTwoBone(leg: Leg, target: Vector3, pole: Vector3) {
-  const { up, knee, foot } = leg;
-  foot.getWorldQuaternion(qFootWorld);
-  if (target.distanceToSquared(foot.getWorldPosition(vC)) < 1e-8) return;
-
-  const H = up.getWorldPosition(vA);
-  const K = knee.getWorldPosition(vB);
-  const F = foot.getWorldPosition(vC);
-  const a = H.distanceTo(K);
-  const b = K.distanceTo(F);
-  const d = Math.min(Math.max(H.distanceTo(target), Math.abs(a - b) + 1e-3), a + b - 1e-3);
-
-  // 1) knee: change the interior angle to reach distance d
-  const current = vTmp.copy(H).sub(K).angleTo(vT.copy(F).sub(K));
-  const desired = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - d * d) / (2 * a * b))));
-  // bend plane contains the hip→target line and the pole
-  vAxis.copy(target).sub(H).cross(pole);
-  if (vAxis.lengthSq() < 1e-8) vAxis.copy(K).sub(H).cross(vT.copy(F).sub(K));
-  if (vAxis.lengthSq() < 1e-8) return;
-  vAxis.normalize();
-  const delta = current - desired;
-  if (Math.abs(delta) < 1e-4) return;
-  // Deterministic direction (no per-frame sign test → no flicker): with
-  // axis = (target − hip) × pole, rotating the shin by −delta bends the knee
-  // toward the pole when delta > 0 and straightens it when delta < 0.
-  qTmp.setFromAxisAngle(vAxis, -delta);
-  rotateBoneWorld(knee, qTmp);
-
-  // 2) hip: swing the whole leg so the foot points at the target
-  up.getWorldPosition(H);
-  foot.getWorldPosition(F);
-  const from = vTmp.copy(F).sub(H).normalize();
-  const to = vT.copy(target).sub(H).normalize();
-  qTmp.setFromUnitVectors(from, to);
-  rotateBoneWorld(up, qTmp);
-
-  // 3) keep the animated foot orientation (flat sole)
-  setBoneWorldQuaternion(foot, qFootWorld);
-}
-
 
 export class FootIKSolver {
   rig: { hips: Bone; legs: [Leg, Leg] } | null = null;
@@ -343,7 +277,7 @@ export class FootIKSolver {
           vB.distanceTo(leg.foot.getWorldPosition(vC));
         const iterations = leg.up.getWorldPosition(vA).distanceTo(target) < reach - 0.02 ? 4 : 1;
         for (let i = 0; i < iterations; i++) {
-          solveTwoBone(leg, target, pole);
+          solveTwoBone(leg.up, leg.knee, leg.foot, target, pole);
           if (leg.foot.getWorldPosition(vC).distanceToSquared(target) < 1e-6) break;
         }
       }

@@ -21,11 +21,19 @@ import { Spinner } from "@/components/ui/spinner";
 interface DialogContactProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  trigger?: React.ReactElement;
+  title?: string;
+  description?: string;
+  messagePlaceholder?: string;
 }
 
 const DialogContact = ({
   open: externalOpen,
   onOpenChange: externalOnOpenChange,
+  trigger,
+  title,
+  description,
+  messagePlaceholder,
 }: DialogContactProps = {}) => {
   const [t] = useTranslation();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -59,25 +67,27 @@ const DialogContact = ({
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {externalOpen === undefined && (
+      {(trigger || externalOpen === undefined) && (
         <DialogTrigger asChild>
-          <span className="cursor-pointer text-xs font-mono uppercase text-muted-foreground hover:text-foreground transition-colors">
-            {t("portfolio.contact")}
-          </span>
+          {trigger ?? (
+            <span className="cursor-pointer text-xs font-mono uppercase text-muted-foreground hover:text-foreground transition-colors">
+              {t("portfolio.contact")}
+            </span>
+          )}
         </DialogTrigger>
       )}
-      <DialogOverlay className="backdrop-blur-xs" />
+      {!trigger && <DialogOverlay className="backdrop-blur-xs" />}
 
       {/* Form must live inside DialogContent (portal) so inputs are inside the form */}
-      <DialogContent className="max-w-lg w-full order border-foreground/10 rounded-lg shadow-2xl max-h-[90vh] flex flex-col p-0">
+      <DialogContent data-lenis-prevent className="max-w-lg w-full order border-foreground/10 rounded-lg shadow-2xl max-h-[90vh] flex flex-col p-0">
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="overflow-y-auto flex-1 ">
             <DialogHeader className="p-6 border-b border-foreground/10">
               <DialogTitle className="font-display font-normal text-2xl text-foreground tracking-tight">
-                {t("portfolio.contact_modal.title")}
+                {title ?? t("portfolio.contact_modal.title")}
               </DialogTitle>
               <DialogDescription className="font-mono text-xs text-muted-foreground">
-                {t("portfolio.contact_modal.description")}
+                {description ?? t("portfolio.contact_modal.description")}
               </DialogDescription>
             </DialogHeader>
 
@@ -108,7 +118,7 @@ const DialogContact = ({
                 <TextareaWrapper
                   id="message"
                   label={t("portfolio.contact_modal.message")}
-                  placeholder={t("portfolio.contact_modal.message_placeholder")}
+                  placeholder={messagePlaceholder ?? t("portfolio.contact_modal.message_placeholder")}
                 />
               </div>
             </div>

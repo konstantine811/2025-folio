@@ -253,6 +253,11 @@ const ThreeLearnCamera = lazyPage(
     import("../components/page-partials/pages/experimental/three-scenes/learn-camera/camera-controls/init"),
 );
 
+const ThreeObrii = lazyPage(
+  () =>
+    import("../components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/init"),
+);
+
 const ThreeSciFi = lazyPage(
   () =>
     import("../components/page-partials/pages/experimental/three-scenes/demo-scenes/sci-fi/init"),
@@ -318,6 +323,7 @@ export enum RoutPath {
   EXPERIMENTAL_THREE_STARTER_HUB = "three-starter-hub",
   EXPERIMENTAL_THREE_LEVEL_KIT = "three-level-kit",
   EXPERIMENTAL_THREE_LEARN_CAMERA = "three-learn-camera",
+  EXPERIMENTAL_THREE_OBRII = "three-obrii",
   EXPERIMENTAL_THREE_SCI_FI = "three-sci-fi",
   EXPERIMENTAL_THREE_TSL_PRACTICE = "three-tsl-practice",
   EXPERIMENTAL_ANIMATION_STUDIO = "animation-studio",
@@ -728,6 +734,15 @@ export const EXPERIMENTAL_ROUTERS: AppRoute[] = [
     description: "A learn camera scene created with Three.js.",
     imageUrl: imagePath("learn-camera"),
     type: ExperimentalTypes.camera,
+  },
+  {
+    path: RoutPath.EXPERIMENTAL_THREE_OBRII,
+    Component: ThreeObrii,
+    id: "experimental-three-obrii",
+    icon: "🪐",
+    description: "Обрій 03 · Шість голограм і вільне дослідження корабля.",
+    imageUrl: imagePath("obrii"),
+    type: ExperimentalTypes.demoScenes,
   },
   {
     path: RoutPath.EXPERIMENTAL_THREE_SCI_FI,

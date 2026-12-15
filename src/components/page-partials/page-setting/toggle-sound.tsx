@@ -5,6 +5,7 @@ import SineToggleSound from "./sine-toggle-sound";
 
 const ToggleSound = () => {
   const [enabled, setEnabled] = useState(true);
+  const scene = useSoundEnabledStore(state => state.sceneSound);
   const setSoundEnabled = useSoundEnabledStore(
     (state) => state.setSoundEnabled
   );
@@ -24,11 +25,7 @@ const ToggleSound = () => {
     setSoundEnabled(enabled);
   }, [enabled, setSoundEnabled]);
 
-  return (
-    <>
-      <SineToggleSound onClick={toggle} isEnabled={enabled} />
-    </>
-  );
+  return <SineToggleSound onClick={scene?.toggle ?? toggle} isEnabled={scene?.enabled ?? enabled} />;
 };
 
 export default ToggleSound;

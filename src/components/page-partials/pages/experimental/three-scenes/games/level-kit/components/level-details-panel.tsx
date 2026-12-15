@@ -1,8 +1,12 @@
-import { Lock, Unlock } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Folder, Lock, Ungroup, Unlock, Group as GroupIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Row, ScrubField, Section } from "./details-ui";
 import { MathUtils } from "three";
-import type { LevelObject, LevelPhysics, Vec3 } from "../level.types";
+import { groupSelection } from "../editor-runtime";
+import { selectedGroup } from "../level-groups";
+import type { LevelGroup, LevelObject, LevelPhysics, Vec3 } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
+import { isShape } from "./level-object-view";
 import { TYPE_ICON } from "./level-scene-outliner";
 
 const AXIS = [
@@ -10,98 +14,6 @@ const AXIS = [
   { key: "Y", color: "bg-green-500" },
   { key: "Z", color: "bg-blue-500" },
 ] as const;
-
-const fmt = (v: number) => String(Math.round(v * 1000) / 1000);
-
-/**
- * Unreal-style number field: drag the colored label left/right to scrub,
- * click into the field to type. One scrub = one undo step.
- */
-function ScrubField({
-  label,
-  labelClass,
-  value,
-  step,
-  onChange,
-}: {
-  label: string;
-  labelClass: string;
-  value: number;
-  step: number;
-  onChange: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const scrub = useRef<{ start: number; acc: number } | null>(null);
-
-  const commitDraft = () => {
-    if (draft === null) return;
-    const next = Number(draft.replace(",", ".").trim());
-    if (Number.isFinite(next)) onChange(next);
-    setDraft(null);
-  };
-
-  return (
-    <div className="flex min-w-0 flex-1 items-stretch overflow-hidden rounded bg-black/35 ring-sky-500/60 focus-within:ring-1">
-      <span
-        className={`flex w-4 shrink-0 cursor-ew-resize items-center justify-center text-[9px] font-bold text-white ${labelClass}`}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          (e.target as HTMLElement).setPointerCapture(e.pointerId);
-          scrub.current = { start: value, acc: 0 };
-        }}
-        onPointerMove={(e) => {
-          if (!scrub.current) return;
-          scrub.current.acc += e.movementX * (e.shiftKey ? 0.1 : 1);
-          onChange(scrub.current.start + Math.round(scrub.current.acc) * step);
-        }}
-        onPointerUp={() => (scrub.current = null)}
-      >
-        {label}
-      </span>
-      <input
-        className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[11px] tabular-nums outline-none"
-        value={draft ?? fmt(value)}
-        onFocus={(e) => {
-          setDraft(fmt(value));
-          requestAnimationFrame(() => e.target.select());
-        }}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitDraft}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setDraft(null);
-            (e.target as HTMLInputElement).blur();
-          }
-          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            e.preventDefault();
-            const dir = e.key === "ArrowUp" ? 1 : -1;
-            onChange(value + dir * step * (e.shiftKey ? 10 : 1));
-            setDraft(null);
-          }
-        }}
-      />
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2 py-[3px]">
-      <span className="w-16 shrink-0 text-[11px] text-white/60">{label}</span>
-      <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="border-b border-white/10 px-3 py-2">
-      <p className="mb-1 text-[10px] font-semibold tracking-wide text-white/45 uppercase">{title}</p>
-      {children}
-    </section>
-  );
-}
 
 function Vec3Row({
   label,
@@ -165,7 +77,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
             {TYPE_ICON[object.type]}
           </span>
           <input
-            className="min-w-0 flex-1 rounded bg-black/35 px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-sky-500/60"
+            className="min-w-0 flex-1 rounded bg-input/30 px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-primary/60"
             value={object.name ?? ""}
             placeholder={object.type}
             onChange={(e) => patchObject(object.id, { name: e.target.value }, key("name"))}
@@ -180,14 +92,17 @@ function SingleDetails({ object }: { object: LevelObject }) {
           step={0.05}
           onChange={(axis, v) => setAxis("position", axis, v)}
         />
-        <Vec3Row
-          label="Rotation"
-          value={object.rotation}
-          step={1}
-          toDisplay={(r) => Math.round(MathUtils.radToDeg(r) * 100) / 100}
-          fromDisplay={(d) => MathUtils.degToRad(d)}
-          onChange={(axis, v) => setAxis("rotation", axis, v)}
-        />
+        {/* deformable layers are axis aligned */}
+        {object.type !== "deformable" && (
+          <Vec3Row
+            label="Rotation"
+            value={object.rotation}
+            step={1}
+            toDisplay={(r) => Math.round(MathUtils.radToDeg(r) * 100) / 100}
+            fromDisplay={(d) => MathUtils.degToRad(d)}
+            onChange={(axis, v) => setAxis("rotation", axis, v)}
+          />
+        )}
         {!isMarker && (
           <Vec3Row
             label="Scale"
@@ -198,7 +113,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
               <button
                 type="button"
                 title="Пропорційний масштаб"
-                className={`shrink-0 rounded p-1 ${scaleLocked ? "text-sky-300" : "text-white/40 hover:text-white"}`}
+                className={`shrink-0 rounded p-1 ${scaleLocked ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
                 onClick={() => setScaleLocked((v) => !v)}
               >
                 {scaleLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
@@ -218,7 +133,20 @@ function SingleDetails({ object }: { object: LevelObject }) {
                 value={object.color ?? "#ffffff"}
                 onChange={(e) => patchObject(object.id, { color: e.target.value }, key("color"))}
               />
-              <span className="font-mono text-[10px] text-white/50">{object.color}</span>
+              <span className="font-mono text-[10px] text-muted-foreground">{object.color}</span>
+            </Row>
+          )}
+          {isShape(object) && (
+            <Row label="Grid">
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground/85">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 cursor-pointer accent-primary"
+                  checked={object.gridTexture !== false}
+                  onChange={(e) => patchObject(object.id, { gridTexture: e.target.checked })}
+                />
+                Сітка-текстура (1 м, як в Unreal)
+              </label>
             </Row>
           )}
           {object.type === "pointLight" && (
@@ -256,15 +184,42 @@ function SingleDetails({ object }: { object: LevelObject }) {
               />
             </Row>
           )}
+          {object.type === "deformable" && (
+            <>
+              <Row label="Surface">
+                <div className="flex gap-1">
+                  {(["snow", "sand"] as const).map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      className={`rounded px-2 py-0.5 text-[11px] ${
+                        (object.surface ?? "snow") === kind
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-foreground/10 text-foreground/80 hover:bg-foreground/20"
+                      }`}
+                      onClick={() =>
+                        patchObject(object.id, { surface: kind, color: kind === "sand" ? "#dcbb84" : "#f4f7fb" })
+                      }
+                    >
+                      {kind === "snow" ? "Сніг" : "Пісок"}
+                    </button>
+                  ))}
+                </div>
+              </Row>
+              <p className="text-[10px] leading-snug text-muted-foreground">
+                Scale X/Z — площа, Scale Y — глибина шару. Персонаж і фізичні об'єкти лишають сліди (WebGPU).
+              </p>
+            </>
+          )}
           {object.type === "glb" && (
-            <p className="truncate font-mono text-[10px] text-white/45" title={object.asset}>
+            <p className="truncate font-mono text-[10px] text-muted-foreground" title={object.asset}>
               {object.asset}
             </p>
           )}
         </Section>
       )}
 
-      {!isMarker && (
+      {!isMarker && object.type !== "deformable" && (
         <Section title="Physics">
           <PhysicsPicker
             value={object.physics}
@@ -272,6 +227,88 @@ function SingleDetails({ object }: { object: LevelObject }) {
           />
         </Section>
       )}
+    </>
+  );
+}
+
+/** Selected group: its pivot transform moves all members (like the gizmo). */
+function GroupDetails({ group, count }: { group: LevelGroup; count: number }) {
+  const patchGroup = useLevelEditorStore((s) => s.patchGroup);
+  const setGroupTransform = useLevelEditorStore((s) => s.setGroupTransform);
+  const ungroupSelected = useLevelEditorStore((s) => s.ungroupSelected);
+  const [scaleLocked, setScaleLocked] = useState(true);
+  const key = (field: string) => `group:${group.id}:${field}`;
+
+  const setAxis = (field: "position" | "rotation" | "scale", axis: number, v: number) => {
+    const next = [...group[field]] as Vec3;
+    if (field === "scale") {
+      v = Math.max(0.01, v);
+      if (scaleLocked) {
+        const ratio = v / (group.scale[axis] || 1);
+        next.forEach((s, i) => (next[i] = Math.max(0.01, s * ratio)));
+      }
+    }
+    next[axis] = v;
+    const { position, rotation, scale } = group;
+    setGroupTransform(group.id, { position, rotation, scale, [field]: next }, key(field));
+  };
+
+  return (
+    <>
+      <Section title="Група">
+        <div className="flex items-center gap-2">
+          <Folder className="h-4 w-4 shrink-0 text-primary" />
+          <input
+            className="min-w-0 flex-1 rounded bg-input/30 px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-primary/60"
+            value={group.name}
+            onChange={(e) => patchGroup(group.id, { name: e.target.value }, key("name"))}
+          />
+          <span className="shrink-0 text-[10px] text-muted-foreground">{count} об'єкт.</span>
+        </div>
+        <button
+          type="button"
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded bg-foreground/5 px-2 py-1 text-[11px] text-foreground/85 hover:bg-foreground/10"
+          onClick={ungroupSelected}
+        >
+          <Ungroup className="h-3.5 w-3.5" /> Розгрупувати (Shift+G)
+        </button>
+        <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">
+          Клік по об'єкту групи у вікні — вибрати його окремо, по іншому місці — знову всю групу.
+        </p>
+      </Section>
+
+      <Section title="Transform групи">
+        <Vec3Row
+          label="Location"
+          value={group.position}
+          step={0.05}
+          onChange={(axis, v) => setAxis("position", axis, v)}
+        />
+        <Vec3Row
+          label="Rotation"
+          value={group.rotation}
+          step={1}
+          toDisplay={(r) => Math.round(MathUtils.radToDeg(r) * 100) / 100}
+          fromDisplay={(d) => MathUtils.degToRad(d)}
+          onChange={(axis, v) => setAxis("rotation", axis, v)}
+        />
+        <Vec3Row
+          label="Scale"
+          value={group.scale}
+          step={0.05}
+          onChange={(axis, v) => setAxis("scale", axis, v)}
+          extra={
+            <button
+              type="button"
+              title="Пропорційний масштаб"
+              className={`shrink-0 rounded p-1 ${scaleLocked ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
+              onClick={() => setScaleLocked((v) => !v)}
+            >
+              {scaleLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+            </button>
+          }
+        />
+      </Section>
     </>
   );
 }
@@ -290,7 +327,7 @@ function PhysicsPicker({ value, onChange }: { value: LevelPhysics; onChange: (v:
           type="button"
           onClick={() => onChange(v)}
           className={`flex-1 rounded px-2 py-1 text-[11px] ${
-            value === v ? "bg-sky-600 text-white" : "bg-white/5 text-white/70 hover:bg-white/15"
+            value === v ? "bg-primary text-primary-foreground" : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
           }`}
         >
           {label}
@@ -304,16 +341,15 @@ export function LevelDetailsPanel() {
   const objects = useLevelEditorStore((s) => s.level.objects);
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
   const patchSelected = useLevelEditorStore((s) => s.patchSelected);
+  const level = useLevelEditorStore((s) => s.level);
   const selected = objects.filter((o) => selectedIds.includes(o.id));
+  const group = selectedGroup(level, selectedIds);
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-white/10 px-2 py-1.5 text-[10px] font-semibold tracking-wide text-white/60 uppercase">
-        Details
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {selected.length === 0 && (
-          <p className="px-3 py-4 text-[11px] leading-relaxed text-white/45">
+          <p className="px-3 py-4 text-[11px] leading-relaxed text-muted-foreground">
             Виберіть об'єкт у вікні перегляду або в Outliner.
             <br />
             Перетягніть щось із Content Browser унизу, щоб додати.
@@ -322,11 +358,22 @@ export function LevelDetailsPanel() {
         {selected.length === 1 && <SingleDetails key={selected[0].id} object={selected[0]} />}
         {selected.length > 1 && (
           <>
-            <Section title={`Вибрано: ${selected.length}`}>
-              <p className="text-[11px] text-white/50">
-                Гізмо рухає/обертає/масштабує всі разом. Ctrl+D — дублювати, End — на підлогу.
-              </p>
-            </Section>
+            {group ? (
+              <GroupDetails key={group.id} group={group} count={selected.length} />
+            ) : (
+              <Section title={`Вибрано: ${selected.length}`}>
+                <p className="text-[11px] text-muted-foreground">
+                  Гізмо рухає/обертає/масштабує всі разом. Ctrl+D — дублювати, End — на підлогу.
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded bg-primary px-2 py-1 text-[11px] text-primary-foreground hover:bg-primary/85"
+                  onClick={groupSelection}
+                >
+                  <GroupIcon className="h-3.5 w-3.5" /> Згрупувати (Ctrl+G)
+                </button>
+              </Section>
+            )}
             <Section title="Rendering">
               <Row label="Color">
                 <input
@@ -336,6 +383,19 @@ export function LevelDetailsPanel() {
                   onChange={(e) => patchSelected({ color: e.target.value }, "multi-color")}
                 />
               </Row>
+              {selected.some(isShape) && (
+                <Row label="Grid">
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground/85">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 cursor-pointer accent-primary"
+                      checked={selected.filter(isShape).every((o) => o.gridTexture !== false)}
+                      onChange={(e) => patchSelected({ gridTexture: e.target.checked })}
+                    />
+                    Сітка-текстура
+                  </label>
+                </Row>
+              )}
             </Section>
             <Section title="Physics">
               <PhysicsPicker value={selected[0].physics} onChange={(physics) => patchSelected({ physics })} />

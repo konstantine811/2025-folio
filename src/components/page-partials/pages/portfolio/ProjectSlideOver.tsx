@@ -42,9 +42,9 @@ const ProjectSlideOver: React.FC<ProjectSlideOverProps> = ({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="absolute right-0 top-0 h-full w-full max-w-2xl bg-card-background border-l border-white/10 shadow-2xl flex flex-col"
+            className="absolute right-0 top-0 h-full w-full max-w-2xl bg-card border-l border-white/10 shadow-2xl flex flex-col"
           >
-            <div className="flex items-center justify-between px-8 py-6 border-b border-foreground/5 bg-card-background">
+            <div className="flex items-center justify-between px-8 py-6 border-b border-foreground/5 bg-card">
               <div className="flex items-center gap-3">
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                 <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
@@ -53,6 +53,7 @@ const ProjectSlideOver: React.FC<ProjectSlideOverProps> = ({
               </div>
               <button
                 onClick={onClose}
+                aria-label={t("portfolio.contact_modal.close")}
                 className="text-muted-foreground hover:text-foreground transition-colors p-2 hover:bg-foreground/5 rounded-full"
               >
                 <X className="w-6 h-6 stroke-[1.5]" />
@@ -119,7 +120,7 @@ const ProjectSlideOver: React.FC<ProjectSlideOverProps> = ({
               </motion.div>
             </div>
 
-            <div className="px-8 py-6 border-t border-foreground/5 bg-card-background flex justify-between items-center">
+            <div className="px-8 py-6 border-t border-foreground/5 bg-card flex justify-between items-center">
               <span className="font-mono text-[10px] text-muted-foreground">
                 {project.websiteUrl
                   ? t("portfolio.project_slideover.confidentiality_public")

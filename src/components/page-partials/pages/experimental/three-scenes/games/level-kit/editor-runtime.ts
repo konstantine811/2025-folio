@@ -11,8 +11,9 @@ import {
   Vector3,
 } from "three";
 import type { TransformControls as TransformControlsImpl } from "three-stdlib";
+import { selectedGroup } from "./level-groups";
 import { bottomOffset, contentItemByKey, createObject } from "./level-objects";
-import type { Vec3 } from "./level.types";
+import type { LevelObject, Vec3 } from "./level.types";
 import { useLevelEditorStore, type ObjectTransform } from "./use-level-editor-store";
 
 /**
@@ -47,7 +48,50 @@ export const editorRuntime = {
   transformControls: null as TransformControlsImpl | null,
   gizmoDragging: false,
   rmbHeld: false,
+  /** last pointer position over the page (vertex snap needs it during gizmo drags) */
+  pointer: { x: 0, y: 0 },
+  /** V held — vertex snapping while moving (Unreal) */
+  vHeld: false,
+  /** Ctrl/⌘ held — one-sided scale grows toward the opposite side */
+  modHeld: false,
+  /** Content Browser item being dragged over the viewport */
+  dragContentKey: null as string | null,
+  /** where that item would land (drawn as a ghost by the scene) */
+  preview: null as { key: string; position: Vector3 } | null,
+  /** vertex the selection is snapped to right now (marker) */
+  snapMarker: null as Vector3 | null,
 };
+
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      editorRuntime.pointer.x = e.clientX;
+      editorRuntime.pointer.y = e.clientY;
+    },
+    { capture: true, passive: true },
+  );
+  const typing = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    return t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.tagName === "SELECT" || !!t?.isContentEditable;
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && !typing(e)) editorRuntime.vHeld = true;
+    editorRuntime.modHeld = e.ctrlKey || e.metaKey;
+  });
+  window.addEventListener("keyup", (e) => {
+    editorRuntime.modHeld = e.ctrlKey || e.metaKey;
+    if (e.code === "KeyV") {
+      editorRuntime.vHeld = false;
+      editorRuntime.snapMarker = null;
+    }
+  });
+  window.addEventListener("blur", () => {
+    editorRuntime.vHeld = false;
+    editorRuntime.modHeld = false;
+    editorRuntime.snapMarker = null;
+  });
+}
 
 export function saveCameraPose() {
   const { position, yaw, pitch } = editorRuntime.pose;
@@ -132,11 +176,8 @@ function snapValue(value: number) {
   return Math.round(value / snap.translate) * snap.translate;
 }
 
-/** Content Browser → viewport. Drops on the surface under the point. */
-export function placeContentAt(key: string, clientX: number, clientY: number) {
-  const item = contentItemByKey(key);
-  if (!item) return;
-  const partial = item.make();
+/** Where a new object would land for a drop at the given point. */
+function placementFor(partial: Pick<LevelObject, "type" | "scale">, clientX: number, clientY: number): Vector3 {
   const surface = surfaceAt(clientX, clientY);
   const position = new Vector3(0, 0, 0);
   if (surface) {
@@ -150,7 +191,26 @@ export function placeContentAt(key: string, clientX: number, clientY: number) {
     position.x = snapValue(position.x);
     position.z = snapValue(position.z);
   }
+  return position;
+}
+
+/** Content Browser → viewport. Drops on the surface under the point. */
+export function placeContentAt(key: string, clientX: number, clientY: number) {
+  const item = contentItemByKey(key);
+  editorRuntime.preview = null;
+  if (!item) return;
+  const partial = item.make();
+  const position = placementFor(partial, clientX, clientY);
   useLevelEditorStore.getState().addObject(createObject(partial, position.toArray() as Vec3));
+}
+
+/** Content Browser drag over the viewport → ghost where it would land. */
+export function previewContentAt(key: string, clientX: number, clientY: number) {
+  const item = contentItemByKey(key);
+  if (!item) return;
+  const position = placementFor(item.make(), clientX, clientY);
+  if (editorRuntime.preview?.key === key) editorRuntime.preview.position.copy(position);
+  else editorRuntime.preview = { key, position };
 }
 
 /** Content Browser click → place where the camera looks (viewport center). */
@@ -174,6 +234,21 @@ function selectionBounds(ids: string[]): Box3 | null {
     any = true;
   });
   return any ? box : null;
+}
+
+/** Ctrl+G — group the selection; the pivot goes to its bounds' bottom center. */
+export function groupSelection() {
+  const { selectedIds, groupSelected } = useLevelEditorStore.getState();
+  if (selectedIds.length < 2) return;
+  const box = selectionBounds(selectedIds);
+  const center = box ? box.getCenter(new Vector3()) : new Vector3();
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  groupSelected([round(center.x), round(box ? box.min.y : 0), round(center.z)]);
+}
+
+/** Bounds of the given objects' nodes (null if none mounted). */
+export function boundsOf(ids: string[]): Box3 | null {
+  return selectionBounds(ids);
 }
 
 /** F — frame the selection (or the whole level). */
@@ -233,4 +308,198 @@ export function dropSelectionToFloor() {
     };
   });
   if (Object.keys(transforms).length) applyTransforms(transforms);
+}
+
+/* ───────────── vertex snapping (hold V while moving) ───────────── */
+
+const projected = new Vector3();
+const worldVertex = new Vector3();
+
+function isSnappableMesh(object: Object3D): object is Mesh {
+  const m = object as Mesh & { isLine2?: boolean; isLineSegments2?: boolean };
+  return !!m.isMesh && !m.isLine2 && !m.isLineSegments2 && !!m.geometry?.attributes?.position;
+}
+
+/** Visit every world-space vertex of the given level nodes. */
+function forEachVertex(ids: Iterable<string>, visit: (v: Vector3) => void) {
+  for (const id of ids) {
+    const node = editorRuntime.nodes.get(id);
+    if (!node?.visible) continue;
+    node.updateWorldMatrix(true, true);
+    node.traverseVisible((child) => {
+      if (!isSnappableMesh(child)) return;
+      const position = child.geometry.attributes.position;
+      for (let i = 0; i < position.count; i += 1) {
+        worldVertex.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld);
+        visit(worldVertex);
+      }
+    });
+  }
+}
+
+/** All world vertices of the given objects, flat xyz (capped for huge models). */
+export function collectVertices(ids: Iterable<string>, cap = 60000): Float32Array {
+  const out: number[] = [];
+  forEachVertex(ids, (v) => {
+    if (out.length < cap * 3) out.push(v.x, v.y, v.z);
+  });
+  return new Float32Array(out);
+}
+
+/** Vertex of `ids` closest to the screen point, within `maxPx`. */
+export function nearestVertex(ids: Iterable<string>, clientX: number, clientY: number, maxPx = 28): Vector3 | null {
+  const { camera, canvas } = editorRuntime;
+  if (!camera || !canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  let best: Vector3 | null = null;
+  let bestD = maxPx * maxPx;
+  forEachVertex(ids, (v) => {
+    projected.copy(v).project(camera);
+    if (projected.z > 1 || projected.z < -1) return;
+    const x = rect.left + ((projected.x + 1) / 2) * rect.width;
+    const y = rect.top + ((1 - projected.y) / 2) * rect.height;
+    const d = (x - clientX) ** 2 + (y - clientY) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = v.clone();
+    }
+  });
+  return best;
+}
+
+/** Ids of the level objects not in `exclude` (vertex snap targets). */
+export function otherIds(exclude: string[]): string[] {
+  const out: string[] = [];
+  editorRuntime.nodes.forEach((_, id) => {
+    if (!exclude.includes(id)) out.push(id);
+  });
+  return out;
+}
+
+/* ───────────── box selection (Ctrl+Alt+LMB drag) ───────────── */
+
+/** Objects whose screen-space bounds touch the client rectangle. */
+export function idsInRect(x0: number, y0: number, x1: number, y1: number): string[] {
+  const { camera, canvas } = editorRuntime;
+  if (!camera || !canvas) return [];
+  const rect = canvas.getBoundingClientRect();
+  const [left, right] = [Math.min(x0, x1), Math.max(x0, x1)];
+  const [top, bottom] = [Math.min(y0, y1), Math.max(y0, y1)];
+  const out: string[] = [];
+  editorRuntime.nodes.forEach((node, id) => {
+    if (!node.visible) return;
+    const box = selectionBounds([id]);
+    if (!box) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, front = false;
+    for (let i = 0; i < 8; i += 1) {
+      projected.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+      projected.project(camera);
+      if (projected.z > 1) continue;
+      front = true;
+      const sx = rect.left + ((projected.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((1 - projected.y) / 2) * rect.height;
+      minX = Math.min(minX, sx); maxX = Math.max(maxX, sx);
+      minY = Math.min(minY, sy); maxY = Math.max(maxY, sy);
+    }
+    if (front && maxX >= left && minX <= right && maxY >= top && minY <= bottom) out.push(id);
+  });
+  return out;
+}
+
+/* ───────────── drag a selected object along surfaces (Surface Snapping) ───────────── */
+
+type SurfaceMove = {
+  ids: string[];
+  starts: Map<string, Vec3>;
+  groupId: string | null;
+  groupStart: Vec3 | null;
+  anchor: Vector3; // selection bounds bottom-center at the start
+  half: Vector3; // half size of the selection bounds
+  grab: Vector3; // anchor − grab point, horizontal only
+  delta: Vector3;
+};
+
+let surfaceMove: SurfaceMove | null = null;
+const movePlane = new Plane();
+
+/** LMB pressed on an already selected object, then dragged. */
+export function beginSurfaceMove(clientX: number, clientY: number): boolean {
+  const { selectedIds, level } = useLevelEditorStore.getState();
+  const objects = level.objects.filter((o) => selectedIds.includes(o.id) && !o.hidden);
+  const box = selectionBounds(objects.map((o) => o.id));
+  if (!objects.length || !box || !setRayFromClient(clientX, clientY)) return false;
+  const anchor = new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
+  const grabHit = firstMeshHit();
+  const grabPoint = grabHit?.point ?? anchor.clone();
+  const group = selectedGroup(level, selectedIds);
+  surfaceMove = {
+    ids: objects.map((o) => o.id),
+    starts: new Map(objects.map((o) => [o.id, [...o.position] as Vec3])),
+    groupId: group?.id ?? null,
+    groupStart: group ? ([...group.position] as Vec3) : null,
+    anchor,
+    half: box.getSize(new Vector3()).multiplyScalar(0.5),
+    grab: new Vector3(anchor.x - grabPoint.x, 0, anchor.z - grabPoint.z),
+    delta: new Vector3(),
+  };
+  return true;
+}
+
+export function updateSurfaceMove(clientX: number, clientY: number) {
+  const m = surfaceMove;
+  if (!m) return;
+  const { snap } = useLevelEditorStore.getState();
+  const target = new Vector3();
+  const surface = snap.surfaceOn ? surfaceAt(clientX, clientY, m.ids) : null;
+  if (surface && surface.normal.y < 0.7) {
+    // a wall: put the selection flat against it
+    const n = surface.normal;
+    const center = surface.point.clone().add(new Vector3(n.x * m.half.x, 0, n.z * m.half.z));
+    center.y = Math.max(surface.point.y - m.half.y, 0) + m.half.y;
+    target.set(center.x, center.y - m.half.y, center.z);
+    if (Math.abs(n.x) < 0.7) target.x = snapValue(target.x);
+    if (Math.abs(n.z) < 0.7) target.z = snapValue(target.z);
+  } else if (surface) {
+    target.copy(surface.point).add(m.grab);
+    target.x = snapValue(target.x);
+    target.z = snapValue(target.z);
+  } else {
+    // no surface snapping: slide on the horizontal plane at the start height
+    if (!setRayFromClient(clientX, clientY)) return;
+    movePlane.set(new Vector3(0, 1, 0), -m.anchor.y);
+    if (!raycaster.ray.intersectPlane(movePlane, tmp)) return;
+    target.copy(tmp).add(m.grab);
+    target.x = snapValue(target.x);
+    target.z = snapValue(target.z);
+    target.y = m.anchor.y;
+  }
+  m.delta.subVectors(target, m.anchor);
+  m.starts.forEach((start, id) => {
+    editorRuntime.nodes.get(id)?.position.set(start[0] + m.delta.x, start[1] + m.delta.y, start[2] + m.delta.z);
+  });
+}
+
+export function endSurfaceMove() {
+  const m = surfaceMove;
+  surfaceMove = null;
+  if (!m || m.delta.lengthSq() < 1e-8) return;
+  const { level, applyTransforms } = useLevelEditorStore.getState();
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  const add = (p: Vec3): Vec3 => [r(p[0] + m.delta.x), r(p[1] + m.delta.y), r(p[2] + m.delta.z)];
+  const transforms: Record<string, ObjectTransform> = {};
+  m.starts.forEach((start, id) => {
+    const o = level.objects.find((x) => x.id === id);
+    if (o) transforms[id] = { position: add(start), rotation: o.rotation, scale: o.scale };
+  });
+  const group = m.groupId ? level.groups?.find((g) => g.id === m.groupId) : undefined;
+  applyTransforms(
+    transforms,
+    group && m.groupStart
+      ? { id: group.id, pivot: { position: add(m.groupStart), rotation: group.rotation, scale: group.scale } }
+      : undefined,
+  );
+}
+
+export function surfaceMoving() {
+  return surfaceMove !== null;
 }

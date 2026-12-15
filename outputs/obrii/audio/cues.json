@@ -1,0 +1,227 @@
+{
+  "model": "eleven_text_to_sound_v3",
+  "cues": [
+    {
+      "name": "engine",
+      "label": "01 · Крейсерський хід",
+      "source": "originals/engine.mp3",
+      "web": "/sound/obrii/engine.flac",
+      "prompt": "Quiet continuous engine room tone heard through the deck plates of a large orbital ship at cruising speed. A steady warm low vibration with a soft 55 Hz fundamental, audible layered turbine harmonics around 110 and 220 Hz and a little wavering metal resonance. Distant, solid, reassuring. Realistic interior field recording. Constant level and pitch. No rushing air, acceleration, alarms, music or voices.",
+      "parameters": {
+        "duration_seconds": 10,
+        "loop": true,
+        "prompt_influence": 0.36
+      }
+    },
+    {
+      "name": "vent",
+      "label": "02 · Вентиляція над ілюмінатором",
+      "source": "originals/vent.mp3",
+      "prompt": "A soft continuous stream of conditioned air coming through a narrow overhead aluminum grille, recorded a metre away in a still observation lounge. Gentle diffuse midrange airflow with a very faint smooth whirr of a small fan behind the baffles. Even pressure, steady quiet speed. Isolated realistic ventilation room tone with no bass rumble, whistling, wind gusts, music or voices.",
+      "parameters": {
+        "duration_seconds": 8,
+        "loop": true,
+        "prompt_influence": 0.36
+      },
+      "archive": "first-mix/vent.flac"
+    },
+    {
+      "name": "hologram",
+      "label": "03 · Активація проєктора",
+      "source": "originals/hologram.mp3",
+      "prompt": "A single small holographic projector switches on. At the very start a tiny precise mechanical relay tick, immediately followed by a soft upward sweep of glassy electrical resonance that blooms into a delicate airy shimmer and dies away. Close, tactile, restrained, elegant retro-futuristic interface sound. One short clean event in silence. No alarm, melody, voices, or repeated beeps.",
+      "parameters": {
+        "duration_seconds": 1.5,
+        "loop": false,
+        "prompt_influence": 0.36
+      },
+      "archive": "first-mix/hologram.flac"
+    },
+    {
+      "name": "steps",
+      "label": "04 · Босі кроки по палубі",
+      "source": "originals/steps.mp3",
+      "web": "/sound/obrii/steps.flac",
+      "processing": "scripts/obrii-action-sounds.mjs",
+      "prompt": "Close-up studio Foley of a barefoot adult man taking six evenly spaced, deliberate walking steps across a solid satin metal deck. Natural warm weight of the heel, then the soft pad of the bare sole and toes releasing, a little hollow metal panel resonance. Each step distinct, subtle variations, clean silence between contacts. Dry and isolated. No shoes, no heels clicking, no jingles, voices, room tone or music.",
+      "parameters": {
+        "duration_seconds": 5.5,
+        "loop": false,
+        "prompt_influence": 0.36
+      }
+    },
+    {
+      "name": "bloom",
+      "label": "05 · Голограма / розгортання",
+      "source": "originals/bloom.mp3",
+      "web": "/sound/obrii/hologram.flac",
+      "also_used_in": "/sound/obrii/assembly.flac",
+      "processing": "scripts/obrii-action-sounds.mjs",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Premium cinematic sound design, a spatial hologram unfolding into the air. Immediate short soft low magnetic thump, a swift rising cascade of refracting glass shards and silky radio grains peeling outwards, a luminous resonant bloom, long delicate crystalline echoes dissolve in air. Rich wide stereo, layered evolving textures, tactile and elegant. A single deliberate reveal. No melody, no UI beep, no alarm, no speech.",
+      "parameters": {
+        "loop": false,
+        "duration_seconds": 2.35,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "scan",
+      "label": "06 · Голограма / сканування",
+      "source": "originals/scan.mp3",
+      "web": "/sound/obrii/scan.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "A narrow beam of iridescent light sweeps swiftly from left to right and locks in focus. A shimmering swarm of micro clicks like a film camera shutter refracted into glass, followed by two soft harmonic chimes with a clean airy tail. Intricate high-end sci-fi interface Foley. Short bright intimate stereo detail with smooth transients. No simple electronic beep or voice.",
+      "parameters": {
+        "loop": false,
+        "duration_seconds": 1.65,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "hull",
+      "label": "07 · Оглядовий зал / корпус",
+      "source": "originals/hull.mp3",
+      "web": "/sound/obrii/hull.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Field recording inside an enormous orbital observation lounge. Far away heavy drive through thick walls, gently shifting layered low midrange electric motor tones and restrained metal vibration, the soft resonance of a huge hollow air volume. Slow natural beating harmonics and almost imperceptible hull movement. Quiet smooth even cruise with no distinct events. No music, siren, voices, beeps or air noise.",
+      "parameters": {
+        "loop": true,
+        "duration_seconds": 12,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "drive",
+      "label": "08 · Силова установка / турбіни",
+      "source": "originals/drive.mp3",
+      "web": "/sound/obrii/drive.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Realistic machinery ambience from an engine service corridor, a massive spinning turbine through a steel partition, a richly textured steady warm mechanical growl with intertwined induction motor whine, a pulsing air compressor and subtle uneven mechanical flutter. Full mid bass, quietly powerful, constant load without revving. No music, alarms or speech.",
+      "parameters": {
+        "loop": true,
+        "duration_seconds": 9,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "terminal",
+      "label": "09 · Бортовий термінал",
+      "source": "originals/terminal.mp3",
+      "web": "/sound/obrii/terminal.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Studio close mic recording of a small vintage computer workstation processing data, distinct irregular clusters of gentle hard disk head chatter and finely clicking relay switches, faint whirring of a tiny cooling fan and a few subtle electrical chirrups. Calm idle activity. Very tactile close foley, clean isolated dry sound. No keyboard typing or voices, no music, no alerts.",
+      "parameters": {
+        "loop": true,
+        "duration_seconds": 6.5,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "tuner",
+      "label": "10 · Радіо / пошук частоти",
+      "source": "originals/tuner.mp3",
+      "web": "/sound/obrii/tuner.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Single close-up foley event of an old analog shortwave receiver locking on to a station. First a small rotary switch click, then narrow warm static and softly warbling tuning whistles sweeping rapidly across two frequencies, a short satisfying squelch, drops into silence. Textured, authentic, tiny speaker. No voices, no song, no music.",
+      "parameters": {
+        "loop": false,
+        "duration_seconds": 2.1,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "arc",
+      "label": "11 · Кабель / іскра",
+      "source": "originals/arc.mp3",
+      "web": "/sound/obrii/arc.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Very short irregular sputter of an electrical contact sparking. A sharp dry snapping crack, a few rapid fizzing crackles, tiny spray of sparks that fizzles out rapidly. Small scale close up practical electric foley, dry isolated with silence around it. No steady electricity buzz, thunder, explosion or music.",
+      "parameters": {
+        "loop": false,
+        "duration_seconds": 1.15,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "rift",
+      "label": "12 · Портал / поле",
+      "source": "originals/rift.mp3",
+      "web": "/sound/obrii/rift.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "A massive softly swirling dimensional portal, immersive and mysterious. Deep modulating magnetic resonance moves under a continuously spiralling silky rush of air and rippling liquid crystal harmonics, tiny reverse ice echoes. Slowly breathing and evolving, smooth and seamless sustained energy, serene cosmic scale. Film sound design, no rhythmic beat, voices, sirens, music, start or finish.",
+      "parameters": {
+        "loop": true,
+        "duration_seconds": 10,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "rotor",
+      "label": "13 · Вентиляція / крильчатка",
+      "source": "originals/rotor.mp3",
+      "web": "/sound/obrii/vent.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Close up field recording of a single medium axial ventilation fan spinning at steady speed inside a metal duct with a mesh guard. Clear soft fluttering blades cutting air, tiny bearing rasp, steady even motor, a gentle broadband draft. Realistic dry isolated interior sound. No wind gusts, big engine rumble, voice or music.",
+      "parameters": {
+        "loop": true,
+        "duration_seconds": 5.5,
+        "prompt_influence": 0.4
+      }
+    },
+    {
+      "name": "signal",
+      "label": "14 · Радіо / Далека орбіта",
+      "source": "originals/signal.mp3",
+      "web": "/sound/obrii/signal.m4a",
+      "model": "eleven_music_v2_5",
+      "prompt": "Original late-night radio instrumental. Intimate, warm 1990s downtempo trip hop in E minor, 80 BPM. Soft brushed dusty breakbeat, round electric bass, dreamy jazz electric piano chords, gentle analog synth and a very memorable plucked guitar hook with subtle tape delay. The feeling of looking at city lights on Earth from a distant orbit. Start right on the beat, introduce a variation after eight bars, finish the phrase on a natural turnaround for replay. Clean mastered full band studio mix, no radio noise, no voice.",
+      "parameters": {
+        "lyrics_type": "instrumental",
+        "instrumental": true,
+        "duration_seconds": 30
+      }
+    },
+    {
+      "name": "swarm",
+      "label": "15 · Збирання голограми",
+      "source": "originals/swarm.mp3",
+      "web": "/sound/obrii/assembly.flac",
+      "also_used_in": "/sound/obrii/hologram.flac",
+      "processing": "scripts/obrii-action-sounds.mjs",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "One cinematic sci-fi particle assembly. Distinct scattered grains of glass and charged metal clicks awaken. Hundreds of bright flecks skitter and swirl inward, gathering faster and closer with a smooth pulling rush of air and a deep magnetic undertone. They snap tightly into one solid shape, a fine crystalline resonance lingering after the lock. Tactile, luminous, intimate. No beeps, laser zaps, melody or music.",
+      "parameters": {
+        "duration_seconds": 2.2,
+        "loop": false,
+        "prompt_influence": 0.46
+      }
+    },
+    {
+      "name": "spring",
+      "label": "16 · Пілот, поштовх",
+      "source": "originals/spring.mp3",
+      "web": "/sound/obrii/jump.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "Close, realistic isolated film foley of an athletic barefoot adult pushing off a resonant metal deck for ONE standing jump. A brief taut double sole scuff and skin peeling off steel, with a swift soft rush of displaced air, faint flexible cable swish trailing upward and away. Delicate and quick. Close perspective, dry. Just the takeoff; cut to silence before landing. No vocals, no cartoon effects, no music.",
+      "parameters": {
+        "duration_seconds": 1.15,
+        "loop": false,
+        "prompt_influence": 0.46
+      }
+    },
+    {
+      "name": "landing",
+      "label": "17 · Пілот, приземлення",
+      "source": "originals/landing.mp3",
+      "web": "/sound/obrii/jump.flac",
+      "model": "eleven_text_to_sound_v3",
+      "prompt": "A single weighty two-foot landing from a small jump onto a hollow steel spaceship deck. Close dry film foley, barefoot adult. Two nearly simultaneous soft fleshy sole slaps just a few milliseconds apart, one solid deep body-weight thump, slight creak and a short muted metal plate resonance underneath. A gentle cable rustle settles immediately after. One impact and decay. No voices, footsteps sequence or music.",
+      "parameters": {
+        "duration_seconds": 1.3,
+        "loop": false,
+        "prompt_influence": 0.46
+      }
+    }
+  ]
+}

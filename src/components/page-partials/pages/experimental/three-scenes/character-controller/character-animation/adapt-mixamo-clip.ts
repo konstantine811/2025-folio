@@ -17,6 +17,11 @@ export type AdaptMixamoClipOptions = {
   clipName?: string;
   /** Source bone units → target bone units; default 1 for Blender/Mixamo exports. */
   translationScale?: number;
+  /**
+   * Drop tracks for bones the target lacks (e.g. a 5-finger clip on a rig with
+   * only thumb + index) instead of throwing.
+   */
+  skipMissingBones?: boolean;
 };
 
 /**
@@ -27,7 +32,7 @@ export type AdaptMixamoClipOptions = {
  *
  * useMemo(() => adaptMixamoClip({ source: walkFBX, target: model.scene, name: "walk" }), [walkFBX, model.scene])
  */
-export function adaptMixamoClip({ source, target, name, clipName, translationScale = 1 }: AdaptMixamoClipOptions): AnimationClip {
+export function adaptMixamoClip({ source, target, name, clipName, translationScale = 1, skipMissingBones = false }: AdaptMixamoClipOptions): AnimationClip {
   const clip = clipName
     ? source.animations.find(animation => animation.name === clipName)
     : source.animations.length === 1 ? source.animations[0] : undefined;
@@ -60,6 +65,7 @@ export function adaptMixamoClip({ source, target, name, clipName, translationSca
     // Keep bind-pose translations and scales on all other bones.
     if (property !== "quaternion" && !(key === "hips" && property === "position")) return false;
     const targetBone = targetBones.get(key);
+    if (!targetBone && skipMissingBones) return false;
     if (!targetBone) throw new Error(`Mixamo: missing target bone "${key}" for "${name}"`);
     track.name = `${targetBone.name}.${property}`;
     if (key === "hips" && property === "position") {
@@ -75,4 +81,33 @@ export function adaptMixamoClip({ source, target, name, clipName, translationSca
     return true;
   });
   return result;
+}
+
+/**
+ * Raise both upper arms sideways by `angle` (rad) in an adapted clip — e.g. a
+ * pack whose idle hangs the arms closer to the body than this character's
+ * proportions allow (hands brushing the thighs). Rotates each Arm bone around
+ * the character's forward axis, using the shoulder's rest orientation.
+ */
+export function spreadArms(clip: AnimationClip, target: Object3D, angle: number) {
+  const bones = new Map<string, Object3D>();
+  target.traverse((node) => bones.set(boneKey(node.name), node));
+  target.updateMatrixWorld(true);
+  const rootInv = target.getWorldQuaternion(new Quaternion()).invert();
+  const forward = new Vector3(0, 0, 1);
+
+  for (const [side, sign] of [["left", 1], ["right", -1]] as const) {
+    const arm = bones.get(`${side}arm`);
+    const track = arm && clip.tracks.find((t) => t.name === `${arm.name}.quaternion`);
+    if (!arm?.parent || !track) continue;
+    // parent (shoulder) in character space: P⁻¹ · R(forward, ±angle) · P · q
+    const parent = rootInv.clone().multiply(arm.parent.getWorldQuaternion(new Quaternion()));
+    const parentInv = parent.clone().invert();
+    const spread = new Quaternion().setFromAxisAngle(forward, sign * angle);
+    const local = parentInv.multiply(spread).multiply(parent);
+    const q = new Quaternion();
+    for (let i = 0; i < track.values.length; i += 4) {
+      q.fromArray(track.values, i).premultiply(local).toArray(track.values, i);
+    }
+  }
 }
