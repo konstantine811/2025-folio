@@ -1,6 +1,4 @@
 import { useGLTF } from "@react-three/drei";
-import { useThree } from "@react-three/fiber"; // TEMP-DEBUG
-import { useCarry } from "../../../character-controller/carry/carry-store"; // TEMP-DEBUG
 import { useFrame } from "@react-three/fiber";
 import { shipPulse } from "../ship/ship-life";
 import { useEffect, useMemo } from "react";
@@ -15,6 +13,22 @@ const url = "/3d-models/obrii/desk-lamp.glb";
  * berth desk. The deck is baked and unlit, so the marble takes the baked
  * light at the desk and the crystal column glows on its own.
  */
+function crystal() {
+  const material = new MeshBasicMaterial({ color: new Color(2.5, 1.34, .62), toneMapped: false });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.coreHeight = { value: deskLamp.half[1] };
+    shader.vertexShader = `varying float lampHeight;
+      ` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      lampHeight = position.y;`);
+    shader.fragmentShader = `varying float lampHeight;
+      uniform float coreHeight;
+      ` + shader.fragmentShader.replace("#include <color_fragment>", `
+      float edge = smoothstep(.0, .09, abs(lampHeight - coreHeight));
+      diffuseColor.rgb *= mix(vec3(1.), vec3(.58, .39, .18), edge);`);
+  };
+  return material;
+}
+
 // The glTF keeps only the source scan, a blue-grey stone; the .blend lifts it
 // to white marble in its node tree. Do the same: its luminance, brightened.
 function marble(source: MeshStandardMaterial, light: Color) {
@@ -34,9 +48,9 @@ function marble(source: MeshStandardMaterial, light: Color) {
         ` + shader.fragmentShader.replace("#include <map_fragment>", `
         vec4 stone = texture2D(map, vMapUv);
         float grain = min(1., .32 + 1.25 * dot(stone.rgb, vec3(.299, .587, .114)));
-        float side = .65 + .22 * lampNormal.y + .13 * lampNormal.z;
+        float side = .46 + .21 * lampNormal.y + .1 * lampNormal.z;
         float glow = exp(-24. * abs(lampHeight - coreHeight));
-        diffuseColor.rgb *= grain * (side * vec3(.98, .96, .92) + glow * vec3(1.5, .79, .28));`);
+        diffuseColor.rgb *= grain * (side * vec3(.98, .96, .92) + glow * vec3(2.1, 1.04, .32));`);
     };
   }
   return material;
@@ -44,8 +58,6 @@ function marble(source: MeshStandardMaterial, light: Color) {
 
 export function DeskLamp() {
   const { scene } = useGLTF(url);
-  const three = useThree(); // TEMP-DEBUG
-  (globalThis as Record<string, unknown>).__three = { ...three, useCarry }; // TEMP-DEBUG
   const { model, materials, colors } = useMemo(() => {
     const model = scene.clone(true);
     const [x, y, z] = deskLamp.position;
@@ -56,10 +68,7 @@ export function DeskLamp() {
       if (!(node instanceof Mesh)) return;
       const source = node.material as MeshStandardMaterial;
       const glass = source.name.startsWith("Green Crystal");
-      const material = glass
-        // a lit core: brighter than the deck's 0…1 so it reads as the light source
-        ? new MeshBasicMaterial({ color: new Color(2.6, 1.38, .53), toneMapped: false })
-        : marble(source, light);
+      const material = glass ? crystal() : marble(source, light);
       node.material = material;
       node.userData.camExcludeCollision = true;
       materials.push(material);

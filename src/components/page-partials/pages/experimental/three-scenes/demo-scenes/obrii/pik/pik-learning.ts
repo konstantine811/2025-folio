@@ -35,11 +35,34 @@ export class PikLearning {
   talks = { creatorTalks: 0, pikTalks: 0 };
   private save?: (change: Change) => void;
 
-  constructor(save?: (change: Change) => void) {
+  readonly rhythm: number;
+  private readonly initiative: number;
+  private readonly music: number;
+
+  constructor(save?: (change: Change) => void, account = "") {
+    // Stable across devices without storing an extra identifier or changing
+    // the cloud schema. Experience can outweigh the initial preference.
+    let seed = 0;
+    for (const char of account) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+    this.rhythm = account ? .9 + (seed % 201) / 1000 : 1;
+    this.initiative = account ? (seed >>> 8) % 5 - 2 : 0;
+    this.music = account ? ((seed >>> 16) % 201 - 100) / 120 : 0;
     this.save = save;
   }
 
   get traits() { return personalities[this.personality]; }
+
+  // A player's chosen temperament stays in charge. Shared experiences
+  // gradually change initiative and what catches PIK's attention.
+  get habits() {
+    const { readerSolo, portalSolo, readerHint, portalHint } = this.counts;
+    const { pikTalks, creatorTalks } = this.talks;
+    const social = pikTalks + this.music > creatorTalks;
+    const independence = readerSolo + portalSolo - readerHint - portalHint;
+    const pause = Math.round(12 - this.initiative + this.traits.delay * 2 - Math.max(-3, Math.min(3, independence))
+      - Math.min(2, (pikTalks + creatorTalks) / 3));
+    return { social, pause, interest: social ? "Музика й розмови" : "Техніка й спостереження" };
+  }
 
   private forecast?: Forecast;
   modelState: "collecting" | "training" | "ready" | "fallback" = "collecting";

@@ -8,13 +8,14 @@ import { starterHubCollision } from "../../../games/starter-hub/starter-hub-coll
 import { playerIntent, usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import type { DeckCableWorld } from "../cables/cable-colliders";
 import type { PikLink } from "./pik-dialogue";
-import { shipPulse, useShipLife } from "../ship/ship-life";
+import { remark, shipPulse, useShipLife } from "../ship/ship-life";
 import { consoles, windowShot } from "../ship/ship-view";
 import { contactMap } from "../deck/contact-map";
 import { torchBeam } from "../deck/equipment";
 import { PikBrain } from "./pik-brain";
 import { gameMenu } from "../../../character-controller/hud/use-game-menu";
-import { type Expedition, CompanionTrail, companionBody, dock } from "../ship/expedition";
+import { type Expedition, companionBody, dock } from "../ship/expedition";
+import { CompanionTrail } from "./companion-trail";
 
 // The same cone and falloff as the deck's torchLight().
 const torchShade = /* glsl */ `
@@ -99,7 +100,7 @@ export function Companion({ player, cableWorld, expedition, link }: {
   const rig = useMemo(() => prepare(source.scene), [source]);
   const root = useRef<Group>(null);
   const body = useRef<RapierRigidBody>(null);
-  const motion = useMemo(() => ({ path: new CompanionTrail(), brain: new PikBrain(), time: 0, poseTime: 0, point: 0, turn: 0, side: 0, angle: 0 }), []);
+  const motion = useMemo(() => ({ path: new CompanionTrail(), brain: new PikBrain(), lastObservation: "", time: 0, poseTime: 0, point: 0, turn: 0, side: 0, angle: 0 }), []);
   useEffect(() => () => {
     rig.material.dispose();
     rig.patch.dispose();
@@ -141,7 +142,14 @@ export function Companion({ player, cableWorld, expedition, link }: {
     const life = useShipLife.getState();
     const busy = gameMenu.open || life.console || life.viewing || link.choosingTopic || link.speaking ||
       shipPulse.danceUntil > performance.now() / 1000;
+    const inspecting = motion.brain.step === "inspect";
     motion.brain.update(motion.time, pilot, motion.path, expedition, life.alarm, busy, world.timestep, playerIntent, link.learning);
+    const outing = motion.brain.life.outing;
+    if (!inspecting && motion.brain.step === "inspect" && outing && link.learning?.personality !== "reserved"
+      && !link.cue && life.lights !== "off" && outing.cue !== motion.lastObservation) {
+      motion.lastObservation = outing.cue;
+      remark(outing.cue);
+    }
     body.current.setNextKinematicTranslation(motion.path);
   });
 
@@ -167,7 +175,8 @@ export function Companion({ player, cableWorld, expedition, link }: {
     rig.frame.position.y = .337 + walk * (.016 * Math.abs(Math.cos(phase)) - .007) + boot * Math.sin(t * 2.8) * .003;
     rig.frame.rotation.z = .042 * Math.cos(phase) * walk;
     rig.frame.rotation.x = .115 * walk;
-    const toPilot = Math.atan2(player.x - path.x, player.z - path.z) - yaw;
+    const gaze = motion.brain.step === "inspect" && target ? target : player;
+    const toPilot = Math.atan2(gaze.x - path.x, gaze.z - path.z) - yaw;
     rig.head.rotation.y = boot * MathUtils.clamp(Math.atan2(Math.sin(toPilot), Math.cos(toPilot)), -.8, .8);
     rig.head.rotation.x = .205 * (1 - boot) - boot * (.22 - .065 * walk) - .15 * Math.sin(boot * Math.PI)
       + Math.sin(phase * 2) * walk * .025;
@@ -214,7 +223,7 @@ export function Companion({ player, cableWorld, expedition, link }: {
     // pik.dance() from the bridge terminal: bounce, sway and wave both arms.
     const party = online && !alarm ? Math.max(0, Math.min(1, shipPulse.danceUntil - performance.now() / 1000, (performance.now() / 1000 - shipPulse.danceUntil + 6) * 3)) : 0;
     if (party > 0) {
-      const beat = t * 7.6;
+      const beat = t * 7.6 * (profile?.rhythm ?? 1);
       rig.frame.position.y += party * .035 * Math.abs(Math.sin(beat));
       rig.frame.rotation.z += party * .16 * Math.sin(beat / 2);
       rig.head.rotation.y += party * .45 * Math.sin(beat / 2);

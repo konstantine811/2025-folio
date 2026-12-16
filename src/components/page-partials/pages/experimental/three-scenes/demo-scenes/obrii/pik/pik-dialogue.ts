@@ -1,7 +1,8 @@
 import type { PikLearning } from "./pik-learning";
 import type { PikBrain } from "./pik-brain";
 import { MathUtils, Vector3, type Camera } from "three";
-import { destinations, type Area, type CompanionTrail, type Expedition } from "../ship/expedition";
+import { destinations, type Area, type Expedition } from "../ship/expedition";
+import type { CompanionTrail } from "./companion-trail";
 import { pikRemarks } from "./pik-remarks";
 
 // Clip stems and subtitles stay paired.

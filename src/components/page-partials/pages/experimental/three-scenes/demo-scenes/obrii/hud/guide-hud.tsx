@@ -8,6 +8,7 @@ import { guidance, pikTopics, type PikCue, type PikLink, type PikStory } from ".
 import type { Journey } from "../tour/journey";
 import { ShipHud } from "./ship-hud";
 import { useShipLife } from "../ship/ship-life";
+import { PikChat } from "./pik-chat";
 import { PikSpeech } from "./pik-speech";
 import { WorldPicker } from "./world-picker";
 import { PersonalNote } from "./personal-note";
@@ -42,6 +43,7 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   // The flashlight on the berth desk: while it is offered, E is its.
   const torchOffered = useCarry(s => !!s.focus);
   const canTalk = state.online && targets.includes("pik");
+  const [chat, setChat] = useState(false);
   const [questions, setQuestions] = useState(false);
   const [story, setStory] = useState<PikStory>();
   const nextStory = useRef(pikTopics.map(() => 0));
@@ -82,14 +84,15 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   }
 
   const closeTopics = useCallback(() => {
+    setChat(false);
     setQuestions(false);
     if (restoreLook.current) capturePointer(canvas.current, "mouse");
   }, [canvas]);
 
   // Walking away can dismiss the topics just like picking one.
   useEffect(() => {
-    if (questions && !canTalk) closeTopics();
-  }, [canTalk, questions, closeTopics]);
+    if (questions && (!canTalk || alarm || launching)) closeTopics();
+  }, [canTalk, questions, closeTopics, alarm, launching]);
 
   function ask(index: number) {
     const { stories, memory } = pikTopics[index];
@@ -129,7 +132,8 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
         return;
       }
       if (canTalk && questions) {
-        if (e.code === "Escape") setQuestions(false);
+        if (e.code === "Escape") closeTopics();
+        if (e.code === "Digit3" || e.code === "Numpad3") setChat(true);
         const digit = /^(?:Digit|Numpad)([12])$/.exec(e.code);
         if (digit) {
           e.preventDefault();
@@ -148,13 +152,15 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   });
 
   return <>
-    {state.online && (state.terminal !== "approach" || launching)
+    {state.online && (!chat || alarm || launching) && (state.terminal !== "approach" || launching)
       && <PikSpeech link={link} hold={launching || alarm} cue={launch ? (launch.command.startsWith("retune") ? "retune" : "launch") : alarm ? alarmStep : story ?? aside ?? hint} />}
     <ShipHud trip={trip} canvas={canvas} state={state} update={update}
       taken={targets.filter(t => actionAt(state, t) && actionAt(state, t) !== "choose").length}
       blocked={!!state.terminal || questions || torchOffered || (!targets.length && !!nearby.note && !!trip.album)} />
     {state.terminal === "choose" && area === "console"
       ? <WorldPicker trip={trip} canvas={canvas} state={state} update={update} choose={index => interactHere(area, index)} />
+      : canTalk && questions && chat
+      ? <PikChat link={link} state={state} close={closeTopics} />
       : canTalk && questions
       ? <div className="obrii-actions obrii-questions" role="group" aria-label="Запитати Піка">
         {pikTopics.map(({ title }, i) => (
@@ -163,6 +169,9 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
             <kbd>{i + 1}</kbd>{title}
           </DeckButton>
         ))}
+        <DeckButton className="obrii-interact" aria-keyshortcuts="3" onClick={() => setChat(true)}>
+          <kbd>3</kbd>Чат із Піком
+        </DeckButton>
         <DeckButton className="obrii-interact" aria-label="Закрити теми" aria-keyshortcuts="R Escape"
           onClick={closeTopics}><kbd>R</kbd><X size={17} aria-hidden /></DeckButton>
       </div>

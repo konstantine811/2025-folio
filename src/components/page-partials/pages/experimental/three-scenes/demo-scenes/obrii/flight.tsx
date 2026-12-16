@@ -14,6 +14,7 @@ import { Pilot } from "./pilot/pilot";
 import type { Inspection } from "./tour/portrait-camera";
 import { CAMERA_DISTANCE, CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR, SEAT, type Journey, type Station } from "./tour/journey";
 import { createDeckCableWorld } from "./cables/cable-colliders";
+import { warmUp } from "./deck/gpu-warm-up";
 
 export type UpdateTour = (value: number, camera?: Camera, width?: number, height?: number) => void;
 
@@ -32,6 +33,17 @@ export function Progress({ trip, update }: { trip: Journey; update: UpdateTour }
 
 export function ProjectSpeech({ link }: { link: PikLink }) {
   useFrame(({ camera, size }) => link.project(camera, size.width, size.height));
+  return null;
+}
+
+/** Once the ship has loaded, behind the loading screen: see warmUp. */
+function WarmUp() {
+  const done = useRef(false);
+  useFrame(({ gl, scene, camera }) => {
+    if (done.current) return;
+    done.current = true;
+    warmUp(gl, scene, camera);
+  });
   return null;
 }
 
@@ -65,6 +77,7 @@ export function Flight({ aiDebug, helmetStyle, canvasRef, trip, playing, inspect
           <ProjectSpeech link={systems.link} />
           {!inspection && !playing && <Progress trip={trip} update={update} />}
         </Physics>
+        <WarmUp />
         <SceneReadyReporter onReady={onReady} />
       </Suspense>
     </Canvas>

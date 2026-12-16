@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { PikLink } from "../pik/pik-dialogue";
 
-const goals = { alarm: "Тривога", reader: "Зчитувач", portal: "Пульт порталу", follow: "Супровід" };
+const goals = { explore: "Вільний час", alarm: "Тривога", reader: "Зчитувач", portal: "Пульт порталу", follow: "Супровід" };
 const steps = {
+  walk: "Іду до об’єкта", inspect: "Оглядаю",
   follow: "Іду за пілотом", yield: "Звільняю прохід", lead: "Веду на місток",
   wait: "Чекаю пілота", terminal: "Показую термінал", turn: "Повертаюсь",
   point: "Показую рукою", lower: "Опускаю руку",
@@ -19,6 +20,7 @@ function describe(link: PikLink) {
   return [
     link.learning?.traits.name ?? "",
     `${goals[brain.action]} → ${steps[brain.step]}`,
+    brain.life.outing?.task,
     motion.plan ? motion.blocked ? "NavMesh · шлях перекрито" : `NavMesh · точок до цілі ${motion.route.length}`
       : "За слідом пілота",
     `Супровід ${follow}   Тривога ${alarm}`,

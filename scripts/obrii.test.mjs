@@ -360,18 +360,54 @@ console.log("PASS: Deck ambience, stereo reversal, door shielding, tuning zone, 
 console.log("PASS: Obrii audio assets, footfall timing in both directions and loop boundaries");
 const { SEAT, SCALE, START, LIFT, END, TOTAL, WHEEL_PX_PER_METRE, TOUCH_PX_PER_METRE, CAMERA_DISTANCE, CAMERA_FOV, CAMERA_NEAR, CAMERA_FAR,
   MAX_LEAD, WALK_SPEED, WALK_CYCLE, advance, pose, stopAt, deckHeight, scrollBy, introFrame, projectionAmount, tourStage, tourFraming, captionAnchor, SYMBOL_HEIGHT, placeStations, APPROACH } = loadTS("obrii/tour/journey.ts");
-const guide = loadTS("obrii/ship/expedition.ts", { "../tour/journey": { deckHeight, SEAT } });
-{
+const pikLife = loadTS("obrii/pik/pik-life.ts");
+const expedition = loadTS("obrii/ship/expedition.ts", { "../tour/journey": { deckHeight, SEAT } });
+const trail = loadTS("obrii/pik/companion-trail.ts", {
+  "../tour/journey": { deckHeight, SEAT }, "../ship/expedition": expedition,
+});
+const guide = { ...expedition, ...trail };
+const { learning, utility, PikBrain } = (() => {
   const utility = loadTS("../game-ai/utility.ts");
   const tree = loadTS("../game-ai/behavior-tree.ts");
   const behavior = loadTS("obrii/pik/pik-behavior.ts", {
-    "../../../game-ai/behavior-tree": tree, "../ship/expedition": guide,
+    "../../../game-ai/behavior-tree": tree, "./companion-trail": trail,
   });
   const learning = loadTS("obrii/pik/pik-learning.ts");
   const { PikBrain } = loadTS("obrii/pik/pik-brain.ts", {
-    "./pik-learning": learning,
+    "./pik-life": pikLife, "./pik-learning": learning,
     "../../../game-ai/utility": utility, "../ship/expedition": guide, "./pik-behavior": behavior,
   });
+  return { learning, utility, PikBrain };
+})();
+{
+  const { replyTo } = loadTS("obrii/pik/pik-chat.ts");
+  const saved = [];
+  const profile = new learning.PikLearning(change=>saved.push(change),"pilot-1");
+  const other = new learning.PikLearning(undefined,"pilot-2");
+  const restored = new learning.PikLearning(undefined,"pilot-1");
+  assert.notEqual(profile.rhythm,other.rhythm);
+  assert.equal(profile.rhythm,restored.rhythm);
+  const context = {state: guide.initialExpedition, room:"радіорубці", station:"Пульсар", profile};
+  const where = replyTo("Де ми?",context);
+  assert.match(where.text,/радіорубці/);
+  assert.match(replyTo("Так!",context,where).text,/Пульсар/);
+  assert.match(replyTo("Куди далі?",context).text,/шлюзу/);
+  assert.ok(replyTo("Потанцюй",context).dance);
+  assert.ok(!replyTo("Потанцюй",{...context,alarm:true}).dance);
+  assert.equal(replyTo("Не будь тихіше",context).style,undefined);
+  assert.equal(saved.length,0);
+  profile.select(replyTo("Тихіше",context).style);
+  assert.equal(saved[0].personality,"reserved");
+  const before = profile.habits.pause;
+  const data = { personality:"reserved", pikTalks:3, readerSolo:2 };
+  profile.restore(data);
+  restored.restore(data);
+  assert.ok(profile.habits.social && profile.habits.pause < before);
+  assert.deepEqual(profile.habits,restored.habits);
+  const memory = replyTo("Що ти пам’ятаєш?",context);
+  assert.ok(replyTo("так",context,memory).text.includes(profile.habits.pause + " с"));
+  console.log("PASS: PIK chat, follow-ups, alarm priority, stable individual habits and memory");
+
   const still = { x: 0, z: 0 };
   for (const assisted of [true, false]) {
     const profile = new learning.PikLearning();
@@ -735,6 +771,27 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
       "recast-navigation": recast, "../ship/expedition": guide, "../tour/journey": { deckHeight },
     });
     const plan = (...args) => planPath(query, ...args);
+    for (const {goal} of pikLife.outings) {
+      assert.ok(plan(goal,goal,false,true).length, "Unreachable leisure stop " + JSON.stringify(goal));
+    }
+    for (const hz of [30,60,120]) {
+      const brain = new PikBrain(), path = new CompanionTrail(), profile = new learning.PikLearning();
+      const pilot = { x: 3.1, z: 2.6 };
+      Object.assign(path, { x: 4.26, z: 2.6, plan });
+      let frame = 0;
+      const tick = (alarm=false, busy=false) => brain.update(++frame/hz,pilot,path,
+        {online:true,door:"open",portal:"off"},alarm,busy,1/hz,{x:0,z:0},profile);
+      for(let i=0;i<16*hz;i++) tick();
+      assert.equal(brain.step,"inspect");
+      assert.equal(brain.life.outing.cue,"leaf");
+      assert.equal(brain.target,brain.life.outing.look);
+      if(hz===30) pilot.x-=.4;
+      tick(hz===60,hz===120);
+      assert.equal(brain.action,hz===60?"alarm":"follow");
+      assert.equal(brain.life.outing,undefined);
+      if(hz!==60) assert.equal(path.goal,undefined);
+    }
+    console.log("PASS: PIK explores a nearby garden and breaks off for movement, alarms and conversation");
     for (const hz of [30, 60, 120]) {
       const dt = 1 / hz;
       // Start inside each room with no player breadcrumbs whatsoever.
@@ -1277,6 +1334,21 @@ let stops;
     assert.ok(cafe[0]>cafe[1] && cafe[1]>cafe[2]*1.2);
     assert.ok(radio[2]>radio[0]*1.25);
     const key = new Vector3();
+    const [lx,base,lz] = layout.deskLamp.position;
+    const centre = new Vector3(lx,base+layout.deskLamp.half[1],lz);
+    assert.ok(illumination.deskEmitter.source.distanceTo(centre)<.001);
+    const nearLamp = illumination.deckLight(new Color(),lx+.18,base,lz,key);
+    assert.ok(key.x<0 && key.y>0 && nearLamp.r>2*nearLamp.b, "Warm light from the crystal reaches the desk");
+    const desk = clone.getObjectByName("Berth").geometry.attributes;
+    const topIds = Array.from({length:desk.position.count},(_,i)=>i)
+      .filter(i=>Math.abs(desk.position.getY(i)-base)<.015 && desk.uv1.getX(i)>0);
+    const anchor = topIds[0];
+    const deskAt = (x,z) => texel(
+      desk.uv1.getX(anchor)+(z-desk.position.getZ(anchor))*65/1024,
+      desk.uv1.getY(anchor)+(x-desk.position.getX(anchor))*65/1024);
+    const pool = deskAt(lx+.17,lz);
+    assert.ok(pool[0]>1.5 && pool[0]>2*pool[2] && deskAt(lx,lz)[0]<pool[0]*.5,
+      "The baked desk has a warm pool beside the lamp and shade under its foot");
     const bright = illumination.deckLight(new Color(),4.17,.851,6.62,key);
     const blocked = illumination.deckLight(new Color(),4.17,.851,6.62,undefined,()=>0);
     const corner = illumination.deckLight(new Color(),2.85,.851,7.96);

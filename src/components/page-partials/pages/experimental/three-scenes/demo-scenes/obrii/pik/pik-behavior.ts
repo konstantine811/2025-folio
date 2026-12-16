@@ -1,12 +1,13 @@
 import { condition, selector, sequence, type Behavior } from "../../../game-ai/behavior-tree";
-import { alarmPostFor, type CompanionTrail } from "../ship/expedition";
+import { alarmPostFor, type CompanionTrail } from "./companion-trail";
 
-export type PikAction = "follow" | "alarm" | "reader" | "portal";
-export type PikStep = "follow" | "yield" | "lead" | "wait" | "terminal" | "turn" | "point" | "lower";
+export type PikAction = "explore" | "follow" | "alarm" | "reader" | "portal";
+export type PikStep = "walk" | "inspect" | "follow" | "yield" | "lead" | "wait" | "terminal" | "turn" | "point" | "lower";
 type Point = { x: number; z: number };
 type Tick = {
   brain: { action: PikAction; step: PikStep };
   path: CompanionTrail;
+  destination?: Point;
   pilot: Point;
   intent: Point;
   now: number;
@@ -58,6 +59,15 @@ const hint = sequence<Tick>(
 
 export const tickPik = selector<Tick>(
   emergency,
+  sequence(
+    condition(t => t.brain.action === "explore" && !!t.destination),
+    t => {
+      t.path.goal = t.destination;
+      return "success";
+    },
+    move,
+    selector(giveWay, sequence(condition(t => t.path.arrived), hold("inspect")), hold("walk")),
+  ),
   sequence(
     ({ path }) => {
       path.goal = undefined;

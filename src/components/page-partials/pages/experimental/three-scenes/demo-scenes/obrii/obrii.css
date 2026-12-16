@@ -932,3 +932,30 @@
   border-left: 2px solid #8de2df;
 }
 .obrii-pik-debug b { display: block; color: #8de2df; margin-bottom: 4px; }
+
+.obrii-actions.obrii-chat {
+  width: min(420px, 94cqw);
+  max-height: min(440px, 65cqh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  justify-content: stretch;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #b4e6de55;
+  background: #091519f5;
+  box-shadow: 0 12px 40px #0008;
+  color: #ebf6f6;
+  pointer-events: auto;
+  font: 500 14px/1.45 var(--font-sans, sans-serif);
+}
+.obrii-chat header, .obrii-chat form, .obrii-chat-prompts { display: flex; align-items: center; gap: 6px; }
+.obrii-chat header { justify-content: space-between; color: #a1eadd; font: 600 12px monospace; }
+.obrii-chat [role=log] { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.obrii-chat p { padding: 5px 0; margin: 0; }
+.obrii-chat .obrii-pilot-line { color: #9dc3d4; text-align: right; }
+.obrii-chat-prompts { flex-wrap: wrap; }
+.obrii-chat-prompts button { padding: 6px 8px; border: 1px solid #a1eadd42; color: #a1eadd; font-size: 12px; }
+.obrii-chat-prompts button:hover { background: #a1eadd22; }
+.obrii-chat .obrii-button { padding: 9px; }
+.obrii-chat input { min-width: 0; flex: 1; padding: 8px; font-size: 16px; background: #ffffff0f; color: white; }
+.obrii-chat input:focus { outline: 1px solid #a1eadd99; }

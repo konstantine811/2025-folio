@@ -24,7 +24,7 @@ export function connectMemory(db: Firestore, uid: string, status: (value: Memory
       portalSolo: increment(0), portalHint: increment(0),
       ...field,
     }, { merge: true }).catch(error);
-  });
+  }, uid);
   const stop = onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
     if (!active || failed) return;
     profile.restore(snapshot.data() ?? {});

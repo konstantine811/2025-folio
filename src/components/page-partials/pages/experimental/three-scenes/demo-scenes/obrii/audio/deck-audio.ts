@@ -3,7 +3,7 @@ import { stations, type PaLine } from "../ship/ship-announcements";
 import { chapters, type ProjectionKind } from "../tour/portfolio-route";
 import { soundField, sourceAt, type Ear } from "./acoustics";
 import { radio as radioPoint, type Point } from "../deck/deck-layout";
-import type { CompanionTrail } from "../ship/expedition";
+import type { CompanionTrail } from "../pik/companion-trail";
 import { voiced } from "../pik/pik-remarks";
 import type { PikCue, PikLink } from "../pik/pik-dialogue";
 import type { CharacterControllerState } from "../../../character-controller/store/character-controller-store";

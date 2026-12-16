@@ -15,6 +15,7 @@ import { LooseItem } from "../../../character-controller/carry/loose-item";
 import { CarryController } from "../../../character-controller/carry/carry-controller";
 import { berthTorch, carriedItems } from "./berth-torch";
 import { torchBeam } from "../deck/equipment";
+import { warmUp } from "../deck/gpu-warm-up";
 import { deckTheme } from "../deck/palette";
 import { starterHubCollision } from "../../../games/starter-hub/starter-hub-collision";
 import { sciFiCharacterConfig } from "../../sci-fi/character/sci-fi.config";
@@ -90,16 +91,15 @@ export function FreePilot({ systems, reach, ...actor }: ModelProps & { systems: 
     if (!torch) torchBeam.position.w = 0;
     return () => void (torchBeam.position.w = 0);
   }, [torch]);
-  // Compile every material in the ship while the camera glides in: three
-  // otherwise compiles each one the first time it comes into view — a stall
-  // at the first turns of the camera.
+  // Play mounts more (the torch on the desk, PIK's rig): warm those up too
+  // while the camera glides in.
   const gl = useThree(s => s.gl);
   const scene = useThree(s => s.scene);
   const compiled = useRef(false);
   useFrame(({ camera }) => {
     if (compiled.current) return;
     compiled.current = true;
-    gl.compile(scene, camera);
+    warmUp(gl, scene, camera);
   });
   // Give the shared follow pivot time to settle at the window before taking the camera.
   const elapsed = useRef(0);

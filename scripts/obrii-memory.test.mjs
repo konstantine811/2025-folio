@@ -68,6 +68,9 @@ try {
   await waitFor(() => one.talks.pikTalks === 2 && two.talks.pikTalks === 2);
   const restored = await connect(device(uid));
   assert.equal(restored.personality, "caring");
+  assert.equal(restored.rhythm, one.rhythm);
+  assert.deepEqual(restored.habits, two.habits);
+  assert.equal(restored.habits.social, true);
   assert.deepEqual(restored.talks, { creatorTalks: 1, pikTalks: 2 });
   assert.equal(restored.delayFor("reader"), 3);
   assert.deepEqual(restored.counts, { readerSolo: 1, readerHint: 1, portalSolo: 1, portalHint: 0 });

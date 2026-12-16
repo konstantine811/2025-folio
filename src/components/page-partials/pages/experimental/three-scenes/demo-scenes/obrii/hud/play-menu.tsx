@@ -65,6 +65,8 @@ function MemorySettings({ status, profile }: Memory) {
         ))}
       </div>
       <p className="text-xs leading-relaxed text-white/70">{profile.traits.description}</p>
+      <p className="text-xs leading-relaxed text-white/70">Інтереси · {profile.habits.interest}<br />
+        Самостійний огляд після {profile.habits.pause} с спокою</p>
       <h3 className="border-t border-white/15 pt-3 font-bold">Пам’ять ПІКа</h3>
       <div className="flex flex-wrap justify-between gap-1 text-xs text-teal-200">
         <span>TensorFlow.js</span><span>{modelLabels[profile.modelState]}</span>
