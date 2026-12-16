@@ -11,6 +11,7 @@ const CATEGORIES: Array<ContentItem["category"] | "All"> = [
   "Surfaces",
   "Lights",
   "Models",
+  "Items",
 ];
 
 export function LevelContentBrowser() {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { CircleAlert, Headphones, LoaderCircle, Volume2, VolumeX } from "lucide-react";
-import { DeckButton } from "./deck-button";
+import { DeckButton } from "../hud/deck-button";
 import type { SoundStatus } from "./use-deck-sound";
 
 const icons = { off: VolumeX, loading: LoaderCircle, on: Volume2, error: CircleAlert };

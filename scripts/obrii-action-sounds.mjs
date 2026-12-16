@@ -1,6 +1,6 @@
 // macOS, Node 22.7+ with --experimental-transform-types. All synthesis,
 // filtering and room reflections are baked into short mono cuts.
-import { particles, signals } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/interface-cues.ts";
+import { particles, signals } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/audio/interface-cues.ts";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";

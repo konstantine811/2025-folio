@@ -1,12 +1,14 @@
 import { CatmullRomCurve3, Color, Float32BufferAttribute, LatheGeometry, MathUtils, Vector2, Vector3 } from "three";
-import type { RopePoint } from "../sci-fi/character/cables/cable-rope-state";
-import { EXIT_LENGTH } from "../sci-fi/character/cables/cable-socket";
-import { dockPorts } from "./deck-layout";
-import { LIFT, type Journey } from "./journey";
+import type { RopePoint } from "../../sci-fi/character/cables/cable-rope-state";
+import { EXIT_LENGTH } from "../../sci-fi/character/cables/cable-socket";
+import { dockPorts } from "../deck/deck-layout";
+import { LIFT, type Journey } from "../tour/journey";
 
 // Each latch frees two adjacent leads. The outside pair goes first, alternating
 // sides through the first stride. Read the actual position, never queued scroll.
-export function createCableDock(trip: Journey) {
+// In play the walk is not scrolled: `progressOf` gives the tour progress the
+// pilot's actual rise and travel from the chair correspond to.
+export function createCableDock(trip: Journey, progressOf: () => number = () => trip.progress) {
   const leads = dockPorts.map(({ port, mount, side, lane }) => {
     const latch = (lane < 2 ? 2 : 0) + (side < 0 ? 1 : 0);
     const at = LIFT + [.36, .445, .58, .685][latch];
@@ -26,7 +28,7 @@ export function createCableDock(trip: Journey) {
   function tether(i: number, points: RopePoint[], reset: boolean, delta: number, length: number) {
     const lead = leads[i];
     const { at, lane, side, port } = lead;
-    const progress = trip.progress;
+    const progress = progressOf();
     const step = progress - lead.progress;
     const cut = reset || !Number.isFinite(step) || Math.abs(step) > .1;
     const dt = Math.min(delta, .08);
@@ -92,12 +94,13 @@ export function createCableDock(trip: Journey) {
     lead.locked = false;
     lead.armed = false;
     if (reset) lead.elapsed = Infinity;
-    if (lead.elapsed >= 1.45) return;
+    if (lead.elapsed >= 1.1) return;
     // Feed out the reserve as the leads drop. Imposing the full loose length
-    // on the first frame would buckle every link at once.
+    // on the first frame would buckle every link at once; feeding it slowly
+    // held the cable up, as if it floated down.
     lead.elapsed += dt;
-    lead.recoil = 1 - MathUtils.smoothstep(lead.elapsed, .55, 1.36);
-    lead.length = MathUtils.lerp(lead.spacing, length, MathUtils.smoothstep(lead.elapsed, .39, 1.26));
+    lead.recoil = 1 - MathUtils.smoothstep(lead.elapsed, .35, .95);
+    lead.length = MathUtils.lerp(lead.spacing, length, MathUtils.smoothstep(lead.elapsed, .2, .85));
     return lead;
   }
   return { leads, tether };

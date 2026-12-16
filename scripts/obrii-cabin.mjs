@@ -3,9 +3,9 @@
 // Only atlas-sized prints are embedded, with no EXIF or source paths.
 import { readFileSync, writeFileSync } from "node:fs";
 import { Color, Euler, Matrix4, Vector3 } from "three";
-import { cycleRack, radioDesk, receiverMount, wiring } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck-layout.ts";
+import { cycleRack, radioDesk, receiverMount, wiring } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/deck-layout.ts";
 import { collection, volumes } from "./obrii-collection.mjs";
-import { deckLight, inPassage } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck-light.ts";
+import { deckLight, inPassage } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/deck-light.ts";
 
 const source = new URL("../outputs/obrii/three/source/",import.meta.url);
 const target = new URL("../public/3d-models/obrii/",import.meta.url);
@@ -150,7 +150,8 @@ note("Cafe","dune",3.99,6.83);
 note("Cafe","atomic",6.34,7.94);
 note("Garden","quiet",5.99,3.008);
 function book(id,h=.27,d=.041){
-  const w=h*192/282,[tile,tint]=volumes[id];
+  const [tile,tint]=volumes[id];
+  const w=h*(tile==="journey" ? 5/7 : 192/282);
   box(0,h/2,0,w-.009,h-.009,d-.009,"#ffffff","pages");
   for(const s of [-1,1])box(0,h/2,s*(d/2-.002),w,h,.004,tint);
   box(-w/2+.002,h/2,0,.006,h-.006,d-.007,tint);

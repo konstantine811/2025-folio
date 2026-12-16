@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, MathUtils, type Mesh, Vector3 } from "three";
 import type { CableDock } from "./cable-dock";
 import { dockGeometry } from "./dock-geometry";
-import { dockRing } from "./deck-layout";
+import { dockRing } from "../deck/deck-layout";
 
 // One state per moving socket: piston travel, contact and the release flash.
 const motion = /* glsl */ `

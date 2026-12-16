@@ -1,9 +1,16 @@
 import { CuboidCollider, interactionGroups, Physics, RigidBody, type RigidBodyAutoCollider } from "@react-three/rapier";
 import { CharacterController } from "../../../character-controller/controller/character-controller";
 import { FootIK } from "../../../character-controller/character-animation/foot-ik";
+import { gpuShell } from "../../../character-controller/carry/item-outline-gpu";
+import { useFlashlightKey } from "../../../character-controller/carry/flashlight-controls";
 import { Flashlight } from "../../../character-controller/character-attachment/flashlight";
 import { Cape } from "../../../character-controller/character-attachment/cape";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { LiftPose } from "../../../character-controller/character-animation/lift-pose";
+import { PickupSequence } from "../../../character-controller/character-animation/pickup-sequence";
+import { LOOSE_ITEM_GROUP, resetCarry, useCarry } from "../../../character-controller/carry/carry-store";
+import { LooseItem } from "../../../character-controller/carry/loose-item";
+import { CarryController } from "../../../character-controller/carry/carry-controller";
 import { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
@@ -24,7 +31,7 @@ import { obriiPilotRig } from "./obrii-pilot-rig";
  * otherwise Simulate bodies fall straight through the static floor.
  * Fixed–fixed pairs are skipped by Rapier anyway.
  */
-const LEVEL_WORLD_GROUPS = interactionGroups(1, [0, 1, 2]);
+const LEVEL_WORLD_GROUPS = interactionGroups(1, [0, 1, 2, LOOSE_ITEM_GROUP]);
 
 function colliderFor(object: LevelObject): RigidBodyAutoCollider {
   switch (object.type) {
@@ -44,6 +51,13 @@ function PlayObject({ object }: { object: LevelObject }) {
   const { position, rotation, scale, physics } = object;
 
   if (object.type === "playerStart") return null;
+  if (object.pickup) {
+    return (
+      <Suspense fallback={null}>
+        <LooseItem id={object.id} url={object.asset!} position={position} rotation={rotation} scale={scale} shell={gpuShell} />
+      </Suspense>
+    );
+  }
   if (object.type === "pointLight") {
     return (
       <group position={position}>
@@ -100,21 +114,6 @@ function PlayObject({ object }: { object: LevelObject }) {
   );
 }
 
-/** F toggles the hand flashlight (ignored while typing in a field). */
-function useFlashlightToggle() {
-  const on = useLevelEditorStore((s) => s.flashlightOn);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "KeyF" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      useLevelEditorStore.getState().toggleFlashlight();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return on;
-}
 
 /** Flashlight candela at multiplier 1 (with decay 1: ~22 at 4 m, vs ~5 before). */
 const FLASHLIGHT_BASE = 90;
@@ -122,7 +121,27 @@ const FLASHLIGHT_BASE = 90;
 export function LevelPlayScene() {
   const level = useLevelEditorStore((s) => s.level);
   const start = level.objects.find((o) => o.type === "playerStart");
-  const flashlightOn = useFlashlightToggle();
+  const pickups = useMemo(() => level.objects.filter((o) => o.pickup), [level.objects]);
+  const torches = useMemo(() => pickups.filter((o) => o.pickup === "flashlight").map((o) => o.id), [pickups]);
+  // A level with a flashlight lying in it starts empty-handed; others keep the torch in hand.
+  const pickupIds = useMemo(() => pickups.map((o) => o.id), [pickups]);
+  const heldTorch = useCarry((s) => !torches.length || s.held.some((id) => torches.includes(id)));
+  const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
+  useFlashlightKey(heldTorch, useLevelEditorStore.getState().toggleFlashlight);
+  const sequence = useMemo(() => new PickupSequence(), []);
+  useEffect(() => {
+    resetCarry();
+    return () => {
+      sequence.cancel();
+      resetCarry();
+    };
+  }, [sequence]);
+  // The torch goes dark while it changes hands, and comes on once it is held.
+  const lightOff = useCallback(() => useLevelEditorStore.setState({ flashlightOn: false }), []);
+  const onTaken = useCallback(
+    (id: string) => torches.includes(id) && useLevelEditorStore.setState({ flashlightOn: true }),
+    [torches],
+  );
   const env = levelEnvironment(level.environment);
   // a physical light: compensate the world exposure so "darker night" doesn't dim the torch
   const flashlightIntensity =
@@ -158,7 +177,8 @@ export function LevelPlayScene() {
           {...(pilot && { capsuleHalfHeight: obriiPilotRig.capsuleHalfHeight, capsuleRadius: obriiPilotRig.capsuleRadius })}
           cameraShoulderOffset={flashlightOn ? 0.6 : 0}
           turnToCamera={flashlightOn}
-          turnDriver={pilot ? undefined : turnDriver}
+          turnDriver={turnDriver}
+          guidedMovement={sequence.drive}
           capsuleCollisionGroups={starterHubCollision.player}
           raycastFilterGroups={[1]}
           raycastMembershipGroup={0}
@@ -170,29 +190,37 @@ export function LevelPlayScene() {
               scale={pilot ? obriiPilotRig.scale : sampleHubConfig.modelScale}
             >
               {pilot ? (
-                <ObriiPilotCharacter controllerState={controllerState} onRig={setPilotRig} />
+                <ObriiPilotCharacter controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
               ) : (
                 <StarterHubCharacter controllerState={controllerState} turnDriver={turnDriver} />
               )}
+              {/* the lift plays over locomotion, before the feet and the hand-held item */}
+              <Suspense fallback={null}>
+                <LiftPose sequence={sequence} />
+              </Suspense>
               <FootIK
                 enabled={controllerState.isGrounded}
                 rayGroups={[1]}
               />
               {/* in the air the jump/fall animation owns the arm (aim would cut through the head) */}
-              <Flashlight
-                on={flashlightOn}
-                aim={controllerState.isGrounded}
-                aimRayGroups={[1]}
-                intensity={flashlightIntensity}
-                distance={flashlightRange}
-                decay={1}
-                angle={0.48}
-              />
+              {heldTorch && (
+                <Flashlight
+                  on={flashlightOn}
+                  aim={controllerState.isGrounded}
+                  running={pilot ? controllerState.isSprinting : controllerState.isMoving}
+                  aimRayGroups={[1]}
+                  intensity={flashlightIntensity}
+                  distance={flashlightRange}
+                  decay={1}
+                  angle={0.48}
+                />
+              )}
               {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
               {!pilot && <Cape />}
             </group>
           )}
         />
+        <CarryController items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}
         {pilot && pilotRig && <ObriiPilotCables rig={pilotRig} />}
       </Physics>

@@ -1,5 +1,5 @@
 import { Euler, Quaternion, Vector3, type Object3D } from "three";
-import { rotateBoneWorld, setBoneWorldQuaternion } from "../../character-controller/character-animation/ik-utils";
+import { rotateBoneWorld, setBoneWorldQuaternion } from "../../../character-controller/character-animation/ik-utils";
 
 const wristPose = new Quaternion().setFromEuler(new Euler(1.41, -.035, .58, "ZYX"));
 const lean = new Quaternion().setFromEuler(new Euler(.105, .085, 0));

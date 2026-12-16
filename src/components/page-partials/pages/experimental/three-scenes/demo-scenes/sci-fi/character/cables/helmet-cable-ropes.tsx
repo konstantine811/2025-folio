@@ -88,6 +88,8 @@ const segmentLength = 0.13;
 const constraintIterations = 8;
 const boxCollisionPasses = 3;
 const damping = 0.91;
+/** per-frame velocity kept by a released dock lead still in the air */
+const releasedAirDrag = 0.985;
 const floorFriction = 0.98;
 // Heavy jacketed cable on the deck: it slides a little so a bend can open out,
 // instead of the deck pinning every kink where it lands.
@@ -656,7 +658,7 @@ export function HelmetCableRopes({
       if (sockets) pinCableSocket(points[0], anchorWorldMatrix);
       else pinArcPoints(points, anchorWorldMatrix, ropeIndex, world);
       const spool = tether?.(ropeIndex, points, reset, delta, segmentLength);
-      // The dock stops feeding a lead 1.45 s after release; the cable stays
+      // The dock stops feeding a lead 1.1 s after release; the cable stays
       // heavy and stiff on the deck from then on, not slack string.
       if (spool) rope.loose = !spool.locked;
       const heavy = !!spool || !!rope.loose;
@@ -723,9 +725,12 @@ export function HelmetCableRopes({
 
       for (let index = firstFree; index < points.length; index++) {
         const point = points[index];
+        // A released lead in the air falls like heavy cable: the per-frame
+        // damping alone capped its fall at ~1.8 m/s, so it seemed to float down.
+        const falling = !!spool && point.current.y > floorAt(point.current.z, point.current.x) + cableRadius + 2 * floorContactEpsilon;
         const velocity = tmpDelta
           .subVectors(point.current, point.previous)
-          .multiplyScalar(drag);
+          .multiplyScalar(falling ? releasedAirDrag : drag);
 
         point.previous.copy(point.current);
         point.current.add(velocity).addScaledVector(gravity, dt * dt);

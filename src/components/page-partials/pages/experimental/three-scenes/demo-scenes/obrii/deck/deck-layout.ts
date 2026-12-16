@@ -105,3 +105,16 @@ export const wiring = [
   { mount: [1.978, 2.603, 9.656], tip: [1.53, 2.06, 9.6] },
 ] as const;
 
+
+// The berth desk lamp beside the family photos. The baked lamp's 30 faces in
+// deck.glb are dropped (fitCollection) and desk-lamp.glb stands in their place.
+export const oldDeskLamp = { min: [-6.5, .885, 3.02], max: [-6.13, 1.51, 3.36] } as const;
+export const deskLamp = {
+  /** the lamp body's footprint centre on the desk top */
+  position: [-6.33, .88, 3.19] as [number, number, number],
+  /** the model's cable runs along its -z: turn it to the wall */
+  yaw: Math.PI / 2,
+  /** the body's offset along the model's z from the bounds origin */
+  body: .152,
+  half: [.075, .195, .075] as [number, number, number],
+};

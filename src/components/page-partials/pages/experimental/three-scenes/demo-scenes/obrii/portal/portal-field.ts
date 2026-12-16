@@ -2,9 +2,9 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, MathUtils, Points, ShaderMaterial,
   SRGBColorSpace, TextureLoader, type Texture,
 } from "three";
-import noise from "../../particle-morphing/shaders/simplexNoise3d.glsl?raw";
-import { portal } from "./deck-layout";
-import { accentLinear } from "./palette";
+import noise from "../../../particle-morphing/shaders/simplexNoise3d.glsl?raw";
+import { portal } from "../deck/deck-layout";
+import { accentLinear } from "../deck/palette";
 
 // The surface uses the ship's atlas UVs. Work in metres on its own XY disc,
 // viewed from -Z, so a landmark on the left stays on the left in the ring.

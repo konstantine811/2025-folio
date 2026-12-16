@@ -5,8 +5,8 @@
 //   public/sound/obrii/pa/*.flac        ship PA announcements (ElevenLabs takes from
 //                                       scripts/obrii-pa-voice.mjs, else macOS "Lesya")
 // `--preview` also writes WAV copies to outputs/obrii/audio/life/.
-import { lifeCues } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/interface-cues.ts";
-import { paLines } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/ship-announcements.ts";
+import { lifeCues } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/audio/interface-cues.ts";
+import { paLines } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/ship/ship-announcements.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

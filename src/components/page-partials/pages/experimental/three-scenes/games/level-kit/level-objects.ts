@@ -1,3 +1,4 @@
+import { FLASHLIGHT_HEAD_RADIUS, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "../../character-controller/character-attachment/flashlight-model";
 import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
 
 /** Capsule center sits this far above the PlayerStart marker (feet). */
@@ -5,10 +6,15 @@ export const SPAWN_CAPSULE_LIFT = 1.3;
 
 export const PLAYER_START_TYPE: LevelObjectType = "playerStart";
 
+/** The hand flashlight's model: centred on its barrel, which is this thick (m). */
+export const FLASHLIGHT_ASSET = FLASHLIGHT_URL;
+/** lying on its side, on the head */
+const FLASHLIGHT_REST = FLASHLIGHT_HEAD_RADIUS;
+
 export type ContentItem = {
   key: string;
   label: string;
-  category: "Shapes" | "Building" | "Surfaces" | "Lights" | "Models";
+  category: "Shapes" | "Building" | "Surfaces" | "Lights" | "Models" | "Items";
   icon: string;
   make: () => Omit<LevelObject, "id" | "position">;
 };
@@ -34,6 +40,10 @@ export const CONTENT_ITEMS: ContentItem[] = [
   // origin at the bottom of the layer; scale X/Z = area, Y = layer depth
   { key: "snow", label: "Snow field", category: "Surfaces", icon: "❄", make: () => ({ ...base, type: "deformable", name: "Snow", surface: "snow", scale: [12, 0.3, 12], color: "#f4f7fb", physics: "none" }) },
   { key: "sand", label: "Sand field", category: "Surfaces", icon: "≋", make: () => ({ ...base, type: "deformable", name: "Sand", surface: "sand", scale: [12, 0.15, 12], color: "#dcbb84", physics: "none" }) },
+
+  // Props: a table and the flashlight the player picks up from it (E).
+  { key: "scifi-table", label: "Sci-fi table", category: "Items", icon: "▭", make: () => ({ ...base, type: "glb", name: "Table", scale: [1, 1, 1], asset: "/3d-models/props/scifi-table.glb" }) },
+  { key: "flashlight-pickup", label: "Flashlight", category: "Items", icon: "🔦", make: () => ({ ...base, type: "glb", name: "Flashlight", scale: [FLASHLIGHT_SCALE, FLASHLIGHT_SCALE, FLASHLIGHT_SCALE], asset: FLASHLIGHT_ASSET, pickup: "flashlight", physics: "none" }) },
 
   { key: "point-light", label: "Point light", category: "Lights", icon: "✦", make: () => ({ ...base, type: "pointLight", name: "Point light", scale: [1, 1, 1], color: "#ffe9b0", intensity: 8, distance: 12, physics: "none" }) },
 
@@ -68,7 +78,9 @@ export function contentItemByKey(key: string) {
 }
 
 /** Distance from object origin down to its lowest point (local origin conventions). */
-export function bottomOffset(object: Pick<LevelObject, "type" | "scale">): number {
+export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "pickup">): number {
+  // the flashlight lies on its side: its origin is on the barrel axis
+  if (object.pickup === "flashlight") return FLASHLIGHT_REST * object.scale[1];
   switch (object.type) {
     case "glb":
     case "deformable":

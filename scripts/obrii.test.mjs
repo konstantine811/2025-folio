@@ -4,26 +4,36 @@ import { createRequire } from "node:module";
 import vm from "node:vm";
 import ts from "typescript";
 import {
-  AnimationMixer, Box3, CatmullRomCurve3, Color, LineCurve3, LoopOnce, Matrix4, Mesh, PerspectiveCamera, Raycaster, RedFormat, RepeatWrapping, RGFormat, SRGBColorSpace, ShaderLib, Texture, TubeGeometry, Vector3, Vector4,
+  AnimationMixer, Box3, CatmullRomCurve3, Color, Group, LineCurve3, LoopOnce, Matrix4, Mesh, PerspectiveCamera, Quaternion, Raycaster, RedFormat, RepeatWrapping, RGFormat, SRGBColorSpace, ShaderLib, Texture, TubeGeometry, Vector3, Vector4,
 } from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { findSurfaceOverlap } from "./obrii-surface-check.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url));
 const demo = "src/components/page-partials/pages/experimental/three-scenes/demo-scenes/";
+// A stub object shared by several loads is keyed "./name": match it by file name
+// wherever the importing file sits in the obrii/ folders.
+function stubByName(dependencies, id) {
+  if (!id.startsWith(".")) return undefined;
+  const name = id.split("?")[0].split("/").pop();
+  const key = Object.keys(dependencies).find(k => k.startsWith(".") && k.split("?")[0].split("/").pop() === name);
+  return key && dependencies[key];
+}
+
 function loadTS(file, dependencies = {}, globals = {}) {
   const exported = {};
   const require = createRequire(import.meta.url);
   vm.runInNewContext(ts.transpileModule(read(demo + file).toString(), {
     fileName:file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX },
-  }).outputText, { exports: exported, require: id => dependencies[id] ?? require(id), ...globals });
+  }).outputText, { exports: exported, require: id => dependencies[id] ?? stubByName(dependencies, id) ?? require(id), ...globals });
   return exported;
 }
 
 {
-  const { capturePointer, releasePointer, bindPlayPointer } = loadTS("obrii/play-pointer.ts");
+  const { capturePointer, releasePointer, bindPlayPointer } = loadTS("obrii/hud/play-pointer.ts");
   const doc = new EventTarget();
   const canvas = new EventTarget();
   canvas.ownerDocument = doc;
@@ -83,14 +93,14 @@ const { skillStations } = loadTS("sci-fi/holograms/skill-stations.config.ts");
   }
   console.log("PASS: Scene audio starts silent and restores either site preference on exit");
 }
-const { chapters, chapterCopy, chapterTitle, chapterSkills } = loadTS("obrii/portfolio-route.ts");
-const layout = loadTS("obrii/deck-layout.ts");
-const acoustics = loadTS("obrii/acoustics.ts", { "./deck-layout": layout });
-const cuts = loadTS("obrii/interface-cues.ts");
-const pikRemarks = loadTS("obrii/pik-remarks.ts");
-const { contactSide, DeckAudio } = loadTS("obrii/deck-audio.ts", {
-  "./acoustics": acoustics, "./interface-cues": cuts, "./portfolio-route": { chapters },
-  "./ship-announcements": loadTS("obrii/ship-announcements.ts"), "./deck-layout": layout, "./pik-remarks": pikRemarks,
+const { chapters, chapterCopy, chapterTitle, chapterSkills } = loadTS("obrii/tour/portfolio-route.ts");
+const layout = loadTS("obrii/deck/deck-layout.ts");
+const acoustics = loadTS("obrii/audio/acoustics.ts", { "../deck/deck-layout": layout });
+const cuts = loadTS("obrii/audio/interface-cues.ts");
+const pikRemarks = loadTS("obrii/pik/pik-remarks.ts");
+const { contactSide, DeckAudio } = loadTS("obrii/audio/deck-audio.ts", {
+  "./acoustics": acoustics, "./interface-cues": cuts, "../tour/portfolio-route": { chapters },
+  "../ship/ship-announcements": loadTS("obrii/ship/ship-announcements.ts"), "../deck/deck-layout": layout, "../pik/pik-remarks": pikRemarks,
 });
 for (const [clip, count] of Object.entries({ SadWalking: 2, Walk: 4, Run: 2 })) {
   for (const frames of [25, 30, 60, 100, 120, 144]) {
@@ -337,9 +347,9 @@ assert.ok(acoustics.transmission(listen(0, 7.8), layout.radio) > acoustics.trans
   console.log("PASS: RX-03 tunes once on entry, meters decoded audio across the loop and goes dark on exit");
 }
 const theme = loadTS("../../../../../../config/theme-colors.config.ts");
-const palette = loadTS("obrii/palette.ts", { "@/config/theme-colors.config": theme });
+const palette = loadTS("obrii/deck/palette.ts", { "@/config/theme-colors.config": theme });
 const paint = { "./palette": palette };
-const { impellerGeometry, placeRotor } = loadTS("obrii/rotor-geometry.ts", paint);
+const { impellerGeometry, placeRotor } = loadTS("obrii/deck/rotor-geometry.ts", paint);
 const rotor = impellerGeometry();
 const blades = rotor.attributes.blade;
 assert.equal(layout.vents.length, 16);
@@ -349,8 +359,113 @@ assert.ok(rotor.index.count / 3 < 300 && rotor.index.array.every(i => i < blades
 console.log("PASS: Deck ambience, stereo reversal, door shielding, tuning zone, portal and rotor geometry");
 console.log("PASS: Obrii audio assets, footfall timing in both directions and loop boundaries");
 const { SEAT, SCALE, START, LIFT, END, TOTAL, WHEEL_PX_PER_METRE, TOUCH_PX_PER_METRE, CAMERA_DISTANCE, CAMERA_FOV, CAMERA_NEAR, CAMERA_FAR,
-  MAX_LEAD, WALK_SPEED, WALK_CYCLE, advance, pose, stopAt, deckHeight, scrollBy, introFrame, projectionAmount, tourStage, tourFraming, captionAnchor, SYMBOL_HEIGHT, placeStations, APPROACH } = loadTS("obrii/journey.ts");
-const guide = loadTS("obrii/expedition.ts", { "./journey": { deckHeight, SEAT } });
+  MAX_LEAD, WALK_SPEED, WALK_CYCLE, advance, pose, stopAt, deckHeight, scrollBy, introFrame, projectionAmount, tourStage, tourFraming, captionAnchor, SYMBOL_HEIGHT, placeStations, APPROACH } = loadTS("obrii/tour/journey.ts");
+const guide = loadTS("obrii/ship/expedition.ts", { "../tour/journey": { deckHeight, SEAT } });
+{
+  const utility = loadTS("../game-ai/utility.ts");
+  const tree = loadTS("../game-ai/behavior-tree.ts");
+  const behavior = loadTS("obrii/pik/pik-behavior.ts", {
+    "../../../game-ai/behavior-tree": tree, "../ship/expedition": guide,
+  });
+  const learning = loadTS("obrii/pik/pik-learning.ts");
+  const { PikBrain } = loadTS("obrii/pik/pik-brain.ts", {
+    "./pik-learning": learning,
+    "../../../game-ai/utility": utility, "../ship/expedition": guide, "./pik-behavior": behavior,
+  });
+  const still = { x: 0, z: 0 };
+  for (const assisted of [true, false]) {
+    const profile = new learning.PikLearning();
+    const start = { ...guide.initialExpedition, online: true };
+    profile.observe(start);
+    if (assisted) profile.pointed("reader");
+    profile.observe({ ...start, door: "approaching" });
+    profile.observe(start);
+    assert.equal(learning.hintDelay(profile.counts, "reader"), 4, "Blocked attempts do not count");
+    profile.observe({ ...start, door: "opening" });
+    profile.observe({ ...start, door: "open" });
+    assert.equal(learning.hintDelay(profile.counts, "portal"), 4);
+    const path = new guide.CompanionTrail(), brain = new PikBrain();
+    path.x = 0;
+    path.z = -4.16;
+    for (let i = 1; i <= 260; i++) {
+      brain.update(i/60, { x: 0, z: -3 }, path, start, false, false, 1/60, still, profile);
+    }
+    assert.equal(brain.delay, assisted ? 3.5 : 5);
+    assert.equal(brain.action, assisted ? "reader" : "follow");
+  }
+  console.log("PASS: Prior completed tasks change the next gesture delay for that objective only");
+  assert.equal(utility.chooseAction({ idle: 1, move: 1 }, "move"), "move");
+  for (const hz of [30, 60, 120]) {
+    const brain = new PikBrain(), path = new guide.CompanionTrail();
+    const state = { ...guide.initialExpedition, online: true };
+    const pilot = { x: 0, z: -3 };
+    path.x = 0;
+    path.z = -4.16;
+    let frame = 0;
+    function step(seconds, alarm = false, busy = false) {
+      for (let i = 0; i < Math.round(seconds * hz); i++) {
+        brain.update(++frame / hz, pilot, path, state, alarm, busy, 1 / hz, still);
+      }
+    }
+    step(6, false, true);
+    assert.equal(brain.action, "follow", "No hints during conversation");
+    step(3);
+    pilot.x += .6;
+    step(3);
+    assert.equal(brain.action, "follow", "Movement restarts the hesitation timer");
+    // Let the physical follower finish the short sidestep before the idle timer runs.
+    for (let i = 0; i < 3 * hz && !brain.target; i++) step(1 / hz);
+    assert.equal(brain.target, guide.reader);
+    assert.equal(brain.step, "turn");
+    step(.5);
+    assert.equal(brain.step, "point");
+    step(1 / hz, true);
+    assert.equal(brain.action, "alarm");
+    assert.equal(brain.step, "lead");
+    assert.ok(path.goal && !brain.target, "Alarm immediately interrupts the gesture");
+    step(6);
+    assert.equal(path.goal, undefined);
+    assert.ok(brain.cooldown > 0 && !brain.target, "Remember the previous hint");
+    state.door = "open";
+    path.park();
+    pilot.z = 16;
+    path.x = pilot.x;
+    path.z = 15;
+    step(5);
+    assert.equal(brain.target, guide.portalDesk, "Separate memory for the portal");
+    step(1.8);
+    assert.equal(brain.step, "lower");
+    step(1.2);
+    assert.equal(brain.action, "follow", "Finish pointing");
+    step(33);
+    assert.equal(brain.target, guide.portalDesk);
+    state.portal = 0;
+    step(1 / hz);
+    assert.equal(brain.action, "follow", "Stop once the objective changes");
+    assert.equal(brain.step, "follow");
+    path.x = pilot.x;
+    path.z = pilot.z - .9;
+    brain.update(++frame / hz, pilot, path, state, true, false, 1 / hz, { x: 0, z: -1 });
+    assert.equal(brain.step, "yield", "Give way even while leading");
+    path.park();
+    path.x = 5.3;
+    path.z = -40.2;
+    pilot.x = 5.3;
+    pilot.z = -35;
+    step(.5, true);
+    assert.equal(brain.step, "wait");
+    for (let i = 0; i < hz * 6 && !path.arrived; i++) {
+      pilot.z = path.z + 1.5;
+      step(1 / hz, true);
+    }
+    assert.ok(path.arrived);
+    assert.equal(brain.step, "terminal");
+    step(1 / hz);
+    assert.equal(brain.step, "follow");
+    assert.equal(path.goal, undefined);
+  }
+  console.log("PASS: PIK gestures, memory, interruptions and alarm priority at 30/60/120 Hz");
+}
 {
   const loaded = [];
   let released = 0;
@@ -363,10 +478,10 @@ const guide = loadTS("obrii/expedition.ts", { "./journey": { deckHeight, SEAT } 
       return texture;
     }
   }
-  const { portalField } = loadTS("obrii/portal-field.ts", {
+  const { portalField } = loadTS("obrii/portal/portal-field.ts", {
     "three": { ...await import("three"), TextureLoader: PreviewLoader },
-    "../../particle-morphing/shaders/simplexNoise3d.glsl?raw": { default: "" },
-    "./palette": palette, "./deck-layout": layout,
+    "../../../particle-morphing/shaders/simplexNoise3d.glsl?raw": { default: "" },
+    "../deck/palette": palette, "../deck/deck-layout": layout,
   });
   const field = portalField();
   const u = field.material.uniforms;
@@ -390,13 +505,13 @@ const guide = loadTS("obrii/expedition.ts", { "./journey": { deckHeight, SEAT } 
   assert.equal(released, 2);
   console.log("PASS: Portal previews load on demand, crossfade, reuse and dispose their textures");
 }
-const { ReaderMotion, pad: scanner, stance } = loadTS("obrii/reader-motion.ts", { "./expedition": guide });
+const { ReaderMotion, pad: scanner, stance } = loadTS("obrii/pilot/reader-motion.ts", { "../ship/expedition": guide });
 const ik = { "../../character-controller/character-animation/ik-utils": loadTS("../character-controller/character-animation/ik-utils.ts") };
-const arms = loadTS("obrii/reader-arm.ts", ik);
+const arms = loadTS("obrii/pilot/reader-arm.ts", ik);
 const { ReaderArm } = arms;
-const terminal = loadTS("obrii/console-motion.ts");
-const { TypingHands } = loadTS("obrii/typing-hands.ts", { ...ik, "./console-motion": terminal, "./reader-arm": arms });
-const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts", { "./expedition": guide, "./pik-remarks": pikRemarks });
+const terminal = loadTS("obrii/pilot/console-motion.ts");
+const { TypingHands } = loadTS("obrii/pilot/typing-hands.ts", { ...ik, "./console-motion": terminal, "./reader-arm": arms });
+const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogue.ts", { "../ship/expedition": guide, "./pik-remarks": pikRemarks });
 {
   // Drive the real motion mixer with a controllable clock, without speakers.
   for (const fps of [30,60,120]) {
@@ -555,7 +670,7 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts
   console.log("PASS: Silent until activation, 13 hints and 4 on-demand Ukrainian PIK stories, tracked dialogue and offscreen radio");
 }
 {
-  const { terminalGeometry, terminalMaterial } = loadTS("obrii/airlock-terminal.ts");
+  const { terminalGeometry, terminalMaterial } = loadTS("obrii/ship/airlock-terminal.ts");
   const geo = terminalGeometry(), material = terminalMaterial(new Texture());
   assert.ok(geo.index.count / 3 < 450 && geo.groups.length === 0);
   assert.ok(geo.attributes.uv.array.every(x => x >= 0 && x <= 1));
@@ -603,27 +718,129 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts
   assert.ok(Math.abs(Math.atan2(Math.sin(blocker.yaw), Math.cos(blocker.yaw))) < .3, "PIK keeps facing the pilot while backing off");
   for (let k = 0; k < 120; k++) blocker.follow(dock.x, pressAt, 1 / 60, 1, false, 0, 0);
   assert.equal(blocker.yielding, 0);
-  // Alarm: PIK stops following and leads to the breaker, round the chair.
-  const { breakerPost, detour } = guide;
+  // Alarm: PIK stops following and leads to the bridge terminal, round the chair.
+  const { alarmPost, detour } = guide;
+  // A pilot who walks after PIK, keeping a pace and a half behind it.
+  const tail = (pilot, pik, dt = 1 / 60) => {
+    const dx = pik.x - pilot.x, dz = pik.z - pilot.z, d = Math.hypot(dx, dz);
+    const step = Math.min(Math.max(0, d - 1.4), 3 * dt);
+    if (d > 0) { pilot.x += dx / d * step; pilot.z += dz / d * step; }
+  };
+  {
+    const recast = await import("recast-navigation");
+    await recast.init();
+    const { navMesh } = recast.importNavMesh(new Uint8Array(read("public/3d-models/obrii/pik.navbin")));
+    const query = new recast.NavMeshQuery(navMesh);
+    const { planPath } = loadTS("obrii/pik/pik-navigation.ts", {
+      "recast-navigation": recast, "../ship/expedition": guide, "../tour/journey": { deckHeight },
+    });
+    const plan = (...args) => planPath(query, ...args);
+    for (const hz of [30, 60, 120]) {
+      const dt = 1 / hz;
+      // Start inside each room with no player breadcrumbs whatsoever.
+      for (const [x, z] of [[-4, 3], [4, 3], [-3.5, 7.7], [4.7, 8.5], [0, 19.6], [0, -22], [dock.x, dock.z]]) {
+        const path = new CompanionTrail(), pilot = { x, z: z + 1 };
+        let queries = 0;
+        path.plan = (...args) => { queries++; return plan(...args); };
+        path.x = x;
+        path.z = z;
+        path.goal = guide.alarmPostFor(path);
+        for (let i = 0; i < 40 * hz && !path.arrived; i++) {
+          tail(pilot, path, dt);
+          const before = { x: path.x, z: path.z };
+          path.follow(pilot.x, pilot.z, dt, 2 + i * dt);
+          assert.ok(Math.hypot(path.x-before.x, path.z-before.z) <= dt * 3.41, "No corner teleport");
+          if (Math.abs(path.z) < .4) assert.ok(Math.abs(path.x) < 1.45, "Through the hatch opening");
+          assert.ok(Math.hypot(path.x, path.z + SEAT) > 1.2, "Walk around the chair");
+        }
+        assert.ok(path.arrived && !path.blocked, "NavMesh from " + x + "," + z);
+        assert.equal(queries, 1, "A stationary goal needs one path query");
+      }
+      const bot = new CompanionTrail();
+      Object.assign(bot, { x: -4, z: 3, goal: alarmPost, plan });
+      bot.follow(-4, 4, dt, 2, false);
+      bot.follow(-4, 4, dt, 2 + dt, true);
+      assert.ok(bot.blocked && bot.waiting, "Closing the hatch invalidates the old route");
+      bot.follow(-4, 4, dt, 2 + dt * 2, false);
+      assert.ok(!bot.blocked && bot.route.length > 0);
+      bot.goal = undefined;
+      for (let i = 0; i < 8 * hz; i++) bot.follow(4, 3, dt, 3 + i * dt);
+      assert.ok(Math.hypot(4 - bot.x, 3 - bot.z) < 1.3, "Follow across two cabins after alarm reset");
+      for (let i = 0; i < 8 * hz; i++) bot.follow(-3.5, 7.7, dt, 11 + i * dt);
+      assert.ok(Math.hypot(-3.5 - bot.x, 7.7 - bot.z) < 1.3, "Replan when the pilot changes rooms");
+    }
+    query.destroy();
+    navMesh.destroy();
+    console.log("PASS: PIK NavMesh, cabin exits, stairs, chair, hatch and changed destinations at 30/60/120 Hz");
+  }
+  const waiter = new CompanionTrail();
+  waiter.x = -1.4; waiter.z = -31;
+  waiter.goal = alarmPost;
+  for (let k = 0; k < 600; k++) waiter.follow(-1.4, -32.5, 1 / 60, 2);
+  const left = Math.hypot(waiter.x + 1.4, waiter.z + 32.5);
+  assert.ok(waiter.waiting && !waiter.arrived && left > 3.3 && left < 4, "PIK waits for a pilot left behind instead of running off");
   const leader = new CompanionTrail();
   leader.x = -1.4; leader.z = -31;
-  leader.goal = breakerPost;
+  leader.goal = alarmPost;
   let nearest = Infinity;
-  for (let k = 0; k < 600 && !leader.arrived; k++) {
-    leader.follow(-1.4, -32.5, 1 / 60, 2);
+  const chaser = { x: -1.4, z: -32.5 };
+  for (let k = 0; k < 1200 && !leader.arrived; k++) {
+    tail(chaser, leader);
+    leader.follow(chaser.x, chaser.z, 1 / 60, 2);
     nearest = Math.min(nearest, Math.hypot(leader.x, leader.z + 25.2));
   }
-  assert.ok(leader.arrived && Math.hypot(leader.x - breakerPost.x, leader.z - breakerPost.z) < .07, "PIK reaches the breaker in an alarm");
+  assert.ok(leader.arrived && Math.hypot(leader.x - alarmPost.x, leader.z - alarmPost.z) < .07, "PIK reaches its post by the terminal in an alarm");
   assert.ok(nearest > 1.2, "PIK walks round the observation chair");
-  assert.deepEqual(detour({ x: 3, z: -30 }, breakerPost), breakerPost, "Straight when the chair is not in the way");
+  const mouth = detour({ x: 3, z: -30 }, alarmPost);
+  assert.ok(mouth.x === 5.3 && mouth.z === -40.2, "Into the bridge lane only through its mouth");
+  assert.deepEqual(detour({ x: 5.3, z: -40.2 }, alarmPost), alarmPost, "Straight down the lane when the chair is not in the way");
+  assert.ok(alarmPost.z < -41 && alarmPost.x > 4.6, "The alarm post is in the starboard lane beside the bridge");
   for (let k = 0; k < 60; k++) leader.follow(-1.4, -32.5, 1 / 60, 2);
-  assert.ok(leader.arrived, "PIK stays at the breaker");
+  assert.ok(leader.arrived, "PIK stays at its post");
   const facing = Math.atan2(-1.4 - leader.x, -32.5 - leader.z);
   assert.ok(Math.abs(Math.atan2(Math.sin(facing - leader.yaw), Math.cos(facing - leader.yaw))) < .2, "PIK waits facing the pilot");
   const bridge = new CompanionTrail();
-  bridge.goal = breakerPost;
+  bridge.goal = alarmPost;
   for (let k = 0; k < 120; k++) bridge.follow(dock.x, dock.z + k / 60, 1 / 60, 2);
   assert.ok(bridge.z < -41 && !bridge.arrived, "On the bridge PIK keeps following, never cuts through the bulkhead");
+  // Either terminal resets the pressure: PIK leads to the one on the pilot's side.
+  const { alarmPosts, alarmPostFor } = guide;
+  assert.equal(alarmPostFor({ x: -2, z: -30 }), alarmPosts[0], "A pilot on the port side is led to the port terminal");
+  assert.equal(alarmPostFor({ x: 2, z: -30 }), alarmPosts[1]);
+  assert.equal(alarmPostFor({ x: .3, z: -30 }, alarmPosts[0]), alarmPosts[0], "No flip-flop on the centre line");
+  const portMouth = detour({ x: -3, z: -30 }, alarmPosts[0]);
+  assert.ok(portMouth.x === -5.3 && portMouth.z === -40.2, "Into the port lane only through its mouth");
+  const port = new CompanionTrail();
+  port.x = 1.4; port.z = -31;
+  port.goal = alarmPosts[0];
+  const portPilot = { x: -1.4, z: -32.5 };
+  for (let k = 0; k < 1200 && !port.arrived; k++) { tail(portPilot, port); port.follow(portPilot.x, portPilot.z, 1 / 60, 2); }
+  assert.ok(port.arrived && Math.hypot(port.x - alarmPosts[0].x, port.z - alarmPosts[0].z) < .07, "PIK reaches the port post too");
+  // From a cabin PIK walks back the way it came in, then leads across the hall.
+  const cabin = new CompanionTrail();
+  cabin.x = 0; cabin.z = -6;
+  const walker = { x: 0, z: -6 };
+  const route = [[0, -6], [0, -1.5], [0, 1], [0, 7.8], [-3.6, 7.8]];
+  for (let i = 1; i < route.length; i++) {
+    const [ax, az] = route[i - 1], [bx, bz] = route[i], steps = Math.ceil(Math.hypot(bx - ax, bz - az) / .02);
+    for (let k = 1; k <= steps; k++) {
+      walker.x = ax + (bx - ax) * k / steps; walker.z = az + (bz - az) * k / steps;
+      cabin.follow(walker.x, walker.z, 1 / 60, 2);
+    }
+  }
+  for (let k = 0; k < 120; k++) cabin.follow(walker.x, walker.z, 1 / 60, 2);
+  assert.ok(cabin.x < -1 && cabin.z > 6, "PIK followed into the radio room");
+  cabin.goal = guide.alarmPostFor(walker);
+  let maxX = -Infinity;
+  for (let k = 0; k < 4000 && !cabin.arrived; k++) {
+    tail(walker, cabin);
+    cabin.follow(walker.x, walker.z, 1 / 60, 2);
+    if (cabin.z > 0 && cabin.z < 6) maxX = Math.max(maxX, Math.abs(cabin.x));
+  }
+  assert.ok(cabin.arrived && Math.hypot(cabin.x - cabin.goal.x, cabin.z - cabin.goal.z) < .07, "PIK leads out of a cabin all the way to a terminal");
+  assert.ok(maxX < 1.2, "Back through the passage, not through the cabin wall");
+  const across = detour({ x: 6.1, z: -44.9 }, alarmPosts[0]);
+  assert.ok(across.x === 5.3 && across.z === -40.2, "From one lane to the other back out through its own mouth");
   console.log("PASS: PIK prompts require proximity and pilot facing, with a stable edge during turns");
 }
 {
@@ -783,11 +1000,14 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik-dialogue.ts
   console.log("PASS: PIK rig, full route at 30/60/120 Hz, reader, portal interlocks and three world routes");
 }
 
-const { earthMaps, earthMaterial, updateEarthMotion } = loadTS("obrii/earth-material.ts");
+const { earthMaps, earthMaterial, updateEarthMotion } = loadTS("obrii/deck/earth-material.ts");
 const { earthConfig } = loadTS("sci-fi/ship/earth.config.ts");
-const glazing = loadTS("obrii/glazing.ts");
+const glazing = loadTS("obrii/deck/glazing.ts");
 const { observationGeometry, glassColliders, bridgePods, deckBarriers, constrainWindowCamera } = glazing;
-const { createDeckCamera, sillGroups } = loadTS("obrii/deck-camera.ts", { "./glazing": glazing });
+const { createDeckCamera, sillGroups } = loadTS("obrii/deck/deck-camera.ts", {
+  "./glazing": glazing,
+  "../../../character-controller/carry/carry-store": loadTS("../character-controller/carry/carry-store.ts"),
+});
 const laminate = read("public/3d-models/obrii/laminate.webp");
 assert.ok(laminate.length < 40 * 1024);
 assert.equal(laminate.readUInt16LE(26) & 0x3fff, 512);
@@ -887,10 +1107,10 @@ for (const compact of [true, false]) {
   console.log("PASS: Front and side window camera orbits, including grazing angles and near-plane corners");
 }
 
-const { PAD_RADIUS, PAD_HEIGHT, projectorGeometry, projectorMaterial } = loadTS("obrii/projector-base.ts", paint);
+const { PAD_RADIUS, PAD_HEIGHT, projectorGeometry, projectorMaterial } = loadTS("obrii/projectors/projector-base.ts", paint);
 const motionPreference = { matches: false };
-const { skillVolume } = loadTS("obrii/skill-volume.ts", paint, { matchMedia: () => motionPreference });
-const { projectionLight } = loadTS("obrii/projection-light.ts", paint);
+const { skillVolume } = loadTS("obrii/projectors/skill-volume.ts", paint, { matchMedia: () => motionPreference });
+const { projectionLight } = loadTS("obrii/projectors/projection-light.ts", paint);
 const primary = theme.ThemePalette.dark.primary;
 const base = projectorMaterial(new Vector3());
 assert.equal("#" + base.uniforms.accent.value.getHexString(), primary);
@@ -960,14 +1180,14 @@ for (const { kind } of chapters) {
 console.log("PASS: Six particle assemblies at 30/60/120 Hz, re-entry and reduced motion");
 
 const deck = read("public/3d-models/obrii/deck.glb");
-const illumination = loadTS("obrii/deck-light.ts");
-const equipment = loadTS("obrii/equipment.ts", {"./deck-light": illumination});
+const illumination = loadTS("obrii/deck/deck-light.ts", {"./deck-layout.ts":layout});
+const equipment = loadTS("obrii/deck/equipment.ts", {"./deck-light": illumination, "./deck-layout": layout});
 {
   // Exercise the same frame callback as Play, including entry from the
   // airlock, both contacts, the dark interval and returning to the tour.
   let frame, unmount;
-  const { CableSparks } = loadTS("obrii/cable-sparks.tsx", {
-    "./deck-layout":layout,
+  const { CableSparks } = loadTS("obrii/cables/cable-sparks.tsx", {
+    "../deck/deck-layout":layout,
     "@react-three/fiber":{useFrame:fn=>{frame=fn;}},
     react:{useMemo:make=>make(),useEffect:effect=>{unmount=effect();}},
   }, { matchMedia:()=>motionPreference });
@@ -1087,7 +1307,15 @@ let stops;
     const attachments = { ...ShaderLib.basic, uniforms: {} };
     art.getObjectByName("Prints_Passage").material.onBeforeCompile(attachments);
     assert.equal(attachments.uniforms.arc.value,arc);
-    assert.notEqual(art.getObjectByName("Prints_Passage").material,collection.getObjectByName("Prints_Passage").material);
+    for (const room of ["Passage", "Garden", "Radio", "Cafe", "Gallery", "Berth"]) {
+      const name = "Prints_" + room;
+      assert.equal(art.getObjectByName(name).material, art.getObjectByName("Prints_Passage").material);
+      assert.notEqual(art.getObjectByName(name).material, collection.getObjectByName(name).material);
+    }
+    assert.equal(attachments.uniforms.torchPos.value, equipment.torchBeam.position);
+    assert.equal(attachments.uniforms.torchDir.value, equipment.torchBeam.direction);
+    assert.match(attachments.fragmentShader, /outgoingLight \*= ambientPrint \+ torchLight\(\)/);
+    console.log("PASS: All six print batches receive the deck flashlight independently of passage lighting");
     assert.match(program.vertexShader,/vPanel = equipment/);
     assert.match(program.fragmentShader,/diffuseColor.rgb = activity/);
     lights.dispose();
@@ -1095,7 +1323,7 @@ let stops;
   }
   {
     const { fitCollection } = equipment;
-    const { captions, facingNote } = loadTS("obrii/keepsakes.ts");
+    const { captions, facingNote } = loadTS("obrii/tour/keepsakes.ts");
     const clone = hull.clone(true);
     const { album, art, dispose } = fitCollection(clone, collection);
     assert.ok(chamber.length < 400*1024 && art.children.length <= 6);
@@ -1121,7 +1349,9 @@ let stops;
     for (const [name, cuts] of Object.entries(collection.userData.replaced)) {
       const prev = hull.getObjectByName(name).geometry;
       const next = clone.getObjectByName(name).geometry;
-      assert.equal(prev.index.count-next.index.count, 3*cuts.length);
+      // The Berth also replaces the 30 triangles of the original desk lamp.
+      const lampFaces = name === "Berth" ? 30 : 0;
+      assert.equal(prev.index.count-next.index.count, 3*(cuts.length + lampFaces));
       assert.equal(prev.attributes.position, next.attributes.position);
       assert.equal(prev.index.array.BYTES_PER_ELEMENT, next.index.array.BYTES_PER_ELEMENT);
       const uv = prev.attributes.uv;
@@ -1181,7 +1411,7 @@ let stops;
     dispose();
     console.log("PASS: Packed cabin art, room and facing checks, 3D keyboards and paper clearance");
   }
-  const { receiverGeometry, receiverMaterial } = loadTS("obrii/radio-panel.ts");
+  const { receiverGeometry, receiverMaterial } = loadTS("obrii/ship/radio-panel.ts");
   const rx = new Mesh(receiverGeometry(), receiverMaterial(new Texture()));
   const mount = layout.receiverMount;
   rx.name = "RX-03";
@@ -1400,7 +1630,7 @@ let stops;
     assert.equal(guide.areaAt(x,z), area);
     assert.ok(!overlap(x,z), "Pilot must fit next to " + area);
   }
-  const { Crossing } = loadTS("obrii/crossing.ts", { "./deck-layout": layout });
+  const { Crossing } = loadTS("obrii/portal/crossing.ts", { "../deck/deck-layout": layout });
   {
     let imports = 0;
     const cubic = new Crossing({ ...guide.destinations[0], load: async () => { imports++; } });
@@ -1636,12 +1866,12 @@ for (const [i, { module, x, distance, from, to }] of stops.entries()) {
 assert.equal(new Set(stops.map(s => s.module.kind)).size, 6);
 {
   const { CableWorld } = loadTS("sci-fi/character/cables/cable-world.ts");
-  const { createDeckCableWorld, cableFloorAt, CABLE_RADIUS } = loadTS("obrii/cable-colliders.ts", {
-    "./deck-layout": layout,
-    "./expedition": guide,
-    "../sci-fi/character/cables/cable-world": { CableWorld },
-    "./journey": { SEAT, deckHeight }, "./glazing": { deckBarriers },
-    "./projector-base": { PAD_HEIGHT, PAD_RADIUS },
+  const { createDeckCableWorld, cableFloorAt, CABLE_RADIUS } = loadTS("obrii/cables/cable-colliders.ts", {
+    "../deck/deck-layout": layout,
+    "../ship/expedition": guide,
+    "../../sci-fi/character/cables/cable-world": { CableWorld },
+    "../tour/journey": { SEAT, deckHeight }, "../deck/glazing": { deckBarriers },
+    "../projectors/projector-base": { PAD_HEIGHT, PAD_RADIUS },
   });
   const ship = createDeckCableWorld();
   const closed = createDeckCableWorld(true);
@@ -2064,6 +2294,25 @@ const { scene, animations } = await loader.parseAsync(new Uint8Array(bytes).buff
 const head = scene.getObjectByName("mixamorigHead");
 const portrait = scene.getObjectByName("Portrait");
 const helmet = scene.getObjectByName("Helmet");
+{
+  const { mountHelmet } = loadTS("obrii/pilot/prism-helmet.ts");
+  const original = helmet.children.slice();
+  const ports = original.filter(o => o.name.startsWith("Port")).map(o => o.position.clone());
+  assert.equal(ports.length, 8);
+  for (let i = 0; i < 3; i++) {
+    const restore = mountHelmet(helmet, "prism");
+    assert.ok(helmet.getObjectByName("Prism").isMesh);
+    assert.ok(helmet.getObjectByName("Cowl").visible);
+    assert.equal(helmet.getObjectByName("Canopy").visible, false);
+    assert.equal(helmet.getObjectByName("Markings").visible, false);
+    assert.deepEqual(helmet.children.filter(o => o.name.startsWith("Port")).map(o => o.position), ports);
+    restore();
+    mountHelmet(helmet, "classic");
+    assert.deepEqual(helmet.children, original);
+    assert.ok(helmet.getObjectByName("Canopy").visible && helmet.getObjectByName("Markings").visible);
+  }
+  console.log("PASS: Prism and classic helmets share the same eight sockets and switch reversibly");
+}
 assert.equal(portrait.parent, head);
 assert.ok(portrait.material.map?.isTexture);
 const body = scene.getObjectByName("ObriiPilot");
@@ -2143,6 +2392,29 @@ stand.setLoop(LoopOnce, 1).play();
 stand.clampWhenFinished = true;
 mixer.setTime(0);
 checkNeck();
+// The knee can lose its profile during a bend even if no faces fold over.
+// Track the same ring of skin in the bind pose and in the seated pose.
+for (const side of ["Left", "Right"]) {
+  const knee = scene.getObjectByName("mixamorig" + side + "Leg");
+  const ankle = scene.getObjectByName("mixamorig" + side + "Foot");
+  const bind = body.skeleton.boneInverses[body.skeleton.bones.indexOf(knee)];
+  const center = knee.getWorldPosition(new Vector3());
+  const thigh = knee.parent.getWorldPosition(new Vector3()).sub(center).normalize();
+  const shin = ankle.getWorldPosition(new Vector3()).sub(center).normalize();
+  const bisector = thigh.add(shin).normalize();
+  const rest = [], seated = [];
+  for (let i = 0; i < skin.position.count; i++) {
+    const p = new Vector3().fromBufferAttribute(skin.position, i).applyMatrix4(bind);
+    if (Math.abs(p.y) > .02 || p.length() > .10) continue;
+    rest.push(p.z * SCALE);
+    seated.push(body.getVertexPosition(i, p).applyMatrix4(body.matrixWorld).dot(bisector));
+  }
+  const depth = samples => Math.max(...samples) - Math.min(...samples);
+  assert.ok(rest.length > 0 && depth(rest) > 0);
+  const ratio = depth(seated) / depth(rest);
+  assert.ok(ratio > .9 && ratio < 1.1, side + " seated knee depth relative to bind pose: " + ratio);
+}
+console.log("PASS: Both knees retain their depth when seated");
 const hips = scene.getObjectByName("mixamorigHips");
 const start = hips.getWorldPosition(new Vector3());
 const seatedPort = ports[0].getWorldPosition(new Vector3());
@@ -2156,9 +2428,9 @@ assert.ok(end.y - start.y > 0.36, "Pilot rises from the chair");
 assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing and walking");
 {
   const sockets = loadTS("sci-fi/character/cables/cable-socket.ts");
-  const { createCableDock, plugGeometry } = loadTS("obrii/cable-dock.ts", {
-    "./deck-layout": layout, "./journey": { LIFT },
-    "../sci-fi/character/cables/cable-socket": sockets,
+  const { createCableDock, plugGeometry } = loadTS("obrii/cables/cable-dock.ts", {
+    "../deck/deck-layout": layout, "../tour/journey": { LIFT },
+    "../../sci-fi/character/cables/cable-socket": sockets,
   });
   const plug = plugGeometry();
   assert.equal(plug.attributes.color.count, plug.attributes.position.count);
@@ -2173,7 +2445,7 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
   });
   const journey = { progress: 0, target: TOTAL, audio };
   const { leads, tether } = createCableDock(journey);
-  const { dockGeometry } = loadTS("obrii/dock-geometry.ts", { "./deck-layout": layout });
+  const { dockGeometry } = loadTS("obrii/cables/dock-geometry.ts", { "../deck/deck-layout": layout });
   const crown = dockGeometry();
   const { position, stroke, finish } = crown.attributes;
   assert.ok(crown.index.count / 3 < 8000, "Keep the moving overhead rig in one low-poly mesh");
@@ -2274,9 +2546,9 @@ for (const turn of [-0.68, 0.68]) {
 console.log("PASS: Textured pilot, matching neck normals and continuous seam while seated, standing and turning");
 
 {
-  const { pilotDissolve } = loadTS("obrii/pilot-dissolve.ts", {
+  const { pilotDissolve } = loadTS("obrii/pilot/pilot-dissolve.ts", {
     "three": await import("three"),
-    "./deck-layout": layout,
+    "../deck/deck-layout": layout,
     "three/addons/math/MeshSurfaceSampler.js": await import("three/addons/math/MeshSurfaceSampler.js"),
   });
   const cable = new Mesh(new TubeGeometry(new LineCurve3(new Vector3(2,0,-2), new Vector3(2,1,-2)), 8,.01,5));
@@ -2332,6 +2604,220 @@ console.log("PASS: Textured pilot, matching neck normals and continuous seam whi
   cable.geometry.dispose();
   cable.material.dispose();
   console.log("PASS: Warm dissolve without altering the rig, capture current pose, halve mobile budget and reuse buffers on retry");
+}
+
+// A folded triangle shows its back face as a dark slit even when the UV seam
+// stays welded. Compare the deformed face with the normals used for lighting.
+function jointSurfaceCheck() {
+  const joints = [];
+  for (const side of ["Left", "Right"]) {
+    for (const [joint, radius] of Object.entries({ ForeArm: .12, Leg: .155, Hand: .084, Foot: .084 })) {
+      const name = "mixamorig" + side + joint;
+      const index = body.skeleton.bones.findIndex(bone => bone.name === name);
+      assert.notEqual(index, -1, name);
+      const center = new Vector3().setFromMatrixPosition(body.skeleton.boneInverses[index].clone().invert());
+      joints.push({ name, center, radius });
+    }
+  }
+  const vertices = new Map();
+  for (let i = 0; i < skin.position.count; i++) {
+    const rest = new Vector3().fromBufferAttribute(skin.position, i);
+    const joint = joints.find(j => rest.distanceTo(j.center) < j.radius);
+    if (joint) vertices.set(i, { joint, rest, point: new Vector3(), normal: new Vector3() });
+  }
+  const faces = [];
+  const indices = body.geometry.index.array;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = vertices.get(indices[i]), b = vertices.get(indices[i + 1]), c = vertices.get(indices[i + 2]);
+    if (a && a.joint === b?.joint && a.joint === c?.joint) faces.push([a, b, c]);
+  }
+  for (const joint of joints) assert.ok(faces.some(([a]) => a.joint === joint), joint.name);
+  const edge = new Vector3(), faceNormal = new Vector3(), surfaceNormal = new Vector3();
+  return label => {
+    scene.updateMatrixWorld(true);
+    for (const [i, { rest, point, normal }] of vertices) {
+      body.getVertexPosition(i, point);
+      // Subtract the transformed origin so translation doesn't affect the normal.
+      body.applyBoneTransform(i, normal.fromBufferAttribute(skin.normal, i).add(rest)).sub(point).normalize();
+    }
+    for (const [a, b, c] of faces) {
+      faceNormal.subVectors(b.point, a.point).cross(edge.subVectors(c.point, a.point));
+      surfaceNormal.addVectors(a.normal, b.normal).add(c.normal);
+      assert.ok(faceNormal.dot(surfaceNormal) > 0, label + " folded a triangle at " + a.joint.name);
+    }
+  };
+}
+
+const checkJointSurface = jointSurfaceCheck();
+mixer.stopAllAction();
+const jointMixer = new AnimationMixer(scene);
+for (const clip of animations) {
+  const action = jointMixer.clipAction(clip).setLoop(LoopOnce, 1).play();
+  action.clampWhenFinished = true;
+  for (let frame = 0; frame <= 16; frame++) {
+    action.time = clip.duration * frame / 16;
+    jointMixer.update(0);
+    checkJointSurface(clip.name + " at " + action.time);
+  }
+  action.stop();
+}
+console.log("PASS: Elbows, wrists, knees and ankles keep outward-facing triangles throughout pilot animations");
+
+// The pilot is already facing down the deck when the turn pack finishes loading.
+{
+  const controller = "../character-controller/";
+  const animation = controller + "character-animation/";
+  const { createTurnClip, sampleTurnYaw } = loadTS(animation + "turn-in-place.ts", {
+    "./adapt-mixamo-clip": loadTS(animation + "adapt-mixamo-clip.ts"),
+  });
+  const { FootIKSolver } = loadTS(animation + "foot-ik-core.ts", {
+    "./ik-utils": loadTS(animation + "ik-utils.ts"),
+    "../physics/ray-cast": loadTS(controller + "physics/ray-cast.ts"),
+  });
+  const { HandGripSolver } = loadTS(controller + "character-attachment/hand-grip-core.ts", {
+    "../character-animation/ik-utils": loadTS(animation + "ik-utils.ts"),
+  });
+  const { FLASHLIGHT_SCALE } = loadTS(controller + "character-attachment/flashlight-model.ts");
+  const handleRadius = .0209 * FLASHLIGHT_SCALE; // straight section of flashlight.glb
+  mixer.stopAllAction();
+  const root = new Group();
+  root.add(scene);
+  scene.rotation.y = 0;
+  const hand = scene.getObjectByName("mixamorigRightHand");
+  const elbow = scene.getObjectByName("mixamorigRightForeArm");
+  const knuckle = scene.getObjectByName("mixamorigRightHandMiddle1");
+  const grip = new HandGripSolver();
+  const at = bone => bone.getWorldPosition(new Vector3());
+  const aim = new Vector3(0, 1.5, -5);
+  idle.reset().play();
+  mixer.update(.4);
+  const open = knuckle.quaternion.clone();
+  const relaxed = at(hand);
+  const pose = grip.update(root, .25, null);
+  const carry = pose.position.clone();
+  assert.ok(at(hand).distanceTo(relaxed) < .001 && carry.y < at(hips).y - .1,
+    "Rest the unlit flashlight beside the thigh");
+  const seat = hand.worldToLocal(pose.position.clone());
+  const inHand = rotation => hand.getWorldQuaternion(new Quaternion()).normalize().invert().multiply(rotation);
+  const alignment = inHand(pose.rotation);
+  root.updateMatrixWorld(true);
+  const tip = name => {
+    const points = [];
+    const joint = body.skeleton.bones.indexOf(scene.getObjectByName("mixamorigRightHand" + name + "3"));
+    for (let i = 0; i < skin.skinIndex.count; i++) {
+      if (skin.skinIndex.getX(i) === joint) points.push(body.getVertexPosition(i, new Vector3()).applyMatrix4(body.matrixWorld));
+    }
+    return points;
+  };
+  const thumb = tip("Thumb");
+  for (const name of ["Index", "Middle", "Ring", "Pinky"]) {
+    const points = tip(name);
+    const radius = Math.min(...points.map(p => p.clone().sub(pose.position).cross(pose.direction).length()));
+    assert.ok(Math.abs(radius - handleRadius) < .002, name + " pad meets the flashlight handle");
+    if (name === "Index" || name === "Middle") {
+      assert.ok(thumb.some(p => points.some(q => p.distanceTo(q) < .004)), "Thumb rests over " + name);
+    }
+  }
+  grip.restore();
+  assert.ok(knuckle.quaternion.equals(open), "Dropping the light releases a held keyframe");
+
+  // The rear view should keep the elbow close to its idle position, including
+  // when aiming down. Only the forearm's local Z hinge bends in these clips.
+  const shoulder = scene.getObjectByName("mixamorigRightArm");
+  const restOffset = Math.abs(at(shoulder).x - at(elbow).x);
+  const restArm = shoulder.quaternion.clone();
+  const light = new HandGripSolver();
+  for (const target of [new Vector3(0, 1.4, 4), new Vector3(0, 0, 2), new Vector3(0, 0, 1)]) {
+    const beam = light.update(root, 2, target);
+    const { x, y, z } = elbow.quaternion;
+    assert.ok(Math.hypot(x, y) < .001 && z < 0, "Elbow flexes forward without twisting sideways");
+    assert.ok(Math.abs(at(shoulder).x - at(elbow).x) < restOffset + .02, "Keep the elbow near the ribs");
+    assert.ok(beam.direction.angleTo(target.clone().sub(beam.position)) < .1, "Beam still follows the view");
+    if (target.y > 0) assert.ok(beam.position.z > at(hips).z + .25, "Aiming forward keeps the light ahead of the torso");
+  }
+  const forward = new Vector3(0, 1.4, 4);
+  for (const hz of [30, 60, 120]) {
+    const raised = light.update(root, 2, forward).position.clone();
+    const last = raised.clone();
+    for (let frame = 0; frame < hz / 2; frame++) {
+      const unlit = light.update(root, 1 / hz, null);
+      assert.ok(unlit.position.distanceTo(last) < 3.6 / hz, "Lower the arm smoothly");
+      assert.ok(hand.worldToLocal(unlit.position.clone()).distanceTo(seat) < 1e-5, "Keep the handle seated");
+      last.copy(unlit.position);
+    }
+    assert.ok(raised.y - last.y > .15 && last.distanceTo(carry) < .001, "Switching off lowers the light to the thigh");
+    assert.ok(at(hand).distanceTo(relaxed) < .001 && !knuckle.quaternion.equals(open), "Lower the wrist without opening the fist");
+    for (let frame = 0; frame < hz / 2; frame++) light.update(root, 1 / hz, forward);
+    assert.ok(light.pose.position.distanceTo(raised) < .002, "Switching on raises the light again");
+  }
+  light.restore();
+  assert.ok(shoulder.quaternion.equals(restArm), "Dropping the light releases the arm");
+  idle.stop();
+
+  // Measure the swing relative to the shoulder so torso bob alone cannot pass.
+  const run = mixer.clipAction(clips.get("Run")).reset().play();
+  const runningLight = new HandGripSolver();
+  const stride = [];
+  for (let i = 0; i < 32; i++) {
+    run.time = run.getClip().duration * i / 32;
+    mixer.update(0);
+    const animated = at(elbow).z - at(shoulder).z;
+    const held = runningLight.update(root, i === 0 ? .5 : 1 / 60, forward, true);
+    const origin = at(shoulder);
+    stride.push({ animated, elbow: at(elbow).z - origin.z, light: held.position.z - origin.z });
+    assert.ok(held.direction.angleTo(forward.clone().sub(held.position)) < .06, "Keep the beam on target while running");
+    assert.ok(hand.worldToLocal(held.position.clone()).distanceTo(seat) < 1e-5, "No grip slip while running");
+    assert.ok(inHand(held.rotation).angleTo(alignment) < 1e-5, "No handle roll while running");
+    checkJointSurface("Running with flashlight at " + run.time);
+    runningLight.restore();
+  }
+  stride.sort((a, b) => a.animated - b.animated);
+  const back = stride[0], front = stride.at(-1);
+  assert.ok(front.elbow - back.elbow > .08 && front.light - back.light > .08,
+    "The elbow and lit flashlight swing forward with the running arm");
+  const runningWrist = at(hand);
+  runningLight.update(root, .5, null, true);
+  assert.ok(at(hand).distanceTo(runningWrist) < .001, "Switching off restores the full running swing");
+  runningLight.restore();
+  run.stop();
+  console.log("PASS: The lit flashlight follows the running stride and stays aimed with a fixed grip");
+
+  for (const [file, angle] of [["left turn 90", 90], ["right turn 90", -90], ["left turn", 180], ["right turn", -180]]) {
+    root.rotation.y = Math.PI;
+    root.updateMatrixWorld(true);
+    const data = read("public/3d-models/animations-pack/Locomotion Pack/" + file + ".fbx");
+    const source = new FBXLoader().parse(new Uint8Array(data).buffer, "");
+    const turn = createTurnClip(source, scene, file, clips.get("Idle"));
+    assert.ok(Math.abs(turn.total - angle * Math.PI / 180) < .25, file);
+    const action = mixer.clipAction(turn.clip).setLoop(LoopOnce, 1).play();
+    action.clampWhenFinished = true;
+    const feet = new FootIKSolver();
+    const deck = () => ({ y: 0, nx: 0, ny: 1, nz: 0 });
+    const heights = [];
+    for (let i = 0; i <= 60; i++) {
+      action.time = turn.clip.duration * i / 60;
+      root.rotation.y = Math.PI + sampleTurnYaw(turn, action.time);
+      mixer.update(0);
+      if (i === 0) assert.ok(hips.quaternion.angleTo(new Quaternion()) < .2, "No controller yaw in the hip keys");
+      heights.push(at(hips).y);
+      feet.update(root, turn.clip.duration / 60, true, deck);
+      for (const { knee, bend } of feet.rig.legs) {
+        const halfTurn = new Quaternion().slerp(knee.quaternion, .5);
+        assert.ok(bend && Math.abs(halfTurn.dot(bend.quaternion)) > .99999, "Knee helper follows the final bend");
+      }
+      const held = grip.update(root, turn.clip.duration / 60, aim);
+      if (i % 5 === 0) checkJointSurface(file + " with flashlight at " + action.time);
+      assert.ok(hand.worldToLocal(held.position.clone()).distanceTo(seat) < 1e-5, "No handle slip during a turn");
+      assert.ok(inHand(held.rotation).angleTo(alignment) < 1e-5, "No handle roll during a turn");
+      assert.ok(new Vector3(0, 0, 1).applyQuaternion(held.rotation).distanceTo(held.direction) < 1e-5);
+      if (i > 45) assert.ok(at(hand).sub(at(elbow)).angleTo(at(knuckle).sub(at(hand))) < .8, "Avoid folding the wrist");
+    }
+    assert.ok(Math.max(...heights) - Math.min(...heights) < .025, file + " keeps a natural step height");
+    grip.restore();
+    action.stop();
+  }
+  root.remove(scene);
+  console.log("PASS: Flashlight finger contact, wrist alignment, release and four grounded turns on the pilot rig");
 }
 
 // Use the rig and the skinned hand from pilot.glb, including the actual

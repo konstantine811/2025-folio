@@ -1,8 +1,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { Ray, Sphere, Vector2, Vector3, type Camera } from "three";
-import { earthConfig } from "../sci-fi/ship/earth.config";
-import type { Journey } from "./journey";
+import { earthConfig } from "../../sci-fi/ship/earth.config";
+import type { Journey } from "../tour/journey";
 import { shipPulse, useShipLife } from "./ship-life";
 import {
   cities, cityPoint, countryAt, earthCentre, earthSeconds, extraAt, globePointer, latLonAt, loadCountries,
@@ -28,7 +28,7 @@ export function ShipExtras({ actor, playing, trip }: { actor: Vector3; playing: 
 
   useFrame(({ camera, clock, size }) => {
     const life = useShipLife.getState();
-    const extra = playing ? extraAt(actor.x, actor.z, life.alarm) : undefined;
+    const extra = playing ? extraAt(actor.x, actor.z) : undefined;
     if (extra !== life.extra) useShipLife.setState({ extra });
     shipPulse.pilot = playing ? actor : undefined;
     const overlay = windowOverlay.current;

@@ -1,5 +1,5 @@
 import { Euler, MathUtils, Quaternion, Vector3, type Object3D } from "three";
-import { rotateBoneWorld } from "../../character-controller/character-animation/ik-utils";
+import { rotateBoneWorld } from "../../../character-controller/character-animation/ik-utils";
 import { desk, keyDepth, keyTop, keyZ, openAt, sequence, turn } from "./console-motion";
 import { ArmIK } from "./reader-arm";
 

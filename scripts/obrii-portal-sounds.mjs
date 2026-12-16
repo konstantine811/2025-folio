@@ -1,7 +1,7 @@
 // macOS, Node 22.7+ with --experimental-transform-types (type stripping is on by default from 23.6).
 // Bakes public/sound/obrii/portal.flac: three mono cuts laid end to end,
 // in the order and lengths of portalCues in interface-cues.ts.
-import { portalCues } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/interface-cues.ts";
+import { portalCues } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/audio/interface-cues.ts";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

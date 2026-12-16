@@ -4,7 +4,7 @@
 // Raw 24 kHz PCM goes to outputs/obrii/audio/originals/pa/<line>.pcm; existing
 // takes are kept unless --force, so re-runs spend no credits. Then run
 // scripts/obrii-life-sounds.mjs, which puts the takes through the ceiling horn.
-import { paLines } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/ship-announcements.ts";
+import { paLines } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/ship/ship-announcements.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);

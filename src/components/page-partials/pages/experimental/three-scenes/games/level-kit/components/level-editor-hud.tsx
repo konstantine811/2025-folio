@@ -21,7 +21,7 @@ import {
   Undo2,
   Video,
 } from "lucide-react";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
 import { PLAY_CHARACTERS, useLevelEditorStore, type PlayCharacter, type SnapSettings } from "../use-level-editor-store";
@@ -30,6 +30,68 @@ import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
 import { useLevelEditorHotkeys } from "./level-editor-hotkeys";
 import { LevelSceneOutliner } from "./level-scene-outliner";
+import { useCarry } from "../../../character-controller/carry/carry-store";
+import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/flashlight-controls";
+import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
+import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
+import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
+
+const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
+
+/** Play: what E does at the pick-up the player stands by. */
+function PickupPrompt() {
+  const focus = useCarry((s) => s.focus);
+  const pickup = useLevelEditorStore((s) => (focus ? s.level.objects.find((o) => o.id === focus)?.pickup : undefined));
+  if (!pickup) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
+      <div className="flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
+        <kbd className="grid size-6 place-items-center rounded-full bg-foreground text-[11px] font-bold text-background">E</kbd>
+        {PICKUP_LABELS[pickup] ?? "Взяти"}
+      </div>
+    </div>
+  );
+}
+
+const PLAY_KEYS: MenuKey[] = [
+  ...MOVE_KEYS,
+  { keys: ["E"], label: "взяти річ" },
+  { keys: ["G"], label: "кинути річ з руки" },
+  { keys: ["F"], label: "ліхтарик (миша — прицілитись)" },
+  { keys: ["Клік"], label: "захопити мишу" },
+  { keys: ["Esc"], label: "закрити меню · зупинити гру" },
+  { keys: ["Tab"], label: "меню" },
+];
+
+/** Play: what the player carries — the level's pick-ups, or the torch a level without them starts with. */
+function usePlayItems(): MenuItem[] {
+  const objects = useLevelEditorStore((s) => s.level.objects);
+  const pickups = useMemo(() => objects.filter((o) => o.pickup === "flashlight"), [objects]);
+  const light = useLevelEditorStore((s) => s.flashlightOn);
+  const held = useCarry((s) => s.held);
+  const busy = useCarry((s) => s.busy);
+  const toggle = useLevelEditorStore.getState().toggleFlashlight;
+  if (!pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
+  // only what is in hand: an item left lying in the level is not listed
+  return pickups.filter((o) => held.includes(o.id)).map((o) => flashlightItem({ id: o.id, light, busy, toggle }));
+}
+
+/** Play: Tab opens the game menu; the character stops while it is open. */
+function PlayMenu() {
+  const [open, setOpen] = useGameMenu(true);
+  const items = usePlayItems();
+  useEffect(() => {
+    useLevelEditorStore.setState({ playMenu: open });
+    if (open) useControlStore.getState().resetControls();
+    return () => useLevelEditorStore.setState({ playMenu: false });
+  }, [open]);
+  return (
+    <>
+      <GameMenuButton onClick={() => setOpen(!open)} />
+      <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={PLAY_KEYS} />
+    </>
+  );
+}
 
 /**
  * Drag handle between panels (Unreal splitter). `onDrag` gets the pointer
@@ -199,15 +261,14 @@ export function LevelEditorHud() {
     return (
       <>
         {flashlightOn && <Crosshair top={headerSize} />}
+        <PickupPrompt />
         <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" style={{ top: headerSize + 12 }}>
           <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md">
             <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
               <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
               Play
             </span>
-            <span className="text-muted-foreground">
-              WASD · Space · Shift · F — ліхтарик (миша — прицілитись) · клік — захопити мишу
-            </span>
+            <PlayMenu />
             <button
               type="button"
               className="inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"

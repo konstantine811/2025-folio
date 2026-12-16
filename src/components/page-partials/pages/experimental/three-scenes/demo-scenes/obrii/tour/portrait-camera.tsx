@@ -8,7 +8,7 @@ export type Inspection = "helmet" | "face";
 export function PortraitCamera({ head, mode }: { head: Object3D; mode: Inspection }) {
   const canvas = useThree(s => s.gl.domElement);
   const orbit = useMemo(() => ({
-    yaw: mode === "helmet" ? 1.44 : 0.12, pitch: 0.045, direction: new Vector3(), focus: new Vector3(),
+    yaw: mode === "helmet" ? 0.86 : 0.12, pitch: 0.045, direction: new Vector3(), focus: new Vector3(),
   }), [mode]);
 
   useEffect(() => {

@@ -5,16 +5,16 @@ import {
   BufferGeometry, DoubleSide, MathUtils, Mesh, MeshBasicMaterial, SRGBColorSpace, TextureLoader,
   type Group, type Texture, Vector3,
 } from "three";
-import { starterHubCollision } from "../../games/starter-hub/starter-hub-collision";
-import { areaAt, atPortal, canTargetPik, destinations, hatch, reader, type Nearby, type Expedition } from "./expedition";
-import type { ConsoleMotion } from "./console-motion";
-import type { Journey } from "./journey";
-import { facingNote } from "./keepsakes";
-import { shutterGeometry } from "./ship-fixtures";
-import { portalField } from "./portal-field";
-import type { Crossing } from "./crossing";
+import { starterHubCollision } from "../../../games/starter-hub/starter-hub-collision";
+import { areaAt, atPortal, canTargetPik, destinations, hatch, isPikNear, reader, type Nearby, type Expedition } from "./expedition";
+import type { ConsoleMotion } from "../pilot/console-motion";
+import type { Journey } from "../tour/journey";
+import { facingNote } from "../tour/keepsakes";
+import { shutterGeometry } from "../deck/ship-fixtures";
+import { portalField } from "../portal/portal-field";
+import type { Crossing } from "../portal/crossing";
 import { terminalGeometry, terminalMaterial } from "./airlock-terminal";
-import type { PikLink } from "./pik-dialogue";
+import type { PikLink } from "../pik/pik-dialogue";
 
 export type Systems = {
   link: PikLink;
@@ -95,10 +95,11 @@ export function InteractionTargets({ pilot, systems, trip }: { pilot: RefObject<
       systems.onEnter();
     }
     const pikInFocus = canTargetPik(player, pilot.current.rotation.y, systems.link.position, last.current?.pikInFocus);
+    const pikNear = systems.expedition.online && isPikNear(player, systems.link.position, last.current?.pikNear);
     const note = trip.album && !pikInFocus && (area === "cabins" || area === "hall")
       ? facingNote(trip.album.notes, player.x, player.z, pilot.current.rotation.y, last.current?.note) : undefined;
-    if (area !== last.current?.area || pikInFocus !== last.current.pikInFocus || note !== last.current.note) {
-      last.current = { area, pikInFocus, note };
+    if (area !== last.current?.area || pikInFocus !== last.current.pikInFocus || pikNear !== last.current.pikNear || note !== last.current.note) {
+      last.current = { area, pikInFocus, pikNear, note };
       systems.onNearby(last.current);
     }
   });

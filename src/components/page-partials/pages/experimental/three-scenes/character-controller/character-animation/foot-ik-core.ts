@@ -15,6 +15,8 @@ export type GroundQuery = (x: number, z: number, fromY: number, length: number) 
 export type Leg = {
   up: Bone;
   knee: Bone;
+  /** Optional skinning joint at the knee, parented to the thigh beside the shin. */
+  bend?: Object3D;
   foot: Bone;
   toe: Bone | null;
   /** correction of the ankle height this frame (m, world) */
@@ -107,7 +109,19 @@ export class FootIKSolver {
 
   /** Call after the animation mixer, every frame. `root` = model group (origin at the feet). */
   update(root: Object3D, delta: number, enabled: boolean, query: GroundQuery) {
+    this.placeFeet(root, delta, enabled, query);
 
+    // The pilot's clips key the helper at half the shin rotation. External
+    // clips and foot placement can change the shin independently, even on
+    // the first frames while the solver is learning the standing height.
+    if (this.rig) {
+      for (const { knee, bend } of this.rig.legs) {
+        bend?.quaternion.identity().slerp(knee.quaternion, 0.5);
+      }
+    }
+  }
+
+  private placeFeet(root: Object3D, delta: number, enabled: boolean, query: GroundQuery) {
     if (!this.rig) {
       const hips = findBone(root, BONES.hips);
       const l = BONES.left.map((n) => findBone(root, n));
@@ -116,6 +130,7 @@ export class FootIKSolver {
       const leg = (b: (Bone | null)[]): Leg => ({
         up: b[0]!,
         knee: b[1]!,
+        bend: b[0]!.children.find(child => child.name === b[1]!.name + "Bend"),
         foot: b[2]!,
         toe: b[3],
         need: 0,

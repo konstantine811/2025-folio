@@ -1,9 +1,9 @@
 import { create } from "zustand";
-import type { PikCue } from "./pik-dialogue";
+import type { PikCue } from "../pik/pik-dialogue";
 import { paLines, routine, type PaLine } from "./ship-announcements";
 
 // Extra things the pilot can use besides the route (expedition.ts).
-export type Extra = "terminal" | "breaker" | "radio" | "window";
+export type Extra = "terminal" | "radio" | "window";
 export type Lights = "on" | "off" | "flicker";
 
 type ShipLife = {
@@ -35,8 +35,6 @@ export const shipPulse = {
   red: 0,
   /** Set while the pilot is in the play mode, in deck space. */
   pilot: undefined as { x: number; y: number; z: number } | undefined,
-  /** The breaker panel, measured from the hall wall when the deck loads. */
-  breaker: undefined as { x: number; y: number; z: number; nx: number } | undefined,
   /** PIK dances until this clock time (seconds, performance.now based). */
   danceUntil: 0,
   nextAnnouncement: 0,
@@ -61,8 +59,8 @@ export function announce(line?: PaLine) {
 export function raiseAlarm() {
   if (useShipLife.getState().alarm) return false;
   useShipLife.setState({ alarm: true, lights: "flicker" });
+  // PIK talks the pilot through it only when close (guide-hud.tsx).
   announce("alarm");
-  remark("alarm");
   return true;
 }
 

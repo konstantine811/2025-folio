@@ -2,7 +2,7 @@
 // three display states, side vents and material swatches share one atlas.
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
-import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/insignia.ts";
+import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/insignia.ts";
 const { createCanvas, Path2D } = createRequire(import.meta.url)("@napi-rs/canvas");
 const canvas = createCanvas(768, 768), c = canvas.getContext("2d");
 const ink = "#1b2221", bone = "#c8c8b9", blue = "#4a80e8", ice = "#a0d5ff";

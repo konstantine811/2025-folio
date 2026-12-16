@@ -1,11 +1,12 @@
 import type { Camera } from "@react-three/fiber";
 import { interactionGroups, type useRapier } from "@react-three/rapier";
 import { Vector3 } from "three";
+import { LOOSE_ITEM_GROUP } from "../../../character-controller/carry/carry-store";
 import { cameraClearance, constrainWindowCamera } from "./glazing";
 
-// The pilot (0) stops at the sill. Probe the world (1) as a prop (2)
-// so the camera can keep using the actual panes and angled pod bounds.
-export const sillGroups = interactionGroups(1, [0]);
+// The pilot (0) and a thrown item (4) stop at the sill. Probe the world (1) as
+// a prop (2) so the camera can keep using the actual panes and angled pod bounds.
+export const sillGroups = interactionGroups(1, [0, LOOSE_ITEM_GROUP]);
 const cameraGroups = interactionGroups(2, [1]);
 type Shot = { frame(camera: Camera, target: Vector3): void };
 

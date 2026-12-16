@@ -1,17 +1,16 @@
 import { MathUtils, PerspectiveCamera, Spherical, Vector3, type Camera } from "three";
-import { earthConfig } from "../sci-fi/ship/earth.config";
-import { radio } from "./deck-layout";
-import { shipPulse, useShipLife, type Extra } from "./ship-life";
+import { earthConfig } from "../../sci-fi/ship/earth.config";
+import { radio } from "../deck/deck-layout";
+import { useShipLife, type Extra } from "./ship-life";
 
 // --- Where the extras can be used ----------------------------------------------
 
-const consoles = [[-5.02, -47.2], [5.02, -47.2]];
+/** The two bridge terminals, port and starboard (deck x, z). */
+export const consoles = [[-5.02, -47.2], [5.02, -47.2]] as const;
 
-export function extraAt(x: number, z: number, alarm: boolean): Extra | undefined {
+export function extraAt(x: number, z: number): Extra | undefined {
   if (consoles.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 1.25)) return "terminal";
   if (z < -45.4 && Math.abs(x) < 3.3) return "window";
-  const panel = shipPulse.breaker;
-  if (panel && Math.hypot(x - panel.x, z - panel.z) < 1.7 && (alarm || useShipLife.getState().lights !== "on")) return "breaker";
   if (Math.hypot(x - radio[0], z - radio[2]) < 1.55) return "radio";
 }
 

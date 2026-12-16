@@ -1,6 +1,6 @@
 import { MathUtils, Spherical, Vector3, type Camera } from "three";
-import { portal } from "./deck-layout";
-import type { Destination } from "./expedition";
+import { portal } from "../deck/deck-layout";
+import type { Destination } from "../ship/expedition";
 
 const centre = new Vector3().fromArray(portal);
 const ease = MathUtils.smootherstep;

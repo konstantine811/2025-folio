@@ -1,12 +1,12 @@
 import { lifeCues, particles, portalCues, signals, type Cut } from "./interface-cues";
-import { stations, type PaLine } from "./ship-announcements";
-import { chapters, type ProjectionKind } from "./portfolio-route";
+import { stations, type PaLine } from "../ship/ship-announcements";
+import { chapters, type ProjectionKind } from "../tour/portfolio-route";
 import { soundField, sourceAt, type Ear } from "./acoustics";
-import { radio as radioPoint, type Point } from "./deck-layout";
-import type { CompanionTrail } from "./expedition";
-import { voiced } from "./pik-remarks";
-import type { PikCue, PikLink } from "./pik-dialogue";
-import type { CharacterControllerState } from "../../character-controller/store/character-controller-store";
+import { radio as radioPoint, type Point } from "../deck/deck-layout";
+import type { CompanionTrail } from "../ship/expedition";
+import { voiced } from "../pik/pik-remarks";
+import type { PikCue, PikLink } from "../pik/pik-dialogue";
+import type { CharacterControllerState } from "../../../character-controller/store/character-controller-store";
 import type { AnimationAction } from "three";
 
 // Normalized sole contacts measured on pilot.glb. Walk contains two full strides.

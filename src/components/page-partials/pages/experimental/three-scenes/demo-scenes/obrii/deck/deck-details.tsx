@@ -7,9 +7,9 @@ import {
 } from "three";
 import { deckLight } from "./deck-light";
 import { vents } from "./deck-layout";
-import { lifeCues } from "./interface-cues";
-import { deckHeight, type Journey } from "./journey";
-import { remark, shipPulse, useShipLife } from "./ship-life";
+import { lifeCues } from "../audio/interface-cues";
+import { deckHeight, type Journey } from "../tour/journey";
+import { remark, shipPulse, useShipLife } from "../ship/ship-life";
 
 const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
 const { sin, cos, exp, random, min, hypot, PI } = Math;

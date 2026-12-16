@@ -63,6 +63,8 @@ type LevelEditorState = {
   flySpeed: number;
   /** Play: the character's flashlight (F). Off on every Play start. */
   flashlightOn: boolean;
+  /** Play: the game menu (Tab) is open; the character stands still. */
+  playMenu: boolean;
   /** Who walks the level in Play. A per-browser preference, not part of the level. */
   character: PlayCharacter;
   /** offset of the last Alt+drag copy — Ctrl+D repeats it (arrays of walls, pillars…) */
@@ -205,6 +207,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     scaleOneSided: true,
     flySpeed: 1,
     flashlightOn: false,
+    playMenu: false,
     character: storedCharacter(),
     duplicateOffset: null,
     clipboard: [],
@@ -216,7 +219,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
 
     setMode: (mode) => {
       get().persistDraft();
-      set({ mode, flashlightOn: false });
+      set({ mode, flashlightOn: false, playMenu: false });
     },
     toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
     setCharacter: (character) => {

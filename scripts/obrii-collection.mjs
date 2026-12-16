@@ -1,7 +1,8 @@
 // Print the personal collection once, alongside the ship's existing sign system.
 // Coordinates are in physical atlas texels. Each plate has a gutter for mips.
+import { readFile } from "node:fs/promises";
 import { createCanvas, Path2D, loadImage } from "@napi-rs/canvas";
-import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/insignia.ts";
+import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/insignia.ts";
 import { ThemePalette } from "../src/config/theme-colors.config.ts";
 
 const tau = Math.PI * 2, { sin, cos } = Math;
@@ -43,7 +44,7 @@ function printer(c) {
   return { rect, text, line, path, dot, fade };
 }
 
-const editions = [
+export const editions = [
   ["blender","BLENDER", "МОДЕЛІ   /   РИГ   /   АНІМАЦІЯ", rust, 458],
   ["three","THREE.JS", "ШЕЙДЕРИ   /   ЧАСТИНКИ", ice, 458],
   ["kernel","KERNEL", "8 000 ПОЛІВ   /   GIS", gold, 365],
@@ -52,7 +53,29 @@ const editions = [
   ["quiet","МЕДИТАЦІЯ", "ВДИХ     •     ВИДИХ", ice, 365],
 ];
 
-function printPoster(c,i) {
+// Photographs that replace two drawn illustrations. `crop` is the window of the
+// source shown in the poster's art area (x, y, w, h in source pixels); it keeps
+// the subject in frame and leaves out a phone screenshot's buttons.
+export const posterPhotos = {
+  ride: { file: "ride-photo.png", crop: [0,110,434,464] },
+  quiet: { file: "quiet-photo.png", crop: [0,290,561,560] },
+};
+export const loadPosterPhotos = async () => Object.fromEntries(await Promise.all(Object.entries(posterPhotos).map(async ([name,{file}]) =>
+  [name, await loadImage(await readFile(new URL("../outputs/obrii/three/source/"+file,import.meta.url)))])));
+
+// Fit the crop to the art height; a narrower photo sits on black with soft edges.
+function printPhoto(c,photo,[sx,sy,sw,sh],end) {
+  const s=end/sh, w=Math.min(332,sw*s), cw=w/s, x=(332-w)/2;
+  c.fillStyle="#000";c.fillRect(0,0,332,end);
+  c.drawImage(photo,sx+(sw-cw)/2,sy,cw,sh,x,0,w,end);
+  if (x>0) for (const [from,to] of [[x,x+14],[x+w,x+w-14]]) {
+    const g=c.createLinearGradient(from,0,to,0);
+    g.addColorStop(0,"#000");g.addColorStop(1,"#0000");
+    c.fillStyle=g;c.fillRect(Math.min(from,to),0,14,end);
+  }
+}
+
+export function printPoster(c,i,photos={}) {
   const [name, title, subtitle,tint,h] = editions[i];
   const { rect, text, line, path, dot, fade } = printer(c);
   rect(0,0,332,h,"#0c161b");
@@ -168,6 +191,8 @@ function printPoster(c,i) {
       for(let x=0;x<330;x+=7)rect(x,238,4+3*sin(x*.058),2,"#dbdabc");
     }
   }
+  // Drawn after the illustration, so the noise sequence of later plates holds.
+  if (photos[name]) printPhoto(c,photos[name],posterPhotos[name].crop,end);
   c.restore();
   rect(0,0,332,44,"#0e171ada");
   drawInsignia(c,15,11,32,chalk,accent,Path2D);
@@ -178,11 +203,25 @@ function printPoster(c,i) {
 }
 
 export const volumes = [
-  ["dune","#9c3b27"], ["atomic","#f5e9cd"], ["journey","#203f4e"],
+  ["dune","#9c3b27"], ["atomic","#f5e9cd"], ["journey","#dbd8d5"],
   ["javascript","#e6b742"], ["shader","#263348"],
 ];
 
-function printBook(c,id) {
+// Vivat, ISBN 9786177646128. Map just the front board of the photographed
+// hardback to the atlas. Its vertical span shrinks towards the right edge.
+function printJourney(c, cover) {
+  const columns = 384; // plates are drawn at twice the atlas resolution
+  const left = 1800, right = 1654;
+  c.imageSmoothingQuality = "high";
+  for (let i = 0; i < columns; i++) {
+    const u = (i + .5) / columns;
+    const t = u * left / (right + u * (left - right));
+    const x = 94 + t * 1177;
+    c.drawImage(cover, x - 1.5, 34 + 85*t, 3, left + (right-left)*t, i/2, 0, .5, 282);
+  }
+}
+
+function printBook(c,id,cover) {
   const { rect, text, line, path, dot, fade }=printer(c);
   rect(0,0,192,282,volumes[id][1]);
   if (id===0) {
@@ -200,18 +239,10 @@ function printBook(c,id) {
     rect(20,217,154,2,"#b7843e");
     text("ДЖЕЙМС КЛІР",99,246,24,dark,"center",150);
   } else if (id===2) {
-    dot(102,143,62,gold);
-    for(let s=0;s<10;s++){
-      const x=18+random()*160,y=84+random()*45;
-      line([[x-7,y-5],[x,y],[x+6,y-6]],dark,2);
-    }
-    path("M0 206L50 147L78 182L141 125L192 200V282H0Z",dark);
-    path("M95 185l6 -36l10 -4l5 31l5 15Z",dark);
-    dot(106,144,6,dark);
-    text("КАРЛОС",100,23,28,chalk,"center",160);
-    text("КАСТАНЕДА",100,55,35,chalk,"center",166);
-    text("ПОДОРОЖ ДО",101,230,24,gold,"center",156);
-    text("ІКСТЛАНУ",101,256,27,gold,"center",156);
+    // Keep the noise sequence for the other plates stable.
+    for (let i=0; i<20; i++) random();
+    printJourney(c,cover);
+    return;
   } else if (id===3) {
     text("JAVASCRIPT",20,36,33,dark,"left",155);
     text("АЛГОРИТМИ",20,66,23,dark);
@@ -277,8 +308,10 @@ export async function collection(portraits) {
     }
     tiles[key]=[x,y,w,h];
   };
-  editions.forEach(([name,,,,height],i)=>put(name,6+i*340,5,332,height,ctx=>printPoster(ctx,i)));
-  volumes.forEach(([name],i)=>put(name,6+i*201,475,192,282,ctx=>printBook(ctx,i)));
+  const photos=await loadPosterPhotos();
+  editions.forEach(([name,,,,height],i)=>put(name,6+i*340,5,332,height,ctx=>printPoster(ctx,i,photos)));
+  const cover = await loadImage(await readFile(new URL("../outputs/obrii/three/source/ikstlan.jpg",import.meta.url)));
+  volumes.forEach(([name],i)=>put(name,6+i*201,475,192,282,ctx=>printBook(ctx,i,cover)));
   put("draft",1014,475,492,318,draft);
   // The right portrait has extra ceiling above the family. Anchor its
   // 3:4 window to the bottom of the source and keep both faces in frame.

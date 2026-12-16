@@ -21,6 +21,31 @@ service cloud.firestore {
         && request.auth.token.email == 'constainabrams@gmail.com';
     }
 
+    match /pik-memory/{uid} {
+      function counts(data) {
+        return data.keys().hasOnly(['readerSolo', 'readerHint', 'portalSolo', 'portalHint',
+            'creatorTalks', 'pikTalks', 'personality'])
+          && data.get('personality', 'balanced') in ['balanced','caring','reserved']
+          && data.get('creatorTalks', 0) is int && data.get('creatorTalks', 0) >= 0
+          && data.get('pikTalks', 0) is int && data.get('pikTalks', 0) >= 0
+          && data.readerSolo is int && data.readerSolo >= 0
+          && data.readerHint is int && data.readerHint >= 0
+          && data.portalSolo is int && data.portalSolo >= 0
+          && data.portalHint is int && data.portalHint >= 0;
+      }
+      function total(data) {
+        return data.readerSolo + data.readerHint + data.portalSolo + data.portalHint
+          + data.get('creatorTalks', 0) + data.get('pikTalks', 0);
+      }
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && counts(request.resource.data) && total(request.resource.data) <= 1;
+      allow update: if isOwner(uid) && counts(request.resource.data)
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['personality'])
+          || (request.resource.data.diff(resource.data).affectedKeys().size() == 1
+            && total(request.resource.data) == total(resource.data) + 1));
+      allow delete: if isOwner(uid);
+    }
+
     match /cubicWorlds/{uid} {
       match /scatters/{scatterId} {
         // читання — лише власнику

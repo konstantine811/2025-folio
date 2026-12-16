@@ -1,5 +1,7 @@
+import type { PikLearning } from "./pik-learning";
+import type { PikBrain } from "./pik-brain";
 import { MathUtils, Vector3, type Camera } from "three";
-import { destinations, type Area, type CompanionTrail, type Expedition } from "./expedition";
+import { destinations, type Area, type CompanionTrail, type Expedition } from "../ship/expedition";
 import { pikRemarks } from "./pik-remarks";
 
 // Clip stems and subtitles stay paired.
@@ -26,8 +28,8 @@ export const pikLines = {
 export const pikText: Record<PikCue, string> = { ...pikLines, ...pikRemarks };
 export type PikCue = keyof typeof pikLines | keyof typeof pikRemarks;
 export const pikTopics = [
-  { title: "Про Костянтина", stories: ["creator", "fields"] },
-  { title: "Про Піка", stories: ["guide", "radio"] },
+  { title: "Про Костянтина", memory: "creatorTalks", stories: ["creator", "fields"] },
+  { title: "Про Піка", memory: "pikTalks", stories: ["guide", "radio"] },
 ] as const;
 export type PikStory = typeof pikTopics[number]["stories"][number];
 
@@ -54,16 +56,20 @@ export class PikLink {
   readonly position = new Vector3();
   readonly head = new Vector3();
   motion?: CompanionTrail;
+  brain?: PikBrain;
+  learning?: PikLearning;
   neckYaw = 0;
   neckPitch = 0;
   readonly bubble = { current: null as HTMLDivElement | null };
   cue?: PikCue;
   level = 0;
   speaking = false;
+  choosingTopic = false;
   private side = 1;
   private width = 0;
   private height = 0;
   private menu?: { left: number; top: number };
+  private banners = { bottom: 0, checked: 0 };
   private readonly screen = new Vector3();
 
   project(camera: Camera, width: number, height: number) {
@@ -89,7 +95,17 @@ export class PikLink {
     }
     const x = (1 + p.x) * width / 2, y = (1 - p.y) * height / 2;
     const w = this.width, h = this.height;
-    const top = height <= 490 ? 50 : 72;
+    // Clear of the alarm banner and the PA subtitle when they show (checked a few times a second).
+    const now = Date.now();
+    if (now - this.banners.checked > 250) {
+      this.banners.checked = now;
+      const deck = el.offsetParent?.getBoundingClientRect();
+      this.banners.bottom = 0;
+      if (deck) for (const banner of el.ownerDocument.querySelectorAll(".obrii-alarm, .obrii-pa")) {
+        this.banners.bottom = Math.max(this.banners.bottom, banner.getBoundingClientRect().bottom - deck.top + 8);
+      }
+    }
+    const top = Math.max(height <= 490 ? 50 : 72, this.banners.bottom);
     const reserve = this.cue === "choose" ? Math.min(310, height * .65) : Math.min(175, height * .34);
     if (Math.abs(p.x) > .14) this.side = Math.sign(p.x);
     // Leave the centre line of sight clear when PIK follows behind the pilot.

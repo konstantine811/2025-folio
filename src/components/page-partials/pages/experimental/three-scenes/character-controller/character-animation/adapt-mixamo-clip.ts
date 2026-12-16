@@ -4,6 +4,16 @@ function boneKey(name: string) {
   return name.replace(/^mixamorig[:_]?/i, "").toLowerCase();
 }
 
+// Preserve the asset's own axis conversion (e.g. a Z-up Armature), but never
+// bake the controller's current heading into a clip loaded during play.
+function parentRotation(bone: Object3D, asset: Object3D) {
+  const rotation = new Quaternion();
+  for (let node = bone.parent; node && node !== asset.parent; node = node.parent) {
+    rotation.premultiply(node.quaternion);
+  }
+  return rotation.normalize();
+}
+
 type MixamoAnimationSource = Object3D & { animations: AnimationClip[] };
 
 export type AdaptMixamoClipOptions = {
@@ -48,10 +58,8 @@ export function adaptMixamoClip({ source, target, name, clipName, translationSca
   if (!sourceHips || !targetHips) throw new Error(`Mixamo: "${name}" requires Hips on both skeletons`);
 
   const sourceHipsHeight = sourceHips.position.y;
-  target.updateMatrixWorld(true);
-  source.updateMatrixWorld(true);
-  const targetParent = targetHips.parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion();
-  const sourceParent = sourceHips.parent?.getWorldQuaternion(new Quaternion()) ?? new Quaternion();
+  const targetParent = parentRotation(targetHips, target);
+  const sourceParent = parentRotation(sourceHips, source);
   const correction = targetParent.invert().multiply(sourceParent);
   const result = clip.clone();
   result.name = name;

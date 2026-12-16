@@ -1,4 +1,4 @@
-import { accentLinear } from "./palette";
+import { accentLinear } from "../deck/palette";
 import { BufferGeometry, Float32BufferAttribute, ShaderMaterial, Vector3 } from "three";
 
 export const PAD_RADIUS = .52;

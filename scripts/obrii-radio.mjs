@@ -2,7 +2,7 @@
 // meter, tuning cursor and pilot lamps are driven by the receiver shader.
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
-import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/insignia.ts";
+import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/insignia.ts";
 const { createCanvas, Path2D } = createRequire(import.meta.url)("@napi-rs/canvas");
 const canvas = createCanvas(1024, 640), c = canvas.getContext("2d");
 const dark = "#101616", cream = "#e9e3d1", teal = "#324a46", amber = "#ecad51";

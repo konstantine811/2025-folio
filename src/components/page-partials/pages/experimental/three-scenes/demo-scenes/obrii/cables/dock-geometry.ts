@@ -1,5 +1,5 @@
 import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Quaternion, TubeGeometry, Vector3 } from "three";
-import { dockPorts, dockRing } from "./deck-layout";
+import { dockPorts, dockRing } from "../deck/deck-layout";
 
 // Material swatches for turned parts. The fourth component controls the
 // reflection strength. Negative values identify the diffusers and markings.

@@ -1,9 +1,9 @@
-import { accentSRGB } from "./palette";
+import { accentSRGB } from "../deck/palette";
 import {
   AdditiveBlending, BufferGeometry, DoubleSide, Group, InterleavedBuffer, InterleavedBufferAttribute,
   LineSegments, Mesh, Points, ShaderMaterial,
 } from "three";
-import type { ProjectionKind } from "./portfolio-route";
+import type { ProjectionKind } from "../tour/portfolio-route";
 
 type Position = [number, number, number];
 type Plot = (t: number) => Position;

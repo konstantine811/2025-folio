@@ -1,10 +1,10 @@
 import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { InstancedMesh, MathUtils, Object3D, Vector3 } from "three";
-import { deckHeight, SEAT } from "./journey";
+import { deckHeight, SEAT } from "../tour/journey";
 import { contactMap } from "./contact-map";
 import { radioDesk, receiverMount, workstations } from "./deck-layout";
-import type { Crossing } from "./crossing";
+import type { Crossing } from "../portal/crossing";
 
 // Keep static worktop contacts in the same draw as the four moving stamps.
 const [rx,,rz] = receiverMount.origin;

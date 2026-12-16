@@ -62,7 +62,10 @@ function mountController(world, body, options) {
       createJumpImpulse: force => ({ x:0,y:force*7.5,z:0 }),
       createFallForce: () => ({ x:0,y:0.07848,z:0 }),
     },
-    '@/components/page-partials/pages/experimental/three-scenes/character-controller/physics-world/usePlayerPositionStore': { usePlayerPositionStore: selector => selector({setPosition() {}}) },
+    '@/components/page-partials/pages/experimental/three-scenes/character-controller/physics-world/usePlayerPositionStore': {
+      usePlayerPositionStore: selector => selector({setPosition() {}}),
+      playerIntent: { x: 0, z: 0 },
+    },
   };
   const exports = {};
   vm.runInNewContext(compiled, { exports, require: name => { assert(name in modules, name); return modules[name]; } });

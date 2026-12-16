@@ -1,6 +1,7 @@
-import { BufferAttribute, BufferGeometry, LinearFilter, SRGBColorSpace, type Mesh, type MeshBasicMaterial, type Group, type Texture, type Vector4 } from "three";
+import { BufferAttribute, BufferGeometry, LinearFilter, SRGBColorSpace, type Mesh, type MeshBasicMaterial, type Group, type Texture, Vector4 } from "three";
 import { lightRange } from "./deck-light";
-import type { Album } from "./keepsakes";
+import { oldDeskLamp } from "./deck-layout";
+import type { Album } from "../tour/keepsakes";
 
 // deck.glb uses the same 2048×1024 atlas on every unit. Classify its UV
 // islands once per vertex. All lamps in a room still draw in one call.
@@ -102,6 +103,23 @@ const discharge = /* glsl */ `
     float weight = max(0., 1. - dot(delta, delta) * .56);
     return vec3(.22,.48,.65) * portalLight * weight * weight;
   }
+  // The pilot's flashlight: a cone from the lens, on surfaces facing it.
+  // The deck has no normals; the screen-space one faces the camera, which
+  // stands behind the pilot, on the lit side.
+  uniform vec4 torchPos;
+  uniform vec4 torchDir;
+  vec3 torchLight() {
+    if (torchPos.w <= 0.) return vec3(0.);
+    vec3 d = vDeck - torchPos.xyz;
+    float r2 = max(dot(d,d), 1e-4);
+    vec3 l = d * inversesqrt(r2);
+    float cone = smoothstep(torchDir.w, mix(torchDir.w, 1., .55), dot(l, torchDir.xyz));
+    if (cone <= 0.) return vec3(0.);
+    vec3 n = normalize(cross(dFdx(vDeck), dFdy(vDeck)));
+    float facing = max(0., dot(n, -l));
+    float reach = max(0., 1. - r2 / 196.);
+    return vec3(1.,.94,.82) * torchPos.w * cone * facing * reach*reach / (.35+r2);
+  }
   vec3 arcLight() {
     if (arc.w <= 0. || abs(vDeck.x) > 2.32) return vec3(0.);
     vec3 d = arc.xyz - vDeck;
@@ -111,31 +129,52 @@ const discharge = /* glsl */ `
   }
 `;
 
+/** The flashlight's beam on the deck (world = deck units): lens + strength, direction + cos of the cone edge. */
+export const torchBeam = { position: new Vector4(), direction: new Vector4() };
+
 function wireLight(material: MeshBasicMaterial, arc: Vector4, portalLight: { value: number }, prints = false) {
   // The two programs share one uniform. Preserve the artwork's vertex
   // pigments, but use the raw deck texel before vertex shading on the hull.
   const compile = material.onBeforeCompile;
-  material.customProgramCacheKey = () => prints ? "obrii-passage-art" : "obrii-deck";
+  material.customProgramCacheKey = () => prints ? "obrii-prints" : "obrii-deck";
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
     shader.uniforms.arc = { value: arc };
     shader.uniforms.portalLight = portalLight;
+    shader.uniforms.torchPos = { value: torchBeam.position };
+    shader.uniforms.torchDir = { value: torchBeam.direction };
     shader.vertexShader = "varying vec3 vDeck;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>", "#include <begin_vertex>\n vDeck = position;");
     shader.fragmentShader = discharge + shader.fragmentShader
       .replace("#include <color_fragment>", prints ? "#include <color_fragment>" :
-        "vec3 reflectedArc = diffuseColor.rgb * (arcLight() + spill());\n #include <color_fragment>")
+        "vec3 reflectedArc = diffuseColor.rgb * (arcLight() + spill() + torchLight());\n #include <color_fragment>")
       .replace("#include <opaque_fragment>", (prints ?
-        "if (vDeck.z >= 0. && vDeck.z < 12.57) outgoingLight *= vec3(.009,.012,.015) + arcLight();" :
+        `// Match inPassage in the artwork bake. Other rooms already have vertex lighting.
+        bool passage = vDeck.z >= 0. && vDeck.z < 12.57 && (abs(vDeck.x) < 2.35 || vDeck.z > 10.45);
+        vec3 ambientPrint = passage ? vec3(.009,.012,.015) + arcLight() : vec3(1.);
+        outgoingLight *= ambientPrint + torchLight();` :
         "outgoingLight += reflectedArc;") + "\n #include <opaque_fragment>");
   };
+}
+
+// Index offsets of the faces lying wholly inside a box (world = mesh space on the deck).
+function facesIn(mesh: Mesh<BufferGeometry>, { min, max }: { readonly min: readonly number[]; readonly max: readonly number[] }) {
+  const position = mesh.geometry.getAttribute("position"), index = mesh.geometry.index!;
+  const inside = (v: number) => [position.getX(v), position.getY(v), position.getZ(v)].every((c, k) => c >= min[k] && c <= max[k]);
+  const found: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    if (inside(index.getX(i)) && inside(index.getX(i + 1)) && inside(index.getX(i + 2))) found.push(i);
+  }
+  return found;
 }
 
 // The artwork bake records the triangles of the old labels and keyboard
 // decals. Drop them on the room clone before constructing Rapier meshes.
 // Keep the original interleaved positions and light bake in the GLTF cache.
 export function fitCollection(deck: Group, collection: Group) {
-  const cuts: Record<string, number[]> = collection.userData.replaced;
+  const cuts: Record<string, number[]> = { ...collection.userData.replaced };
+  cuts.Berth = [...new Set([...(cuts.Berth ?? []), ...facesIn(deck.getObjectByName("Berth") as Mesh<BufferGeometry>, oldDeskLamp)])]
+    .sort((a, b) => a - b);
   const changed = Object.entries(cuts).map(([name, offsets]) => {
     const mesh = deck.getObjectByName(name) as Mesh<BufferGeometry>;
     // Only connectivity changes. Reuse the static vertex data for the room.
@@ -174,10 +213,13 @@ export function deckActivity(deck: Group, lightMap: Texture, art: Group, arc: Ve
   lightMap.generateMipmaps = false;
   lightMap.minFilter = LinearFilter;
   const time = { value: 0 };
-  const passage = art.getObjectByName("Prints_Passage") as Mesh<BufferGeometry, MeshBasicMaterial>;
-  passage.material = passage.material.clone();
   const portalLight = { value: 0 };
-  wireLight(passage.material, arc, portalLight, true);
+  // All six rooms share the letterpress atlas. Only change the scene clone.
+  const prints = (art.getObjectByName("Prints_Passage") as Mesh<BufferGeometry, MeshBasicMaterial>).material.clone();
+  wireLight(prints, arc, portalLight, true);
+  for (const object of art.children) {
+    if (object.name.startsWith("Prints_")) (object as Mesh).material = prints;
+  }
   const atlas = new Map<MeshBasicMaterial, MeshBasicMaterial>();
   for (const object of deck.children) {
     const mesh = object as Mesh<BufferGeometry, MeshBasicMaterial>;
@@ -203,9 +245,9 @@ export function deckActivity(deck: Group, lightMap: Texture, art: Group, arc: Ve
     mesh.material = material;
   }
   // The ship's power and alarm scale the baked light on every room surface.
-  const materials = [...atlas.values(), passage.material];
+  const materials = [...atlas.values(), prints];
   return { time, portalLight, materials, dispose: () => {
-    passage.material.dispose();
+    prints.dispose();
     atlas.forEach(material => material.dispose());
   } };
 }

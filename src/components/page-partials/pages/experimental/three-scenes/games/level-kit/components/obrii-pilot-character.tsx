@@ -3,12 +3,14 @@ import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Color, Group, MeshStandardMaterial, Vector3, type Mesh, type Object3D } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { PackTurns } from "../../../character-controller/character-animation/pack-turns";
+import type { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { useLocomotionAnimationDriver } from "../../../character-controller/character-animation/useLocomotionAnimationDriver";
 import type { CharacterControllerState } from "../../../character-controller/store/character-controller-store";
 import { HelmetCableRopes } from "../../../demo-scenes/sci-fi/character/cables/helmet-cable-ropes";
 import { SciFiCharacterAnimations, sciFiCharacterConfig } from "../../../demo-scenes/sci-fi/character/sci-fi.config";
 import { useStableWalkAnimations } from "../../../demo-scenes/sci-fi/character/useStableWalkAnimations";
-import { CABLE_RADIUS } from "../../../demo-scenes/obrii/cable-colliders";
+import { CABLE_RADIUS } from "../../../demo-scenes/obrii/cables/cable-colliders";
 import { obriiPilotRig } from "./obrii-pilot-rig";
 
 /**
@@ -28,9 +30,11 @@ export type ObriiPilotRig = { head: Object3D; hips: Object3D; sockets: Vector3[]
 
 /** The model, inside the controller's moving body. Hands its rig to `onRig`
  *  so the cables can be simulated in world space outside that body. */
-export function ObriiPilotCharacter({ controllerState, onRig }: {
+export function ObriiPilotCharacter({ controllerState, onRig, turnDriver }: {
   controllerState: CharacterControllerState;
   onRig: (rig: ObriiPilotRig | null) => void;
+  /** turning to the camera on the spot steps the feet round (pack turn clips) */
+  turnDriver?: TurnInPlaceDriver;
 }) {
   const source = useGLTF(MODEL);
   const model = useMemo(() => {
@@ -122,6 +126,10 @@ export function ObriiPilotCharacter({ controllerState, onRig }: {
     // Same as the deck: the controller owns the yaw, the rig needs no flip.
     <group ref={root} userData={{ camExcludeCollision: true }}>
       <primitive object={model} dispose={null} />
+      {turnDriver && (
+        <PackTurns driver={turnDriver} mixer={mixer} target={model} idle={actions.Idle ?? null}
+          isMoving={controllerState.isMoving} isGrounded={controllerState.isGrounded} />
+      )}
     </group>
   );
 }

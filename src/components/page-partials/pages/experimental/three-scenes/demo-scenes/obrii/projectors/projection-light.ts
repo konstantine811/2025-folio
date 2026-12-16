@@ -1,4 +1,4 @@
-import { accentSRGB } from "./palette";
+import { accentSRGB } from "../deck/palette";
 import { DoubleSide, ShaderMaterial } from "three";
 
 // The aperture and a soft field behind the plotted lines. The translucent

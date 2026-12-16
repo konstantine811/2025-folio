@@ -3,7 +3,7 @@ import {
   type Camera, type Material, type Object3D, type Scene, type WebGLRenderer,
 } from "three";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
-import { portal } from "./deck-layout";
+import { portal } from "../deck/deck-layout";
 
 // A single moving boundary for the mesh fragments and the point emitters.
 // World space also catches the detached tubes and the visor's own shader.

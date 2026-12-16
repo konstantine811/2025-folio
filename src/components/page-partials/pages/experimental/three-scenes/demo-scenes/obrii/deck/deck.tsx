@@ -3,28 +3,29 @@ import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier"
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { Mesh, TextureLoader, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { starterHubCollision } from "../../games/starter-hub/starter-hub-collision";
-import { usePlayerPositionStore } from "../../character-controller/physics-world/usePlayerPositionStore";
-import { chapters } from "./portfolio-route";
-import { Projectors } from "./projectors";
+import { starterHubCollision } from "../../../games/starter-hub/starter-hub-collision";
+import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import { chapters } from "../tour/portfolio-route";
+import { Projectors } from "../projectors/projectors";
 import { Ventilation } from "./ventilation";
 import { deckBarriers } from "./glazing";
 import { sillGroups } from "./deck-camera";
-import { CableSparks } from "./cable-sparks";
-import { Receiver } from "./receiver";
-import { PortalConsole } from "./portal-console";
+import { CableSparks } from "../cables/cable-sparks";
+import { Receiver } from "../ship/receiver";
+import { PortalConsole } from "../portal/portal-console";
 import { DeckAtmosphere } from "./deck-atmosphere";
 import { DeckLife } from "./deck-life";
 import { DeckDetails } from "./deck-details";
-import { ShipPower } from "./ship-power";
-import { ShipExtras } from "./ship-extras";
+import { ShipPower } from "../ship/ship-power";
+import { ShipExtras } from "../ship/ship-extras";
 import { deckActivity, fitCollection } from "./equipment";
-import { cycleRack, dockSupports, receiverMount } from "./deck-layout";
-import type { DeckCableWorld } from "./cable-colliders";
-import { reader } from "./expedition";
-import { Companion } from "./companion";
-import { ShipSystems, Terminal, type Systems } from "./ship-systems";
-import { type Journey, type Station, placeStations, pose, SEAT } from "./journey";
+import { cycleRack, deskLamp, dockSupports, receiverMount } from "./deck-layout";
+import { DeskLamp } from "./desk-lamp";
+import type { DeckCableWorld } from "../cables/cable-colliders";
+import { reader } from "../ship/expedition";
+import { Companion } from "../pik/companion";
+import { ShipSystems, Terminal, type Systems } from "../ship/ship-systems";
+import { type Journey, type Station, placeStations, pose, SEAT } from "../tour/journey";
 
 const folder = "/3d-models/obrii/";
 const decor = new Set(["Hull", "CrewDetails", "Planters"]);
@@ -89,13 +90,14 @@ export function Deck({
       <DeckAtmosphere />
       <DeckLife deck={deck} actor={actor} inspecting={inspecting} trip={trip} />
       <DeckDetails deck={deck} actor={actor} trip={trip} playing={playing} />
-      <ShipPower deck={deck} materials={activity.materials} trip={trip} playing={playing} />
+      <ShipPower materials={activity.materials} trip={trip} playing={playing} />
       <ShipExtras actor={actor} playing={playing} trip={trip} />
+      <DeskLamp />
       <Receiver trip={trip} />
       <PortalConsole motion={systems.terminal} route={systems.expedition.preview ?? systems.expedition.portal} trip={trip} />
       <Terminal door={systems.expedition.door} />
       <Companion key={playing ? "play" : "intro"} player={actor} link={systems.link} cableWorld={cableWorld}
-        online={systems.expedition.online} hatchClosed={systems.expedition.door !== "open"} />
+        expedition={systems.expedition} />
       {playing && <>
         <ShipSystems deck={deck} systems={systems} light={activity.portalLight} />
         <CableSparks trip={trip} ear={ear} />
@@ -134,6 +136,7 @@ function DeckColliders({ meshes }: { meshes: Mesh[] }) {
       ))}
       <CuboidCollider args={receiverMount.half} position={receiverMount.position} collisionGroups={starterHubCollision.world} />
       <CuboidCollider args={cycleRack.half} position={cycleRack.position} collisionGroups={starterHubCollision.world} />
+      <CuboidCollider args={deskLamp.half} position={[deskLamp.position[0], deskLamp.position[1] + deskLamp.half[1], deskLamp.position[2]]} collisionGroups={starterHubCollision.world} />
       <CuboidCollider args={reader.half} position={[reader.x,reader.y,reader.z]} collisionGroups={starterHubCollision.world} />
       {deckBarriers.map(({ half, position, quaternion }) => (
         <CuboidCollider key={position.join(",")} args={half} position={position}

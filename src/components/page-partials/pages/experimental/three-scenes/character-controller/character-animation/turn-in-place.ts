@@ -37,8 +37,12 @@ const qT = new Quaternion();
 const qYaw = new Quaternion();
 const qAxis = new Quaternion();
 
-function boneKey(name: string) {
-  return name.replace(/^mixamorig[:_]?/i, "").toLowerCase();
+function findBone(root: Object3D, key: string) {
+  let bone: Object3D | undefined;
+  root.traverse((node) => {
+    if (!bone && node.name.replace(/^mixamorig[:_]?/i, "").toLowerCase() === key) bone = node;
+  });
+  return bone;
 }
 
 /**
@@ -47,14 +51,17 @@ function boneKey(name: string) {
  * @param idle    the character's idle clip: the turn starts at its hips height
  */
 export function createTurnClip(source: Object3D & { animations: AnimationClip[] }, target: Object3D, name: string, idle?: AnimationClip): TurnClip {
-  const clip = adaptMixamoClip({ source, target, name, skipMissingBones: true });
-
-  let hips: Object3D | undefined;
-  target.traverse((o) => {
-    if (!hips && boneKey(o.name) === "hips") hips = o;
-  });
+  const hips = findBone(target, "hips");
   if (!hips?.parent) throw new Error(`turn clip "${name}": target has no Hips`);
   const hipsName = hips.name;
+
+  // A knee's local offset is the thigh length in skeleton units. Unlike the
+  // animated hips height it stays constant even when the pack loads mid-step.
+  // The pack and sample hub use cm, while the Obrii pilot uses metres.
+  const from = findBone(source, "leftleg")?.position.length();
+  const to = findBone(target, "leftleg")?.position.length();
+  const translationScale = from && to ? to / from : 1;
+  const clip = adaptMixamoClip({ source, target, name, translationScale, skipMissingBones: true });
 
   // P: hips-parent orientation in character space (e.g. a Z-up Armature)
   target.updateMatrixWorld(true);

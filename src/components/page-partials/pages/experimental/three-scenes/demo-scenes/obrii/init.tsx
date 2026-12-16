@@ -1,45 +1,39 @@
-import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { usePikMemory } from "./pik/use-pik-memory";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { useProgress } from "@react-three/drei";
-import { Physics } from "@react-three/rapier";
 import { Leva } from "leva";
-import { MathUtils, Vector3, Vector4, type Camera } from "three";
+import { MathUtils, Vector3, Vector4 } from "three";
 import { Mouse, Play, RotateCcw, ChevronDown, ScanFace, X, MoveHorizontal } from "lucide-react";
 import MainWrapperOffset from "@/components/ui-abc/main-wrapper-offset";
 import InitKeyboardController from "@/components/common/game-controller/init-keyboard";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
-import { getDprCap, isMobileDevice } from "@/utils/device-capabilities";
+import { isMobileDevice } from "@/utils/device-capabilities";
 import { LabsBackButtonInline } from "../../../labs-back-button";
-import { SceneLoadingOverlay, SceneReadyReporter } from "../scene-loading";
-import { sciFiLoadingFadeMs } from "../sci-fi/sci-fi-intro.config";
-import { deckTheme, ice } from "./palette";
-import { beacon, horizon } from "./insignia";
-import { DeckButton } from "./deck-button";
-import { Deck } from "./deck";
-import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, type Nearby } from "./expedition";
-import { Crossing } from "./crossing";
-import { PortalTravel } from "./portal-travel";
-import { ConsoleMotion } from "./console-motion";
-import { GuideHud } from "./guide-hud";
-import { PikLink } from "./pik-dialogue";
-import type { Systems } from "./ship-systems";
-import { SoundButton, SoundChoice } from "./sound-controls";
-import { useDeckSound } from "./use-deck-sound";
-import { EarthWindow } from "./earth-window";
-import { Pilot } from "./pilot";
-import { bindPlayPointer, capturePointer, releasePointer, type LookMode } from "./play-pointer";
-import type { Inspection } from "./portrait-camera";
-import {
-  CAMERA_DISTANCE, CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR, LIFT, MAX_LEAD, SEAT, TOTAL, TOUCH_PX_PER_METRE, WHEEL_PX_PER_METRE,
-  captionAnchor, introFrame, projectionAmount, tourStage, scrollBy, stopAt, type Journey, type Station,
-} from "./journey";
-import { PAD_HEIGHT } from "./projector-base";
-import { createDeckCableWorld } from "./cable-colliders";
-import { chapters, chapterTitle } from "./portfolio-route";
-import { PortfolioCaption, PortfolioDetail, PortfolioIntro, type PortfolioPanel } from "./portfolio";
-import { resetShipLife, useShipLife } from "./ship-life";
+import { deckTheme, ice } from "./deck/palette";
+import { beacon, horizon } from "./deck/insignia";
+import { DeckButton } from "./hud/deck-button";
+import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, type Nearby } from "./ship/expedition";
+import { Crossing } from "./portal/crossing";
+import { PortalTravel } from "./portal/portal-travel";
+import { ConsoleMotion } from "./pilot/console-motion";
+import { GuideHud } from "./hud/guide-hud";
+import { PikLink } from "./pik/pik-dialogue";
+import { SoundButton, SoundChoice } from "./audio/sound-controls";
+import { useDeckSound } from "./audio/use-deck-sound";
+import type { HelmetStyle } from "./pilot/prism-helmet";
+import { PikDebug } from "./hud/pik-debug";
+import { PlayMenu } from "./hud/play-menu";
+import { useGameMenu } from "../../character-controller/hud/use-game-menu";
+import { bindPlayPointer, capturePointer, releasePointer, type LookMode } from "./hud/play-pointer";
+import type { Inspection } from "./tour/portrait-camera";
+import { LIFT, MAX_LEAD, TOTAL, TOUCH_PX_PER_METRE, WHEEL_PX_PER_METRE, captionAnchor, introFrame, projectionAmount, tourStage, scrollBy, stopAt, type Journey, type Station } from "./tour/journey";
+import { PAD_HEIGHT } from "./projectors/projector-base";
+import { chapters, chapterTitle } from "./tour/portfolio-route";
+import { PortfolioCaption, PortfolioDetail, PortfolioIntro, type PortfolioPanel } from "./tour/portfolio";
+import { resetShipLife, useShipLife } from "./ship/ship-life";
 import "./obrii.css";
+import { DeckLoading, SceneError } from "./hud/deck-loading";
+import { Flight, type UpdateTour } from "./flight";
 
 const hudColors = {
   "--ob-accent": deckTheme.primary,
@@ -48,105 +42,14 @@ const hudColors = {
   "--ob-label": deckTheme.foreground,
 } as CSSProperties;
 
-function DeckLoading({ mounted, onDone }: { mounted: boolean; onDone: () => void }) {
-  const [progress, setProgress] = useState(0);
-  useEffect(() => {
-    if (mounted) {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      // Let the line reach 100% before the scene fades in, even on a cache hit.
-      const id = window.setTimeout(onDone, reduced ? 0 : 300 + sciFiLoadingFadeMs);
-      return () => window.clearTimeout(id);
-    }
-    // Three loads nested files in waves. Keep the line moving forward and
-    // reserve the last part for Suspense, physics and the first canvas frames.
-    const update = ({ progress, active }: { progress: number; active: boolean }) => {
-      if (active && Number.isFinite(progress)) {
-        setProgress(current => Math.max(current, Math.floor(progress * .95)));
-      }
-    };
-    update(useProgress.getState());
-    return useProgress.subscribe(update);
-  }, [mounted, onDone]);
-
-  return (
-    <div className="obrii-loading" data-mounted={mounted} style={{ animationDuration: `${sciFiLoadingFadeMs}ms` }}>
-      <SceneLoadingOverlay label="Завантаження" progress={mounted ? 100 : progress} />
-    </div>
-  );
-}
-
-class SceneError extends Component<{children: ReactNode}, {failed: boolean}> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed ? (
-      <div className="obrii-message" role="alert">
-        Не вдалося завантажити корабель.
-        <DeckButton onClick={() => window.location.reload()}>Спробувати знову</DeckButton>
-      </div>
-    ) : this.props.children;
-  }
-}
-
-type UpdateTour = (value: number, camera?: Camera, width?: number, height?: number) => void;
-
-function Progress({ trip, update }: { trip: Journey; update: UpdateTour }) {
-  const previous = useRef({ value: -1, width: 0, height: 0 });
-  useFrame(({ camera, size: { width, height } }) => {
-    const last = previous.current;
-    if (last.value === trip.progress && last.width === width && last.height === height) return;
-    last.value = trip.progress;
-    last.width = width;
-    last.height = height;
-    update(trip.progress, camera, width, height);
-  });
-  return null;
-}
-
-function ProjectSpeech({ link }: { link: PikLink }) {
-  useFrame(({ camera, size }) => link.project(camera, size.width, size.height));
-  return null;
-}
-
-function Flight({ canvasRef, trip, playing, inspection, load, update, onReady, systems }: {
-  canvasRef: Ref<HTMLCanvasElement>;
-  systems: Systems;
-  onReady: () => void;
-  inspection?: Inspection;
-  trip: Journey; playing: boolean; load: (stations: Station[]) => void; update: UpdateTour;
-}) {
-  // The pilot solves the same obstacles the companion poses each frame.
-  const shut = systems.expedition.door !== "open";
-  const cableWorld = useMemo(() => createDeckCableWorld(shut), [shut]);
-  return (
-    <Canvas
-      ref={canvasRef}
-      style={{ position: "absolute", inset: 0 }}
-      flat dpr={[1, Math.min(1.5, getDprCap()[1])]}
-      camera={{ position: [0, 1.7, CAMERA_DISTANCE - SEAT], near: CAMERA_NEAR, far: CAMERA_FAR, fov: CAMERA_FOV }}
-      gl={{ antialias: !isMobileDevice, powerPreference: "high-performance" }}
-      fallback={<div className="obrii-message">Для перегляду потрібна підтримка WebGL 2.</div>}
-    >
-      <Suspense fallback={null}>
-        <EarthWindow inspecting={!!inspection} />
-        <Physics paused={!playing || !!systems.crossing} interpolate updatePriority={-.25} gravity={[0, -9.81, 0]} numSolverIterations={8}>
-          <Deck trip={trip} cableWorld={cableWorld} playing={playing} inspecting={!!inspection} onLoad={load} systems={systems} />
-          <Pilot trip={trip} playing={playing} inspection={inspection} cableWorld={cableWorld} systems={systems} />
-          <ProjectSpeech link={systems.link} />
-          {!inspection && !playing && <Progress trip={trip} update={update} />}
-        </Physics>
-        <SceneReadyReporter onReady={onReady} />
-      </Suspense>
-    </Canvas>
-  );
-}
-
 function Obrii() {
   const { t } = useTranslation();
   const [trip] = useState<Journey>(() => ({ target: 0, progress: 0, speed: 0, stations: [], arc: new Vector4(0,0,0,0) }));
   const [stations, setStations] = useState<Station[]>([]);
   const [playing, setPlaying] = useState(false);
+  const [aiDebug, setAiDebug] = useState(false);
   const [link] = useState(() => new PikLink());
+  const memory = usePikMemory(link, playing);
   const [expedition, setExpedition] = useState(initialExpedition);
   const [crossing, setCrossing] = useState<Crossing>();
   const enter = useCallback(() => {
@@ -204,10 +107,29 @@ function Obrii() {
   const opened = useCallback(() => setExpedition(prev =>
     prev.door === "opening" ? { ...prev, door: "open" } : prev), []);
   const [look, setLook] = useState<LookMode>("free");
+  const [menuOpen, setMenuOpen] = useGameMenu(playing && !atDesk && !crossing);
+  // keys held when the menu opened must not keep the pilot walking
+  useEffect(() => { if (menuOpen) useControlStore.getState().resetControls(); }, [menuOpen]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [detail, setDetail] = useState<PortfolioPanel>();
   const [stage, setStage] = useState(-1);
   const [inspection, setInspection] = useState<Inspection>();
+  const [helmetStyle, setHelmetStyle] = useState<HelmetStyle>(() => {
+    try {
+      return localStorage.getItem("obrii.helmet") === "classic" ? "classic" : "prism";
+    } catch {
+      return "prism";
+    }
+  });
+  function chooseHelmet(style: HelmetStyle) {
+    setHelmetStyle(style);
+    setInspection("helmet");
+    try {
+      localStorage.setItem("obrii.helmet", style);
+    } catch {
+      // The selection still works for this session without storage.
+    }
+  }
   const panel = useRef<HTMLDivElement>(null);
   const range = useRef<HTMLInputElement>(null);
   const touch = useRef(0);
@@ -261,9 +183,9 @@ function Obrii() {
   };
 
   const play = useCallback((pointerType?: string) => {
-    // Both Play buttons start at the window, even mid-scroll.
+    // Play starts where the tour is: seated, mid-hall or at the window.
     trip.audio?.respond("play");
-    seek(TOTAL);
+    seek(trip.progress);
     capturePointer(canvas.current, pointerType || (isMobileDevice ? "touch" : "mouse"));
     setPlaying(true);
   }, [seek, trip]);
@@ -296,6 +218,10 @@ function Obrii() {
     function key(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (playing) {
+        if (event.code === "F8" && !event.repeat) {
+          event.preventDefault();
+          setAiDebug(value => !value);
+        }
         if (event.code === "Escape") releasePointer(canvas.current);
         return;
       }
@@ -340,10 +266,11 @@ function Obrii() {
           touch.current = y;
         }}
       >
-        <Flight canvasRef={canvas} trip={trip} playing={playing} inspection={inspection} load={setStations} update={update} onReady={warm}
+        <Flight aiDebug={playing && aiDebug && !crossing && !menuOpen} helmetStyle={helmetStyle} canvasRef={canvas} trip={trip} playing={playing} inspection={inspection} load={setStations} update={update} onReady={warm}
           systems={{ expedition, link, onNearby: setNearby, opened, onRead, terminal, crossing, onEnter: enter }} />
         {crossing && <PortalTravel crossing={crossing} stay={() => setCrossing(undefined)} />}
-        {playing && !atDesk && !crossing && !still && <InitKeyboardController isIgnorePause />}
+        {playing && !atDesk && !crossing && !still && !menuOpen && <InitKeyboardController isIgnorePause />}
+        {playing && aiDebug && !crossing && !menuOpen && <PikDebug link={link} />}
         {playing && !crossing && <GuideHud trip={trip} link={link} nearby={nearby} state={expedition} update={setExpedition} onEnter={enter}
           canvas={canvas} onPortfolio={() => returnToPortfolio("chair")} />}
         <div className="obrii-top">
@@ -373,8 +300,9 @@ function Obrii() {
         {inspection && (
           <div className="obrii-inspection">
             <span><MoveHorizontal size={15} /> Потягніть, щоб оглянути</span>
-            <div role="group" aria-label="Огляд пілота">
-              <DeckButton aria-pressed={inspection === "helmet"} onClick={() => setInspection("helmet")}>У шоломі</DeckButton>
+            <div role="group" aria-label="Шолом пілота">
+              <DeckButton aria-pressed={inspection === "helmet" && helmetStyle === "prism"} onClick={() => chooseHelmet("prism")}>Призма</DeckButton>
+              <DeckButton aria-pressed={inspection === "helmet" && helmetStyle === "classic"} onClick={() => chooseHelmet("classic")}>Класика</DeckButton>
               <DeckButton aria-pressed={inspection === "face"} onClick={() => setInspection("face")}>Без шолома</DeckButton>
             </div>
           </div>
@@ -389,14 +317,7 @@ function Obrii() {
         {ready && (playing ? (
           <div className="obrii-play" hidden={atDesk || !!crossing}>
             <DeckButton onClick={() => returnToPortfolio("restart")} className="obrii-replay"><RotateCcw size={14} /> Спочатку</DeckButton>
-            <span className="obrii-keys">
-              <span><kbd>WASD</kbd> рух</span>
-              <span><kbd>Shift</kbd> біг</span>
-              <span><kbd>Пробіл</kbd> стрибок</span>
-              {look === "locked" && <><span><Mouse size={14} aria-hidden /> огляд</span><span><kbd>Esc</kbd> звільнити курсор</span></>}
-              {look === "free" && <span>Клік по сцені · керувати камерою</span>}
-              {look === "drag" && <span>Потягніть мишею для огляду</span>}
-            </span>
+            <PlayMenu memory={memory} open={menuOpen} setOpen={setMenuOpen} look={look} />
           </div>
         ) : (
           <>

@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useState } from "react";
 import { useSoundEnabledStore } from "@/storage/soundEnabled";
 import { DeckAudio } from "./deck-audio";
-import type { Journey } from "./journey";
+import type { Journey } from "../tour/journey";
 
 export type SoundStatus = "off" | "loading" | "on" | "error";
 

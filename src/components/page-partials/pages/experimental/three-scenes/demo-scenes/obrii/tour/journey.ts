@@ -1,6 +1,6 @@
 import { MathUtils, type Camera, type Object3D, type Vector3, type Vector4 } from "three";
 import type { Chapter } from "./portfolio-route";
-import type { DeckAudio } from "./deck-audio";
+import type { DeckAudio } from "../audio/deck-audio";
 import type { Album } from "./keepsakes";
 
 // Distances are in metres, positive towards the window (world −Z).

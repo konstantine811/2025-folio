@@ -1,16 +1,16 @@
 import { useFrame } from "@react-three/fiber";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { chapterSkills, chapterTitle } from "./portfolio-route";
+import { chapterSkills, chapterTitle } from "../tour/portfolio-route";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   CanvasTexture, Group, InstancedMesh, LinearFilter, MathUtils,
   Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
 } from "three";
 import { CylinderCollider, RigidBody } from "@react-three/rapier";
-import { starterHubCollision } from "../../games/starter-hub/starter-hub-collision";
-import { isSkillStationNearby } from "../sci-fi/holograms/skill-stations.config";
-import { projectionAmount, SYMBOL_HEIGHT, type Journey, type Station } from "./journey";
+import { starterHubCollision } from "../../../games/starter-hub/starter-hub-collision";
+import { isSkillStationNearby } from "../../sci-fi/holograms/skill-stations.config";
+import { projectionAmount, SYMBOL_HEIGHT, type Journey, type Station } from "../tour/journey";
 import { PAD_HEIGHT, PAD_RADIUS, projectorGeometry, projectorMaterial } from "./projector-base";
 import { projectionLight } from "./projection-light";
 import { skillVolume } from "./skill-volume";

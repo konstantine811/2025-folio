@@ -35,6 +35,8 @@ export type LevelObject = {
   surface?: DeformableSurfaceKind;
   /** glb: served path, e.g. /3d-models/foo.glb */
   asset?: string;
+  /** glb: an item the player can pick up in Play (E) instead of scenery */
+  pickup?: "flashlight";
   /** stairs: number of steps */
   steps?: number;
   /** pointLight */

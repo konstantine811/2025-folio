@@ -1,6 +1,6 @@
 import { MathUtils, Spherical, Vector3, type Camera } from "three";
-import type { GuidedMovement } from "../../character-controller/useCharacterControllerPhysics";
-import { reader } from "./expedition";
+import type { GuidedMovement } from "../../../character-controller/useCharacterControllerPhysics";
+import { reader } from "../ship/expedition";
 import type { ReaderArm } from "./reader-arm";
 
 // The terminal faces -Z. The fingerprint on its raised glass is at (300,457)

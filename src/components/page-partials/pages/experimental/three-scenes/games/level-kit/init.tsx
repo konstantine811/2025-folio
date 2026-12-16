@@ -16,13 +16,14 @@ import { useLevelEditorStore } from "./use-level-editor-store";
 
 function LevelKitPage() {
   const mode = useLevelEditorStore((s) => s.mode);
+  const playMenu = useLevelEditorStore((s) => s.playMenu);
   const headerSize = useHeaderSizeStore((s) => s.size);
   const layout = useEditorLayout();
   const editing = mode === "edit";
 
   return (
     <MainWrapperOffset>
-      {mode === "play" && <InitKeyboardController isIgnorePause />}
+      {mode === "play" && !playMenu && <InitKeyboardController isIgnorePause />}
       {!isDev && <ThreeLoader />}
       <LevelEditorHud />
 
@@ -59,6 +60,8 @@ function LevelKitPage() {
               ...(props as WebGPURendererParameters),
               powerPreference: "high-performance",
               antialias: true,
+              // item outlines mask themselves off the item with the stencil buffer
+              stencil: true,
             });
             await renderer.init();
             return renderer;

@@ -4,14 +4,34 @@ import { CylinderCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody
 import { useEffect, useMemo, useRef } from "react";
 import { MathUtils, type Group, type MeshStandardMaterial, type SkinnedMesh, type Vector3 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { starterHubCollision } from "../../games/starter-hub/starter-hub-collision";
-import { playerIntent, usePlayerPositionStore } from "../../character-controller/physics-world/usePlayerPositionStore";
-import type { DeckCableWorld } from "./cable-colliders";
+import { starterHubCollision } from "../../../games/starter-hub/starter-hub-collision";
+import { playerIntent, usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import type { DeckCableWorld } from "../cables/cable-colliders";
 import type { PikLink } from "./pik-dialogue";
-import { shipPulse, useShipLife } from "./ship-life";
-import { windowShot } from "./ship-view";
-import { contactMap } from "./contact-map";
-import { breakerPost, CompanionTrail, companionBody, dock } from "./expedition";
+import { shipPulse, useShipLife } from "../ship/ship-life";
+import { consoles, windowShot } from "../ship/ship-view";
+import { contactMap } from "../deck/contact-map";
+import { torchBeam } from "../deck/equipment";
+import { PikBrain } from "./pik-brain";
+import { gameMenu } from "../../../character-controller/hud/use-game-menu";
+import { type Expedition, CompanionTrail, companionBody, dock } from "../ship/expedition";
+
+// The same cone and falloff as the deck's torchLight().
+const torchShade = /* glsl */ `
+  uniform vec4 torchPos;
+  uniform vec4 torchDir;
+  varying vec3 vTorchWorld, vTorchNormal;
+  vec3 torchLight() {
+    if (torchPos.w <= 0.) return vec3(0.);
+    vec3 d = vTorchWorld - torchPos.xyz;
+    float r2 = max(dot(d, d), 1e-4);
+    vec3 l = d * inversesqrt(r2);
+    float cone = smoothstep(torchDir.w, mix(torchDir.w, 1., .55), dot(l, torchDir.xyz));
+    float facing = max(0., dot(normalize(vTorchNormal), -l));
+    float reach = max(0., 1. - r2 / 196.);
+    return vec3(1., .94, .82) * torchPos.w * cone * facing * reach * reach / (.35 + r2);
+  }
+`;
 
 function prepare(source: Group) {
   const model = clone(source);
@@ -27,9 +47,19 @@ function prepare(source: Group) {
     shader.uniforms.blink = blink;
     shader.uniforms.speech = speech;
     shader.uniforms.alert = alert;
-    shader.fragmentShader = "uniform float power, blink, speech, alert;\n" + shader.fragmentShader.replace(
+    shader.uniforms.torchPos = { value: torchBeam.position };
+    shader.uniforms.torchDir = { value: torchBeam.direction };
+    // The pilot's flashlight has no three.js light: the deck shades its beam
+    // itself (equipment.ts). Light PIK with the same cone, on its skinned normals.
+    shader.vertexShader = "varying vec3 vTorchWorld, vTorchNormal;\n" + shader.vertexShader.replace(
+      "#include <skinning_vertex>",
+      `#include <skinning_vertex>
+      vTorchWorld = (modelMatrix * vec4(transformed, 1.)).xyz;
+      vTorchNormal = normalize(mat3(modelMatrix) * objectNormal);`);
+    shader.fragmentShader = "uniform float power, blink, speech, alert;\n" + torchShade + shader.fragmentShader.replace(
       "#include <opaque_fragment>",
-      `if (vMapUv.y < .375 && vMapUv.x > .5) {
+      `outgoingLight += diffuseColor.rgb * torchLight();
+      if (vMapUv.y < .375 && vMapUv.x > .5) {
         vec2 p = (vMapUv * 1024. - vec2(516., 4.)) / vec2(504., 376.);
         vec3 glass = diffuseColor.rgb;
         if (power < 1. || blink < 1.) {
@@ -61,19 +91,38 @@ function prepare(source: Group) {
   return { model, body, legs, frame: bone("Frame"), head: bone("Visor"), power, blink, speech, alert, material, patch: contactMap() };
 }
 
-export function Companion({ player, cableWorld, online, link, hatchClosed }: {
-  player: Vector3; cableWorld: DeckCableWorld; online: boolean; link: PikLink; hatchClosed: boolean;
+export function Companion({ player, cableWorld, expedition, link }: {
+  player: Vector3; cableWorld: DeckCableWorld; expedition: Expedition; link: PikLink;
 }) {
+  const { online } = expedition;
   const source = useGLTF("/3d-models/obrii/pik.glb");
   const rig = useMemo(() => prepare(source.scene), [source]);
   const root = useRef<Group>(null);
   const body = useRef<RapierRigidBody>(null);
-  const motion = useMemo(() => ({ path: new CompanionTrail(), time: 0, poseTime: 0, point: 0 }), []);
+  const motion = useMemo(() => ({ path: new CompanionTrail(), brain: new PikBrain(), time: 0, poseTime: 0, point: 0, turn: 0, side: 0, angle: 0 }), []);
   useEffect(() => () => {
     rig.material.dispose();
     rig.patch.dispose();
     rig.body.skeleton.dispose();
   }, [rig]);
+
+  useEffect(() => {
+    if (!online) return;
+    const controller = new AbortController();
+    let dispose: (() => void) | undefined;
+    import("./pik-navigation").then(module => module.loadNavigation(controller.signal)).then(nav => {
+      if (controller.signal.aborted) return nav.dispose();
+      motion.path.plan = nav.plan;
+      dispose = nav.dispose;
+    }).catch(error => {
+      if (!controller.signal.aborted) console.warn("PIK is using the pilot trail", error);
+    });
+    return () => {
+      controller.abort();
+      motion.path.plan = undefined;
+      dispose?.();
+    };
+  }, [motion, online]);
 
   // Drive each fixed step, including when a slow frame contains several steps.
   useBeforePhysicsStep(world => {
@@ -81,6 +130,7 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     if (!online) {
       if (motion.time > 0) {
         motion.path.park();
+        motion.brain = new PikBrain();
         body.current.setNextKinematicTranslation(motion.path);
         motion.time = 0;
       }
@@ -88,9 +138,10 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     }
     const pilot = usePlayerPositionStore.getState().position ?? player;
     motion.time += world.timestep;
-    // An alarm switches PIK from following to leading the pilot to the breaker.
-    motion.path.goal = useShipLife.getState().alarm ? breakerPost : undefined;
-    motion.path.follow(pilot.x, pilot.z, world.timestep, motion.time, hatchClosed, playerIntent.x, playerIntent.z);
+    const life = useShipLife.getState();
+    const busy = gameMenu.open || life.console || life.viewing || link.choosingTopic || link.speaking ||
+      shipPulse.danceUntil > performance.now() / 1000;
+    motion.brain.update(motion.time, pilot, motion.path, expedition, life.alarm, busy, world.timestep, playerIntent, link.learning);
     body.current.setNextKinematicTranslation(motion.path);
   });
 
@@ -102,7 +153,12 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     const boot = MathUtils.smoothstep(t, 0, .82);
     const walk = MathUtils.smoothstep(path.speed, .04, 1.9);
     const phase = path.phase;
-    root.current!.rotation.y = path.yaw;
+    const target = online ? motion.brain.target : undefined;
+    const direction = target ? Math.atan2(target.x - path.x, target.z - path.z) - path.yaw : 0;
+    const turn = Math.atan2(Math.sin(direction), Math.cos(direction));
+    motion.turn = MathUtils.damp(motion.turn, turn * .8, 6, delta);
+    const yaw = path.yaw + motion.turn;
+    root.current!.rotation.y = yaw;
     root.current!.visible = windowShot.mix < .35;
     rig.speech.value = online ? link.level : 0;
     rig.power.value = MathUtils.smoothstep(t, .13, .56);
@@ -111,34 +167,52 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     rig.frame.position.y = .337 + walk * (.016 * Math.abs(Math.cos(phase)) - .007) + boot * Math.sin(t * 2.8) * .003;
     rig.frame.rotation.z = .042 * Math.cos(phase) * walk;
     rig.frame.rotation.x = .115 * walk;
-    const toPilot = Math.atan2(player.x - path.x, player.z - path.z) - path.yaw;
+    const toPilot = Math.atan2(player.x - path.x, player.z - path.z) - yaw;
     rig.head.rotation.y = boot * MathUtils.clamp(Math.atan2(Math.sin(toPilot), Math.cos(toPilot)), -.8, .8);
     rig.head.rotation.x = .205 * (1 - boot) - boot * (.22 - .065 * walk) - .15 * Math.sin(boot * Math.PI)
       + Math.sin(phase * 2) * walk * .025;
-    rig.head.rotation.z = boot * (.04 * Math.sin(t * 1.6) + .09 * Math.exp(-((t - 1.18) ** 2) * 4));
+    const alarm = online && useShipLife.getState().alarm;
+    const energy = alarm ? 1 : link.learning?.traits.energy ?? 1;
+    rig.head.rotation.z = boot * energy * (.04 * Math.sin(t * 1.6) + .09 * Math.exp(-((t - 1.18) ** 2) * 4));
     for (const [i, leg] of rig.legs.entries()) {
       const swing = phase + i * Math.PI;
       leg.hip.rotation.x = walk * (-.48 * Math.sin(swing) - .14);
       leg.knee.rotation.x = walk * (.12 + .72 * Math.max(0, Math.cos(swing)));
       leg.foot.rotation.x = -leg.hip.rotation.x - leg.knee.rotation.x - rig.frame.rotation.x;
       leg.arm.rotation.x = walk * .46 * Math.sin(swing) - .075;
-      leg.arm.rotation.z = (i ? -1 : 1) * (.075 + .07 * walk + .035 * Math.sin(t * 3));
+      leg.arm.rotation.z = (i ? -1 : 1) * (.075 + .07 * walk + .035 * energy * Math.sin(t * 3));
     }
-    // Alarm: the visor pulses red; at the breaker PIK points at the panel.
-    const alarm = online && useShipLife.getState().alarm;
+    // Alarm: the visor pulses red; at its post PIK points at that side's terminal.
     rig.alert.value = alarm ? .55 + .45 * Math.sin(performance.now() / 1000 * 6.3) : Math.max(0, rig.alert.value - delta * 2);
-    motion.point += ((alarm && path.arrived ? 1 : 0) - motion.point) * (1 - Math.exp(-6 * delta));
-    if (motion.point > .001 && shipPulse.breaker) {
-      // The arm on the panel's side lifts towards it; the visor glances over.
-      const toPanel = Math.atan2(shipPulse.breaker.x - path.x, shipPulse.breaker.z - path.z) - path.yaw;
-      const side = Math.sin(toPanel) > 0 ? 0 : 1;
+    const pointing = online && (motion.brain.step === "point" || motion.brain.step === "terminal");
+    if (pointing) {
+      const [x, z] = consoles[path.x < 0 ? 0 : 1];
+      const angle = Math.atan2((target?.x ?? x) - path.x, (target?.z ?? z) - path.z) - yaw;
+      motion.angle = Math.atan2(Math.sin(angle), Math.cos(angle));
+      if (motion.point < .05) motion.side = Math.sin(angle) > 0 ? 0 : 1;
+    }
+    motion.point = MathUtils.damp(motion.point, pointing ? 1 : 0, 6, delta);
+    if (motion.point > .001) {
+      const side = motion.side;
       const arm = rig.legs[side].arm;
       arm.rotation.x += motion.point * (-1.25 - .08 * Math.sin(t * 5));
       arm.rotation.z += motion.point * (side ? -1 : 1) * .35;
-      rig.head.rotation.y = MathUtils.lerp(rig.head.rotation.y, MathUtils.clamp(Math.atan2(Math.sin(toPanel), Math.cos(toPanel)), -.8, .8), motion.point * (.5 + .5 * Math.sin(t * 1.3)));
+      rig.head.rotation.y = MathUtils.lerp(rig.head.rotation.y, MathUtils.clamp(motion.angle, -.8, .8), motion.point * (.5 + .5 * Math.sin(t * 1.3)));
+    }
+    // A returning pilot gets a brief greeting once PIK wakes up.
+    const profile = link.learning;
+    if (profile && online && !alarm && !target && t > .85 && t < 2.55 &&
+        (profile.talks.creatorTalks + profile.talks.pikTalks + profile.counts.readerSolo + profile.counts.readerHint > 0)) {
+      const u = (t - .85) / 1.7;
+      const wave = Math.sin(Math.PI * u) ** 2 * (1 - walk);
+      rig.head.rotation.x += wave * .14 * Math.sin(u * Math.PI * 4);
+      if (profile.personality !== "reserved") {
+        rig.legs[0].arm.rotation.x -= wave * 1.8;
+        rig.legs[0].arm.rotation.z += wave * (.4 + .18 * energy * Math.sin(u * Math.PI * 6));
+      }
     }
     // pik.dance() from the bridge terminal: bounce, sway and wave both arms.
-    const party = online ? Math.max(0, Math.min(1, shipPulse.danceUntil - performance.now() / 1000, (performance.now() / 1000 - shipPulse.danceUntil + 6) * 3)) : 0;
+    const party = online && !alarm ? Math.max(0, Math.min(1, shipPulse.danceUntil - performance.now() / 1000, (performance.now() / 1000 - shipPulse.danceUntil + 6) * 3)) : 0;
     if (party > 0) {
       const beat = t * 7.6;
       rig.frame.position.y += party * .035 * Math.abs(Math.sin(beat));
@@ -157,6 +231,7 @@ export function Companion({ player, cableWorld, online, link, hatchClosed }: {
     link.position.setFromMatrixPosition(root.current!.matrixWorld);
     link.head.set(0, .24, .01).applyMatrix4(rig.head.matrixWorld);
     link.motion = online ? path : undefined;
+    link.brain = online ? motion.brain : undefined;
     link.neckYaw = rig.head.rotation.y;
     link.neckPitch = rig.head.rotation.x;
   }, -.1);

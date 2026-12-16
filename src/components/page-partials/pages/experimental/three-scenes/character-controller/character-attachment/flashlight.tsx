@@ -1,27 +1,31 @@
+import { useGLTF } from "@react-three/drei";
 import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { interactionGroups, useRapier } from "@react-three/rapier";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
   Color,
   DoubleSide,
   Group,
+  Mesh,
   MeshStandardMaterial,
   Object3D,
+  ShaderMaterial,
   SpotLight,
   Vector3,
 } from "three";
 import { MeshBasicNodeMaterial } from "three/webgpu";
 import { abs, clamp, dot, float, normalView, positionLocal, positionView, pow, uniform } from "three/tsl";
 import { HandGripSolver } from "./hand-grip-core";
+import { HELD_FLASHLIGHT } from "../carry/carry-store";
+import { FLASHLIGHT_LENS_Z, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "./flashlight-model";
 
 type FlashlightProps = {
   on: boolean;
-  /**
-   * Point the flashlight where the camera looks (screen center): the arm is
-   * raised by IK within the limits in hand-grip-core (AIM_LIMITS).
-   */
+  /** Follow the center of the view within the arm's AIM_LIMITS. */
   aim?: boolean;
+  /** Keep some of the run clip's arm swing while aiming. */
+  running?: boolean;
   /** collision groups the aim ray may hit (the world, not the player) */
   aimRayGroups?: readonly number[];
   side?: "Right" | "Left";
@@ -34,11 +38,22 @@ type FlashlightProps = {
   /** light falloff exponent (2 = physical, lower reaches farther) */
   decay?: number;
   castShadow?: boolean;
+  /**
+   * Each frame: the lens (world), the beam direction and the brightness 0..1 —
+   * for scenes whose surfaces ignore three's lights (baked, unlit materials).
+   */
+  onBeam?: (lens: Vector3, direction: Vector3, level: number) => void;
+  /**
+   * false: no three.js light (a scene that draws the beam itself via onBeam).
+   * Mounting a light changes the scene's light count, which recompiles every
+   * lit material as it next comes into view.
+   */
+  spotLight?: boolean;
 };
 
-/** Geometry is modelled at this body radius; the device is scaled to the hand. */
-const BODY_RADIUS = 0.022;
-const LENS_Z = 0.13; // device-local: the lens is this far along +Z
+/** The device: see flashlight-model. */
+const MODEL_URL = FLASHLIGHT_URL;
+const LENS_Z = FLASHLIGHT_LENS_Z; // device-local: the lens is this far along +Z
 const BEAM_LENGTH = 7;
 const AIM_RANGE = 60;
 
@@ -60,10 +75,41 @@ function createBeamMaterial() {
   return Object.assign(material, { uniforms: { uColor, uOpacity } });
 }
 
+/** The same beam for a WebGL renderer (node materials only compile on WebGPU). */
+function createBeamMaterialGL() {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+    uniforms: { uColor: { value: new Color() }, uOpacity: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying float vAlong;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        vAlong = clamp(0.5 - position.y / ${BEAM_LENGTH.toFixed(1)}, 0.0, 1.0);
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = view.xyz;
+        gl_Position = projectionMatrix * view;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vAlong;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(-vView)));
+        gl_FragColor = vec4(uColor, pow(1.0 - vAlong, 2.2) * pow(facing, 1.5) * uOpacity);
+      }`,
+  });
+}
+
 /**
- * Hand-held flashlight: held in the fist (fingers closed around it) and, while
- * on with `aim`, pointed where the camera looks — the arm follows by IK within
- * natural limits. The beam always leaves the lens along the device.
+ * The flashlight follows the fist. When lit with `aim` enabled, the arm
+ * follows the camera within natural limits. The beam leaves the lens along +Z.
  *
  * Mount it inside the character model group, after the animated model and
  * FootIK — it finds the rig from its parent and must run after both.
@@ -71,6 +117,7 @@ function createBeamMaterial() {
 export function Flashlight({
   on,
   aim = true,
+  running = false,
   aimRayGroups = [1],
   side = "Right",
   color = "#fff1d6",
@@ -79,9 +126,12 @@ export function Flashlight({
   angle = 0.42,
   decay = 1.5,
   castShadow = true,
+  onBeam,
+  spotLight = true,
 }: FlashlightProps) {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+  const webgpu = useThree((s) => !!(s.gl as { isWebGPURenderer?: boolean }).isWebGPURenderer);
   const { world, rapier } = useRapier();
   const anchorRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
@@ -91,16 +141,29 @@ export function Flashlight({
   const switchedAt = useRef(-1);
 
   const solver = useMemo(() => new HandGripSolver(side), [side]);
+  useLayoutEffect(() => () => solver.restore(), [solver]);
   const device = useMemo(() => new Group(), []);
   const target = useMemo(() => new Object3D(), []);
   const aimFilter = useMemo(() => interactionGroups(0, [...aimRayGroups]), [aimRayGroups]);
-  const lensMaterial = useMemo(
-    () => new MeshStandardMaterial({ color: "#1c1c1c", emissive: new Color(color), emissiveIntensity: 0 }),
-    [color],
-  );
-  const beamMaterial = useMemo(createBeamMaterial, []);
+  const { scene: source } = useGLTF(MODEL_URL);
+  // Own copy of the model and its material: the lens glow follows this light.
+  const { model, lensMaterial } = useMemo(() => {
+    const model = source.clone(true);
+    model.name = HELD_FLASHLIGHT;
+    let lensMaterial = new MeshStandardMaterial();
+    model.traverse((node) => {
+      if (!(node instanceof Mesh)) return;
+      lensMaterial = (node.material as MeshStandardMaterial).clone();
+      lensMaterial.emissive = new Color(color);
+      lensMaterial.emissiveIntensity = 0;
+      node.material = lensMaterial;
+      node.castShadow = true;
+    });
+    return { model, lensMaterial };
+  }, [source, color]);
+  const beamMaterial = useMemo(() => (webgpu ? createBeamMaterial() : createBeamMaterialGL()), [webgpu]);
   const tmp = useMemo(
-    () => ({ origin: new Vector3(), dir: new Vector3(), aim: new Vector3(), z: new Vector3(0, 0, 1) }),
+    () => ({ origin: new Vector3(), dir: new Vector3(), aim: new Vector3() }),
     [],
   );
 
@@ -127,13 +190,13 @@ export function Flashlight({
       aimPoint = point.copy(origin).addScaledVector(dir, hit ? hit.timeOfImpact : AIM_RANGE);
     }
 
-    const pose = solver.update(root, delta, aimPoint);
+    const pose = solver.update(root, delta, aimPoint, running && aim);
     if (!pose) return;
 
-    // the device sits in the fist, along the grip axis, sized to the hand
-    const scale = (pose.palm * 0.45) / BODY_RADIUS;
+    // the device sits in the fist, along the grip axis
+    const scale = FLASHLIGHT_SCALE;
     device.position.copy(pose.position);
-    device.quaternion.setFromUnitVectors(tmp.z, pose.direction);
+    device.quaternion.copy(pose.rotation);
     bodyRef.current?.scale.setScalar(scale);
     lensRef.current?.position.set(0, 0, LENS_Z * scale);
     target.position.copy(pose.position).addScaledVector(pose.direction, 10);
@@ -154,9 +217,11 @@ export function Flashlight({
       // texture used in a submit" — every frame fails).
       light.intensity = intensity * level.current;
     }
+    // the model's emissive map marks the lens; it glows with the light
     lensMaterial.emissiveIntensity = 3 * level.current;
     beamMaterial.uniforms.uColor.value.set(color);
     beamMaterial.uniforms.uOpacity.value = 0.09 * level.current;
+    if (onBeam) onBeam(tmp.origin.copy(pose.position).addScaledVector(pose.direction, LENS_Z * scale), pose.direction, level.current);
   });
 
   const beamRadius = Math.tan(angle) * BEAM_LENGTH * 0.8;
@@ -169,20 +234,10 @@ export function Flashlight({
           <primitive object={device}>
             {/* body + head along +Z, grip at the origin */}
             <group ref={bodyRef}>
-              <mesh rotation-x={Math.PI / 2} position-z={-0.01} castShadow>
-                <cylinderGeometry args={[BODY_RADIUS, BODY_RADIUS * 1.05, 0.2, 14]} />
-                <meshStandardMaterial color="#2b2f36" metalness={0.6} roughness={0.4} />
-              </mesh>
-              <mesh rotation-x={Math.PI / 2} position-z={0.105} castShadow>
-                <cylinderGeometry args={[BODY_RADIUS * 1.5, BODY_RADIUS * 1.08, 0.05, 18]} />
-                <meshStandardMaterial color="#3a3f47" metalness={0.7} roughness={0.35} />
-              </mesh>
-              <mesh position-z={LENS_Z + 0.001} material={lensMaterial}>
-                <circleGeometry args={[BODY_RADIUS * 1.35, 20]} />
-              </mesh>
+              <primitive object={model} />
             </group>
             <group ref={lensRef}>
-              <spotLight
+              {spotLight && <spotLight
                 ref={lightRef}
                 target={target}
                 color={color}
@@ -196,7 +251,7 @@ export function Flashlight({
                 shadow-camera-near={0.15}
                 shadow-bias={-0.0005}
                 shadow-normalBias={0.02}
-              />
+              />}
               {/* visible beam: apex at the lens, opening along +Z */}
               <mesh
                 position-z={BEAM_LENGTH / 2}
@@ -215,3 +270,5 @@ export function Flashlight({
     </>
   );
 }
+
+useGLTF.preload(MODEL_URL);

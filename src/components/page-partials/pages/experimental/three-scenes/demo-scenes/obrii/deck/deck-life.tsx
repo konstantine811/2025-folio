@@ -1,164 +1,14 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group,
-  Mesh, MeshBasicMaterial, Points, Raycaster, ShaderMaterial, SphereGeometry, Vector3, type Camera, type Object3D,
-} from "three";
-import { isMobileDevice } from "@/utils/device-capabilities";
+import { Color, MathUtils, Mesh, Raycaster, Vector3, type Camera, type Object3D } from "three";
 import { deckLight, fixtures } from "./deck-light";
-import { deckHeight, SEAT, type Journey } from "./journey";
-import { lifeCues } from "./interface-cues";
-import { remark, toast, useShipLife } from "./ship-life";
+import { deckHeight, SEAT, type Journey } from "../tour/journey";
+import { lifeCues } from "../audio/interface-cues";
+import { remark, toast, useShipLife } from "../ship/ship-life";
+import { hallLamps, insects } from "./insects";
+import { rodent } from "./rodent";
 
 const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
-const up = new Vector3(0, 1, 0);
-
-// The hall's ceiling panels are baked into the deck mesh. Their layout matches
-// deck-light.ts: side strips every 5.6 m at |x| 4.3, centre panels every 11.2 m.
-function hallLamps(deck: Object3D, ray: Raycaster) {
-  const lamps: Vector3[] = [];
-  deck.updateMatrixWorld(true);
-  const hit = (x: number, z: number) => {
-    ray.set(new Vector3(x, 1.6, z), up);
-    ray.far = 3.2;
-    const [first] = ray.intersectObject(deck, true);
-    if (first && first.point.y > 2.6) lamps.push(new Vector3(x, first.point.y - .28, z));
-  };
-  for (let z = -1.4; z > -46; z -= 5.6) for (const x of [-4.3, 4.3]) hit(x, z);
-  for (let z = -2.8; z > -46; z -= 11.2) hit(0, z);
-  return lamps;
-}
-
-// Moths and midges circling every lamp. One draw call; each insect follows
-// a few incommensurate sines around its lamp and now and then dives at it.
-function insects(lamps: Vector3[]) {
-  const centres: number[] = [], seeds: number[] = [];
-  for (const lamp of lamps) {
-    // The pilot's own cabin (port side, by the hatch) keeps only a couple of tiny midges.
-    const berth = lamp.x < -2.25 && lamp.z > 0 && lamp.z < 5.2;
-    const swarm = berth ? 2 : (isMobileDevice ? 4 : 7) + Math.floor(Math.random() * 6);
-    for (let i = 0; i < swarm; i++) {
-      centres.push(lamp.x, lamp.y - .12, lamp.z);
-      seeds.push(Math.random(), Math.random(), Math.random(), berth ? 2 : Math.random() < .25 ? 1 : 0);
-    }
-  }
-  const count = seeds.length / 4;
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(count * 3), 3));
-  geometry.setAttribute("lamp", new BufferAttribute(new Float32Array(centres), 3));
-  geometry.setAttribute("seed", new BufferAttribute(new Float32Array(seeds), 4));
-  const material = new ShaderMaterial({
-    transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { time: { value: 0 }, pixels: { value: 1000 } },
-    vertexShader: /* glsl */ `
-      attribute vec3 lamp;
-      attribute vec4 seed;
-      uniform float time;
-      uniform float pixels;
-      varying float vGlow;
-      void main() {
-        // seed.w: 0 midge, 1 moth, 2 a tiny midge.
-        float a = seed.x * 6.283, b = seed.y * 6.283, moth = float(seed.w == 1.), tiny = float(seed.w > 1.5);
-        float t = time * mix(1., .55, moth) + seed.z * 50.;
-        float radius = mix(.14, .5, seed.y) * mix(1., 1.5, moth);
-        vec3 orbit = vec3(
-          sin(t * 1.7 + a) + .45 * sin(t * 4.3 + b) + .2 * sin(t * 11.1),
-          .5 * sin(t * 2.3 + b) + .3 * sin(t * 6.7 + a),
-          cos(t * 1.3 + b) + .45 * cos(t * 3.7 + a) + .2 * cos(t * 9.3));
-        // A short dive at the diffuser every few seconds.
-        float dive = pow(max(0., sin(t * .9 + a * 3.)), 12.);
-        vec3 p = lamp + orbit * radius * (1. - .75 * dive) + vec3(0., -.18 - .1 * seed.z + .16 * dive, 0.);
-        vec4 view = modelViewMatrix * vec4(p, 1.);
-        float depth = -view.z;
-        float near = length(p - lamp) / (radius * 1.8);
-        // Wings catch the light on each beat: a sharp flicker, unlike the dust.
-        vGlow = (1. - .45 * clamp(near, 0., 1.)) * smoothstep(.3, 1., depth) * (1. - smoothstep(20., 30., depth))
-          * (.45 + .55 * step(0., sin(time * (38. + 30. * seed.x) + seed.z * 9.)));
-        gl_PointSize = clamp(mix(.012, .024, moth) * mix(1., .4, tiny) * pixels / max(depth, .01), mix(2., 1., tiny), 10.);
-        vGlow *= mix(1., .55, tiny);
-        gl_Position = projectionMatrix * view;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying float vGlow;
-      void main() {
-        float d = length(gl_PointCoord - .5);
-        float body = smoothstep(.5, .15, d);
-        gl_FragColor = vec4(vec3(1., .84, .52) * body * vGlow * 1.25, 1.);
-      }
-    `,
-  });
-  const points = new Points(geometry, material);
-  points.frustumCulled = false;
-  points.name = "Комахи біля світла";
-  points.userData.camExcludeCollision = true;
-  return { points, material };
-}
-
-// A low-poly rodent, lit like the deck vents by sampling the baked light.
-function rodent() {
-  const fur = new MeshBasicMaterial({ color: "#5b4f45" });
-  const skin = new MeshBasicMaterial({ color: "#8c6a63" });
-  const crumb = new MeshBasicMaterial({ color: "#c9a560" });
-  const shade = new MeshBasicMaterial({ color: "#000", transparent: true, opacity: .45, depthWrite: false });
-  const root = new Group();
-  root.name = "Гризун";
-  root.userData.camExcludeCollision = true;
-  const body = new Mesh(new SphereGeometry(1, 12, 8), fur);
-  body.scale.set(.032, .027, .058);
-  body.position.set(0, .03, 0);
-  // The head pivots at the neck so it can bob while eating and scan around.
-  const neck = new Group();
-  neck.position.set(0, .034, .045);
-  const head = new Mesh(new ConeGeometry(.022, .055, 9), fur);
-  head.rotation.x = Math.PI / 2;
-  head.position.z = .03;
-  const ears = [-1, 1].map(side => {
-    const ear = new Mesh(new CircleGeometry(.011, 8), skin);
-    ear.position.set(side * .016, .021, .013);
-    ear.rotation.y = side * .5;
-    return ear;
-  });
-  neck.add(head, ...ears);
-  // Three chained segments so the tail can swing in a wave.
-  const tail = new Group();
-  tail.position.set(0, .022, -.055);
-  let link: Object3D = tail;
-  const segments: Group[] = [];
-  for (let i = 0; i < 3; i++) {
-    const joint = new Group();
-    const piece = new Mesh(new CylinderGeometry(.0028 - i * .0006, .0034 - i * .0006, .045, 5), skin);
-    piece.rotation.x = Math.PI / 2;
-    piece.position.z = -.0225;
-    joint.add(piece);
-    link.add(joint);
-    if (i) joint.position.z = -.045;
-    segments.push(joint);
-    link = joint;
-  }
-  const blob = new Mesh(new CircleGeometry(1, 12), shade);
-  blob.rotation.x = -Math.PI / 2;
-  blob.scale.set(.04, .075, 1);
-  blob.position.y = .002;
-  const figure = new Group();
-  figure.add(body, neck, tail);
-  root.add(figure, blob);
-  root.visible = false;
-  // A few crumbs where it stops to eat.
-  const crumbs = new Group();
-  crumbs.name = "Крихти";
-  crumbs.userData.camExcludeCollision = true;
-  const bit = new SphereGeometry(.007, 5, 3);
-  for (let i = 0; i < 7; i++) {
-    const piece = new Mesh(bit, crumb);
-    const a = i * 2.4, r = .015 + .028 * ((i * .37) % 1);
-    piece.position.set(r * Math.cos(a), .004, r * Math.sin(a));
-    piece.scale.set(1, .6, 1.2 - .1 * i);
-    crumbs.add(piece);
-  }
-  crumbs.visible = false;
-  return { root, figure, neck, segments, fur, skin, crumb, shade, crumbs };
-}
 
 type Lane = { z: number; from: number; to: number };
 type Waypoint = { x: number; z: number };
@@ -268,7 +118,7 @@ export function DeckLife({ deck, actor, inspecting, trip }: { deck: Object3D; ac
       rat, x: wallX(lane, side), z: lane.z, heading: dir > 0 ? 0 : Math.PI, speed: 0, phase: "sneak",
       route, food, side, dash: .5, eat: 3.5 + Math.random() * 4.5, nextBite: 0, age: 0, seed: Math.random() * 10,
     };
-    state.base.set(rat ? "#6a5c50" : "#8a7a6b");
+    state.base.set(rat ? "#2e2823" : "#463d36");
     mouse.root.scale.setScalar(rat ? 2.1 : 1.45);
     mouse.crumbs.position.set(food.x, deckHeight(food.z, food.x), food.z);
     mouse.crumbs.visible = true;
@@ -423,13 +273,14 @@ export function DeckLife({ deck, actor, inspecting, trip }: { deck: Object3D; ac
       joint.rotation.x = .12 + .05 * i;
     });
     // Baked deck light at the rodent, so it darkens under the furniture.
-    deckLight(state.light, x, y + .05, z).multiplyScalar(1.25);
+    // Clamped so the bright lanes under the lamps do not bleach the fur.
+    deckLight(state.light, x, y + .05, z);
     // Never quite black: keep a silhouette against the darkest deck.
-    state.light.r = Math.max(state.light.r, .24);
-    state.light.g = Math.max(state.light.g, .24);
-    state.light.b = Math.max(state.light.b, .26);
+    state.light.r = MathUtils.clamp(state.light.r, .2, 1);
+    state.light.g = MathUtils.clamp(state.light.g, .2, 1);
+    state.light.b = MathUtils.clamp(state.light.b, .22, 1);
     mouse.fur.color.copy(state.base).multiply(state.light);
-    mouse.skin.color.set("#8c6a63").multiply(state.light);
+    mouse.skin.color.set("#5e4843").multiply(state.light);
     mouse.crumb.color.set("#c9a560").multiply(state.light);
   });
 

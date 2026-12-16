@@ -1,7 +1,7 @@
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
 import useTransitionRouteTo from "@/hooks/useRouteTransitionTo";
-import { DeckButton } from "./deck-button";
+import { DeckButton } from "../hud/deck-button";
 import type { Crossing } from "./crossing";
 
 // Read into the same Drei cache used by the destination. This small Suspense

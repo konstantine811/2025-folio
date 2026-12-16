@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Spherical, Vector3, type Camera } from "three";
-import type { GuidedMovement } from "../../character-controller/useCharacterControllerPhysics";
+import type { GuidedMovement } from "../../../character-controller/useCharacterControllerPhysics";
 import type { TypingHands } from "./typing-hands";
 
 // GateHall in deck.glb has the worktop baked into the room's single mesh.

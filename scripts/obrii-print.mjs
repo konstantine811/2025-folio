@@ -1,7 +1,7 @@
 // Offline printing for the existing 2K UV sheet. Coordinates below are in
 // final texels. Supersample lettering, orbit lines and small registration marks.
 import { createRequire } from "node:module";
-import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/insignia.ts";
+import { drawInsignia } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/insignia.ts";
 import { ThemePalette } from "../src/config/theme-colors.config.ts";
 
 const { createCanvas, Path2D } = createRequire(import.meta.url)("@napi-rs/canvas");

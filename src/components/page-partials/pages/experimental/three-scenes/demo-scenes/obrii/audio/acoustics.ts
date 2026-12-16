@@ -1,4 +1,4 @@
-import { radio, portal, servers, terminals, vents, type Point } from "./deck-layout";
+import { radio, portal, servers, terminals, vents, type Point } from "../deck/deck-layout";
 
 export type Ear = { x: number; y: number; z: number; rightX: number; rightZ: number };
 

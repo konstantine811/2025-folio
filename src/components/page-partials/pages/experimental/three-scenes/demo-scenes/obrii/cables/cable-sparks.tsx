@@ -3,9 +3,9 @@ import { useEffect, useMemo } from "react";
 import {
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, Sprite, SpriteMaterial,
 } from "three";
-import type { Ear } from "./acoustics";
-import { wiring } from "./deck-layout";
-import type { Journey } from "./journey";
+import type { Ear } from "../audio/acoustics";
+import { wiring } from "../deck/deck-layout";
+import type { Journey } from "../tour/journey";
 
 const count = 56;
 const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");

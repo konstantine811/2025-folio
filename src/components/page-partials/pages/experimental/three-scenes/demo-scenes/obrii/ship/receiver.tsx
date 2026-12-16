@@ -1,9 +1,9 @@
 import { useFrame, useLoader } from "@react-three/fiber";
 import { useMemo } from "react";
 import { MathUtils, SRGBColorSpace, TextureLoader } from "three";
-import { receiverMount } from "./deck-layout";
+import { receiverMount } from "../deck/deck-layout";
 import { receiverGeometry, receiverMaterial } from "./radio-panel";
-import type { Journey } from "./journey";
+import type { Journey } from "../tour/journey";
 
 export function Receiver({ trip }: { trip: Journey }) {
   const atlas = useLoader(TextureLoader, "/3d-models/obrii/radio.webp");

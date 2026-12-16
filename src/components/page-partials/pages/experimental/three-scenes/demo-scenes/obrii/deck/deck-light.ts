@@ -1,5 +1,7 @@
 import { Color, MathUtils, Vector3 } from "three";
 
+import { deskLamp } from "./deck-layout.ts";
+
 // The bake and the pilot use the same fixture positions. Only the offline
 // baker traces visibility rays. In Play the key points to the lit side.
 export const lightRange = 2.55;
@@ -22,9 +24,13 @@ const garden = [
   spot([4.32,3.1,3.9], [4.85,.8,4.03], 36, [2.27,5.77,3.77]),
   spot([6.35,2.36,2.6], [5.98,.95,2.6], 39, [1.14,2.12,1.93]),
 ];
+// Light escapes through the slots halfway up all four sides of the marble case.
+const [lx, base, lz] = deskLamp.position;
+const ly = base + deskLamp.half[1];
+export const deskEmitter = spot([lx,ly,lz], [lx,base,lz], 137, [1.52,.77,.28]);
 const berth = [
   spot([-4.32,3.1,3.9], [-4.92,.6,4.12], 30, [4.93,2.92,1.59]),
-  spot([-6.28,1.34,3.19], [-6.08,.88,3.02], 62, [1.39,.74,.29]),
+  deskEmitter,
   spot([-6.35,2.36,2.6], [-5.83,.88,2.59], 35, [1.94,1.26,.73]),
   spot([-6.35,2.36,.87], [-4.86,1.16,.4], 30, [1.49,1.05,.71]),
 ];
@@ -42,6 +48,9 @@ const gate = [
   spot([2.26,5,17.95], [2.66,1.31,17.12], 24, [16.7,14.2,10.3]),
   spot([-2.26,5,15.85], [-3.24,.48,15.7], 21, [4.29,6.1,6.45]),
 ];
+
+/** Every room spot, for shaders that light particles like the bake (deck-atmosphere.tsx). */
+export const roomSpots = [garden, berth, cafe, radio, gate].flat();
 
 /** Room fixtures (just below each diffuser), for the insects around them. */
 export const fixtures = [garden, berth, cafe, radio, gate].flat().map(({ source }) => source);
@@ -96,7 +105,7 @@ export function deckLight(out: Color, x: number, y: number, z: number, key?: Vec
     out.setRGB(.061 + .67*counter,.043 + .32*counter,.032 + .11*counter);
     sources = cafe;
   } else if (z < 5.2) {
-    const desk = lamp((x+6.14)/.95, (y-1.12)/.87, (z-2.86)/.97);
+    const desk = lamp((x-lx)/.95, (y-ly)/.87, (z-lz)/.97);
     out.setRGB(.046 + .43*desk,.039 + .22*desk,.035 + .09*desk);
     sources = berth;
   } else {

@@ -1,6 +1,6 @@
-import { deckHeight, SEAT } from "./journey";
-import type { Keepsake } from "./keepsakes";
-import type { PikCue } from "./pik-dialogue";
+import { deckHeight, SEAT } from "../tour/journey";
+import type { Keepsake } from "../tour/keepsakes";
+import type { PikCue } from "../pik/pik-dialogue";
 
 // All interaction distances use the pilot's feet in deck space, never the camera.
 export const dock = { x: 2.54, z: -48.39 };
@@ -8,6 +8,7 @@ export const pilotRadius = .29;
 // The visor's outer corners reach 42 cm from the axis as PIK turns.
 export const companionBody = { radius: .43, halfHeight: .62 };
 export const hatch = { x: 0, z: .054, half: [1.86, 1.37, .085] as [number, number, number] };
+export const portalDesk = { x: 2.66, z: 17.36 };
 export const reader = { x: -1.99, y: 1.39, z: -.45, half: [.226, .35, .13] as [number, number, number] };
 const previews = "/images/sci-fi-portals/";
 export type Destination = {
@@ -27,20 +28,20 @@ export const destinations: readonly Destination[] = [
   {
     title: "Кубічний світ", path: "/three-cubic-worlds-game", cue: "cubes",
     image: previews + "obrii-robot.jpg",
-    load: () => import("../../cubic-worlds-game/init"),
+    load: () => import("../../../cubic-worlds-game/init"),
     entryModel: "/3d-models/characters/constantine_character.glb",
     importOnArrival: true,
   },
   {
     title: "Світ магії", path: "/three-wizard-game", cue: "magic",
     image: previews + "obrii-arches.jpg",
-    load: () => import("../../wizard-game/init"),
+    load: () => import("../../../wizard-game/init"),
     entryModel: "/3d-models/wizard-model/Animated Wizard.glb",
   },
   {
     title: "Codeworlds", path: "/three-codeworlds", cue: "code",
     image: previews + "obrii-origin.jpg",
-    load: () => import("../../games/codeworlds/init"),
+    load: () => import("../../../games/codeworlds/init"),
     entryModel: "/3d-models/codeworlds/walk_man.glb",
   },
 ];
@@ -54,7 +55,8 @@ export type Expedition = {
 };
 export const initialExpedition: Expedition = { online: false, door: "locked", portal: "off" };
 export type Area = "bridge" | "chair" | "hall" | "door" | "reader" | "cabins" | "bay" | "console" | "gate";
-export type Nearby = { area: Area; pikInFocus: boolean; note?: Keepsake };
+/** pikNear: PIK is close enough to talk the pilot through an alarm. */
+export type Nearby = { area: Area; pikInFocus: boolean; pikNear?: boolean; note?: Keepsake };
 export type Target = Area | "pik";
 
 // The pilot faces local +Z. A small angular margin keeps the prompts steady
@@ -71,6 +73,12 @@ export function canTargetPik(player: DeckPoint, yaw: number, pik: DeckPoint, foc
   return forward > Math.sqrt(distanceSq) * (focused ? focusExit : focusEnter);
 }
 
+// Within this reach (m) PIK talks; it stops past PIK_FAR so the bubble does not flicker.
+const PIK_NEAR = 4.5, PIK_FAR = 5.5;
+export function isPikNear(player: DeckPoint, pik: DeckPoint, near = false) {
+  return Math.hypot(pik.x - player.x, pik.z - player.z) < (near ? PIK_FAR : PIK_NEAR);
+}
+
 export function areaAt(x: number, z: number): Area {
   if (z < -41) return "bridge";
   if (Math.hypot(x, z + SEAT) < 1.65) return "chair";
@@ -78,7 +86,7 @@ export function areaAt(x: number, z: number): Area {
   if (z < .25) return Math.hypot(x - reader.x, z - reader.z) < 1.55 ? "reader" : "door";
   if (z < 12.7) return "cabins";
   if (Math.abs(x) < 1.53 && z >= 18.45 && z < 20.3) return "gate";
-  if (Math.hypot(x - 2.66, z - 17.36) < 1.94) return "console";
+  if (Math.hypot(x - portalDesk.x, z - portalDesk.z) < 1.94) return "console";
   return "bay";
 }
 
@@ -148,16 +156,31 @@ export function finishReader(state: Expedition, touched: boolean): Expedition {
   return state.door === "approaching" ? { ...state, door: touched ? "opening" : "locked" } : state;
 }
 
-// Where PIK waits during an alarm: in the hall beside the breaker panel, clear
-// of the planter under it, so the pilot can walk straight up to the lever.
-export const breakerPost = { x: 5.05, z: -20.35 };
+// Where PIK waits during an alarm: in a side lane past the bulkhead, a pace
+// short of that side's bridge terminal, where pressure.reset() is typed.
+// Port and starboard mirror each other; alarmPost is the starboard one.
+export const alarmPosts = [{ x: -6.1, z: -44.9 }, { x: 6.1, z: -44.9 }] as const;
+export const alarmPost = alarmPosts[1];
+/** The post on the pilot's side of the ship (stays put near the centre line). */
+export function alarmPostFor(pilot: DeckPoint, current?: DeckPoint) {
+  if (current && Math.abs(pilot.x) < .8) return current;
+  return alarmPosts[pilot.x < 0 ? 0 : 1];
+}
 const chair = { x: 0, z: -SEAT, clear: 1.25 };
 
-// PIK leads only across the open hall. On the bridge, past the hatch or in the
-// cabins it keeps following the pilot's cleared path instead.
+// PIK leads only across the open hall and the two clear side lanes beside the
+// bridge that end by the terminals. Elsewhere on the bridge, past the hatch or
+// in the cabins it keeps following the pilot's cleared path instead.
+const inHall = (p: DeckPoint) => p.z > -40.6 && p.z < -1.2 && Math.abs(p.x) < 5.75;
+const inLane = (p: DeckPoint) => p.z <= -40.6 && p.z > -45.6 && Math.abs(p.x) > 4.6 && Math.abs(p.x) < 7;
+// Each lane opens off the hall here, inside the bulkhead pillar.
+const laneMouth = (side: number) => ({ x: 5.3 * side, z: -40.2 });
+const sideOf = (p: DeckPoint) => p.x < 0 ? -1 : 1;
+const atMouth = (p: DeckPoint, side: number) =>
+  sideOf(p) === side && Math.abs(p.x) > 4.6 && Math.abs(p.x) < 5.75 && p.z < -40.15;
 function leads(from: DeckPoint, goal: DeckPoint) {
-  const inHall = (p: DeckPoint) => p.z > -40.6 && p.z < -1.2 && Math.abs(p.x) < 5.75;
-  return inHall(from) && inHall(goal);
+  const open = (p: DeckPoint) => inHall(p) || inLane(p);
+  return open(from) && open(goal);
 }
 
 function clearsChair(a: DeckPoint, b: DeckPoint) {
@@ -169,6 +192,11 @@ function clearsChair(a: DeckPoint, b: DeckPoint) {
 // The next point towards the goal: straight, or round the chair by its
 // shortest clear side.
 export function detour(from: DeckPoint, goal: DeckPoint): DeckPoint {
+  // Into or out of a lane only through its mouth, never across the bulkhead.
+  const fromLane = inLane(from), goalLane = inLane(goal);
+  if (fromLane && (!goalLane || sideOf(from) !== sideOf(goal))) {
+    if (!atMouth(from, sideOf(from))) goal = laneMouth(sideOf(from));
+  } else if (!fromLane && goalLane && !atMouth(from, sideOf(goal))) goal = laneMouth(sideOf(goal));
   if (clearsChair(from, goal)) return goal;
   const around = [[1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8], [1.35, 1.35], [-1.35, 1.35], [1.35, -1.35], [-1.35, -1.35]]
     .map(([ox, oz]) => ({ x: chair.x + ox, z: chair.z + oz }))
@@ -178,9 +206,13 @@ export function detour(from: DeckPoint, goal: DeckPoint): DeckPoint {
   return around[0] ?? goal;
 }
 
-// Follow the path actually cleared by the pilot. A direct pursuit vector cuts
-// across the jambs, table corners and the observation chair. Keep short chords
-// and a metre of trail between the pilot and the robot.
+// Points of PIK's own trace (12 cm apart): enough to walk back from the far cabins.
+const TRACE = 600;
+// Leading, PIK stops for a pilot this far behind and goes on once they close in.
+const WAIT = 3.6, RESUME = 2.6;
+
+// When the mesh is loading or unavailable, follow the pilot's short trail
+// segments and use the original hall detours for alarms.
 export class CompanionTrail {
   x = dock.x;
   z = dock.z;
@@ -190,19 +222,53 @@ export class CompanionTrail {
   phase = 0;
   /** Seconds left of stepping back out of the pilot's way. */
   yielding = 0;
-  /** In an alarm PIK stops following and leads to this spot (the breaker). */
+  /** In an alarm PIK stops following and leads to this spot (an alarm post, by a terminal). */
   goal?: { x: number; z: number };
   /** PIK stands at its goal. */
   arrived = false;
-  private readonly path: { x: number; z: number }[] = [];
+  /** Leading, PIK stopped for a pilot who fell behind. */
+  waiting = false;
+  plan?: (from: DeckPoint, to: DeckPoint, closed: boolean, leading: boolean) => DeckPoint[];
+  private destination?: DeckPoint;
+  private nextPlan = 0;
+  private leading = false;
+  private closed = false;
+  blocked = false;
+  private path: DeckPoint[] = [];
+  get route(): readonly DeckPoint[] { return this.path; }
   private length = 0;
   // Where PIK itself has walked lately: ground it knows is clear, to back out along.
   private readonly trace: { x: number; z: number }[] = [];
 
   park() {
+    this.destination = undefined;
+    this.blocked = false;
+    this.goal = undefined;
+    this.arrived = this.waiting = false;
     this.path.length = this.trace.length = 0;
     this.length = this.speed = this.phase = this.yielding = 0;
     this.y = deckHeight(this.z, this.x);
+  }
+
+  private refreshRoute(x: number, z: number, awake: number, hatchClosed: boolean) {
+    const to = this.goal ?? { x, z: hatchClosed && this.z < hatch.z ? Math.min(z, -2) : z };
+    const changed = !this.destination || this.closed !== hatchClosed || this.leading !== !!this.goal;
+    const shift = this.destination ? Math.hypot(to.x - this.destination.x, to.z - this.destination.z) : 0;
+    // A new task or door state invalidates the route immediately. For a
+    // moving pilot, reuse the remaining corners between queries.
+    if (changed || (this.goal && shift > .01) || (awake >= this.nextPlan && (shift > .2 || this.blocked))) {
+      this.path = this.plan!(this, to, hatchClosed, !!this.goal);
+      this.destination = { x: to.x, z: to.z };
+      this.leading = !!this.goal;
+      this.closed = hatchClosed;
+      this.blocked = !this.path.length;
+      this.nextPlan = awake + (this.blocked ? .5 : .15);
+      this.length = 0;
+      for (let i = 0; i < this.path.length; i++) {
+        const point = this.path[i], prev = this.path[i - 1] ?? this;
+        this.length += Math.hypot(point.x - prev.x, point.z - prev.z);
+      }
+    }
   }
 
   follow(x: number, z: number, delta: number, awake: number, hatchClosed = false, intentX = 0, intentZ = 0) {
@@ -219,17 +285,42 @@ export class CompanionTrail {
       this.yielding = Math.max(0, this.yielding - dt);
       this.path.length = 0;
       this.length = 0;
+      this.destination = undefined;
       this.retreat(x, z, dt, away);
       return;
     }
     this.arrived = false;
-    if (this.goal && awake >= .89 && leads(this, this.goal)) {
-      this.path.length = 0;
-      this.length = 0;
-      this.lead(x, z, dt, this.goal);
-      return;
+    if (!this.goal || awake < .89) this.waiting = false;
+    if (this.plan && awake >= .89) {
+      this.refreshRoute(x, z, awake, hatchClosed);
+      if (this.blocked) {
+        this.waiting = true;
+        return this.hold(x, z, dt);
+      }
+      if (this.goal) {
+        while (this.path.length > 1 && Math.hypot(this.path[0].x - this.x, this.path[0].z - this.z) < .005) {
+          this.path.shift();
+        }
+        return this.lead(x, z, dt, this.goal, this.path[0]);
+      }
+    } else if (this.goal && awake >= .89) {
+      if (leads(this, this.goal)) {
+        this.path.length = 0;
+        this.length = 0;
+        this.lead(x, z, dt, this.goal);
+        return;
+      }
+      // Off the open hall (a cabin, the passage): back out the way PIK came in,
+      // ground it knows is clear, until the hall where it can lead straight.
+      if (this.trace.length > 1) {
+        this.path.length = 0;
+        this.length = 0;
+        this.backtrack(x, z, dt, this.goal);
+        return;
+      }
     }
-    if (clearance <= 0) {
+    this.waiting = false;
+    if (!this.plan && clearance <= 0) {
       this.path.length = 0;
       this.length = this.speed = 0;
     }
@@ -238,7 +329,7 @@ export class CompanionTrail {
     const trailZ = hatchClosed ? Math.min(z, -2) : z;
     const last = this.path[this.path.length - 1] ?? this;
     const gap = Math.hypot(x - last.x, trailZ - last.z);
-    if (clearance > 0 && gap > .09) {
+    if (!this.plan && clearance > 0 && gap > .09) {
       this.path.push({ x, z: trailZ });
       this.length += gap;
     }
@@ -264,14 +355,49 @@ export class CompanionTrail {
     const end = this.trace[this.trace.length - 1];
     if (!end || Math.hypot(this.x - end.x, this.z - end.z) > .12) {
       this.trace.push({ x: this.x, z: this.z });
-      if (this.trace.length > 64) this.trace.shift();
+      if (this.trace.length > TRACE) this.trace.shift();
+    }
+    this.settle(x, z, dt, startX, startZ);
+  }
+
+  // Leading is pointless if the pilot is left behind: stop and face them until
+  // they close in. A pilot already nearer the goal than PIK is not waited for.
+  private waitFor(x: number, z: number, goal: { x: number; z: number }) {
+    const away = Math.hypot(x - this.x, z - this.z);
+    const behind = Math.hypot(goal.x - x, goal.z - z) > Math.hypot(goal.x - this.x, goal.z - this.z);
+    this.waiting = behind && away > (this.waiting ? RESUME : WAIT);
+    return this.waiting;
+  }
+
+  private hold(x: number, z: number, dt: number) {
+    this.speed += -this.speed * (1 - Math.exp(-10 * dt));
+    this.settle(x, z, dt, this.x, this.z, true);
+  }
+
+  private backtrack(x: number, z: number, dt: number, goal: { x: number; z: number }) {
+    if (this.waitFor(x, z, goal)) return this.hold(x, z, dt);
+    this.speed += (2.4 - this.speed) * (1 - Math.exp(-10 * dt));
+    let step = this.speed * dt;
+    const startX = this.x, startZ = this.z;
+    while (step > 0 && this.trace.length) {
+      const back = this.trace[this.trace.length - 1];
+      const dx = back.x - this.x, dz = back.z - this.z;
+      const distance = Math.hypot(dx, dz);
+      const move = Math.min(step, distance);
+      if (distance > 0) {
+        this.x += dx * (move / distance);
+        this.z += dz * (move / distance);
+        this.phase += move * 2 * Math.PI / (.56 + .054 * Math.min(4.4, this.speed));
+      }
+      step -= move;
+      if (move >= distance) this.trace.pop();
     }
     this.settle(x, z, dt, startX, startZ);
   }
 
   // Walk to the goal round the observation chair, then wait there facing the pilot.
-  private lead(x: number, z: number, dt: number, goal: { x: number; z: number }) {
-    const next = detour(this, goal);
+  private lead(x: number, z: number, dt: number, goal: DeckPoint, next = detour(this, goal)) {
+    if (Math.hypot(goal.x - this.x, goal.z - this.z) >= .06 && this.waitFor(x, z, goal)) return this.hold(x, z, dt);
     const dx = next.x - this.x, dz = next.z - this.z;
     const distance = Math.hypot(dx, dz), left = Math.hypot(goal.x - this.x, goal.z - this.z);
     this.speed += (Math.min(3.4, 2.6 * left) - this.speed) * (1 - Math.exp(-10 * dt));
@@ -287,7 +413,7 @@ export class CompanionTrail {
     const end = this.trace[this.trace.length - 1];
     if (!end || Math.hypot(this.x - end.x, this.z - end.z) > .12) {
       this.trace.push({ x: this.x, z: this.z });
-      if (this.trace.length > 64) this.trace.shift();
+      if (this.trace.length > TRACE) this.trace.shift();
     }
     this.settle(x, z, dt, startX, startZ, this.arrived);
   }

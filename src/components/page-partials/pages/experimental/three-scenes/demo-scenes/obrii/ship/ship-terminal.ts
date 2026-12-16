@@ -7,9 +7,13 @@ export type TerminalContext = {
   state: Expedition;
   update: (next: (prev: Expedition) => Expedition) => void;
   caught: number;
+  /** The pressure alarm is on. */
+  alarming: boolean;
   station: number;
   dance: () => void;
   alarm: () => boolean;
+  /** Clears the pressure alarm; false when there was nothing to clear. */
+  pressure: () => boolean;
   lights: (mode: "on" | "off" | "flicker") => void;
   tune: (index: number) => void;
   announce: () => void;
@@ -23,6 +27,7 @@ export const help = [
   'rift.open("Світ магії") · rift.open(2) · rift.close()',
   "lights.on() · lights.off() · lights.flicker()",
   "radio.tune(94.0) · radio.next()",
+  "pressure.status() · pressure.reset()",
   "ship.alarm() · ship.status() · pa.announce()",
   "mice.count() · whoami() · clear() · exit()",
 ];
@@ -36,10 +41,17 @@ function argument(raw: string) {
   return Number.isFinite(n) ? n : text;
 }
 
+// In an alarm, help leads with the command that clears it.
+function helpReply(ctx: TerminalContext): Reply {
+  return { lines: ctx.alarming
+    ? ["! Тривога: падіння тиску в магістралі 3 → pressure.reset()", ...help]
+    : help };
+}
+
 export function runCommand(input: string, ctx: TerminalContext): Reply {
   const line = input.trim().replace(/;$/, "");
   if (!line) return { lines: [] };
-  if (line === "help" || line === "?") return { lines: help };
+  if (line === "help" || line === "?") return helpReply(ctx);
   const call = /^([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*\((.*)\)$/s.exec(line);
   if (!call) return { lines: [`SyntaxError: очікую виклик, наприклад pik.dance()`], error: true };
   const [, object, method, raw] = call;
@@ -47,7 +59,7 @@ export function runCommand(input: string, ctx: TerminalContext): Reply {
   const { state } = ctx;
   const name = method ? `${object}.${method}` : object;
   switch (name) {
-    case "help": return { lines: help };
+    case "help": return helpReply(ctx);
     case "clear": return { lines: [], clear: true };
     case "exit": return { lines: ["До зв'язку."], exit: true };
     case "whoami": return { lines: ["pilot@obrii · рівень доступу: гість"] };
@@ -99,11 +111,19 @@ export function runCommand(input: string, ctx: TerminalContext): Reply {
       return { lines: [`RX-03 → ${station.frequency} МГц · ${station.title}`] };
     }
     case "ship.alarm":
-      return ctx.alarm() ? { lines: ["Тривогу оголошено. Автомат на щитку за кріслом."] } : { lines: ["Тривога вже триває."] };
+      return ctx.alarm() ? { lines: ["Тривогу оголошено. Скинути: pressure.reset()"] } : { lines: ["Тривога вже триває."] };
+    case "pressure.status":
+      return { lines: ctx.alarming
+        ? ["Магістраль 3: 61.8 кПа ↓ · клапан заблоковано", "Скинути контур: pressure.reset()"]
+        : ["Магістралі 1–4: 101.2 кПа · у нормі"] };
+    case "pressure.reset":
+      return ctx.pressure()
+        ? { lines: ["Скидаю контур магістралі 3…", "Тиск 101.2 кПа · живлення відновлено"] }
+        : { lines: ["Тиск у нормі, скидати нічого."] };
     case "ship.status":
       return { lines: [
         `Шлюз: ${state.door} · Портал: ${state.portal === "off" ? "off" : destinations[state.portal].title}`,
-        `Пік: ${state.online ? "online" : "offline"} · Орбіта: 412 км · Тиск: 101.2 кПа`,
+        `Пік: ${state.online ? "online" : "offline"} · Орбіта: 412 км · Тиск: ${ctx.alarming ? "61.8 кПа ↓ (магістраль 3)" : "101.2 кПа"}`,
       ] };
     case "pa.announce":
       ctx.announce();

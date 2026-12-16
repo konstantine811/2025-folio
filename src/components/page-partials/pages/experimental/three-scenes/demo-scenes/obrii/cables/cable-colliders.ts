@@ -1,10 +1,10 @@
 import { Quaternion, Vector3 } from "three";
-import { CableWorld } from "../sci-fi/character/cables/cable-world";
-import { deckBarriers } from "./glazing";
-import { deckHeight, SEAT, type Station } from "./journey";
-import { PAD_HEIGHT, PAD_RADIUS } from "./projector-base";
-import { hatch, reader } from "./expedition";
-import { cycleRack, dockSupports, receiverMount } from "./deck-layout";
+import { CableWorld } from "../../sci-fi/character/cables/cable-world";
+import { deckBarriers } from "../deck/glazing";
+import { deckHeight, SEAT, type Station } from "../tour/journey";
+import { PAD_HEIGHT, PAD_RADIUS } from "../projectors/projector-base";
+import { hatch, reader } from "../ship/expedition";
+import { cycleRack, dockSupports, receiverMount } from "../deck/deck-layout";
 
 export const CABLE_RADIUS = .016;
 // A 13 cm link needs to start rising slightly before the tread. Otherwise

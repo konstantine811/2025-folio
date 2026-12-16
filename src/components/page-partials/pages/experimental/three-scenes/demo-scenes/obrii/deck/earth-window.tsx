@@ -2,10 +2,10 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { TextureLoader, Vector3 } from "three";
 import { prefersLightweightTextures } from "@/utils/device-capabilities";
-import { earthConfig } from "../sci-fi/ship/earth.config";
+import { earthConfig } from "../../sci-fi/ship/earth.config";
 import { earthMaps, earthMaterial, updateEarthMotion } from "./earth-material";
 import { observationGeometry } from "./glazing";
-import { earthSeconds } from "./ship-view";
+import { earthSeconds } from "../ship/ship-view";
 
 const { radius, shader } = earthConfig;
 const cameraBarrier = { camIncludeCollision: true };

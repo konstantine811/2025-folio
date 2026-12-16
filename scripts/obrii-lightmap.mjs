@@ -2,9 +2,10 @@
 // Small props keep per-vertex lighting and sample the neutral corner at (0,0).
 import { readFileSync } from "node:fs";
 import { createCanvas } from "@napi-rs/canvas";
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Ray, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Ray, Vector3 } from "three";
 import { MeshBVH } from "three-mesh-bvh";
-import { deckLight, inPassage, lightRange } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck-light.ts";
+import { deskLamp, oldDeskLamp } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/deck-layout.ts";
+import { deskEmitter, deckLight, inPassage, lightRange } from "../src/components/page-partials/pages/experimental/three-scenes/demo-scenes/obrii/deck/deck-light.ts";
 
 const size = 1024;
 const rooms = new Set(["Gallery","Bridge","Passage","Berth","Garden","Cafe","Radio","GateHall","Roof"]);
@@ -63,11 +64,22 @@ function contacts(triangles) {
     ray.direction.subVectors(source,ray.origin).normalize();
     const incidence = normal.dot(ray.direction);
     if (incidence <= 0) return 0;
+    // Sample the glass on the side facing this texel, outside the opaque
+    // proxy. Rays to the centre would all terminate inside the marble.
+    const desk = source === deskEmitter.source;
+    const side = Math.abs(ray.direction.x) > Math.abs(ray.direction.z) ? "x" : "z";
+    const offset = -Math.sign(ray.direction[side]) * (deskLamp.half[0] + .002);
     let open = 0;
     for (const [x,z] of samples) {
       ray.direction.subVectors(source,ray.origin);
-      ray.direction.x += x;
-      ray.direction.z += z;
+      if (desk) {
+        ray.direction[side] += offset;
+        ray.direction[side==="x" ? "z" : "x"] += x*.85;
+        ray.direction.y += z*.75;
+      } else {
+        ray.direction.x += x;
+        ray.direction.z += z;
+      }
       const d = ray.direction.length();
       if (d < .05) { open++; continue; }
       ray.direction.multiplyScalar(1/d);
@@ -101,6 +113,12 @@ function bulb(tile,x,y,z) {
 export function bakeLight(doc, blocks, tiles) {
   const charts = [], triangles = [], batches = [];
   const replaced = cabinShadows(triangles);
+  // Match fitCollection's removal of the retired shade and stand. The new
+  // square housing occludes the overhead lights and casts contact shadows.
+  const [rx,ry,rz] = deskLamp.half;
+  const centre = deskEmitter.source;
+  const housing = new BoxGeometry(2*rx,2*ry,2*rz).translate(centre.x,centre.y,centre.z).toNonIndexed();
+  triangles.push(...housing.attributes.position.array);
   const swatches = Object.entries(tiles);
   for (const {name,primitives} of doc.meshes) for (const part of primitives) {
     if (["Hull","PortalSurface","ObservationChair"].includes(name)) continue;
@@ -125,6 +143,10 @@ export function bakeLight(doc, blocks, tiles) {
     batches.push({name,bytes,part,vertices,mapped});
     if (!mapped) continue;
     const skip = new Set(replaced[name]);
+    if (name==="Berth") {
+      const inside = id => vertices[id].xyz.every((v,k)=>v>=oldDeskLamp.min[k] && v<=oldDeskLamp.max[k]);
+      for (let i=0;i<ids.length;i+=3) if (ids.slice(i,i+3).every(inside)) skip.add(i);
+    }
     for (const [i,id] of ids.entries()) {
       vertices[id].count++;
       if (!skip.has(i-i%3)) triangles.push(...vertices[id].xyz);

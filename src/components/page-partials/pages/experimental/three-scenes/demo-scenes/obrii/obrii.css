@@ -306,21 +306,11 @@
   gap: 24px;
   font-size: 11px;
 }
-.obrii-keys, .obrii-keys span { display: flex; align-items: center; }
-.obrii-keys {
-  flex-wrap: wrap;
-  gap: 5px 18px;
+.obrii-look-hint {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: .025em;
   color: var(--ob-label);
-}
-.obrii-keys span { gap: 7px; }
-.obrii .obrii-keys kbd {
-  padding-inline: 6px;
-  font-size: inherit;
-  height: 21px;
-  background: var(--ob-ink);
 }
 .obrii [data-game-control=stick] > div {
   background: #0909099e;
@@ -349,12 +339,12 @@
   .obrii-track button b { margin-right: 0; }
 }
 @media (max-width: 840px) {
-  .obrii-keys { display: none; }
+  .obrii-look-hint { display: none; }
   .obrii-play { justify-content: center; }
 }
 @media (pointer: coarse) {
   .obrii-play { justify-content: center; padding-bottom: max(32px, env(safe-area-inset-bottom)); }
-  .obrii-keys { display: none; }
+  .obrii-look-hint { display: none; }
 }
 @media (pointer: coarse) and (max-width: 430px) {
   .obrii-play { padding-inline: 44px 0; }
@@ -438,6 +428,10 @@
   .obrii-inspection { padding-block: 20px 8px; }
   .obrii-inspection span { display: none; }
   .obrii-inspection button { padding: 6px 16px; }
+}
+@media (max-width: 480px) {
+  .obrii-inspection [role=group] { gap: 5px; }
+  .obrii-inspection button { padding-inline: 8px; font-size: 11px; }
 }
 
 /* The centre stays clear for the pilot. Pointer lock and touch use the same actions. */
@@ -922,3 +916,19 @@
   .obrii-globe-border.obrii-enter .line, .obrii-globe-border.obrii-enter .glow, .obrii-globe-tip.obrii-enter, .obrii-globe-tip.obrii-enter b { animation: none; }
 }
 .obrii[data-playing=true]:has(.obrii-cities[data-shown=true]) canvas { cursor: crosshair; }
+
+.obrii-pik-debug {
+  position: absolute;
+  z-index: 3;
+  top: 80px;
+  left: var(--ob-margin);
+  max-width: calc(100% - 2 * var(--ob-margin));
+  padding: 12px 16px;
+  pointer-events: none;
+  white-space: pre-line;
+  font: 12px/1.6 monospace;
+  background: #061217eb;
+  color: #e9fafb;
+  border-left: 2px solid #8de2df;
+}
+.obrii-pik-debug b { display: block; color: #8de2df; margin-bottom: 4px; }
