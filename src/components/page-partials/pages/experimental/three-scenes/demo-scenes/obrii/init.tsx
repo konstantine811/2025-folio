@@ -31,6 +31,7 @@ import { PAD_HEIGHT } from "./projectors/projector-base";
 import { chapters, chapterTitle } from "./tour/portfolio-route";
 import { PortfolioCaption, PortfolioDetail, PortfolioIntro, type PortfolioPanel } from "./tour/portfolio";
 import { resetShipLife, useShipLife } from "./ship/ship-life";
+import { useKeyboardInset } from "./hud/keyboard-inset";
 import "./obrii.css";
 import { DeckLoading, SceneError } from "./hud/deck-loading";
 import { Flight, type UpdateTour } from "./flight";
@@ -131,6 +132,7 @@ function Obrii() {
     }
   }
   const panel = useRef<HTMLDivElement>(null);
+  useKeyboardInset(panel);
   const range = useRef<HTMLInputElement>(null);
   const touch = useRef(0);
   const [warmed, setWarmed] = useState(false);

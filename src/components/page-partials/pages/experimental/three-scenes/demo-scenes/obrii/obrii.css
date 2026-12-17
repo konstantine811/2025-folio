@@ -959,3 +959,30 @@
 .obrii-chat .obrii-button { padding: 9px; }
 .obrii-chat input { min-width: 0; flex: 1; padding: 8px; font-size: 16px; background: #ffffff0f; color: white; }
 .obrii-chat input:focus { outline: 1px solid #a1eadd99; }
+
+/* Phones: iOS zooms the page into any field under 16px and leaves it zoomed,
+   pushing the HUD off screen. Typing fields stay at 16px on touch screens. */
+@media (pointer: coarse) {
+  .obrii-console input, .obrii-chat input { font-size: 16px; }
+}
+/* On-screen keyboard up (keyboard-inset.ts): the terminal or chat fills the
+   strip still visible above the keys, and the rest of the HUD stands down. */
+.obrii[data-keyboard] .obrii-console,
+.obrii[data-keyboard] .obrii-console[data-launch=true],
+.obrii[data-keyboard] .obrii-actions.obrii-chat {
+  position: absolute;
+  top: calc(var(--ob-visible-top, 0px) + 6px);
+  bottom: auto;
+  left: 50%;
+  translate: -50% 0;
+  width: min(96cqw, 640px);
+  height: auto;
+  max-height: calc(var(--ob-visible-height, 60cqh) - 12px);
+  z-index: 6;
+}
+.obrii[data-keyboard] .obrii-console-log { min-height: 0; }
+.obrii[data-keyboard] .obrii-chat-prompts { display: none; }
+.obrii[data-keyboard] :is(.obrii-dialogue, .obrii-pa, .obrii-toast, .obrii-alarm, .obrii-top, .obrii-play, .obrii-menu,
+  .obrii-look-hint, .obrii-speech, .obrii-pik, .obrii-pik-debug, .obrii-actions:not(.obrii-chat), .obrii-targets, .obrii-window-hint) {
+  visibility: hidden;
+}
