@@ -2,7 +2,7 @@ import { Vector3 } from "three";
 import { condition, selector, sequence, type Behavior } from "../../../game-ai/behavior-tree";
 import { ActionMemory, chooseAction } from "../../../game-ai/utility";
 import type { EnemyBrain } from "./enemy-brain";
-import type { Terrain } from "./enemy-navigation";
+import { RADIUS, type Terrain } from "./enemy-navigation";
 
 type Combat = "advance" | "engage" | "retreat" | "cover" | "flank";
 export type EnemyMode = Combat | "guard" | "patrol" | "investigate" | "search" | "return";
@@ -11,6 +11,9 @@ export type EnemyMode = Combat | "guard" | "patrol" | "investigate" | "search" |
 export function enemyPhase(id: string) {
   let hash = 2166136261;
   for (const ch of id) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+  // Mix adjacent ids (enemy1, enemy2…) across the whole interval.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
   return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
 }
 
@@ -144,16 +147,17 @@ export class EnemyTactics {
       }
     }
     const canMove = !this.reloading && !hurt && d > 5 && (!left || !right) &&
+      (support || blocked || (!left && !right)) &&
       this.now - this.engagedAt > 0.8 && this.memory.elapsed("flank", this.now) > 5.5;
     scores.flank = canMove ? (blocked ? 13 : support ? 8 : 2 + 7 * this.habits.stationary + this.initiative) : 0;
 
     // Discard unreachable choices and try the next highest utility.
-    let choice = chooseAction(scores, this.action === "investigate" ? "engage" : this.action);
+    let choice = chooseAction<Combat>(scores, this.action === "investigate" ? "engage" : this.action);
     while (choice === "cover" || choice === "flank") {
       this.memory.start(choice, this.now);
       if (this.findPosition(choice, agent, terrain, allies, left, right)) break;
       scores[choice] = 0;
-      choice = chooseAction(scores, "engage");
+      choice = chooseAction<Combat>(scores, "engage");
     }
     this.action = choice;
   }
@@ -164,7 +168,15 @@ export class EnemyTactics {
     const length = Math.max(0.01, distance(p, target));
     const x = (target.x - p.x) / length, z = (target.z - p.z) / length;
     const cover = action === "cover";
-    const preferred = this.initiative < 0.5 ? -1 : 1;
+    // Move outwards from the other guards instead of crossing their aim.
+    let spread = 0;
+    if (!cover) for (const ally of allies) {
+      const other = ally.position;
+      if (ally !== agent && p.distanceToSquared(other) <= 144) {
+        spread += z * (p.x - other.x) - x * (p.z - other.z);
+      }
+    }
+    const preferred = Math.abs(spread) > 0.5 ? Math.sign(spread) : this.initiative < 0.5 ? -1 : 1;
     // A small, bounded fan of capsule sweeps, only at the start of a
     // manoeuvre. The ordinary locomotion solver still checks every step.
     for (const side of [preferred, -preferred]) {
@@ -176,6 +188,13 @@ export class EnemyTactics {
         if (terrain.clear(this.eye, target) === cover) continue;
         if (cover) {
           this.eye.y -= 0.8;
+          if (terrain.clear(this.eye, target)) continue;
+          // The walker stops within 25 cm of its goal. Allow for that
+          // tolerance plus the body width on either side of the sightline.
+          const margin = RADIUS + 0.25;
+          this.eye.set(this.probe.x + z * margin, this.probe.y + 1.7, this.probe.z - x * margin);
+          if (terrain.clear(this.eye, target)) continue;
+          this.eye.set(this.probe.x - z * margin, this.probe.y + 1.7, this.probe.z + x * margin);
           if (terrain.clear(this.eye, target)) continue;
         }
         let occupied = false;

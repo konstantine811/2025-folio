@@ -45,7 +45,15 @@ cursor) or click it (lands where the camera looks).
 
 Place **Items → Enemy** on a walkable surface. Rotate its arrow to set the initial view and patrol direction. Each guard patrols 3–5 m from its marker, sees up to 32 m and hears player shots within 55 m. Walls need physics enabled to block sight and rounds. After losing sight, a guard checks the last known position, looks around and returns to patrol. Routes use local obstacle avoidance with a bounded search, so large mazes may require different marker placement.
 
-Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. A hit costs 10 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Stop and Play resets all guards and health. Combat state stays out of the saved level.
+Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and guards both start with 100 HP and lose 10 HP per hit, including headshots. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated guards stay down until the next Play session. Combat state stays out of the saved level.
+
+Press **F8** or toggle **AI · F8** during Play to see the four nearest living guards, their actions and how they detected the player. To try the tactics, place three guards about 10 m in front of PlayerStart with a wall slightly to one side. Leave space at both ends of the wall.
+
+- A guard who sees the player can share that position with nearby teammates within 14 m. Each guard needs its own clear shot. While one holds position, others can move to either flank.
+- A wounded or reloading guard checks nearby cover against the level colliders. If there is no suitable cover at close range, it backs away.
+- Individual guards remember recent visible movement. Staying still encourages flanking. Repeated approaches make guards retreat sooner.
+
+The decision loop uses the same behavior tree, action scoring and cooldown helpers as Pik in Obrii. Tactical choices are evaluated every 100–140 ms of simulation time and on urgent changes. Sight and firing checks still run each frame. Observations stay in memory for one Play session and require no network service.
 
 ## Animation Studio
 

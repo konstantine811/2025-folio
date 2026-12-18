@@ -2,9 +2,19 @@ import { create } from "zustand";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { Vector3 } from "three";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import type { EnemyBrain } from "./enemy-brain";
 
-const INITIAL = { hp: 100, hit: 0, protected: false };
+export const MAX_HP = 100;
+
+// The player and every guard take the same damage at any hit location.
+export function hpAfterHit(hp: number) {
+  return Math.max(0, hp - 10);
+}
+
+const INITIAL = { hp: MAX_HP, hit: 0, protected: false };
 export const useVitals = create(() => INITIAL);
+// Only publish the session reference. The optional HUD samples it at 4 Hz.
+export const useEnemyRoster = create<{ living: ReadonlySet<EnemyBrain> | null }>(() => ({ living: null }));
 
 /** Lifetime is a single Play session. Never write damage into the level. */
 export class Encounter {
@@ -25,7 +35,7 @@ export class Encounter {
   hit(body: RapierRigidBody) {
     if (this.grace > 0 || this.player) return;
     const state = useVitals.getState();
-    const hp = Math.max(0, state.hp - 10);
+    const hp = hpAfterHit(state.hp);
     useVitals.setState({ hp, hit: state.hit + 1 });
     if (!hp) {
       this.player = body;

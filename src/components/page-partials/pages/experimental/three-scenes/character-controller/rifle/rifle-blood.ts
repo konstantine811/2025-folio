@@ -8,6 +8,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   Quaternion,
@@ -45,19 +46,25 @@ export type BloodHit = {
 
 const WORLD = interactionGroups(0, [1]);
 const HEIGHTFIELD = 7;
-const MISTS = 56;
-const DROPS = 420;
-const STAINS = 320;
+const MISTS = 96;
+// Over 1000 on purpose. Below that, three (r177) keeps every instance matrix
+// in one uniform block. That is fine on WebGPU (64 KB), but the WebGL2
+// fallback often allows 16 KB, and a bigger batch then draws nothing at all.
+// Above 1000 the matrices go into vertex attributes, which have no such limit.
+const DROPS = 1024;
+const STAINS = 1024;
 const SPRAYS = 64;
 const WOUNDS = 48;
 const POOLS = 8;
 
-const MIST = new Color("#7d1111");
-const DROP = new Color("#5a0707");
-const STAIN = new Color("#5c0808");
-const SOAKED = new Color("#3b0606");
+const MIST = new Color("#a3171a");
+// Kept fairly bright and saturated: ACES tone mapping and the sky reflection
+// at a low view angle turn darker reds into brown that reads as shadow.
+const DROP = new Color("#7a0a0a");
+const STAIN = new Color("#8a0c0c");
+const SOAKED = new Color("#700a0a");
 const WOUND = new Color("#6e0b0b");
-const POOL = new Color("#4c0505");
+const POOL = new Color("#7a0b0b");
 
 const UP = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
@@ -127,8 +134,9 @@ function thicken(g: CanvasRenderingContext2D, x: number, y: number, r: number, d
 /** a cloud of fine droplets, not smoke */
 function mistTexture() {
   const { canvas, g } = paper(128);
-  const core = g.createRadialGradient(64, 64, 0, 64, 64, 46);
-  core.addColorStop(0, "rgba(255,255,255,0.3)");
+  const core = g.createRadialGradient(64, 64, 0, 64, 64, 50);
+  core.addColorStop(0, "rgba(255,255,255,0.65)");
+  core.addColorStop(0.45, "rgba(255,255,255,0.3)");
   core.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = core;
   g.fillRect(0, 0, 128, 128);
@@ -216,11 +224,11 @@ function poolTexture() {
     g.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, random(2, 5), 0, Math.PI * 2);
     g.fill();
   }
-  thicken(g, 128, 128, 110, 0.5);
+  thicken(g, 128, 128, 110, 0.4);
   return texture(canvas);
 }
 
-type Mist = { mesh: Mesh; material: MeshStandardMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number; spin: number };
+type Mist = { mesh: Mesh; material: MeshLambertMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number; spin: number };
 type Drop = { pos: Vector3; vel: Vector3; age: number; life: number; size: number };
 type Wound = { mesh: Mesh; bleed: number; next: number };
 type Pool = { mesh: Mesh; wait: number; torso: Object3D | null; age: number; size: number; stretch: number };
@@ -277,7 +285,8 @@ export class BloodFx {
 
     const quad = new PlaneGeometry(1, 1);
     this.mists = Array.from({ length: MISTS }, () => {
-      const material = new MeshStandardMaterial({ map: this.textures.mist, color: MIST, transparent: true, depthWrite: false, opacity: 0, roughness: 1, metalness: 0 });
+      // matte: a cloud of tiny drops scatters light, it has no single highlight
+      const material = new MeshLambertMaterial({ map: this.textures.mist, color: MIST, transparent: true, depthWrite: false, opacity: 0 });
       const mesh = new Mesh(quad, material);
       mesh.scale.setScalar(1e-4);
       mesh.frustumCulled = false;
@@ -286,8 +295,8 @@ export class BloodFx {
       return { mesh, material, vel: new Vector3(), age: 0, life: 0, size: 0, grow: 0, alpha: 0, spin: 0 };
     });
 
-    // wet and glossy while in the air
-    this.dropMesh = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 0.2, metalness: 0 }), DROPS);
+    // Matte on purpose: a drop this small that reflects the sky reads as a white speck.
+    this.dropMesh = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshLambertMaterial(), DROPS);
     this.dropMesh.frustumCulled = false;
     this.dropMesh.instanceMatrix.setUsage(DynamicDrawUsage);
     for (let i = 0; i < DROPS; i++) this.dropMesh.setMatrixAt(i, ZERO);
@@ -302,7 +311,7 @@ export class BloodFx {
     });
 
     // wet on hard floors, soaked into sand
-    this.poolMaterials = [0.12, 0.7].map(roughness => new MeshStandardMaterial({
+    this.poolMaterials = [0.12, 0.6].map(roughness => new MeshStandardMaterial({
       map: this.textures.pool, color: POOL, transparent: true, depthWrite: false, roughness, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
     }));
@@ -324,14 +333,16 @@ export class BloodFx {
   hit({ point, normal, dir, bone, headshot = false, killed }: BloodHit) {
     const scale = headshot ? 1.5 : 1;
     // a burst back toward the shooter, and the bulk out of the far side
-    for (let i = 0; i < 4; i++) this.mist(point, cone(normal, 0.7, v1), random(0.6, 1.4), 0.1 * scale, 0.28, 0.6);
-    for (let i = 0; i < (headshot ? 8 : 5); i++) {
-      this.mist(v2.copy(point).addScaledVector(dir, 0.12), cone(dir, 0.5, v1), random(1.8, 4) * scale, 0.16 * scale, 0.46, 0.55);
+    for (let i = 0; i < 8; i++) this.mist(point, cone(normal, 0.9, v1), random(0.8, 2), 0.22 * scale, 0.42, 0.85);
+    for (let i = 0; i < (headshot ? 12 : 8); i++) {
+      this.mist(v2.copy(point).addScaledVector(dir, 0.12), cone(dir, 0.7, v1), random(2, 5) * scale, 0.34 * scale, 0.6, 0.8);
     }
+    // what is left hangs in the air as a thin red haze and settles
+    for (let i = 0; i < 3; i++) this.mist(point, cone(UP, 1.2, v1), random(0.2, 0.5), 0.4 * scale, 1.1, 0.3);
     // a fast, thin jet along the round, heavier drops that arc down, and spatter back at the shooter
-    for (let i = 0; i < 18 * scale; i++) this.drop(point, cone(dir, 0.18, v1).multiplyScalar(random(7, 11)), random(0.004, 0.008));
-    for (let i = 0; i < 30 * scale; i++) this.drop(point, cone(dir, 0.5, v1).multiplyScalar(random(2, 6.5)), random(0.006, 0.015));
-    for (let i = 0; i < 16; i++) this.drop(point, cone(normal, 0.8, v1).multiplyScalar(random(1, 3.2)), random(0.005, 0.011));
+    for (let i = 0; i < 24 * scale; i++) this.drop(point, cone(dir, 0.2, v1).multiplyScalar(random(7, 11)), random(0.007, 0.013));
+    for (let i = 0; i < 42 * scale; i++) this.drop(point, cone(dir, 0.6, v1).multiplyScalar(random(2, 6.5)), random(0.01, 0.024));
+    for (let i = 0; i < 22; i++) this.drop(point, cone(normal, 0.9, v1).multiplyScalar(random(1, 3.5)), random(0.008, 0.016));
 
     // the spray lands on whatever is just behind: the wall, or the ground at an angle
     for (let i = 0; i < (headshot ? 3 : 2); i++) {
@@ -339,7 +350,7 @@ export class BloodFx {
       this.splashes.push({ at: this.time, from: point.clone().addScaledVector(dir, 0.05), dir: spread, size: random(0.32, 0.5) * scale });
     }
 
-    if (bone) this.wound(point, normal, bone, killed ? 9 : 4, headshot ? 0.05 : 0.042);
+    if (bone) this.wound(point, normal, bone, killed ? 9 : 4, headshot ? 0.075 : 0.065);
     if (killed) {
       const pool = this.pools[this.next.pool++ % POOLS];
       pool.mesh.visible = false;
@@ -445,7 +456,7 @@ export class BloodFx {
           // a faster, flatter drop smears further
           const point = d.pos.clone().addScaledVector(v1, hit.toi);
           const slide = 1 - Math.abs(v1.dot(hit.normal));
-          this.stain(point, hit.normal, d.vel, d.size * random(4, 7), 1 + slide * Math.min(2.5, speed * 0.3), hit.sand);
+          this.stain(point, hit.normal, d.vel, d.size * random(3, 5), 1 + slide * Math.min(2.5, speed * 0.3), hit.sand);
         }
         d.age = d.life;
         this.dropMesh.setMatrixAt(i, ZERO);
@@ -453,7 +464,7 @@ export class BloodFx {
       }
       d.pos.addScaledVector(d.vel, delta);
       q1.setFromUnitVectors(Z, v1.copy(d.vel).divideScalar(speed || 1));
-      this.dropMesh.setMatrixAt(i, m1.compose(d.pos, q1, s1.set(d.size, d.size, d.size * Math.min(4, 1 + speed * 0.35))));
+      this.dropMesh.setMatrixAt(i, m1.compose(d.pos, q1, s1.set(d.size, d.size, d.size * Math.min(5, 1 + speed * 0.45))));
     });
     if (live) this.dropMesh.instanceMatrix.needsUpdate = true;
 
@@ -516,7 +527,7 @@ export class BloodFx {
     this.mists[0]?.mesh.geometry.dispose();
     for (const mesh of [this.dropMesh, this.stains, this.sprays]) {
       mesh.geometry.dispose();
-      (mesh.material as MeshStandardMaterial).dispose();
+      (mesh.material as MeshStandardMaterial | MeshLambertMaterial).dispose();
       mesh.dispose();
     }
     this.woundGeometry.dispose();

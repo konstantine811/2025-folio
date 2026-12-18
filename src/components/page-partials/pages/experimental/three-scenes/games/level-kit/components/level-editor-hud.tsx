@@ -39,7 +39,8 @@ import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
-import { useVitals } from "../enemies/level-combat";
+import { MAX_HP, useVitals } from "../enemies/level-combat";
+import { EnemyDebug } from "../enemies/enemy-debug";
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
 
@@ -90,9 +91,9 @@ function PlayerHealth() {
       )}
       <div className="absolute bottom-6 left-4 flex h-9 items-center gap-2 rounded-full border border-border/20 bg-background/85 px-4 font-mono text-xs text-foreground backdrop-blur-md">
         <span className={hp > 30 ? "text-emerald-500" : "text-red-500"}>✚</span>
-        <div role="meter" aria-label="Здоров’я" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={100}
+        <div role="meter" aria-label="Здоров’я" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={MAX_HP}
           className="h-1.5 w-24 overflow-hidden rounded-full bg-foreground/20">
-          <div className={`h-full transition-all ${hp > 30 ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: hp + "%" }} />
+          <div className={`h-full transition-all ${hp > 30 ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: (hp / MAX_HP) * 100 + "%" }} />
         </div>
         <span>{hp}</span>
         {grace && <span>Захист</span>}
@@ -273,6 +274,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
             </span>
             {playStatus === "ready" && <PlayMenu />}
             <DebugToggle />
+            {hasEnemies && playStatus === "ready" && <EnemyDebug top={headerSize + 64} />}
             {testPose && <button className="inline-flex items-center gap-1" onClick={() => {
               if (document.pointerLockElement) document.exitPointerLock();
               store().setMode("edit");

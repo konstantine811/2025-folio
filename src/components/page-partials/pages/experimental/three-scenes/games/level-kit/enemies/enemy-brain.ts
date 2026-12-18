@@ -39,7 +39,7 @@ export class EnemyBrain {
   visible = false;
   aiming = false;
 
-  constructor(start: Vector3, yaw: number, private readonly phase: number) {
+  constructor(start: Vector3, yaw: number, private readonly phase: number, readonly label = "Enemy") {
     this.tactics = new EnemyTactics(phase);
     this.home = start.clone();
     this.position = start.clone();
@@ -131,7 +131,12 @@ export class EnemyBrain {
     const side = this.strafe < 0.75 || this.remaining ? 0 : this.side;
     this.velocity.set(toward.x * forward + toward.z * side, 0, toward.z * forward - toward.x * side)
       .setLength(this.reload >= 0 ? 1.25 : 1.8);
-    if (!terrain.step(p, this.velocity.x * 0.32, this.velocity.z * 0.32, this.candidate)) {
+    if (!this.velocity.lengthSq()) return;
+    const canStep = terrain.step(p, this.velocity.x * 0.32, this.velocity.z * 0.32, this.candidate);
+    // Do not strafe back behind the corner we just rounded. Flipping
+    // between pursuit and aiming every frame would restart reaction time.
+    this.candidate.y += 1.91;
+    if (!canStep || (this.mode === "engage" && !terrain.clear(this.candidate, this.lastKnown))) {
       this.velocity.setScalar(0);
       if (side) this.strafe = Math.min(this.strafe, 0.35);
     }

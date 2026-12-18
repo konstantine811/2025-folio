@@ -351,6 +351,14 @@ function checkEnemies(scene) {
   assert.ok(shadow[0].layers.isEnabled(6) && !shadow[0].layers.isEnabled(0));
   guard.updateDetail(12 ** 2);
   assert.equal(visible(guard)[0], shadow[0]);
+  const hit = guard.surface.locate(pos(guard.head).add(new Vector3(0, 0.08, 0)), new Vector3(0, 0, -1));
+  assert.equal(hit?.bone, guard.head, "hit locations survive batching and detail changes");
+  for (const side of ["Left", "Right"]) {
+    const thigh = guard.root.getObjectByName("mixamorig" + side + "UpLeg");
+    const knee = guard.root.getObjectByName("mixamorig" + side + "Leg");
+    const middle = pos(thigh).lerp(pos(knee), 0.5);
+    assert.equal(guard.surface.locate(middle, new Vector3(0, 0, -1))?.bone, thigh, "shared mesh, separate legs");
+  }
   assert.ok(triangles(shadow) > 0 && triangles(shadow) < triangles(near) / 5);
   assert.equal(visible(other).length, near.length, "detail is per instance");
   guard.updateDetail(9.5 ** 2);
@@ -375,6 +383,9 @@ function checkEnemies(scene) {
   const barrel = guard.holder.getWorldDirection(new Vector3());
   assert.ok(barrel.angleTo(target.clone().sub(guard.muzzle)) < 0.001, "tracking during a side step");
   assert.ok(pos(guard.head).y > 1.5);
+  const chest = pos(guard.root.getObjectByName("mixamorigSpine1"));
+  const torsoHit = guard.surface.locate(chest, new Vector3(0, 0, -1));
+  assert.match(torsoHit?.bone.name, /Spine/, "chest hit uses the torso wound effect");
   guard.fall(true, false);
   for (let i = 0; i < 180; i++) guard.falling(1 / 60);
   assert.ok(pos(guard.head).y < 0.6, "fall plays to the ground");

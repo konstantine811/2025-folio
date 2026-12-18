@@ -17,7 +17,7 @@ import { createEnemyRig, enemyClips, FALL_URLS } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
 import { enemyPhase } from "./enemy-tactics";
 import { enemyTerrain, RADIUS, type Terrain } from "./enemy-navigation";
-import { Encounter } from "./level-combat";
+import { Encounter, hpAfterHit, MAX_HP, useEnemyRoster } from "./level-combat";
 
 const WORLD = interactionGroups(0, [1]);
 const BODY = interactionGroups([2, TARGET_GROUP], [0]);
@@ -27,6 +27,7 @@ const FORWARD = new Vector3(0, 0, 1);
 
 type Props = {
   object: LevelObject;
+  label: string;
   source: Group;
   clips: ReturnType<typeof enemyClips>;
   rifle: Group;
@@ -36,7 +37,7 @@ type Props = {
   audio: RefObject<PlayAudio>;
 };
 
-const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd, audio, encounter }: Props) {
+const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain, crowd, audio, encounter }: Props) {
   const { world, rapier } = useRapier();
   const body = useRef<RapierRigidBody>(null);
   const flash = useRef<Mesh>(null);
@@ -44,16 +45,16 @@ const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd
   const data = useMemo(() => ({ target: object.id }), [object.id]);
   const actor = useMemo(() => {
     const phase = enemyPhase(object.id);
-    const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase);
+    const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase, label);
     const rig = createEnemyRig(source, rifle, clips, phase);
     rig.root.rotation.y = brain.yaw;
     return {
       torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
-      brain, rig, health: 100, dead: -1, fallDuration: 0, placed: false,
+      brain, rig, health: MAX_HP, dead: -1, fallDuration: 0, placed: false,
       shots: rifleRuntime.shots, flash: 0, fired: false,
       ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
     };
-  }, [object, source, rifle, clips, rapier]);
+  }, [object, label, source, rifle, clips, rapier]);
   const { brain, rig } = actor;
 
   useEffect(() => {
@@ -64,7 +65,7 @@ const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd
       const met = rig.surface.locate(point, dir);
       const headshot = met ? /head|neck/i.test(met.bone.name) : point.y > rig.head.getWorldPosition(actor.dir).y - 0.13;
       const wound = { point: met?.point ?? point, normal: met?.normal ?? normal, bone: met?.bone, headshot };
-      actor.health -= headshot ? 100 : 34;
+      actor.health = hpAfterHit(actor.health);
       const player = usePlayerPositionStore.getState().position;
       if (player) brain.alert(player, true);
       if (actor.health > 0) return wound;
@@ -179,10 +180,17 @@ export function LevelEnemies({ objects, audio, spawn }: LevelEnemiesProps) {
   const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD), [world, rapier]);
   const crowd = useMemo(() => new Set<EnemyBrain>(), []);
   const encounter = useMemo(() => new Encounter(spawn), [spawn]);
-  useEffect(() => () => encounter.reset(), [encounter]);
+  useEffect(() => {
+    useEnemyRoster.setState({ living: crowd });
+    return () => {
+      useEnemyRoster.setState({ living: null });
+      encounter.reset();
+    };
+  }, [encounter, crowd]);
   useFrame((_, dt) => {
     if (!useLevelEditorStore.getState().playMenu) encounter.update(Math.min(dt, 0.1));
   });
-  return objects.map(object => <Enemy key={object.id} object={object} source={hub.scene} clips={clips}
+  return objects.map((object, i) => <Enemy key={object.id} object={object} source={hub.scene} clips={clips}
+    label={`${i + 1} · ${object.name || "Enemy"}`}
     rifle={rifle.scene} terrain={terrain} crowd={crowd} audio={audio} encounter={encounter} />);
 }
