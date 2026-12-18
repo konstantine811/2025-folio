@@ -40,6 +40,11 @@ const AIM_WALK_INDEX = AIM_WALK.map((name) => NAMES.indexOf(name));
 /** the Pro Rifle Pack walks: 1.9 m per cycle on a Mixamo body with hips 0.906 m up */
 const WALK_STRIDE = 1.9;
 const WALK_HIP_HEIGHT = 0.906;
+/** "Walk With Rifle": 1.48 m per cycle on a Mixamo body with hips 0.978 m up */
+const CARRY_STRIDE = 1.48;
+const CARRY_HIP_HEIGHT = 0.978;
+/** Unsprinted and slower than this (m/s), the rifle is carried at a walk, not a run. */
+const WALK_PACE = 3;
 
 function MuzzleFlash({ flash }: { flash: RefObject<Group | null> }) {
   const material = useMemo(
@@ -154,8 +159,10 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     shots: 0,
     clip: "idle" as RifleClipName,
     phase: 0,
-    /** shared cycle of the eight aimed walks, so the feet agree while they blend */
+    /** shared cycle of the carried and the eight aimed walks, so the feet agree while they blend */
     walkPhase: 0,
+    /** the unsprinted gait is a walk (slow body), with hysteresis on the pace */
+    walking: false,
     lastPos: new Vector3(NaN, NaN, NaN),
     /** smoothed velocity in the character's own frame (+Z forward, +X left) */
     move: new Vector3(),
@@ -216,7 +223,15 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       targets[AIM_WALK_INDEX[hi]] += t;
       base = AIM_WALK[t < 0.5 ? lo : hi];
     } else if (facing) base = isMoving ? "aimWalk" : "aimIdle";
-    else base = isMoving ? (run ? "sprint" : "run") : "idle";
+    else if (!isMoving) base = "idle";
+    else if (run) base = "sprint";
+    else {
+      // The pace decides the gait: a 2 m/s body must not pump its legs in a run.
+      const pace = b.move.length();
+      if (pace < WALK_PACE - 0.4) b.walking = true;
+      else if (pace > WALK_PACE + 0.4) b.walking = false;
+      base = b.walking ? "walk" : "run";
+    }
     if (!targets.some(Boolean)) targets[NAMES.indexOf(base)] = 1;
 
     // The feet keep time with the ground: one cycle per stride travelled,
@@ -225,14 +240,15 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     let walkRate = 1;
     if (isMoving && p) {
       const hip = p.bone.getWorldPosition(vB).y - vA.y;
-      const stride = (WALK_STRIDE * Math.max(0.2, hip)) / WALK_HIP_HEIGHT;
+      const stride = base === "walk" ? (CARRY_STRIDE * Math.max(0.2, hip)) / CARRY_HIP_HEIGHT
+        : (WALK_STRIDE * Math.max(0.2, hip)) / WALK_HIP_HEIGHT;
       walkRate = MathUtils.clamp((b.move.length() * walkLength) / stride, 0.3, 1.8);
     }
     b.walkPhase = (b.walkPhase + (delta * walkRate) / walkLength) % 1;
     for (const name of BASE) {
       const i = NAMES.indexOf(name);
       const target = targets[i];
-      const directional = AIM_WALK_INDEX.includes(i);
+      const directional = name === "walk" || AIM_WALK_INDEX.includes(i);
       if (target && b.weights[i] < 0.01 && !directional) b.times[i] = 0;
       b.weights[i] += (target - b.weights[i]) * ease(12);
       if (b.weights[i] < 0.002) b.weights[i] = 0;

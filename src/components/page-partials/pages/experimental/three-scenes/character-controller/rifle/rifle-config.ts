@@ -7,6 +7,8 @@ const url = (file: string) => encodeURI(`${dir}/${file}`);
 export const RIFLE_CLIPS = {
   /** low ready, standing */
   idle: url("Rifle Idle.fbx"),
+  /** low ready at a walking pace (a slow body, e.g. the Obrii pilot unsprinted) */
+  walk: url("Walk With Rifle.fbx"),
   run: url("Rifle Run.fbx"),
   sprint: url("Pro Rifle Pack/sprint forward.fbx"),
   /** rifle at the shoulder: the base of the fire and reload clips */
@@ -38,8 +40,8 @@ export const RIFLE_MODEL = "/3d-models/props/rifle.glb";
 export const RIFLE_POINTS = {
   /** right palm on the pistol grip */
   grip: new Vector3(0.0015, 0.123, -0.145),
-  /** center of the lower handguard, between thumb and fingers */
-  handguard: new Vector3(0.0015, 0.202, 0.151),
+  /** Midpoint of the wooden fore-end. Leave elbow room with the stock seated. */
+  handguard: new Vector3(0.0015, 0.203, 0.163),
   /** Palm centre on the curved magazine, also its pivot when detached. */
   magazine: new Vector3(0.0015, 0.093, 0.031),
   ejection: new Vector3(-0.026, 0.211, -0.034),
@@ -51,6 +53,7 @@ export const RIFLE_POINTS = {
 /** Normalized time in the reload clip. Shared by the pose, prop, sound and physics. */
 export const RELOAD = {
   unlock: 0.15, drop: 0.23, pocket: 0.345, lift: 0.408, align: 0.489, lock: 0.54, bolt: 0.63,
+  boltRelease: 0.69, underGuard: 0.77, brace: 0.82,
 };
 
 export const RIFLE = {

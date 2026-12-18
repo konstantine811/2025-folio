@@ -1,8 +1,7 @@
-import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
+import { Quaternion, Vector3, type Object3D } from "three";
 import { RIFLE_POINTS } from "../rifle/rifle-config";
-import { placeElbow, rotateBoneWorld, setBoneWorldQuaternion } from "./ik-utils";
+import { placeElbow, rotateBoneWorld, setBoneWorldQuaternion, shoulderSwing } from "./ik-utils";
 
-const MAX_SHOULDER_SWING = MathUtils.degToRad(25);
 const from = new Vector3(), to = new Vector3(), axis = new Vector3();
 const turn = new Quaternion(), wristRotation = new Quaternion();
 
@@ -37,18 +36,7 @@ function reachable(a: Arm, pivot: Vector3, rotation: Quaternion) {
   a.swing.identity();
   const d = a.goal.distanceTo(a.start);
   if (d <= a.limit) return d > Math.abs(a.upper - a.lower) + 0.0001;
-  if (!a.shoulder) return false;
-  from.subVectors(a.start, a.anchor);
-  to.subVectors(a.goal, a.anchor);
-  const radius = from.length(), distance = to.length();
-  if (distance > radius + a.limit || radius * distance < 1e-10) return false;
-  const cos = (radius ** 2 + distance ** 2 - a.limit ** 2) / (2 * radius * distance);
-  const angle = from.angleTo(to) - Math.acos(MathUtils.clamp(cos, -1, 1));
-  if (angle > MAX_SHOULDER_SWING) return false;
-  axis.crossVectors(from, to);
-  if (axis.lengthSq() < 1e-14) return false;
-  a.swing.setFromAxisAngle(axis.normalize(), angle);
-  return true;
+  return !!a.shoulder && shoulderSwing(a.anchor, a.start, a.goal, a.limit, a.swing);
 }
 
 function moveArm(a: Arm, rotation: Quaternion) {

@@ -139,6 +139,25 @@ function checkGrip(preview, character, id) {
   near(pos(handle).distanceTo(pivot), 0, id + " reversible grip pivot");
 }
 
+// Measure in the AK's frame so changes to the avatar's scale or pitch don't
+// mask the stock being pushed back into the shoulder by the support arm.
+function checkStock({ sample, nodes, item }, id) {
+  const local = name => item.worldToLocal(pos(nodes.get(name)));
+  sample(0, 0, {});
+  const right = local("righthand"), left = local("lefthand");
+  for (const pitch of [-50, 0, 55]) {
+    for (let i = 0; i <= 12; i++) {
+      sample(i / 12, pitch, {});
+      const shoulder = local("rightarm");
+      const depth = RIFLE_POINTS.stock.z - shoulder.z;
+      assert.ok(depth > 0.057 && depth < 0.078, id + " butt plate stays in front of shoulder joint");
+      assert.ok(Math.abs(shoulder.y - 0.176) < 0.018, id + " shoulder level with butt plate");
+      near(local("righthand").distanceTo(right), 0, id + " trigger hand stays seated");
+      near(local("lefthand").distanceTo(left), 0, id + " support hand stays seated");
+    }
+  }
+}
+
 function checkReload(character, scene, animations) {
   const preview = buildPreview(character, "rifle.reload", scene, animations, rifles, rifle);
   const { item, nodes } = preview;
@@ -195,6 +214,29 @@ function checkReload(character, scene, animations) {
   assert.ok(pos(drop).distanceTo(released) > 0.001, "release follows the corrected wrist");
   sample(1);
   near(pos(drop).distanceTo(floor), 0, "reverting edits restores the original trajectory");
+
+  // A wrist can be outside the receiver while the palm cuts all the way
+  // through it. Check the fingers and the middle of the palm and forearm
+  // between keys, using the solid core of the receiver in rifle metres.
+  const fingers = fingerRows("left", character === "obrii").flatMap(row => row.joints);
+  const local = name => item.worldToLocal(pos(nodes.get(name)));
+  const inside = ({ x, y, z }) => Math.abs(x - 0.0015) < 0.016 && y > 0.15 && y < 0.248 && z > -0.16 && z < 0.08;
+  let previous;
+  for (let i = 0; i <= 200; i++) {
+    const t = i / 200;
+    sample(t);
+    const wrist = local("lefthand");
+    const label = character + " reload at " + t;
+    if (previous) assert.ok(previous.distanceTo(wrist) < 0.05, label + " continuous wrist motion");
+    previous = wrist;
+    assert.ok(!inside(wrist), label + " wrist clears receiver");
+    for (const name of ["leftforearm", ...fingers]) {
+      const joint = local(name);
+      assert.ok(!inside(joint) && !inside(joint.lerp(wrist, 0.5)), label + " clearance for " + name);
+    }
+    if (t === RELOAD.bolt) assert.ok(wrist.y > 0.27, label + " reaches over the top");
+    if (t === RELOAD.underGuard) assert.ok(wrist.y < 0.12, label + " returns below the fore-end");
+  }
 }
 
 function checkFingers(character, scene, animations) {
@@ -284,7 +326,7 @@ function checkFingers(character, scene, animations) {
 for (const [character, path] of [["hub", sampleHubConfig.modelPath], ["obrii", obriiPilotRig.modelPath]]) {
   const { scene, animations } = await (character === "hub" ? loader : rigOnly).parseAsync(bytes(path), "");
   checkReload(character, scene, animations);
-  console.log("PASS", character, "AK removal, drop, pocket, insertion and rewind");
+  console.log("PASS", character, "AK removal, drop, pocket, insertion, rewind and hand clearance");
   checkFingers(character, scene, animations);
   console.log("PASS", character, "both hands, all 30 finger joints");
   // Simulate Three's WebGPU upload on the real rig, then reopen the WebGL studio.
@@ -339,6 +381,7 @@ for (const [character, path] of [["hub", sampleHubConfig.modelPath], ["obrii", o
       const preview = buildPreview(character, id, scene, animations, gear === "rifle" ? rifles : idle, gear === "free" ? undefined : new Group());
       assert.ok(preview.duration > 0, id);
       if (character === "hub") checkHinges(preview, id);
+      if (/^rifle\.(aim|fire)/.test(id)) checkStock(preview, id);
       if (gear !== "free") checkGrip(preview, character, id);
       const hand = preview.nodes.get("righthand"), finger = preview.nodes.get("lefthandindex2");
       const item = preview.nodes.get(ITEM);

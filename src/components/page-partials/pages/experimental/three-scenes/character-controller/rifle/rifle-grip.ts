@@ -113,7 +113,7 @@ function armGrip(bones: Map<string, Object3D>, side: "right" | "left") {
   }
   const upper = arm.getWorldPosition(new Vector3()).distanceTo(fore.getWorldPosition(new Vector3()));
   const lower = fore.getWorldPosition(new Vector3()).distanceTo(hand.getWorldPosition(new Vector3()));
-  return { arm, fore, hand, upper, lower, wrist, rotation, fingers };
+  return { shoulder: bones.get(side + "shoulder"), arm, fore, hand, upper, lower, wrist, rotation, fingers };
 }
 
 export function buildRifleGrip(bones: Map<string, Object3D>) {
@@ -133,8 +133,12 @@ export function buildRifleGrip(bones: Map<string, Object3D>) {
   );
   const magazine = {
     wrist: left.wrist.clone().sub(RIFLE_POINTS.handguard).applyQuaternion(TO_MAGAZINE)
-      .add(new Vector3(0, 0.037, -0.014)),
+      .add(new Vector3(0.005, 0.032, -0.018)),
     rotation: TO_MAGAZINE.clone().multiply(left.rotation),
+    // The magazine is wider than the fore-end. Move the thumb behind
+    // its back edge. The pilot and mannequin have opposite thumb axes.
+    thumb: bones.has("lefthandmiddle1") ? angles([60, -22, 27])
+      : bones.has("leftfingerindex1") ? angles([-103, 0, -13]) : undefined,
   };
   return { right, left, scale, holder, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
 }

@@ -1,4 +1,4 @@
-import { Object3D, Quaternion, Vector3 } from "three";
+import { MathUtils, Object3D, Quaternion, Vector3 } from "three";
 
 /** Shared bone helpers for the IK solvers (foot IK, hand-held aim). */
 
@@ -26,6 +26,24 @@ export function setBoneWorldQuaternion(bone: Object3D, world: Quaternion) {
   bone.parent!.getWorldQuaternion(qParent);
   bone.quaternion.copy(qParent.invert().multiply(world));
   bone.updateWorldMatrix(false, true);
+}
+
+const MAX_SHOULDER_SWING = MathUtils.degToRad(25);
+
+/** When the elbow alone cannot reach, turn the clavicle just far enough
+ * to put the wrist on the arm's reach sphere. Both grip passes use this. */
+export function shoulderSwing(anchor: Vector3, start: Vector3, goal: Vector3, limit: number, out: Quaternion) {
+  const from = vA.subVectors(start, anchor);
+  const to = vB.subVectors(goal, anchor);
+  const radius = from.length(), distance = to.length();
+  if (distance > radius + limit || radius * distance < 1e-10) return false;
+  const cos = (radius ** 2 + distance ** 2 - limit ** 2) / (2 * radius * distance);
+  const angle = from.angleTo(to) - Math.acos(MathUtils.clamp(cos, -1, 1));
+  if (angle > MAX_SHOULDER_SWING) return false;
+  vAxis.crossVectors(from, to);
+  if (vAxis.lengthSq() < 1e-14) return false;
+  out.setFromAxisAngle(vAxis.normalize(), angle);
+  return true;
 }
 
 /**

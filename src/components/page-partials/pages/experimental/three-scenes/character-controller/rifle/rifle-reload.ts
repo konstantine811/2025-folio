@@ -17,17 +17,57 @@ function pocketFrame(grip: RifleGrip, body: Quaternion, center: Vector3, rotatio
   rotation.copy(body).multiply(pocketTilt);
 }
 
+/** Guide the palm around the receiver in the weapon frame. The clip still
+ * supplies the elbow pole, wrist roll and finger motion over the action.
+ * The pilot's longer hand needs the same extra side clearance as its grip. */
+function overReceiver(grip: RifleGrip, phase: number, out: Vector3) {
+  const { left, magazine } = grip;
+  const { lock, bolt, boltRelease, underGuard, brace } = RELOAD;
+  const outside = left.wrist.x + 0.104;
+  const top = 0.312 + (left.wrist.x - 0.065) * 0.25;
+  // Release below the receiver, then reach across only once above it.
+  const letGo = smoothstep(phase, lock, lock + 0.016);
+  const up = smoothstep(phase, lock + 0.023, bolt - 0.016);
+  const across = smoothstep(phase, bolt - 0.028, bolt + 0.005)
+    * (1 - smoothstep(phase, boltRelease - 0.018, boltRelease + 0.03));
+  // Retract to the left, descend, then wrap up around the fore-end.
+  const down = smoothstep(phase, boltRelease + 0.026, underGuard);
+  const under = smoothstep(phase, underGuard - 0.014, brace - 0.02);
+  const seated = smoothstep(phase, brace - 0.024, brace);
+  out.addVectors(RIFLE_POINTS.magazine, magazine.wrist);
+  out.x = MathUtils.lerp(out.x, outside, smoothstep(phase, lock, lock + 0.041));
+  out.x = MathUtils.lerp(out.x - 0.115 * across, left.wrist.x, under);
+  out.y = MathUtils.lerp(out.y - 0.021 * letGo, top, up) - 0.025 * across;
+  out.y = MathUtils.lerp(out.y, 0.071, down);
+  out.y = MathUtils.lerp(out.y, left.wrist.y, seated);
+  out.z = MathUtils.lerp(out.z, -0.062, up);
+  out.z -= 0.074 * smoothstep(phase, bolt, boltRelease - 0.024);
+  out.z = MathUtils.lerp(out.z, left.wrist.z, smoothstep(phase, boltRelease - 0.024, underGuard));
+}
+
 /** Solve for the left wrist using the same socket in both directions.
  * Pull clear before dropping, reach the hip, lift out, then rock into place.
- * The clip owns the elbow pole and the motion of the bolt afterwards.
- * Returns how far the hand is between the handguard and the magazine (0..1). */
+ * Return a finger release weight for the transition between holds. */
 export function reloadWrist(
   grip: RifleGrip, body: Quaternion, barrel: Quaternion, right: Vector3,
   phase: number, blend: number, wrist: Vector3, rotation: Quaternion,
 ) {
   const { scale, magazine } = grip;
-  const contact = smoothstep(phase, 0.015, 0.137) * blend;
-  if (!contact) return 0;
+  if (phase >= RELOAD.brace) return 0;
+  if (phase > RELOAD.lock) {
+    overReceiver(grip, phase, point);
+    point.sub(grip.right.wrist).multiplyScalar(scale).applyQuaternion(barrel).add(right);
+    wrist.lerp(point, blend);
+    rotation.slerp(orientation.copy(barrel).multiply(magazine.rotation),
+      blend * (1 - smoothstep(phase, RELOAD.lock, RELOAD.bolt)));
+    const release = smoothstep(phase, RELOAD.lock, RELOAD.lock + 0.012)
+      * (1 - smoothstep(phase, RELOAD.lock + 0.023, RELOAD.bolt));
+    return blend * (release + smoothstep(phase, RELOAD.boltRelease, RELOAD.underGuard))
+      * (1 - smoothstep(phase, RELOAD.underGuard + 0.01, RELOAD.brace));
+  }
+  const contact = smoothstep(phase, 0.036, 0.137) * blend;
+  const lower = blend * smoothstep(phase, 0.012, 0.052) * (1 - smoothstep(phase, 0.056, 0.137));
+  if (!contact && !lower) return 0;
   const pull = smoothstep(phase, RELOAD.unlock, RELOAD.drop) * (1 - smoothstep(phase, RELOAD.align, RELOAD.lock));
   const reach = smoothstep(phase, RELOAD.drop, RELOAD.pocket);
   const returnToGun = smoothstep(phase, RELOAD.lift, RELOAD.align);
@@ -50,7 +90,7 @@ export function reloadWrist(
   // A closed hand dragged straight back from the handguard would pass
   // through the magazine. Let go, swing out to the side and come back in.
   const transit = 4 * contact * (1 - contact);
-  wrist.add(offset.set(0.07, -0.03, 0).multiplyScalar(scale * transit).applyQuaternion(barrel));
+  wrist.add(offset.set(0.105 * transit, -0.03 * transit - 0.081 * lower, -0.022 * transit).multiplyScalar(scale).applyQuaternion(barrel));
   return transit;
 }
 

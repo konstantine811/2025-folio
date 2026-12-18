@@ -8,7 +8,7 @@ export type EditMode = "rotation" | "shift";
 
 const rifleTitles: Record<RifleClipName, string> = {
   idle: "Зброя напоготові", aimIdle: "Прицілювання", fire: "Постріл", aimWalk: "Ходьба з прицілом",
-  run: "Біг", sprint: "Спринт", air: "У повітрі", reload: "Перезаряджання",
+  walk: "Ходьба", run: "Біг", sprint: "Спринт", air: "У повітрі", reload: "Перезаряджання",
   aimWalkFwdLeft: "Приціл · вперед-ліворуч", aimWalkLeft: "Приціл · ліворуч", aimWalkBackLeft: "Приціл · назад-ліворуч",
   aimWalkBack: "Приціл · назад", aimWalkBackRight: "Приціл · назад-праворуч", aimWalkRight: "Приціл · праворуч",
   aimWalkFwdRight: "Приціл · вперед-праворуч",

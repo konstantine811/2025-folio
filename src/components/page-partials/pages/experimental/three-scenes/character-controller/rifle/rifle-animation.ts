@@ -16,7 +16,7 @@ export const AIM_WALK: RifleClipName[] = [
   "aimWalkBack", "aimWalkBackRight", "aimWalkRight", "aimWalkFwdRight",
 ];
 /** full-body clips, cross-faded by weight */
-export const BASE: RifleClipName[] = ["idle", "run", "sprint", "aimIdle", "air", ...AIM_WALK];
+export const BASE: RifleClipName[] = ["idle", "walk", "run", "sprint", "aimIdle", "air", ...AIM_WALK];
 
 /** bones the fire and reload clips own: spine up, both arms and hands */
 const isUpper = (bone: string) => /^(spine|neck|head)/.test(bone) || (/^(left|right)/.test(bone) && !/(upleg|leg|foot|toe)/.test(bone));
