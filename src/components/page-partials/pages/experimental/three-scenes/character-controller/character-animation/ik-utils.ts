@@ -53,6 +53,7 @@ export function shoulderSwing(anchor: Vector3, start: Vector3, goal: Vector3, li
  */
 export function placeElbow(
   arm: Object3D, fore: Object3D, wrist: Object3D, upper: number, lower: number, goal: Vector3,
+  elbowDirection?: Vector3, weight = 1,
 ) {
   const shoulder = arm.getWorldPosition(vA);
   const elbow = fore.getWorldPosition(vB);
@@ -65,6 +66,12 @@ export function placeElbow(
   if (pole.lengthSq() < 1e-10) pole.set(0, -1, 0).projectOnPlane(from);
   if (pole.lengthSq() < 1e-10) pole.set(0, 0, -1).projectOnPlane(from);
   pole.normalize().applyQuaternion(qTmp.setFromUnitVectors(from, reach));
+  // A close-range reach can fold the animated elbow back into the body.
+  // Blend towards an outward pole while keeping it on the reach circle.
+  if (elbowDirection && weight > 0) {
+    vT.copy(elbowDirection).projectOnPlane(reach);
+    if (vT.lengthSq() > 1e-8) pole.lerp(vT.normalize(), weight).normalize();
+  }
   const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
   const bend = Math.sqrt(Math.max(0, upper ** 2 - along ** 2));
   from.subVectors(elbow, shoulder).normalize();

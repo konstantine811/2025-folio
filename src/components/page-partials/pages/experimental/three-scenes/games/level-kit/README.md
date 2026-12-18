@@ -49,6 +49,10 @@ Place **Items → Піщаний Сталкер** to add a melee hunter, or sele
 
 The Stalker detects an exposed player within 36 m and hears gunfire within 55 m. After losing contact it follows the last known position, searches and heads home. It checks the landing and clearance before jumping. Step sideways during the windup to evade a committed leap. A pounce costs 30 HP and a claw strike costs 20 HP. The hunter only deals damage once at the contact key, with a clear path to the player.
 
+During a swipe or landing, the arms bend to stop the leading claw or knuckle at the player's posed torso. A hit requires both this contact and a clear physics query to the player capsule. It briefly checks the swing, plays a thud and pushes the player away. The player leans with the impact and recovers over the current animation. No extra animation files are required.
+
+Guards and Stalkers share movement clearance in Play. A hunter reserves its jump path and landing as it winds up. Nearby enemies step around the path or wait for an opening. If two spawns overlap, Play looks for a free spot on walkable ground nearby. The editor keeps the original coordinates.
+
 Set **World Settings → Усі вороги рівня (Enemy) → Здоров’я** to change starting HP for all guards and Stalkers. Selecting an Enemy in **Details** exposes the same level-wide setting. It is saved as `enemyHealth` in the level JSON and defaults to 100 HP. Each enemy starts the next Play session with that amount and takes damage independently.
 
 Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and enemies lose 10 HP per rifle hit, including headshots. The player always starts with 100 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated enemies stay down until the next Play session. Combat state stays out of the saved level.

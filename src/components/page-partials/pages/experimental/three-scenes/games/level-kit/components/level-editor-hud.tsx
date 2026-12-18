@@ -41,6 +41,7 @@ import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { MAX_HP, useVitals } from "../enemies/level-combat";
 import { EnemyDebug } from "../enemies/enemy-debug";
+import { BloodOnScreen } from "./melee-splash";
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
 
@@ -78,10 +79,11 @@ function flashDamage(node: HTMLDivElement | null) {
   node?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 370, fill: "forwards" });
 }
 
-function PlayerHealth() {
-  const { hp, hit, protected: grace } = useVitals();
+function PlayerHealth({ top }: { top: number }) {
+  const { hp, hit, protected: grace, splash } = useVitals();
   return (
-    <div className="pointer-events-none fixed inset-0 z-40">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 overflow-hidden" style={{ top }}>
+      {splash && <BloodOnScreen splash={splash} />}
       {hp === 0 ? (
         <div className="grid h-full place-items-center bg-black/40 text-sm font-medium text-white" role="status">
           Повернення на старт…
@@ -248,7 +250,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
         {playStatus === "ready" ? <>
           {(flashlightOn || armed) && <Crosshair top={headerSize} />}
           <PickupPrompt />
-          {hasEnemies && <PlayerHealth />}
+          {hasEnemies && <PlayerHealth top={headerSize} />}
           <RifleHud />
         </> : (
           <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>

@@ -340,6 +340,25 @@ export class BloodFx {
     })];
   }
 
+  /** A rake throws blood across the torso. A two-handed landing throws
+   * two fans down and out. Reuse the rifle batches and floor contacts. */
+  slash(point: Vector3, direction: Vector3, heavy: boolean) {
+    const across = v2.set(direction.z, 0, -direction.x).normalize();
+    for (let side = heavy ? -1 : 1; side <= 1; side += 2) {
+      const sweep = v3.copy(direction).multiplyScalar(0.6).addScaledVector(across, side)
+        .setY(heavy ? -0.42 : 0.16).normalize();
+      for (let i = 0; i < 6; i++) {
+        this.mist(point, cone(sweep, 0.8, v1), random(2, 5), 0.35, 0.48, 0.94);
+      }
+      for (let i = 0; i < 24; i++) {
+        this.drop(point, cone(sweep, 0.65, v1).multiplyScalar(random(1.5, 5)), random(0.01, 0.025));
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      this.drop(point, v1.set(random(-0.6, 0.6), random(-2, -0.3), random(-0.6, 0.6)), random(0.008, 0.017));
+    }
+  }
+
   hit({ point, normal, dir, bone, headshot = false, killed }: BloodHit) {
     const scale = headshot ? 1.5 : 1;
     // a burst back toward the shooter, and the bulk out of the far side

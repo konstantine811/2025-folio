@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Vector3 } from "three";
+import { Group, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createStalkerPreview } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/default-level.ts";
 import { contentItemByKey, createObject, cloneObject, migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
@@ -76,17 +76,6 @@ box(0, 1.6, 0, 5, 3.2, 0.7);
 box(9, 0.6, -0.3, 6, 1.2, 0.6);
 box(20, 2.95, 0, 7, 0.2, 12);
 world.step();
-// Starting 5 m away makes the hunter step into pouncing range. At high
-// frame rates there is very little movement beyond the exact contact key.
-for (const height of [0.89, 1.2]) for (const fps of [10, 60, 120]) {
-  const stationary = new Vector3(-20, height, 5);
-  const attacker = new StalkerBrain(new Vector3(-20, 0, 0), 0);
-  let strike;
-  for (let i = 0; i < 3 * fps; i++) {
-    if (attacker.update(1 / fps, stationary, terrain)) strike = attacker.motion;
-  }
-  assert.equal(strike, "Pounce", "edge of reach, player centre " + height + " @ " + fps);
-}
 const player = new Vector3(0, 1.2, 4);
 const agent = new StalkerBrain(new Vector3(0, 0, -4), 0);
 const encounter = new Encounter([0, 1.3, 4], 40);
@@ -143,13 +132,125 @@ box(30, 1.5, 0.9, 2, 3, 0.2);
 world.step();
 for (let i = 0; i < 80; ++i) assert.equal(claw.update(1 / 60, player, terrain), false, "late cover blocks attack");
 
+// Exercise the same two player skeletons as Play. Keep the joints, skip
+// graphics-only geometry and textures in the headless loader.
+const skeletons = new GLTFLoader().setDRACOLoader({ preload() {} });
+skeletons.register(() => ({ name: "NoPlayerMeshes", loadMesh: async () => new Group() }));
+const testRig = stalkerRig(scene, animations);
+const simulation = new Encounter([0, 1.2, 4]);
+const mesh = testRig.model.getObjectByProperty("isSkinnedMesh", true);
+const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+const fingers = [];
+for (let i = 0; i < position.count; i++) {
+  let slot = 0;
+  for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, slot)) slot = j;
+  if (/Hand|ForeArm/.test(mesh.skeleton.bones[skinIndex.getComponent(i, slot)].name)) fingers.push(i);
+}
+assert.ok(fingers.length > 100);
+const vertex = new Vector3();
+for (const [url, scale, height, yaw] of [
+  ["characters/sample-hub-character", 1.5, 1.2, Math.PI], ["obrii/pilot", 0.92, 0.89, 0],
+]) {
+  const file = readFileSync("public/3d-models/" + url + ".glb");
+  const { scene: model } = await skeletons.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), "");
+  model.scale.setScalar(scale);
+  model.rotation.y = yaw;
+  for (const [attack, key, distance] of [["Claw", 22, 1.33], ["Pounce", 41, 1.54]]) {
+    model.position.z = distance;
+    simulation.sight.sample(model);
+    const upper = simulation.sight.upperBody;
+    let closest = -Infinity;
+    for (let frame = 0; frame < key + 21; frame++) {
+      const hit = testRig.pose(attack, frame / 30, 1 / 30, upper);
+      testRig.model.updateMatrixWorld(true);
+      let lead = -Infinity;
+      // Test the actual skin, independently of the solver's finger markers.
+      for (const i of fingers) {
+        mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld);
+        if (Math.abs(vertex.x) <= 0.22 && vertex.y > height - 0.3 && vertex.y < upper.head.y + 0.16) {
+          lead = Math.max(lead, vertex.z - upper.chest.z);
+        }
+      }
+      closest = Math.max(closest, lead);
+      if (frame === key) {
+        assert.ok(hit && lead > -0.245, url + " " + attack + " visibly reaches the torso");
+        const wrist = bone(testRig, "RightHand");
+        testRig.pose(attack, frame / 30, 0, upper);
+        assert.ok(wrist.distanceTo(bone(testRig, "RightHand")) < 1e-5, "holding contact never accumulates IK");
+      }
+    }
+    assert.ok(closest < -0.13, url + " " + attack + " keeps both hands outside the torso through recovery");
+    testRig.pose(attack, key / 30, 0.3, upper);
+    const missed = { chest: upper.chest.clone().setX(0.9), head: upper.head.clone().setX(0.9) };
+    assert.equal(testRig.pose(attack, key / 30, 0, missed), null, "no contact after a sidestep");
+    const reference = stalkerRig(scene, animations);
+    reference.pose(attack, key / 30, 0.3);
+    assert.ok(bone(reference, "RightHand").distanceTo(bone(testRig, "RightHand")) < 1e-5, "free swing restored");
+    reference.dispose();
+  }
+
+  // Check the furthest launch on flat ground, with a rotated hunter. The
+  // player's floating Rapier collider starts 40 cm above their soles.
+  const capsule = height > 1 ? new RAPIER.Capsule(0.6, 0.4) : new RAPIER.Capsule(0.4, 0.29);
+  for (const fps of [10, 60, 120]) for (const distance of [1.55, 5]) {
+    const attacker = new StalkerBrain(new Vector3(-20, 0, 0), Math.PI / 2);
+    const stationary = new Vector3(-20 + distance, height, 0);
+    model.position.set(stationary.x, 0, 0);
+    model.rotation.y = yaw + Math.PI / 2;
+    simulation.sight.sample(model);
+    const upper = simulation.sight.upperBody;
+    let hits = 0;
+    for (let i = 0; i < 2.45 * fps; i++) {
+      const strike = attacker.update(1 / fps, stationary, terrain, upper);
+      testRig.model.position.copy(attacker.position).y -= attacker.lift;
+      testRig.model.rotation.y = attacker.yaw;
+      const contact = testRig.pose(attacker.motion, attacker.time, 1 / fps, upper);
+      if (!strike) continue;
+      assert.equal(attacker.motion, distance > 2 ? "Pounce" : "Claw");
+      assert.ok(contact, url + " " + attacker.motion + " @ " + fps);
+      const dir = contact.clone().sub(attacker.strikeFrom);
+      const length = dir.length();
+      const ray = new RAPIER.Ray(attacker.strikeFrom, dir.normalize());
+      const centre = stationary.clone().setY(height + 0.2);
+      const time = capsule.castRay(ray, centre, { x: 0, y: 0, z: 0, w: 1 }, length + 0.12, true);
+      assert.ok(time >= 0 && time <= length + 0.12, "contact crosses the actual player capsule");
+      attacker.connected();
+      hits++;
+    }
+    assert.equal(hits, 1, "exactly one impact including hit stop @ " + fps);
+  }
+  testRig.model.position.setScalar(0);
+  testRig.model.rotation.y = 0;
+
+  model.rotation.y = yaw + Math.PI / 2;
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, height, 1.5));
+  world.createCollider(RAPIER.ColliderDesc.capsule(height * 0.6, height * 0.3), body);
+  const head = model.getObjectByName("mixamorigHead");
+  const rest = head.getWorldPosition(new Vector3());
+  const hips = model.getObjectByName("mixamorigHips");
+  const base = hips.getWorldPosition(new Vector3());
+  assert.equal(simulation.melee(body, new Vector3(), true), true);
+  assert.equal(useVitals.getState().hp, 70);
+  assert.ok(body.linvel().z > 3 && !body.linvel().y);
+  simulation.reaction.apply(model, 0.075);
+  assert.ok(head.getWorldPosition(vertex).z > rest.z + 0.08, "recoil follows hit direction");
+  assert.ok(hips.getWorldPosition(vertex).distanceTo(base) < 1e-6, "legs stay planted");
+  simulation.reaction.restore();
+  assert.ok(head.getWorldPosition(vertex).distanceTo(rest) < 1e-6, "pose restored");
+  simulation.reset();
+  world.removeRigidBody(body);
+}
+testRig.dispose();
+console.log("PASS Both player rigs, skinned claw clearance, held contact, dodge, impulse and pose recovery");
+
 const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
 for (const damage of [30, 20, 20, 20, 20]) encounter.hit(body, damage);
 assert.equal(useVitals.getState().hp, 0);
 encounter.update(1);
 assert.equal(useVitals.getState().hp, 100);
 assert.equal(body.translation().z, 4);
-encounter.hit(body, 30);
+assert.equal(encounter.melee(body, new Vector3(0, 0, 2), true), false);
+assert.equal(body.linvel().z, 0, "protected player takes no impulse");
 assert.equal(useVitals.getState().hp, 100, "respawn protection");
 encounter.reset();
 world.free();

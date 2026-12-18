@@ -3,20 +3,23 @@ import { WALKABLE_NORMAL_Y } from "../../../character-controller/physics/ray-cas
 import { detour, type Terrain } from "./enemy-navigation";
 import type { PlayerSight } from "./level-combat";
 
-export type StalkerMotion = "Idle" | "SandWalk" | "Bound" | "Pounce" | "Claw";
+export type StalkerMotion = "Idle" | "SandWalk" | "Sprint" | "Bound" | "Pounce" | "Claw";
 export const STALKER_SCALE = 2.8;
 type Leap = "Bound" | "Pounce";
 // Timings in source frames at 30 Hz. Play the in-place actions and
 // reproduce their travel once, on the kinematic body.
 const leaps = {
-  Bound: { take: 18, land: 54, end: 78, speed: 1.55, height: 0.697, span: 1.87 },
-  Pounce: { take: 16, land: 40, end: 64, speed: 1.15, height: 0.335, span: 0.94 },
+  Bound: { take: 18, land: 54, end: 78, speed: 4.25, height: 0.697, span: 1.87 },
+  Pounce: { take: 16, land: 40, end: 64, speed: 3.6, height: 0.335, span: 0.94 },
 };
 // The swipe meets the player on the inward pass. The two-handed strike
 // comes down with the landing, well after the apex of the jump.
-export const IMPACT_FRAME = { Claw: 22, Pounce: leaps.Pounce.land };
+export const IMPACT_FRAME = { Claw: 22, Pounce: leaps.Pounce.land + 1 };
 const STANDOFF = 1.33;
-const STRIDE = 0.492 * STALKER_SCALE;
+const WALK_STRIDE = 0.492 * STALKER_SCALE;
+export const SPRINT_STRIDE = 4.8;
+const CHASE_SPEED = 10;
+const POUNCE_TIME = IMPACT_FRAME.Pounce / (30 * leaps.Pounce.speed);
 const distance = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.z - b.z);
 const gap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -34,14 +37,20 @@ export class StalkerBrain {
   private readonly candidate = new Vector3();
   private readonly launch = new Vector3();
   private readonly landing = new Vector3();
+  private readonly preyVelocity = new Vector3();
   private readonly homeYaw: number;
   private route: Vector3[] = [];
   private memory = 0;
   private replan = 0;
   private scan = 0;
+  private sinceSight = 0;
   private windup: number;
   private retryLeap = 0;
   private hitStop = 0;
+
+  get jumpTarget() {
+    return this.motion === "Bound" || this.motion === "Pounce" ? this.landing : this.position;
+  }
 
   connected() {
     this.hitStop = this.motion === "Pounce" ? 0.065 : 0.045;
@@ -51,7 +60,7 @@ export class StalkerBrain {
     this.home = position.clone();
     this.homeYaw = yaw;
     this.time = 3.2 * phase;
-    this.windup = 0.46 + phase * 0.35;
+    this.windup = 0.1 + phase * 0.06;
   }
 
   alert(point: Vector3Like, hit = false) {
@@ -62,11 +71,16 @@ export class StalkerBrain {
   }
 
   private sense(player: Vector3Like, terrain: Terrain, upper?: PlayerSight["upperBody"]) {
+    const tracking = this.contact === "sight";
     this.eye.copy(this.position).y += 2.32;
     this.candidate.copy(player);
     this.visible = this.eye.distanceToSquared(player) < 36 ** 2 &&
       (terrain.clear(this.eye, this.candidate) || !!upper && (terrain.clear(this.eye, upper.chest) || terrain.clear(this.eye, upper.head)));
     if (this.visible) {
+      if (tracking && this.sinceSight > 0) {
+        this.preyVelocity.subVectors(player, this.lastKnown).setY(0).divideScalar(this.sinceSight).clampLength(0, 8);
+      } else this.preyVelocity.setScalar(0);
+      this.sinceSight = 0;
       // Leave the detour as soon as the player is reachable directly again.
       const p = this.position;
       if (this.route.length && terrain.step(p, player.x - p.x, player.z - p.z, this.candidate)) this.route.length = 0;
@@ -82,7 +96,8 @@ export class StalkerBrain {
   }
 
   private turn(yaw: number, dt: number) {
-    this.yaw += MathUtils.clamp(gap(yaw - this.yaw), -4.6 * dt, 4.6 * dt);
+    const turn = (this.memory > 0 ? 11 : 4.6) * dt;
+    this.yaw += MathUtils.clamp(gap(yaw - this.yaw), -turn, turn);
   }
 
   private start(motion: StalkerMotion) {
@@ -111,14 +126,15 @@ export class StalkerBrain {
     return lift;
   }
 
-  private tryLeap(kind: Leap, length: number, terrain: Terrain) {
-    this.retryLeap = 0.55;
+  private tryLeap(kind: Leap, length: number, terrain: Terrain, yaw = this.yaw) {
+    this.retryLeap = kind === "Bound" ? 0.18 : 0.1;
     const p = this.position;
-    const x = p.x + length * Math.sin(this.yaw), z = p.z + length * Math.cos(this.yaw);
+    const x = p.x + length * Math.sin(yaw), z = p.z + length * Math.cos(yaw);
     const floor = terrain.ground(x, z, p.y + 0.55, 1.35);
     if (!floor || floor.ny < WALKABLE_NORMAL_Y) return false;
     this.launch.copy(p);
     this.landing.set(x, floor.y, z);
+    if (!terrain.leapClear(this, this.landing)) return false;
     // A low fence may fit under the arc. A wall, a ceiling or an unsafe
     // landing cancels the leap before the animation commits.
     const { take, land, end } = leaps[kind];
@@ -128,6 +144,7 @@ export class StalkerBrain {
       if (!terrain.flightClear(this.eye, this.candidate)) return false;
       this.eye.copy(this.candidate);
     }
+    this.yaw = yaw;
     this.start(kind);
     return true;
   }
@@ -149,9 +166,10 @@ export class StalkerBrain {
     this.replan -= dt;
     this.retryLeap -= dt;
     this.memory -= dt;
+    this.sinceSight += dt;
     if ((this.scan -= dt) <= 0) {
       this.sense(player, terrain, upper);
-      this.scan = 0.1;
+      this.scan = this.visible && distance(this.position, player) < 8 ? 0.05 : 0.1;
     }
     const motion = this.motion;
     if (motion === "Claw" || motion === "Bound" || motion === "Pounce") {
@@ -159,7 +177,7 @@ export class StalkerBrain {
       this.hitStop -= pause;
       const before = this.time;
       const impact = motion === "Bound" ? Infinity : IMPACT_FRAME[motion] / 30;
-      this.time += (dt - pause) * (motion === "Claw" ? 1 : leaps[motion].speed);
+      this.time += (dt - pause) * (motion === "Claw" ? 2.45 : leaps[motion].speed);
       // Always render the actual contact pose, even at 10 fps.
       const strike = before < impact && this.time >= impact;
       if (strike) this.time = impact;
@@ -176,7 +194,7 @@ export class StalkerBrain {
     const p = this.position;
     const goal = this.memory > 0 ? this.lastKnown : this.home;
     const range = distance(p, goal);
-    if (!this.visible) this.windup = 0.35;
+    if (!this.visible) this.windup = 0.12;
     else this.windup -= dt;
     while (this.route.length && distance(p, this.route[this.route.length - 1]) < 0.14) this.route.pop();
     if (range < 0.45 && !this.visible) {
@@ -194,41 +212,66 @@ export class StalkerBrain {
     const aligned = Math.abs(gap(direction - this.yaw)) < 0.1;
     if (this.visible && aligned && range < STANDOFF - 0.01 && !this.route.length) {
       // At point-blank range, give the swing room if the floor allows it.
-      const back = Math.min(STANDOFF - range, 1.8 * dt);
-      if (terrain.step(p, -back * Math.sin(direction), -back * Math.cos(direction), this.candidate)) {
+      const back = Math.min(STANDOFF - range, 5 * dt);
+      if (terrain.advance(this, -back * Math.sin(direction), -back * Math.cos(direction), this.candidate)) {
         p.copy(this.candidate);
         return this.wait(dt);
       }
     }
     if (this.visible && aligned && this.windup <= 0 && !this.route.length) {
       this.yaw = direction;
-      if (range <= 1.8 && this.inReach(player, terrain)) {
+      if (this.retryLeap <= 0) {
+        // Leave a short run-up to the attack, but avoid compressing the
+        // leap so far that the descent catches a low fence.
+        const bound = Math.min(8.6, range - 2.2, Math.max(4.5, range - 3.15));
+        if (range >= 6 && this.tryLeap("Bound", bound, terrain)) return false;
+        if (range <= 4.8) {
+          // Lead a fleeing target once, before take-off. Account for the
+          // last bit of skid after the claws meet the player.
+          const aim = this.candidate.copy(goal).addScaledVector(this.preyVelocity, POUNCE_TIME + this.sinceSight);
+          const d = distance(p, aim);
+          const yaw = Math.atan2(aim.x - p.x, aim.z - p.z);
+          if (d > 1.8 && d <= 5.4 && Math.abs(gap(yaw - direction)) < 0.6 &&
+              this.tryLeap("Pounce", (d - STANDOFF) * 1.06, terrain, yaw)) return false;
+        }
+      }
+      if (range <= 1.7 && this.inReach(player, terrain)) {
         this.start("Claw");
         return false;
-      }
-      if (this.retryLeap <= 0) {
-        if (range >= 5.7 && this.tryLeap("Bound", Math.min(5.95, range - 2.6), terrain)) return false;
-        // Leave room for the long fingers and the landing skid.
-        if (range > 1.8 && range <= 4 && this.tryLeap("Pounce", range - STANDOFF, terrain)) return false;
       }
     }
     if (this.visible && range < 1.45 && !this.route.length && (this.windup > 0 || !aligned)) return this.wait(dt);
 
-    const speed = this.visible || this.memory > 0 ? 1.25 : STRIDE / 2.4;
-    const stride = Math.min(distance(p, target), speed * dt);
-    if (terrain.step(p, stride * Math.sin(angle), stride * Math.cos(angle), this.candidate)) {
-      p.copy(this.candidate);
-      this.start("SandWalk");
-      const next = this.time + stride * 2.4 / STRIDE;
-      if (Math.floor(next / 1.2) !== Math.floor(this.time / 1.2)) this.cue = "step";
-      this.time = next % 2.4;
-    } else {
-      this.start("Idle");
-      if (this.replan <= 0) {
-        this.replan = 1;
-        this.route = detour(p, goal, terrain);
+    const hunting = this.memory > 0;
+    const speed = hunting ? CHASE_SPEED : WALK_STRIDE / 2.4;
+    // Leave space for contact even if a slow frame covers a whole metre.
+    const remaining = this.visible && target === goal ? range - STANDOFF : distance(p, target);
+    if (remaining <= 0) return this.wait(dt);
+    const stride = Math.min(remaining, speed * dt);
+    // A long frame must not skip a ledge or slide a full metre around a
+    // neighbour. Use the same swept step for every part of a sprint.
+    const steps = Math.ceil(stride / 0.2);
+    const x = p.x, z = p.z;
+    for (let i = 0; i < steps; i++) {
+      const heading = Math.atan2(target.x - p.x, target.z - p.z);
+      const part = stride / steps;
+      if (!terrain.advance(this, part * Math.sin(heading), part * Math.cos(heading), this.candidate)) {
+        if (this.replan <= 0) {
+          this.replan = 1;
+          this.route = detour(p, goal, terrain);
+        }
+        break;
       }
+      const step = distance(p, this.candidate);
+      if (step < 1e-6) break;
+      p.copy(this.candidate);
     }
+    const moved = Math.hypot(p.x - x, p.z - z);
+    if (moved < 1e-5) return this.wait(dt);
+    this.start(hunting ? "Sprint" : "SandWalk");
+    const next = this.time + moved * 2.4 / (hunting ? SPRINT_STRIDE : WALK_STRIDE);
+    if (Math.floor(next / 1.2) !== Math.floor(this.time / 1.2)) this.cue = "step";
+    this.time = next % 2.4;
     return false;
   }
 }

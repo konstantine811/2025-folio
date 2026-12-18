@@ -2,6 +2,8 @@ import type { RapierContext } from "@react-three/rapier";
 import { Quaternion, Vector3 } from "three";
 import { WALKABLE_NORMAL_Y } from "../../../character-controller/physics/ray-cast";
 import type { GroundQuery } from "../../../character-controller/character-animation/foot-ik-core";
+import { enemySpacing } from "./enemy-spacing";
+import type { Encounter } from "./level-combat";
 
 export const RADIUS = 0.36;
 const CELL = 0.72;
@@ -9,7 +11,10 @@ const STEP = 0.38;
 const DOWN = { x: 0, y: -1, z: 0 };
 const UPRIGHT = new Quaternion();
 
-export function enemyTerrain({ world, rapier }: Pick<RapierContext, "world" | "rapier">, filter: number) {
+export function enemyTerrain(
+  { world, rapier }: Pick<RapierContext, "world" | "rapier">, filter: number,
+  roster?: Pick<Encounter, "living" | "stalkers">,
+) {
   const ray = new rapier.Ray(new Vector3(), DOWN);
   const origin = new Vector3(), travel = new Vector3();
   // Keep the bottom of the sweep above a climbable step. A downward
@@ -47,7 +52,7 @@ export function enemyTerrain({ world, rapier }: Pick<RapierContext, "world" | "r
     travel.subVectors(b, a);
     return !world.castShape(origin, UPRIGHT, travel, hunter, 0, 1, true, undefined, filter);
   }
-  return { ground, step, clear, flightClear };
+  return { ground, step, clear, flightClear, ...enemySpacing(step, roster) };
 }
 
 export type Terrain = ReturnType<typeof enemyTerrain>;

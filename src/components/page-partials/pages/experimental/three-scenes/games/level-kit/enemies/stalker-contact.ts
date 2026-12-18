@@ -8,7 +8,7 @@ type Attack = keyof typeof IMPACT_FRAME;
 const { smoothstep } = MathUtils;
 const shoulder = new Vector3(), elbow = new Vector3(), wrist = new Vector3(), goal = new Vector3();
 const forward = new Vector3(), across = new Vector3(), from = new Vector3(), to = new Vector3();
-const point = new Vector3(), delta = new Vector3();
+const point = new Vector3(), delta = new Vector3(), pole = new Vector3();
 const rotation = new Quaternion(), palm = new Quaternion(), identity = new Quaternion();
 
 /** Fit the animated hand to the near side of the torso. Each digit curls
@@ -44,7 +44,7 @@ class Claw {
     this.adjusted = false;
   }
 
-  fit(attack: Attack, weight: number, chest: Vector3, radius: number, contact: Vector3) {
+  fit(attack: Attack, weight: number, approach: number, chest: Vector3, radius: number, contact: Vector3) {
     const both = attack === "Pounce";
     const sign = this.side === "Right" ? -1 : 1;
     const striking = both || sign < 0;
@@ -61,8 +61,9 @@ class Claw {
     goal.copy(wrist);
     if (guide > 0) {
       from.setFromMatrixPosition(this.middle.matrixWorld).sub(wrist).normalize();
-      to.copy(forward).addScaledVector(across, both ? -sign * 0.26 : 1.08);
-      to.y = both ? -0.63 : -0.47;
+      const extension = smoothstep(chest.distanceTo(shoulder), 0.95, 1.45);
+      to.copy(forward).addScaledVector(across, both ? -sign * 0.42 : 1.25 - 0.78 * extension);
+      to.y = -MathUtils.clamp(shoulder.y - chest.y + 0.08, 0.16, 0.64);
       rotation.setFromUnitVectors(from, to.normalize()).slerp(identity, 1 - guide);
       rotateBoneWorld(this.hand, rotation);
       delta.setFromMatrixPosition(this.middle.matrixWorld).sub(chest);
@@ -84,14 +85,15 @@ class Claw {
       sideGap = Math.min(sideGap, Math.abs(delta.dot(across)) - pad);
     }
     const clearance = 1 - smoothstep(sideGap, radius + 0.1, radius + 0.4);
-    const correction = (-radius - lead) * (lead > -radius ? clearance : guide);
+    const correction = (-radius - lead) * (lead > -radius ? clearance : guide) - approach * guide;
     goal.addScaledVector(forward, correction);
     if (goal.distanceToSquared(wrist) < 1e-9 && !guide) return false;
 
     // Preserve the hand's world orientation while bending the two arm links.
     this.hand.getWorldQuaternion(palm);
     const wanted = delta.copy(goal);
-    placeElbow(this.upper, this.fore, this.hand, shoulder.distanceTo(elbow), elbow.distanceTo(wrist), goal);
+    pole.copy(across).multiplyScalar(sign).setY(both ? 0.32 : 0.5);
+    placeElbow(this.upper, this.fore, this.hand, shoulder.distanceTo(elbow), elbow.distanceTo(wrist), goal, pole, guide);
     this.fore.getWorldPosition(elbow);
     this.hand.getWorldPosition(from).sub(elbow).normalize();
     to.subVectors(goal, elbow).normalize();
@@ -130,12 +132,18 @@ export class StalkerContact {
     const depth = delta.dot(forward);
     if (depth < 0.35 || depth > 2.2 || Math.abs(delta.dot(across)) > 1.4) return null;
     const offset = frame - IMPACT_FRAME[attack];
-    const weight = smoothstep(offset, -6, 0) * (1 - smoothstep(offset, 1, 8))
+    const weight = smoothstep(offset, -6, 0) * (1 - smoothstep(offset, 0, 7))
       * (1 - smoothstep(Math.abs(delta.dot(across)), 0.3, 0.65))
-      * (1 - smoothstep(depth, 1.85, 2.15));
-    const radius = MathUtils.clamp(chest.distanceTo(head) * 0.46, 0.155, 0.205);
-    const right = this.right.fit(attack, weight, chest, radius, this.contact);
-    const left = this.left.fit(attack, weight, chest, radius, this.contact);
+      * (1 - smoothstep(depth, 1.85, 2.15))
+      * smoothstep(delta.y, 0.6, 1.1) * (1 - smoothstep(delta.y, 2.15, 2.6));
+    // Keep some travel in the last few frames, even at point-blank range.
+    const approach = 0.12 * (1 - smoothstep(offset, -3, 0));
+    // Spine2 sits just behind the chest centre on both meshes. Allow for
+    // facing the hunter versus being struck in the back.
+    const lean = MathUtils.clamp(delta.subVectors(chest, head).dot(forward) * 0.5, -0.04, 0.04);
+    const radius = MathUtils.clamp(chest.distanceTo(head) * 0.46, 0.155, 0.205) + lean;
+    const right = this.right.fit(attack, weight, approach, chest, radius, this.contact);
+    const left = this.left.fit(attack, weight, approach, chest, radius, this.contact);
     return right || left ? this.contact : null;
   }
 }

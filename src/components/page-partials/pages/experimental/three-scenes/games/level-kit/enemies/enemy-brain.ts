@@ -281,10 +281,12 @@ export class EnemyBrain {
       this.velocity.addScaledVector(away.normalize(), (1.35 - gap) * 3.5);
     }
     this.velocity.clampLength(0, maxSpeed);
-    if (this.velocity.lengthSq() && !terrain.step(p, this.velocity.x * dt, this.velocity.z * dt, this.candidate)) {
-      this.velocity.setScalar(0);
+    if (dt > 0 && this.velocity.lengthSq()) {
+      if (terrain.advance(this, this.velocity.x * dt, this.velocity.z * dt, this.candidate)) {
+        this.velocity.subVectors(this.candidate, p).setY(0).divideScalar(dt);
+        p.copy(this.candidate);
+      } else this.velocity.setScalar(0);
     }
-    if (this.velocity.lengthSq()) p.copy(this.candidate);
     this.aiming = this.visible && facing && Math.abs(turn) < 0.6 && this.reload < 0;
     return this.aiming && fighting && Math.abs(turn) < 0.12 && this.cooldown <= 0 && distance(p, this.lastKnown) > 2;
   }

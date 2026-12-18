@@ -11,7 +11,7 @@ const actions: Record<EnemyMode, string> = {
   flank: "Обходить", cover: "Шукає укриття", evade: "Ухиляється",
 };
 const hunts = {
-  Idle: "Вичікує", SandWalk: "Вистежує", Bound: "Стрибає", Claw: "Удар кігтями", Pounce: "Нападає в стрибку",
+  Idle: "Вичікує", SandWalk: "Вистежує", Sprint: "Наздоганяє", Bound: "Стрибає", Claw: "Удар кігтями", Pounce: "Нападає в стрибку",
 };
 const contacts = {
   sight: "Бачить ціль", ally: "Сигнал групи", hit: "Отримав влучання",

@@ -21,7 +21,8 @@ export function hpAfterHit(hp: number, damage = HIT_DAMAGE) {
   return Math.max(0, hp - damage);
 }
 
-const INITIAL = { hp: MAX_HP, hit: 0, protected: false };
+export type MeleeSplash = { heavy: boolean; side: number };
+const INITIAL = { hp: MAX_HP, hit: 0, protected: false, splash: null as MeleeSplash | null };
 export const useVitals = create(() => INITIAL);
 // Only publish the session reference. The optional HUD samples it at 4 Hz.
 export const useEnemyRoster = create<{ encounter: Encounter | null }>(() => ({ encounter: null }));
@@ -95,11 +96,11 @@ export class Encounter {
     this.countdown = this.grace = 0;
   }
 
-  hit(body: RapierRigidBody, damage = HIT_DAMAGE) {
+  hit(body: RapierRigidBody, damage = HIT_DAMAGE, splash?: MeleeSplash) {
     if (this.grace > 0 || this.player) return false;
     const state = useVitals.getState();
     const hp = hpAfterHit(state.hp, damage);
-    useVitals.setState({ hp, hit: state.hit + 1 });
+    useVitals.setState({ hp, hit: state.hit + 1, splash: splash ?? state.splash });
     if (!hp) {
       this.player = body;
       this.countdown = 0.85;
@@ -107,8 +108,8 @@ export class Encounter {
     return true;
   }
 
-  melee(body: RapierRigidBody, source: Vector3, pounce: boolean) {
-    if (!this.hit(body, pounce ? 30 : 20)) return false;
+  melee(body: RapierRigidBody, source: Vector3, pounce: boolean, side = 0) {
+    if (!this.hit(body, pounce ? 30 : 20, { heavy: pounce, side })) return false;
     this.reaction.start(body, source, pounce);
     return true;
   }

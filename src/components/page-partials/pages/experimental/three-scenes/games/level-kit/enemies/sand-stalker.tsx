@@ -1,10 +1,11 @@
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
-import { memo, useEffect, useMemo, useRef, type RefObject } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { MathUtils, Vector3 } from "three";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { BodySurface } from "../../../character-controller/rifle/body-surface";
+import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { registerTarget } from "../../../character-controller/rifle/rifle-targets";
 import type { PlayAudio } from "../audio/level-play-sounds";
 import { STALKER_NAME } from "../level-objects";
@@ -21,6 +22,7 @@ type Props = {
   index: number;
   terrain: Terrain;
   audio: RefObject<PlayAudio>;
+  blood: RefObject<BloodFx | null>;
   encounter: Encounter;
   bodyGroups: number;
   shotGroups: number;
@@ -28,7 +30,7 @@ type Props = {
 
 const FALL = 0.82;
 
-export const SandStalker = memo(function SandStalker({ object, index, terrain, audio, encounter, bodyGroups, shotGroups }: Props) {
+export const SandStalker = memo(function SandStalker({ object, index, terrain, audio, blood, encounter, bodyGroups, shotGroups }: Props) {
   const { world, rapier } = useRapier();
   const { scene, animations } = useGLTF(STALKER_URL);
   const body = useRef<RapierRigidBody>(null);
@@ -48,7 +50,7 @@ export const SandStalker = memo(function SandStalker({ object, index, terrain, a
   }, [scene, animations, encounter, object, index, rapier]);
   const { rig, brain } = actor;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     encounter.stalkers.add(brain);
     const release = registerTarget(object.id, ({ point, normal, dir }) => {
       if (actor.dead >= 0) return;
@@ -72,12 +74,14 @@ export const SandStalker = memo(function SandStalker({ object, index, terrain, a
     };
   }, [object.id, actor, brain, rig, encounter, terrain]);
 
-  useFrame((_, frameDelta) => {
+  useFrame(({ camera }, frameDelta) => {
     const p = brain.position;
     if (!actor.placed) {
       const floor = terrain.ground(p.x, p.z, p.y + 0.38, 1000);
       if (!floor || !body.current) return;
-      p.y = brain.home.y = floor.y;
+      p.y = floor.y;
+      terrain.place(brain);
+      brain.home.copy(p);
       body.current.setTranslation(p, true);
       actor.placed = true;
     }
@@ -101,9 +105,9 @@ export const SandStalker = memo(function SandStalker({ object, index, terrain, a
     body.current?.setNextKinematicTranslation(p);
     // The hips already include the jump. Only the physics capsule needs the lift.
     rig.model.position.set(0, -brain.lift, 0);
-    if (brain.motion === "Pounce" && rig.model.parent) {
-      // The interpolated Rapier body can be a frame behind the landing.
-      // Match the in-place clip to this frame's travel for the contact solve.
+    if (rig.model.parent) {
+      // The interpolated body can lag the pose by a whole frame at sprint
+      // speed. Keep the animated hips and contact solve on the same arc.
       rig.model.position.add(p).sub(rig.model.parent.position);
     }
     rig.model.rotation.y = brain.yaw;
@@ -118,8 +122,12 @@ export const SandStalker = memo(function SandStalker({ object, index, terrain, a
     const hit = world.castRay(ray, length + 0.12, true, undefined, shotGroups, undefined, body.current!);
     const other = hit?.collider.parent();
     if (!other || (other.userData as { type?: string })?.type !== "player") return;
-    if (encounter.melee(other, p, brain.motion === "Pounce")) {
+    const heavy = brain.motion === "Pounce";
+    const view = camera.matrixWorld.elements;
+    const side = -(direction.x * view[0] + direction.z * view[2]);
+    if (encounter.melee(other, p, heavy, side)) {
       brain.connected();
+      blood.current?.slash(contact, direction, heavy);
       audio.current.sfx?.stalker(contact, "hit");
     }
   });

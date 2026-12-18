@@ -1,11 +1,12 @@
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { CapsuleCollider, interactionGroups, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
-import { memo, Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { AdditiveBlending, MathUtils, Vector3, type Group, type Mesh } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { URLS } from "../../../character-controller/rifle/rifle-animation";
+import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { RIFLE_MODEL } from "../../../character-controller/rifle/rifle-config";
 import { registerTarget, TARGET_GROUP, targetOf } from "../../../character-controller/rifle/rifle-targets";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
@@ -57,7 +58,7 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
   }, [object, label, source, rifle, clips, rapier, encounter]);
   const { brain, rig } = actor;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     crowd.add(brain);
     const release = registerTarget(object.id, ({ point, dir, normal }) => {
       if (actor.dead >= 0) return;
@@ -133,7 +134,9 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
     if (!actor.placed) {
       const floor = terrain.ground(p.x, p.z, p.y + 0.38, 1000);
       if (!floor) return;
-      p.y = brain.home.y = floor.y;
+      p.y = floor.y;
+      terrain.place(brain);
+      brain.home.copy(p);
       body.current?.setTranslation(p, true);
       actor.placed = true;
     }
@@ -169,11 +172,12 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
 type LevelEnemiesProps = {
   objects: LevelObject[];
   encounter: Encounter;
+  blood: RefObject<BloodFx | null>;
   audio: RefObject<PlayAudio>;
   playerAnchor: RefObject<Group | null>;
 };
 
-function Guards({ objects, encounter, audio, terrain }: Omit<LevelEnemiesProps, "playerAnchor"> & { terrain: Terrain }) {
+function Guards({ objects, encounter, audio, terrain }: Omit<LevelEnemiesProps, "playerAnchor" | "blood"> & { terrain: Terrain }) {
   const hub = useGLTF(sampleHubConfig.modelPath);
   const rifle = useGLTF(RIFLE_MODEL);
   const sources = useLoader(FBXLoader, URLS) as Group[];
@@ -185,9 +189,9 @@ function Guards({ objects, encounter, audio, terrain }: Omit<LevelEnemiesProps, 
       rifle={rifle.scene} terrain={terrain} crowd={encounter.living} audio={audio} encounter={encounter} />);
 }
 
-export function LevelEnemies({ objects, encounter, audio, playerAnchor }: LevelEnemiesProps) {
+export function LevelEnemies({ objects, encounter, audio, blood, playerAnchor }: LevelEnemiesProps) {
   const { world, rapier } = useRapier();
-  const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD), [world, rapier]);
+  const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD, encounter), [world, rapier, encounter]);
   // After physics and before any guard runs its perception checks.
   useFrame(() => encounter.sight.sample(playerAnchor.current?.parent), -0.5);
   useEffect(() => {
@@ -210,7 +214,7 @@ export function LevelEnemies({ objects, encounter, audio, playerAnchor }: LevelE
         <Guards objects={objects} encounter={encounter} audio={audio} terrain={terrain} />
       </Suspense>}
       {objects.map((object, i) => object.enemyKind === "stalker" &&
-        <SandStalker key={object.id} object={object} index={i + 1} terrain={terrain} encounter={encounter}
+        <SandStalker key={object.id} object={object} index={i + 1} terrain={terrain} encounter={encounter} blood={blood}
           audio={audio} bodyGroups={BODY} shotGroups={SHOT} />)}
     </>
   );

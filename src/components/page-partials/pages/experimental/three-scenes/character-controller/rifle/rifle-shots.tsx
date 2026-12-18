@@ -1,6 +1,6 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { interactionGroups, useRapier } from "@react-three/rapier";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -127,7 +127,8 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onPrepared, onShot, onCasing, onImpact }: {
+export function RifleShots({ onPrepared, onShot, onCasing, onImpact, bloodRef }: {
+  bloodRef?: Ref<BloodFx>;
   /** Set once the play camera, lights and rifle are ready. */
   onPrepared?: () => void;
   onShot?: (muzzle: Vector3, end: Vector3) => void;
@@ -141,6 +142,7 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact }: {
   const casings = useMemo(() => createCasings(world, rapier, interactionGroups(0, [1])), [world, rapier]);
   useEffect(() => () => casings.dispose(), [casings]);
   const blood = useMemo(() => new BloodFx({ world, rapier }), [world, rapier]);
+  useImperativeHandle(bloodRef, () => blood, [blood]);
   useEffect(() => () => blood.dispose(), [blood]);
 
   const fx = useMemo(() => {

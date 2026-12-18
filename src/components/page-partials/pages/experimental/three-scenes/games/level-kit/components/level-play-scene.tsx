@@ -20,6 +20,7 @@ import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { useRifleControls } from "../../../character-controller/rifle/rifle-controls";
 import { RiflePose } from "../../../character-controller/rifle/rifle-pose";
 import { RifleShots, type Surface } from "../../../character-controller/rifle/rifle-shots";
+import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { LevelEnemies } from "../enemies/level-enemies";
@@ -307,6 +308,7 @@ function ReadyPlayScene({level,fields}: {
   const torchOut = heldTorch && !armed;
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
+  const blood = useRef<BloodFx>(null);
   const enemies = useMemo(() => level.objects.filter((o) => o.type === "enemy"), [level.objects]);
   const encounter = useMemo(() => new Encounter(spawn, level.enemyHealth, level.id), [spawn, level.enemyHealth, level.id]);
   // the player waits until the floor under the start has a collider
@@ -326,7 +328,7 @@ function ReadyPlayScene({level,fields}: {
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
         {grounded && enemies.length > 0 && <Suspense fallback={null}>
-          <LevelEnemies objects={enemies} encounter={encounter} audio={audio} playerAnchor={anchor} />
+          <LevelEnemies objects={enemies} encounter={encounter} audio={audio} blood={blood} playerAnchor={anchor} />
         </Suspense>}
         {grounded && <Suspense fallback={null}><CharacterController
           // a different rig needs a fresh capsule
@@ -425,6 +427,7 @@ function ReadyPlayScene({level,fields}: {
         {/* Wait for the player's lights before compiling the world-space effects. */}
         <group visible={cameraReady} userData={{ camExcludeCollision: true }}>
           <RifleShots
+            bloodRef={blood}
             onPrepared={rifleReady ? startPlaying : undefined}
             onImpact={onImpact}
             onShot={(muzzle, end) => {
