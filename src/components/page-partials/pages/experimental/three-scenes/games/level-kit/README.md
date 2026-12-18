@@ -41,6 +41,12 @@ coloured X/Y/Z label to scrub, ↑/↓ to step (Shift ×10).
 Content Browser: drag a tile into the viewport (lands on the surface under the
 cursor) or click it (lands where the camera looks).
 
+## Enemies in Play
+
+Place **Items → Enemy** on a walkable surface. Rotate its arrow to set the initial view and patrol direction. Each guard patrols 3–5 m from its marker, sees up to 32 m and hears player shots within 55 m. Walls need physics enabled to block sight and rounds. After losing sight, a guard checks the last known position, looks around and returns to patrol. Routes use local obstacle avoidance with a bounded search, so large mazes may require different marker placement.
+
+Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. A hit costs 10 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Stop and Play resets all guards and health. Combat state stays out of the saved level.
+
 ## Animation Studio
 
 Open **Анімації** in the Level Kit toolbar or visit `/animation-studio`. Both use the current local level. Choose the character, then the AK, flashlight or unarmed set. The aimed walk has eight directions. **Предмет у руці** lets you try a different prop for preview only.

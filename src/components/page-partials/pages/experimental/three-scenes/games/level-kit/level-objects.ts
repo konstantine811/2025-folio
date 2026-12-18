@@ -23,6 +23,7 @@ export const TYPE_ICON: Record<LevelObjectType, string> = {
   glb: "▲",
   desert: "◒",
   deformable: "❄",
+  enemy: "☠",
   playerStart: "⚑",
 };
 
@@ -62,6 +63,8 @@ export const CONTENT_ITEMS: ContentItem[] = [
   { key: "sand", label: "Sand field", category: "Surfaces", icon: "≋", make: () => ({ ...base, type: "deformable", name: "Sand", surface: "sand", scale: [12, 0.15, 12], color: "#dcbb84", physics: "none" }) },
 
   // Props: a table and the flashlight the player picks up from it (E).
+  // a rifleman: closes in on the player in Play, takes rounds, dies
+  { key: "enemy", label: "Enemy", category: "Items", icon: "☠", make: () => ({ ...base, type: "enemy", name: "Enemy", scale: [1, 1, 1], physics: "none" }) },
   { key: "scifi-table", label: "Sci-fi table", category: "Items", icon: "▭", make: () => ({ ...base, type: "glb", name: "Table", scale: [1, 1, 1], asset: "/3d-models/props/scifi-table.glb" }) },
   { key: "flashlight-pickup", label: "Flashlight", category: "Items", icon: "🔦", make: () => ({ ...base, type: "glb", name: "Flashlight", scale: [FLASHLIGHT_SCALE, FLASHLIGHT_SCALE, FLASHLIGHT_SCALE], asset: FLASHLIGHT_ASSET, pickup: "flashlight", physics: "none" }) },
 
@@ -105,6 +108,7 @@ export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "picku
     case "glb":
     case "desert":
     case "deformable":
+    case "enemy":
     case "playerStart":
       return 0; // origin at the feet / model bottom
     case "pointLight":

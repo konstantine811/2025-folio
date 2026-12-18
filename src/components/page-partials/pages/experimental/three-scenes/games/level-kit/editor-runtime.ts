@@ -300,7 +300,7 @@ export function dropSelectionToFloor() {
     node.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(node);
     if (box.isEmpty()) return;
-    const center = object.type === "playerStart" ? new Vector3(...object.position) : box.getCenter(new Vector3());
+    const center = object.type === "playerStart" || object.type === "enemy" ? new Vector3(...object.position) : box.getCenter(new Vector3());
     raycaster.set(new Vector3(center.x, box.min.y + 0.02, center.z), new Vector3(0, -1, 0));
     const hit = firstMeshHit(selectedIds);
     let dy = 0;

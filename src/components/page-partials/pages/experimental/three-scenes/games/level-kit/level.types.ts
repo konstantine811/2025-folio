@@ -12,6 +12,7 @@ export type LevelObjectType =
   | "glb"
   | "desert"
   | "deformable"
+  | "enemy"
   | "playerStart";
 
 /** Deformable ground layer: snow / sand that the player and objects dig into. */

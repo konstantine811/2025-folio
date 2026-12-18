@@ -38,7 +38,22 @@ const interpolant = (clip: AnimationClip, track: string): Sampler => {
 };
 const sample = (s: Interpolant, time: number) => s.evaluate(time) as unknown as number[];
 
-export function buildRig(root: Object3D, sources: Group[]): Rig | null {
+/** Identical skeletons can share the adapted tracks. Each instance still
+ * creates its own interpolants, playback times and writable bones. */
+export function adaptRifleClips(asset: Object3D, hips: Object3D, sources: Group[], hubHands: boolean) {
+  return sources.map((source, i) => {
+    let sourceHips: Object3D | undefined;
+    source.traverse((o) => { if (key(o.name) === "hips") sourceHips = o; });
+    const rest = sourceHips?.position.length() ?? 0;
+    const clip = adaptMixamoClip({
+      source, target: asset, name: "RIFLE_" + NAMES[i], skipMissingBones: true,
+      translationScale: rest > 0 ? hips.position.length() / rest : 1,
+    });
+    return NAMES[i] === "reload" && hubHands ? hubHandClip(clip) : clip;
+  });
+}
+
+export function buildRig(root: Object3D, sources: Group[] | { clips: AnimationClip[] }): Rig | null {
   const bones = new Map<string, Object3D>();
   root.traverse((o) => {
     if ((o as { isBone?: boolean }).isBone && !bones.has(key(o.name))) bones.set(key(o.name), o);
@@ -52,16 +67,9 @@ export function buildRig(root: Object3D, sources: Group[]): Rig | null {
 
   // The clips move the pelvis in Mixamo centimetres; a rig in metres (the
   // Obrii pilot) takes them scaled by the ratio of the two hip heights.
-  const clips = sources.map((source, i) => {
-    let sourceHips: Object3D | undefined;
-    source.traverse((o) => { if (key(o.name) === "hips") sourceHips = o; });
-    const rest = sourceHips?.position.length() ?? 0;
-    const translationScale = rest > 0 ? hips.position.length() / rest : 1;
-    const clip = adaptMixamoClip({
-      source: source as Group & { animations: AnimationClip[] }, target: asset, name: "RIFLE_" + NAMES[i], skipMissingBones: true, translationScale,
-    });
-    return NAMES[i] === "reload" && bones.has("leftfingerindex1") ? hubHandClip(clip) : clip;
-  });
+  const clips = Array.isArray(sources)
+    ? adaptRifleClips(asset, hips, sources, bones.has("leftfingerindex1"))
+    : sources.clips;
   const channels: Channel[] = [];
   for (const [name, bone] of bones) {
     const track = `${bone.name}.quaternion`;

@@ -154,7 +154,8 @@ export function solveRifleGrip(
       * (1 - MathUtils.smoothstep(reloadPhase, RELOAD.pocket - 0.035, RELOAD.pocket));
     magazineGrip = armed * reload * MathUtils.smoothstep(reloadPhase, 0.065, 0.102)
       * (1 - MathUtils.smoothstep(reloadPhase, RELOAD.lock + 0.028, RELOAD.bolt));
-    openFingers = Math.max(openFingers, 0.5 * armed * transit, 0.18 * magazineGrip);
+    const relaxed = 0.18 * magazineGrip;
+    openFingers = Math.max(openFingers, MathUtils.lerp(relaxed, 0.5 * armed, transit));
   }
   placeArm(left, leftWrist, exchange ? armed : armed * contact, leftRotation, armed * contact);
   for (const finger of right.fingers) finger.bone.quaternion.slerp(finger.rotation, armed);

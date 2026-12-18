@@ -22,6 +22,7 @@ import { RiflePose } from "../../../character-controller/rifle/rifle-pose";
 import { RifleShots, type Surface } from "../../../character-controller/rifle/rifle-shots";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
+import { LevelEnemies } from "../enemies/level-enemies";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { FLASHLIGHT_DEFAULTS, levelEnvironment } from "../level-environment";
@@ -69,7 +70,7 @@ function colliderFor(object: LevelObject): RigidBodyAutoCollider {
 const PlayObject = memo(function PlayObject({ object }: { object: LevelObject }) {
   const { position, rotation, scale, physics } = object;
 
-  if (object.type === "playerStart") return null;
+  if (object.type === "playerStart" || object.type === "enemy") return null;
   if (object.pickup) {
     return (
       <Suspense fallback={null}>
@@ -292,6 +293,7 @@ function ReadyPlayScene({level,fields}: {
   const torchOut = heldTorch && !armed;
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
+  const enemies = useMemo(() => level.objects.filter((o) => o.type === "enemy"), [level.objects]);
   // the player waits until the floor under the start has a collider
   const [grounded, setGrounded] = useState(false);
   const onImpact = useCallback(
@@ -308,6 +310,9 @@ function ReadyPlayScene({level,fields}: {
         </group>
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
+        {grounded && enemies.length > 0 && <Suspense fallback={null}>
+          <LevelEnemies objects={enemies} audio={audio} spawn={spawn} />
+        </Suspense>}
         {grounded && <Suspense fallback={null}><CharacterController
           // a different rig needs a fresh capsule
           key={character}

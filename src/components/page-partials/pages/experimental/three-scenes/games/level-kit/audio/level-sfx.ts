@@ -159,6 +159,15 @@ export class LevelSfx {
     }
   }
 
+  enemyShot(at: Vector3) {
+    if (!this.ready()) return;
+    const distance = at.distanceTo(this.listenerPosition);
+    this.slice("reports", REPORT, this.take("enemy", 5), {
+      at, gain: 0.72, rate: rand(0.94, 1.04), delay: distance / 343,
+      lowpass: 15500 / (1 + distance * 0.07),
+    });
+  }
+
   /** Advance only through crossed keys, so holstering cancels all future cues. */
   reload(previous: number, phase: number) {
     if (!this.ready() || phase < 0) return;

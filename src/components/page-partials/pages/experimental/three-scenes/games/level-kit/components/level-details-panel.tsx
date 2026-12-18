@@ -68,7 +68,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
     patchObject(object.id, { [field]: next }, key(field));
   };
 
-  const isMarker = object.type === "playerStart" || object.type === "pointLight";
+  const isMarker = object.type === "playerStart" || object.type === "pointLight" || object.type === "enemy";
 
   return (
     <>

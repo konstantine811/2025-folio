@@ -39,6 +39,7 @@ import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
+import { useVitals } from "../enemies/level-combat";
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
 
@@ -71,6 +72,34 @@ const PLAY_KEYS: MenuKey[] = [
   { keys: ["Esc"], label: "закрити меню · зупинити гру" },
   { keys: ["Tab"], label: "меню" },
 ];
+
+function flashDamage(node: HTMLDivElement | null) {
+  node?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 370, fill: "forwards" });
+}
+
+function PlayerHealth() {
+  const { hp, hit, protected: grace } = useVitals();
+  return (
+    <div className="pointer-events-none fixed inset-0 z-40">
+      {hp === 0 ? (
+        <div className="grid h-full place-items-center bg-black/40 text-sm font-medium text-white" role="status">
+          Повернення на старт…
+        </div>
+      ) : hit > 0 && !grace && (
+        <div key={hit} ref={flashDamage} className="absolute inset-0 shadow-[inset_0_0_90px_10px_#b91c1c88]" />
+      )}
+      <div className="absolute bottom-6 left-4 flex h-9 items-center gap-2 rounded-full border border-border/20 bg-background/85 px-4 font-mono text-xs text-foreground backdrop-blur-md">
+        <span className={hp > 30 ? "text-emerald-500" : "text-red-500"}>✚</span>
+        <div role="meter" aria-label="Здоров’я" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={100}
+          className="h-1.5 w-24 overflow-hidden rounded-full bg-foreground/20">
+          <div className={`h-full transition-all ${hp > 30 ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: hp + "%" }} />
+        </div>
+        <span>{hp}</span>
+        {grace && <span>Захист</span>}
+      </div>
+    </div>
+  );
+}
 
 /** Play: the rifle key while it is away; ammo and reload while it is out. */
 function RifleHud() {
@@ -191,6 +220,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
 
   const mode = useLevelEditorStore((s) => s.mode);
   const playStatus = useLevelEditorStore((s) => s.playStatus);
+  const hasEnemies = useLevelEditorStore(s => s.level.objects.some(o => o.type === "enemy"));
   const testPose = useLevelEditorStore(s => s.testPose);
   const transformMode = useLevelEditorStore((s) => s.transformMode);
   const space = useLevelEditorStore((s) => s.space);
@@ -217,6 +247,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
         {playStatus === "ready" ? <>
           {(flashlightOn || armed) && <Crosshair top={headerSize} />}
           <PickupPrompt />
+          {hasEnemies && <PlayerHealth />}
           <RifleHud />
         </> : (
           <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>

@@ -12,6 +12,7 @@ import { RELOAD, RIFLE, RIFLE_MODEL, RIFLE_POINTS } from "../src/components/page
 import { URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
 import { sampleHubConfig } from "../src/components/page-partials/pages/experimental/three-scenes/games/starter-hub/sample-hub.config.ts";
 import { obriiPilotRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/obrii-pilot-rig.ts";
+import { createEnemyRig, enemyClips, FALL_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-animation.ts";
 
 function bytes(path) {
   const data = readFileSync("public" + decodeURI(path));
@@ -219,6 +220,7 @@ function checkReload(character, scene, animations) {
   // through it. Check the fingers and the middle of the palm and forearm
   // between keys, using the solid core of the receiver in rifle metres.
   const fingers = fingerRows("left", character === "obrii").flatMap(row => row.joints);
+  const thumbTip = nodes.get("lefthandthumb3").children[0];
   const local = name => item.worldToLocal(pos(nodes.get(name)));
   const inside = ({ x, y, z }) => Math.abs(x - 0.0015) < 0.016 && y > 0.15 && y < 0.248 && z > -0.16 && z < 0.08;
   let previous;
@@ -233,6 +235,14 @@ function checkReload(character, scene, animations) {
     for (const name of ["leftforearm", ...fingers]) {
       const joint = local(name);
       assert.ok(!inside(joint) && !inside(joint.lerp(wrist, 0.5)), label + " clearance for " + name);
+    }
+    if (mag.visible) {
+      // The thumb needs to pass behind the magazine on approach and release.
+      for (const bone of [nodes.get("lefthandthumb2"), nodes.get("lefthandthumb3"), thumbTip]) {
+        const p = mag.worldToLocal(pos(bone));
+        const through = Math.abs(p.x) < 0.011 && p.y > -0.018 && p.y < 0.052 && p.z > -0.03 && p.z < 0.003;
+        assert.ok(!through, label + " thumb clears magazine");
+      }
     }
     if (t === RELOAD.bolt) assert.ok(wrist.y > 0.27, label + " reaches over the top");
     if (t === RELOAD.underGuard) assert.ok(wrist.y < 0.12, label + " returns below the fore-end");
@@ -323,8 +333,35 @@ function checkFingers(character, scene, animations) {
   near(shell(), 0, "reset outline");
 }
 
+function checkEnemies(scene) {
+  const clips = enemyClips(scene, rifles, FALL_URLS.map(loadFbx));
+  const guard = createEnemyRig(scene, rifle, clips, 0.15);
+  const other = createEnemyRig(scene, rifle, clips, 0.15);
+  const ground = () => ({ y: 0, nx: 0, ny: 1, nz: 0 });
+  const velocity = new Vector3(0, 0, 4.7);
+  const thigh = rig => rig.root.getObjectByName("mixamorigLeftUpLeg").quaternion;
+  const still = thigh(other).clone();
+  const advance = target => guard.animate(1 / 60, velocity, target, false, -1, 0, ground);
+  for (let i = 0; i < 25; i++) advance(null);
+  const before = thigh(guard).clone();
+  for (let i = 0; i < 26; i++) advance(null);
+  assert.ok(before.angleTo(thigh(guard)) > 0.25, "running changes the leg pose");
+  velocity.set(1.5, 0, 0);
+  const target = new Vector3(0, 1.4, 10);
+  for (let i = 0; i < 54; i++) advance(target);
+  const barrel = guard.holder.getWorldDirection(new Vector3());
+  assert.ok(barrel.angleTo(target.clone().sub(guard.muzzle)) < 0.001, "tracking during a side step");
+  assert.ok(pos(guard.head).y > 1.5);
+  guard.fall(true, false);
+  for (let i = 0; i < 180; i++) guard.falling(1 / 60);
+  assert.ok(pos(guard.head).y < 0.6, "fall plays to the ground");
+  assert.ok(thigh(other).equals(still) && pos(other.head).y > 1.5, "independent enemy skeletons");
+  console.log("PASS Enemy run, strafe, aim, fall and independent playback");
+}
+
 for (const [character, path] of [["hub", sampleHubConfig.modelPath], ["obrii", obriiPilotRig.modelPath]]) {
   const { scene, animations } = await (character === "hub" ? loader : rigOnly).parseAsync(bytes(path), "");
+  if (character === "hub") checkEnemies(scene);
   checkReload(character, scene, animations);
   console.log("PASS", character, "AK removal, drop, pocket, insertion, rewind and hand clearance");
   checkFingers(character, scene, animations);

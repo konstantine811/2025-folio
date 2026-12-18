@@ -23,6 +23,7 @@ import { CameraRecoil } from "./camera-recoil";
 import { createCasings, type CasingContact } from "./rifle-casings";
 import { RIFLE, RIFLE_POINTS } from "./rifle-config";
 import { rifleRuntime, useRifle } from "./rifle-store";
+import { hitTarget, TARGET_GROUP, targetOf } from "./rifle-targets";
 
 /**
  * What the rounds do: a tracer from the muzzle to the point under the
@@ -33,7 +34,7 @@ import { rifleRuntime, useRifle } from "./rifle-store";
  */
 
 /** level geometry and loose items, never the player's capsule */
-const SHOT_FILTER = interactionGroups(0, [1, LOOSE_ITEM_GROUP]);
+const SHOT_FILTER = interactionGroups(0, [1, LOOSE_ITEM_GROUP, TARGET_GROUP]);
 const HEIGHTFIELD = 7; // rapier ShapeType.HeightField
 /** what the eye can follow; real rounds cross the screen in a frame */
 const TRACER_SPEED = 260;
@@ -49,7 +50,7 @@ const SPARKS = 96;
 const HOLES = 160;
 
 export type Surface = "sand" | "floor" | "wall";
-type Impact = { at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean };
+type Impact = { at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
 type Tracer = { mesh: Mesh; from: Vector3; dir: Vector3; length: number; start: number };
 type Puff = { mesh: Mesh; material: MeshStandardMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number };
 type Particle = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; color: Color; gravity: number };
@@ -59,6 +60,8 @@ const SAND_DARK = new Color("#8a6644");
 const DUST = new Color("#a7a29a");
 const CHIP = new Color("#5d5a55");
 const SPARK = new Color("#ffcf7a");
+const BLOOD = new Color("#8f1010");
+const BLOOD_DARK = new Color("#4a0707");
 
 function softDot() {
   const canvas = document.createElement("canvas");
@@ -240,6 +243,14 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
 
   function impact(hit: Impact) {
     const { point, normal, surface } = hit;
+    if (hit.target) {
+      // a living body: a red mist back at the shooter, drops, and spray out the far side
+      hitTarget(hit.target, hit);
+      for (let i = 0; i < 3; i++) spawnPuff(point, normal, i ? BLOOD : BLOOD_DARK, 0.17, 0.8, 1.5, 0.5);
+      spawnParticles(fx.grains, "grain", 16, point, normal, BLOOD, { speed: 3.2, spread: 0.9, life: 0.9, size: 0.024, gravity: 9.8 });
+      spawnParticles(fx.grains, "grain", 12, point, hit.dir, BLOOD_DARK, { speed: 5.5, spread: 0.5, life: 0.8, size: 0.022, gravity: 9.8 });
+      return;
+    }
     onImpact?.(surface, point, !hit.decal);
     if (surface === "sand") {
       // a plume thrown up and away from the slope, and grains that fall back
@@ -291,7 +302,8 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
     const dynamic = !!body?.isDynamic();
     if (dynamic) body!.applyImpulseAtPoint(v2.copy(dir).multiplyScalar(PUSH), target, true);
     const surface: Surface = hit.collider.shapeType() === HEIGHTFIELD ? "sand" : normal.y > 0.7 ? "floor" : "wall";
-    fx.impacts.push({ at: state.current.time + length / TRACER_SPEED, point: target, normal, dir: dir.clone(), surface, decal: !dynamic });
+    const victim = targetOf(body?.userData) ?? undefined;
+    fx.impacts.push({ at: state.current.time + length / TRACER_SPEED, point: target, normal, dir: dir.clone(), surface, decal: !dynamic && !victim, target: victim });
   }
 
   useFrame(({ camera }, frameDelta) => {

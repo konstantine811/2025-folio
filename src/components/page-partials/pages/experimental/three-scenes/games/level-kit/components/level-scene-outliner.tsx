@@ -18,6 +18,7 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   glb: "Model",
   desert: "Landscape",
   deformable: "Surface",
+  enemy: "Enemy",
   playerStart: "PlayerStart",
 };
 

@@ -18,10 +18,12 @@ import {
   LevelPointLight,
   LightMarker,
   PlayerStartMarker,
+  SELECTION_COLOR,
   ShapeMesh,
 } from "./level-object-view";
+import { EnemyMarker } from "../enemies/enemy-marker";
 
-const UNSCALABLE = new Set(["pointLight", "playerStart"]);
+const UNSCALABLE = new Set(["pointLight", "playerStart", "enemy"]);
 
 const EditorObject = memo(function EditorObject({
   object,
@@ -66,6 +68,7 @@ const EditorObject = memo(function EditorObject({
         </>
       )}
       {object.type === "playerStart" && !gameView && <PlayerStartMarker selected={selected} />}
+      {object.type === "enemy" && !gameView && <EnemyMarker selected={selected} selectionColor={SELECTION_COLOR} />}
     </group>
   );
 });
