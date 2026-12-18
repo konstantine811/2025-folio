@@ -45,11 +45,15 @@ cursor) or click it (lands where the camera looks).
 
 Place **Items → Enemy** on a walkable surface. Rotate its arrow to set the initial view and patrol direction. Each guard patrols 3–5 m from its marker, sees up to 32 m and hears player shots within 55 m. Walls need physics enabled to block sight and rounds. Routes use local obstacle avoidance with a bounded search, so large mazes may require different marker placement.
 
-Set **World Settings → Усі вороги рівня (Enemy) → Здоров’я** to change starting HP for all existing and new guards. Selecting an Enemy in **Details** exposes the same level-wide setting. It is saved as `enemyHealth` in the level JSON and defaults to 100 HP. Each guard starts the next Play session with that amount and takes damage independently.
+Place **Items → Піщаний Сталкер** to add a melee hunter, or select a guard and change **Details → Тип ворога**. Open [the dunes encounter](/three-level-kit?demo=stalker) to try it in Play. **Esc** returns to your draft. The preview is separate from editor history, autosave and JSON export.
 
-Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and guards lose 10 HP per hit, including headshots. The player always starts with 100 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated guards stay down until the next Play session. Combat state stays out of the saved level.
+The Stalker detects an exposed player within 36 m and hears gunfire within 55 m. After losing contact it follows the last known position, searches and heads home. It checks the landing and clearance before jumping. Step sideways during the windup to evade a committed leap. A pounce costs 30 HP and a claw strike costs 20 HP. The hunter only deals damage once at the contact key, with a clear path to the player.
 
-Press **F8** or toggle **AI · F8** during Play to see the four nearest living guards, their actions and how they detected the player. To try the tactics, place three guards about 10 m in front of PlayerStart with a wall slightly to one side. Leave space at both ends of the wall.
+Set **World Settings → Усі вороги рівня (Enemy) → Здоров’я** to change starting HP for all guards and Stalkers. Selecting an Enemy in **Details** exposes the same level-wide setting. It is saved as `enemyHealth` in the level JSON and defaults to 100 HP. Each enemy starts the next Play session with that amount and takes damage independently.
+
+Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and enemies lose 10 HP per rifle hit, including headshots. The player always starts with 100 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated enemies stay down until the next Play session. Combat state stays out of the saved level.
+
+Press **F8** or toggle **AI · F8** during Play to see the four nearest living enemies, their actions and how they detected the player. To try the tactics, place three guards about 10 m in front of PlayerStart with a wall slightly to one side. Leave space at both ends of the wall.
 
 - A guard who sees the player can share that position with nearby teammates within 14 m. Each guard needs its own clear shot. While one holds position, others can move to either flank.
 - If a low wall hides the torso, guards also check the animated upper chest and head. A guard can see over the wall while the rifle is still too low to fire. The guard will try a higher aim or move for a clearer shot.

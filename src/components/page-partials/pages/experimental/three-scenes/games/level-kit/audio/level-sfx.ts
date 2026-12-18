@@ -73,7 +73,11 @@ export class LevelSfx {
 
   /** Browsers start the context suspended until a click or a key. */
   resume() {
-    if (!this.disposed && this.ctx.state === "suspended") void this.ctx.resume();
+    if (this.disposed || this.ctx.state !== "suspended") return;
+    // A preview can unmount while the browser is still awaiting user input.
+    void this.ctx.resume().catch(error => {
+      if (!this.disposed) console.warn("[level-sfx] Audio resume failed", error);
+    });
   }
 
   setMuted(muted: boolean) {
@@ -251,6 +255,26 @@ export class LevelSfx {
   }
 
   // ── body ──────────────────────────────────────────────────────────────
+
+  /** Positional footfalls and a short scrape as the hunter coils. */
+  stalker(at: Vector3, cue: "step" | "land" | "windup" | "hit") {
+    if (!this.ready() || at.distanceToSquared(this.listenerPosition) > 35 ** 2) return;
+    if (cue === "hit") {
+      this.slice("contacts", CONTACT, 6 + this.take("claw", 2), {
+        at, gain: 1.05, rate: rand(0.58, 0.68), lowpass: 1250,
+      });
+      return;
+    }
+    if (cue === "windup") {
+      this.sand(at, 0.72, rand(0.55, 0.65));
+      return;
+    }
+    const heavy = cue === "land";
+    this.slice("steps", STEP_LENGTH, this.take("stalker", STEP_TAKES), {
+      at, gain: heavy ? 1.1 : 0.62, rate: heavy ? 0.54 : rand(0.64, 0.72), lowpass: 2100,
+    });
+    if (heavy) this.sand(at, 0.89, 0.72, 0.03);
+  }
 
   /** A heel strike. `pace` 0..1 (walk → sprint) sets weight and tone. */
   step(surface: SfxSurface, side: number, pace: number) {

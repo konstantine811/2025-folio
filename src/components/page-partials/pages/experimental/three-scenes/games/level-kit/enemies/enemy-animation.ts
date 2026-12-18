@@ -47,6 +47,9 @@ export function enemyClips(source: Object3D, rifle: Group[], deaths: Group[]) {
  * started during render, so an effect teardown cannot stop locomotion. */
 export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType<typeof enemyClips>, phase: number) {
   const root = new Group();
+  // The follow camera would CPU-skin the body and outline on every nearby
+  // ray, even after the fall. Shots use the Rapier capsule and BodySurface.
+  root.userData.camExcludeCollision = true;
   root.scale.setScalar(sampleHubConfig.modelScale);
   const model = clone(source);
   installHubFingers(model);

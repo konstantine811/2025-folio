@@ -81,7 +81,7 @@ function ObjectRow({
           {label}
         </span>
       )}
-      <span className="text-[9.5px] text-muted-foreground/80">{TYPE_LABEL[object.type]}</span>
+      <span className="text-[9.5px] text-muted-foreground/80">{object.enemyKind === "stalker" ? "Stalker" : TYPE_LABEL[object.type]}</span>
       <button
         type="button"
         title={object.hidden ? "Показати" : "Сховати (H)"}

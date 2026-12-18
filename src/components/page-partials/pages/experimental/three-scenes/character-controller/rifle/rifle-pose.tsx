@@ -1,5 +1,5 @@
 import { useGLTF } from "@react-three/drei";
-import { createPortal, useFrame, useLoader, useThree, type RenderCallback } from "@react-three/fiber";
+import { createPortal, useFrame, useLoader, useThree, type RenderCallback, type RootState } from "@react-three/fiber";
 import { CuboidCollider, interactionGroups, RigidBody, useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
@@ -45,6 +45,33 @@ const CARRY_STRIDE = 1.48;
 const CARRY_HIP_HEIGHT = 0.978;
 /** Unsprinted and slower than this (m/s), the rifle is carried at a walk, not a run. */
 const WALK_PACE = 3;
+
+/**
+ * No frames while a compile is running. Three (r177) will draw a mesh whose
+ * pipeline compileAsync is still building. The draw then throws in the middle
+ * of the shadow pass, the renderer stays broken, and the level never gets
+ * past "Запускаю рівень…". The frames come back after the last compile, so a
+ * second StrictMode run cannot let them through early.
+ */
+let compiling = 0;
+let resumeTo: RootState["frameloop"] = "always";
+function holdFrames(state: Pick<RootState, "frameloop" | "setFrameloop" | "internal">) {
+  if (compiling++ === 0) {
+    resumeTo = state.frameloop;
+    state.setFrameloop("never");
+    // frames that were already requested would still be drawn
+    state.internal.frames = 0;
+  }
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    if (--compiling === 0) state.setFrameloop(resumeTo);
+  };
+  // a GPU promise that never settles must not freeze the scene for good
+  setTimeout(release, 10000);
+  return release;
+}
 
 function MuzzleFlash({ flash }: { flash: RefObject<Group | null> }) {
   const material = useMemo(
@@ -133,8 +160,10 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     // Once the follow camera and all lights are in place, compile against the
     // actual environment and fog. The initialized renderer collects visible
     // objects synchronously, then awaits the GPU. Hide the AK before drawing.
-    const { gl, camera, scene: world } = get();
+    const state = get();
+    const { gl, camera, scene: world } = state;
     let cancelled = false;
+    const release = holdFrames(state);
     // During compilation Three can still have the last shadow camera's frustum.
     const meshes = holder.getObjectsByProperty("isMesh", true).filter(o => o.frustumCulled);
     holder.visible = true;
@@ -144,7 +173,11 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     holder.visible = false;
     compiled
       .catch(error => console.warn("Rifle warm-up failed", error))
-      .then(() => { if (!cancelled) onPrepared(); });
+      .then(() => {
+        release();
+        if (!cancelled) onPrepared();
+      });
+    // An unmounted compile still releases the frames when it is done.
     return () => { cancelled = true; };
   }, [get, holder, onPrepared]);
 

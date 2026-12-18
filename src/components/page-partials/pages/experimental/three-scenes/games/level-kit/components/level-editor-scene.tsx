@@ -68,7 +68,7 @@ const EditorObject = memo(function EditorObject({
         </>
       )}
       {object.type === "playerStart" && !gameView && <PlayerStartMarker selected={selected} />}
-      {object.type === "enemy" && !gameView && <EnemyMarker selected={selected} selectionColor={SELECTION_COLOR} />}
+      {object.type === "enemy" && !gameView && <EnemyMarker stalker={object.enemyKind === "stalker"} selected={selected} selectionColor={SELECTION_COLOR} />}
     </group>
   );
 });

@@ -54,6 +54,7 @@ type LevelEditorState = {
   mode: HubMode;
   playStatus?: "loading" | "ready" | "error";
   level: LevelDocument;
+  preview?: LevelDocument;
   selectedIds: string[];
   transformMode: EditorTransformMode;
   space: EditorTransformSpace;
@@ -143,6 +144,8 @@ type LevelEditorState = {
   resetToDefault: () => void;
 };
 
+export const activeLevel = (state: LevelEditorState) => state.preview ?? state.level;
+
 const initialLevel = migrateLevel(loadDraftLevel() ?? createDefaultLevel());
 
 function withSpawn(level: LevelDocument): LevelDocument {
@@ -228,7 +231,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     setMode: (mode, testPose) => {
       if (mode === "play") get().persistDraft();
       set({
-        mode, testPose,
+        mode, testPose, preview: undefined,
         playStatus: mode === "play" ? "loading" : undefined,
         flashlightOn: !!testPose?.startsWith("lit."),
         playMenu: false,

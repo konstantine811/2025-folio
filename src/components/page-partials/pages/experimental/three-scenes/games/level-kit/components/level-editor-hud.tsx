@@ -25,7 +25,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
-import { useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
+import { activeLevel, useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
 import { DebugToggle } from "./frame-meter";
 import { WorldSettingsPanel } from "./world-settings-panel";
 import { LevelContentBrowser } from "./level-content-browser";
@@ -47,7 +47,7 @@ const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхт
 /** Play: what E does at the pick-up the player stands by. */
 function PickupPrompt() {
   const focus = useCarry((s) => s.focus);
-  const pickup = useLevelEditorStore((s) => (focus ? s.level.objects.find((o) => o.id === focus)?.pickup : undefined));
+  const pickup = useLevelEditorStore((s) => (focus ? activeLevel(s).objects.find((o) => o.id === focus)?.pickup : undefined));
   if (!pickup) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
@@ -131,7 +131,7 @@ function RifleHud() {
 
 /** Play: what the player carries — the level's pick-ups, or the torch a level without them starts with. */
 function usePlayItems(): MenuItem[] {
-  const objects = useLevelEditorStore((s) => s.level.objects);
+  const objects = useLevelEditorStore((s) => activeLevel(s).objects);
   const pickups = useMemo(() => objects.filter((o) => o.pickup === "flashlight"), [objects]);
   const test = useLevelEditorStore(s => s.testPose);
   const light = useLevelEditorStore((s) => s.flashlightOn);
@@ -221,7 +221,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
 
   const mode = useLevelEditorStore((s) => s.mode);
   const playStatus = useLevelEditorStore((s) => s.playStatus);
-  const hasEnemies = useLevelEditorStore(s => s.level.objects.some(o => o.type === "enemy"));
+  const hasEnemies = useLevelEditorStore(s => activeLevel(s).objects.some(o => o.type === "enemy"));
   const testPose = useLevelEditorStore(s => s.testPose);
   const transformMode = useLevelEditorStore((s) => s.transformMode);
   const space = useLevelEditorStore((s) => s.space);

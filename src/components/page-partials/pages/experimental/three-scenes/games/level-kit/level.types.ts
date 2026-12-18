@@ -43,6 +43,8 @@ export type LevelObject = {
   asset?: string;
   /** glb: an item the player can pick up in Play (E) instead of scenery */
   pickup?: "flashlight";
+  /** Missing in older saves and on the default rifle guard. */
+  enemyKind?: "guard" | "stalker";
   /** stairs: number of steps */
   steps?: number;
   /** pointLight */

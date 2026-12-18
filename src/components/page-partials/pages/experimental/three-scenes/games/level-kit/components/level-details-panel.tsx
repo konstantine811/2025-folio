@@ -9,7 +9,7 @@ import type { LevelGroup, LevelObject, LevelPhysics, Vec3 } from "../level.types
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { isShape } from "./level-object-view";
 import { DesertDetails } from "../landscape/desert-details";
-import { TYPE_ICON } from "../level-objects";
+import { STALKER_NAME, TYPE_ICON } from "../level-objects";
 
 const AXIS = [
   { key: "X", color: "bg-red-500" },
@@ -358,6 +358,29 @@ export function LevelDetailsPanel() {
             <br />
             Перетягніть щось із Content Browser унизу, щоб додати.
           </p>
+        )}
+        {selected.length === 1 && selected[0].type === "enemy" && (
+          <Section title="Тип ворога">
+            <select
+              aria-label="Тип ворога"
+              className="w-full rounded border border-border/30 bg-background p-1.5 text-xs"
+              value={selected[0].enemyKind ?? "guard"}
+              onChange={e => {
+                const enemyKind = e.target.value === "stalker" ? "stalker" : "guard";
+                const name = selected[0].name;
+                const rename = !name || name === "Enemy" || name === STALKER_NAME;
+                patchSelected({ enemyKind, name: rename ? (enemyKind === "stalker" ? STALKER_NAME : "Enemy") : name });
+              }}
+            >
+              <option value="guard">Стрілець · AK</option>
+              <option value="stalker">{STALKER_NAME}</option>
+            </select>
+            {selected[0].enemyKind === "stalker" && (
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                Чує постріли й переслідує гравця стрибками. Коли присідає перед атакою, ухиляйся вбік.
+              </p>
+            )}
+          </Section>
         )}
         {selected.length > 0 && selected.every((o) => o.type === "enemy") && <EnemyHealthSettings />}
         {selected.length === 1 && <SingleDetails key={selected[0].id} object={selected[0]} />}

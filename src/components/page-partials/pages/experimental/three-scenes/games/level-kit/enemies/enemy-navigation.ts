@@ -39,7 +39,15 @@ export function enemyTerrain({ world, rapier }: Pick<RapierContext, "world" | "r
     ray.dir = travel.normalize();
     return distance < 0.001 || !world.castRay(ray, distance, true, undefined, filter);
   }
-  return { ground, step, clear };
+  // Sweep the whole upright hunter along each section of a proposed arc.
+  // Use a little sole clearance so a flat take-off surface doesn't reject it.
+  const hunter = new rapier.Capsule(0.9, RADIUS);
+  function flightClear(a: Vector3, b: Vector3) {
+    origin.copy(a).y += 1.34;
+    travel.subVectors(b, a);
+    return !world.castShape(origin, UPRIGHT, travel, hunter, 0, 1, true, undefined, filter);
+  }
+  return { ground, step, clear, flightClear };
 }
 
 export type Terrain = ReturnType<typeof enemyTerrain>;

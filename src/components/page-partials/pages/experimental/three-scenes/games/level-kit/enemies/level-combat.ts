@@ -2,7 +2,9 @@ import { create } from "zustand";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { Vector3, type Object3D } from "three";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import type { StalkerBrain } from "./stalker-brain";
 import type { EnemyBrain } from "./enemy-brain";
+import { MeleeReaction } from "./melee-reaction";
 import { EnemyExperience } from "./enemy-learning";
 
 export const MAX_HP = 100;
@@ -14,15 +16,15 @@ export function enemyStartingHealth(value?: number) {
   return Number.isSafeInteger(hp) ? Math.max(1, hp) : MAX_HP;
 }
 
-// The player and every guard take the same damage at any hit location.
-export function hpAfterHit(hp: number) {
-  return Math.max(0, hp - HIT_DAMAGE);
+// Rifle rounds deal the same damage at any hit location.
+export function hpAfterHit(hp: number, damage = HIT_DAMAGE) {
+  return Math.max(0, hp - damage);
 }
 
 const INITIAL = { hp: MAX_HP, hit: 0, protected: false };
 export const useVitals = create(() => INITIAL);
 // Only publish the session reference. The optional HUD samples it at 4 Hz.
-export const useEnemyRoster = create<{ living: ReadonlySet<EnemyBrain> | null }>(() => ({ living: null }));
+export const useEnemyRoster = create<{ encounter: Encounter | null }>(() => ({ encounter: null }));
 
 /** Sample the player's posed upper body once for all guards. The two
  * Level Kit characters have different heights and lean when aiming. */
@@ -56,8 +58,10 @@ export class PlayerSight {
 /** Lifetime is a single Play session. Never write damage into the level. */
 export class Encounter {
   readonly sight = new PlayerSight();
+  readonly reaction = new MeleeReaction();
   readonly enemyHealth: number;
   readonly living = new Set<EnemyBrain>();
+  readonly stalkers = new Set<StalkerBrain>();
   readonly experience: EnemyExperience;
   private elapsed = 0;
   private countdown = 0;
@@ -71,6 +75,7 @@ export class Encounter {
   }
 
   playerShot(muzzle: Vector3, end: Vector3) {
+    for (const stalker of this.stalkers) stalker.alert(muzzle);
     let witnessed = false;
     for (const agent of this.living) {
       witnessed ||= agent.visible;
@@ -84,26 +89,35 @@ export class Encounter {
   }
 
   reset() {
+    this.reaction.reset();
     useVitals.setState(INITIAL);
     this.player = null;
     this.countdown = this.grace = 0;
   }
 
-  hit(body: RapierRigidBody) {
-    if (this.grace > 0 || this.player) return;
+  hit(body: RapierRigidBody, damage = HIT_DAMAGE) {
+    if (this.grace > 0 || this.player) return false;
     const state = useVitals.getState();
-    const hp = hpAfterHit(state.hp);
+    const hp = hpAfterHit(state.hp, damage);
     useVitals.setState({ hp, hit: state.hit + 1 });
     if (!hp) {
       this.player = body;
       this.countdown = 0.85;
     }
+    return true;
+  }
+
+  melee(body: RapierRigidBody, source: Vector3, pounce: boolean) {
+    if (!this.hit(body, pounce ? 30 : 20)) return false;
+    this.reaction.start(body, source, pounce);
+    return true;
   }
 
   update(dt: number) {
     this.elapsed += dt;
     if (this.grace > 0 && (this.grace -= dt) <= 0) useVitals.setState({ protected: false });
     if (!this.player || (this.countdown -= dt) > 0) return;
+    this.reaction.reset();
     this.player.setTranslation(this.start, true);
     this.player.setLinvel({ x: 0, y: 0, z: 0 }, true);
     usePlayerPositionStore.getState().setPosition(this.start);

@@ -4,7 +4,7 @@ import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { Canvas } from "@react-three/fiber";
 import { FrameMeter } from "./components/frame-meter";
 import { AdaptiveQuality } from "./components/adaptive-quality";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { WebGPURenderer } from "three/webgpu";
 import type { WebGPURendererParameters } from "three/src/renderers/webgpu/WebGPURenderer.js";
 import ThreeLoader from "../../common/three-loader";
@@ -16,6 +16,7 @@ import { CONTENT_DRAG_MIME } from "./components/level-content-browser";
 import { editorRuntime, placeContentAt, previewContentAt } from "./editor-runtime";
 import { useLevelEditorStore } from "./use-level-editor-store";
 
+import { createStalkerPreview } from "./default-level";
 import { usePoseSync } from "./use-pose-sync";
 
 const LevelPoseStudio = lazy(() => import("../../../animation-studio/LevelPoseStudio"));
@@ -104,6 +105,15 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
 
 export default function LevelKitInit() {
   const [studio, setStudio] = useState(false);
+  useLayoutEffect(() => {
+    if (new URLSearchParams(window.location.search).get("demo") !== "stalker") return;
+    const preview = createStalkerPreview();
+    useLevelEditorStore.setState({ preview, mode: "play", playStatus: "loading", playMenu: false, testPose: undefined, flashlightOn: false });
+    return () => {
+      const state = useLevelEditorStore.getState();
+      if (state.preview === preview) state.setMode("edit");
+    };
+  }, []);
   if (studio) return <Suspense fallback={<ThreeLoader />}>
     <LevelPoseStudio onLevel={() => setStudio(false)} />
   </Suspense>;

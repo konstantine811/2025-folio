@@ -337,6 +337,7 @@ function checkEnemies(scene) {
   const clips = enemyClips(scene, rifles, FALL_URLS.map(loadFbx));
   const guard = createEnemyRig(scene, rifle, clips, 0.15);
   const other = createEnemyRig(scene, rifle, clips, 0.15);
+  assert.equal(guard.root.userData.camExcludeCollision, true, "exclude enemy meshes before the camera collects obstacles");
   // Share immutable buffers, never skeletons. The high-detail model
   // must retain every triangle of the original including the thin shell.
   const skins = root => root.getObjectsByProperty("isSkinnedMesh", true);
@@ -394,6 +395,7 @@ function checkEnemies(scene) {
   guard.fall(true, false);
   for (let i = 0; i < 180; i++) guard.falling(1 / 60);
   assert.ok(pos(guard.head).y < 0.6, "fall plays to the ground");
+  assert.equal(guard.root.userData.camExcludeCollision, true, "the fallen body stays out of camera raycasts");
   assert.ok(bounds.containsPoint(pos(guard.head)), "fall remains in the culling bounds");
   assert.ok(thigh(other).equals(still) && pos(other.head).y > 1.5, "independent enemy skeletons");
   console.log("PASS Enemy run, sprint, strafe, aim, fall and independent playback");

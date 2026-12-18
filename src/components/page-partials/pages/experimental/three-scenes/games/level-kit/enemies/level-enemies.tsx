@@ -1,7 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { CapsuleCollider, interactionGroups, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
-import { memo, useEffect, useMemo, useRef, type RefObject } from "react";
+import { memo, Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
 import { AdditiveBlending, MathUtils, Vector3, type Group, type Mesh } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
@@ -16,6 +16,7 @@ import { createEnemyRig, enemyClips, FALL_URLS } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
 import { enemyPhase } from "./enemy-tactics";
 import { enemyTerrain, RADIUS, type Terrain } from "./enemy-navigation";
+import { SandStalker } from "./sand-stalker";
 import { type Encounter, hpAfterHit, useEnemyRoster } from "./level-combat";
 
 const WORLD = interactionGroups(0, [1]);
@@ -172,32 +173,45 @@ type LevelEnemiesProps = {
   playerAnchor: RefObject<Group | null>;
 };
 
-export function LevelEnemies({ objects, encounter, audio, playerAnchor }: LevelEnemiesProps) {
+function Guards({ objects, encounter, audio, terrain }: Omit<LevelEnemiesProps, "playerAnchor"> & { terrain: Terrain }) {
   const hub = useGLTF(sampleHubConfig.modelPath);
   const rifle = useGLTF(RIFLE_MODEL);
   const sources = useLoader(FBXLoader, URLS) as Group[];
   const deaths = useLoader(FBXLoader, FALL_URLS) as Group[];
   const clips = useMemo(() => enemyClips(hub.scene, sources, deaths), [hub.scene, sources, deaths]);
+  return objects.map((object, i) => object.enemyKind !== "stalker" &&
+    <Enemy key={object.id} object={object} source={hub.scene} clips={clips}
+      label={`${i + 1} · ${object.name || "Enemy"}`}
+      rifle={rifle.scene} terrain={terrain} crowd={encounter.living} audio={audio} encounter={encounter} />);
+}
+
+export function LevelEnemies({ objects, encounter, audio, playerAnchor }: LevelEnemiesProps) {
   const { world, rapier } = useRapier();
   const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD), [world, rapier]);
-  const crowd = encounter.living;
   // After physics and before any guard runs its perception checks.
   useFrame(() => encounter.sight.sample(playerAnchor.current?.parent), -0.5);
   useEffect(() => {
     const save = () => encounter.saveExperience();
     window.addEventListener("pagehide", save);
-    useEnemyRoster.setState({ living: crowd });
+    useEnemyRoster.setState({ encounter });
     return () => {
       window.removeEventListener("pagehide", save);
       save();
-      useEnemyRoster.setState({ living: null });
+      useEnemyRoster.setState({ encounter: null });
       encounter.reset();
     };
-  }, [encounter, crowd]);
+  }, [encounter]);
   useFrame((_, dt) => {
     if (!useLevelEditorStore.getState().playMenu) encounter.update(Math.min(dt, 0.1));
   });
-  return objects.map((object, i) => <Enemy key={object.id} object={object} source={hub.scene} clips={clips}
-    label={`${i + 1} · ${object.name || "Enemy"}`}
-    rifle={rifle.scene} terrain={terrain} crowd={crowd} audio={audio} encounter={encounter} />);
+  return (
+    <>
+      {objects.some(o => o.enemyKind !== "stalker") && <Suspense fallback={null}>
+        <Guards objects={objects} encounter={encounter} audio={audio} terrain={terrain} />
+      </Suspense>}
+      {objects.map((object, i) => object.enemyKind === "stalker" &&
+        <SandStalker key={object.id} object={object} index={i + 1} terrain={terrain} encounter={encounter}
+          audio={audio} bodyGroups={BODY} shotGroups={SHOT} />)}
+    </>
+  );
 }

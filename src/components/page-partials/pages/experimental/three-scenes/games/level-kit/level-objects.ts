@@ -6,6 +6,8 @@ import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.
 /** Capsule center sits this far above the PlayerStart marker (feet). */
 export const SPAWN_CAPSULE_LIFT = 1.3;
 
+export const STALKER_NAME = "Піщаний Сталкер";
+
 export const PLAYER_START_TYPE: LevelObjectType = "playerStart";
 
 /** The hand flashlight's model: centred on its barrel, which is this thick (m). */
@@ -65,6 +67,7 @@ export const CONTENT_ITEMS: ContentItem[] = [
   // Props: a table and the flashlight the player picks up from it (E).
   // a rifleman: closes in on the player in Play, takes rounds, dies
   { key: "enemy", label: "Enemy", category: "Items", icon: "☠", make: () => ({ ...base, type: "enemy", name: "Enemy", scale: [1, 1, 1], physics: "none" }) },
+  { key: "stalker", label: STALKER_NAME, category: "Items", icon: "♆", make: () => ({ ...base, type: "enemy", enemyKind: "stalker", name: STALKER_NAME, scale: [1, 1, 1], physics: "none" }) },
   { key: "scifi-table", label: "Sci-fi table", category: "Items", icon: "▭", make: () => ({ ...base, type: "glb", name: "Table", scale: [1, 1, 1], asset: "/3d-models/props/scifi-table.glb" }) },
   { key: "flashlight-pickup", label: "Flashlight", category: "Items", icon: "🔦", make: () => ({ ...base, type: "glb", name: "Flashlight", scale: [FLASHLIGHT_SCALE, FLASHLIGHT_SCALE, FLASHLIGHT_SCALE], asset: FLASHLIGHT_ASSET, pickup: "flashlight", physics: "none" }) },
 

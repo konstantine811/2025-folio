@@ -10,18 +10,27 @@ const actions: Record<EnemyMode, string> = {
   engage: "Веде бій", advance: "Зближується", retreat: "Відступає",
   flank: "Обходить", cover: "Шукає укриття", evade: "Ухиляється",
 };
+const hunts = {
+  Idle: "Вичікує", SandWalk: "Вистежує", Bound: "Стрибає", Claw: "Удар кігтями", Pounce: "Нападає в стрибку",
+};
 const contacts = {
   sight: "Бачить ціль", ally: "Сигнал групи", hit: "Отримав влучання",
   sound: "Чує постріл", memory: "Остання відома позиція",
 };
 
 function snapshot() {
-  const living = useEnemyRoster.getState().living;
+  const { encounter } = useEnemyRoster.getState();
+  const living = encounter ? [...encounter.living, ...encounter.stalkers] : [];
   const player = usePlayerPositionStore.getState().position;
-  const nearest = Array.from(living ?? [], brain => ({
+  const nearest = living.map(brain => ({
     brain, distance: player ? brain.position.distanceTo(player) : 0,
   })).sort((a, b) => a.distance - b.distance).slice(0, 4);
   const rows = nearest.map(({ brain, distance }) => {
+    if ("motion" in brain) {
+      const { label, motion, contact } = brain;
+      const action = !contact && motion === "SandWalk" ? "Повертається" : hunts[motion];
+      return { label, action, detail: contact ? contacts[contact] : "Без контакту", distance: Math.round(distance) };
+    }
     const { mode, contact, tactics, label } = brain;
     const { stationary, rush } = tactics.habits;
     let action = brain.predicting ? mode === "advance" ? "Перехоплює" : "Перевіряє вихід" : actions[mode];
@@ -33,17 +42,17 @@ function snapshot() {
       brain.reload >= 0 ? "перезаряджає" : tactics.underFire ? "під вогнем" : habit].filter(Boolean).join(" · ");
     return { label, action, detail, distance: Math.round(distance) };
   });
-  const style = nearest[0]?.brain.tactics.habits.experience;
+  const style = encounter?.living.size ? encounter.experience : undefined;
   const learned = style && [
     style.bursts > 0.4 && "стрільба чергами",
     style.hides > 0.4 && "відхід за укриття",
     style.dodges > 0.4 && (style.preferredSide > 0 ? "ухил ліворуч" : style.preferredSide < 0 ? "ухил праворуч" : "ухил убік"),
   ].filter(Boolean).join(" · ");
-  return { count: living?.size ?? 0, rows, learned };
+  return { count: living.length, rows, learned, hasGuards: !!style };
 }
 
 function Decisions({ top }: { top: number }) {
-  const [{ count, rows, learned }, set] = useState(snapshot);
+  const [{ count, rows, learned, hasGuards }, set] = useState(snapshot);
   useEffect(() => {
     const id = window.setInterval(() => set(snapshot()), 250);
     return () => window.clearInterval(id);
@@ -53,7 +62,7 @@ function Decisions({ top }: { top: number }) {
       <div className="flex justify-between py-1 tracking-wider uppercase">
         <b>AI · Вороги ({count})</b><span className="opacity-65">F8</span>
       </div>
-      {count > 0 && <p className="pb-2 opacity-75">{learned ? `Твій стиль · ${learned}` : "Вивчають твій стиль гри"}</p>}
+      {hasGuards && <p className="pb-2 opacity-75">{learned ? `Твій стиль · ${learned}` : "Вивчають твій стиль гри"}</p>}
       {rows.map(({ label, action, detail, distance }) => (
         <div className="border-t border-foreground/15 py-2" key={label}>
           <div className="flex items-center gap-2">

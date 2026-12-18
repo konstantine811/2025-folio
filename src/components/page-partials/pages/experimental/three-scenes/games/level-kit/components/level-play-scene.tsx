@@ -35,7 +35,7 @@ import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shad
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
 import type { LevelDocument, LevelObject } from "../level.types";
-import { useLevelEditorStore } from "../use-level-editor-store";
+import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
 import { DeformableSurface } from "./deformable-surface";
 import { GlbModel, isShape, LevelPointLight, ShapeMesh } from "./level-object-view";
 import { ObriiPilotCables, ObriiPilotCharacter, type ObriiPilotRig } from "./obrii-pilot-character";
@@ -138,6 +138,17 @@ const PlayObject = memo(function PlayObject({ object }: { object: LevelObject })
 /** Flashlight candela at multiplier 1 (with decay 1: ~22 at 4 m, vs ~5 before). */
 const FLASHLIGHT_BASE = 90;
 
+// Add impact after the player's IK and remove it before the next animation
+// sample, including before restoring saved Studio adjustments at priority -3.
+function PlayerFlinch({ encounter }: { encounter: Encounter }) {
+  const anchor = useRef<Group>(null);
+  const { reaction } = encounter;
+  useFrame(() => reaction.restore(), -4);
+  useLayoutEffect(() => () => reaction.reset(), [reaction]);
+  useFrame((_, dt) => reaction.apply(anchor.current?.parent, useLevelEditorStore.getState().playMenu ? 0 : dt));
+  return <group ref={anchor} />;
+}
+
 function FreePose({ corrections, motion }: { corrections: PoseLayer; motion: Motion }) {
   const ref = useRef<Group>(null);
   useFrame(() => {
@@ -149,7 +160,7 @@ function FreePose({ corrections, motion }: { corrections: PoseLayer; motion: Mot
 export function LevelPlayScene() {
   // Fetch the animation pack alongside physics and the level geometry.
   useEffect(() => { RiflePose.preload(); }, []);
-  const level = useLevelEditorStore((s) => s.level);
+  const level = useLevelEditorStore(activeLevel);
   const [ready,setReady]=useState<{level: LevelDocument; fields: Map<string, Map<string, DesertField>>}>();
   const hasDesert=level.objects.some(o=>o.type==="desert");
   useEffect(()=>{
@@ -404,6 +415,7 @@ function ReadyPlayScene({level,fields}: {
                   />
                 )}
                 {corrections && !armed && !torchOut && <FreePose corrections={corrections} motion={motion} />}
+                {enemies.length > 0 && <PlayerFlinch encounter={encounter} />}
                 {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
                 {!pilot && <Cape />}
               </group>
@@ -411,7 +423,7 @@ function ReadyPlayScene({level,fields}: {
           }}
         /></Suspense>}
         {/* Wait for the player's lights before compiling the world-space effects. */}
-        <group visible={cameraReady}>
+        <group visible={cameraReady} userData={{ camExcludeCollision: true }}>
           <RifleShots
             onPrepared={rifleReady ? startPlaying : undefined}
             onImpact={onImpact}
