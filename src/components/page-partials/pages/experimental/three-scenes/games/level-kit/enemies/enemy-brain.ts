@@ -1,8 +1,8 @@
 import { MathUtils, Vector3, type Vector3Like } from "three";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { detour, type Terrain } from "./enemy-navigation";
+import { EnemyTactics, type EnemyMode } from "./enemy-tactics";
 
-type Mode = "guard" | "patrol" | "advance" | "engage" | "investigate" | "search" | "return";
 const SIGHT = 32, HEARING = 55, MEMORY = 8;
 const WALK = 2.1, RUN = 4.7;
 const offset = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -11,6 +11,7 @@ const distance = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.z -
 /** One mind per spawn. The actual player position may only enter memory
  * through perception. Navigation and search use the saved point. */
 export class EnemyBrain {
+  readonly tactics: EnemyTactics;
   readonly position: Vector3;
   readonly velocity = new Vector3();
   readonly eye = new Vector3();
@@ -31,13 +32,15 @@ export class EnemyBrain {
   private rounds = RIFLE.magazine;
   private homeYaw: number;
   yaw: number;
-  mode: Mode = "guard";
+  mode: EnemyMode = "guard";
+  contact: "sight" | "sound" | "ally" | "hit" | "memory" | null = null;
   reload = -1;
   flinch = 0;
   visible = false;
   aiming = false;
 
   constructor(start: Vector3, yaw: number, private readonly phase: number) {
+    this.tactics = new EnemyTactics(phase);
     this.home = start.clone();
     this.position = start.clone();
     this.homeYaw = this.yaw = yaw;
@@ -45,26 +48,33 @@ export class EnemyBrain {
     this.patrol = start.clone().addScaledVector(new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3 + 2 * phase);
   }
 
-  private change(mode: Mode) {
+  private change(mode: EnemyMode) {
     if (mode === this.mode) return;
     this.mode = mode;
     this.elapsed = this.replan = 0;
     this.route.length = 0;
-    if (mode === "engage") this.cooldown = Math.max(this.cooldown, 0.35);
+    if (mode === "engage" || mode === "retreat" || mode === "flank") this.cooldown = Math.max(this.cooldown, 0.35);
     else this.remaining = 0;
   }
 
   alert(at: Vector3Like, hit = false) {
     this.lastKnown.copy(at);
     this.memory = MEMORY;
+    this.contact = this.visible ? "sight" : hit ? "hit" : "sound";
     if (hit) {
+      this.tactics.interrupt("hit");
       this.flinch = 1;
       this.cooldown = Math.max(this.cooldown, 0.42);
     }
-    if (!this.visible) this.change("investigate");
+    if (!this.visible && this.mode !== "cover") this.change("investigate");
   }
 
-  private perceive(player: Vector3Like, noise: boolean, terrain: Terrain) {
+  blocked() {
+    this.tactics.interrupt("blocked");
+    this.cooldown = 0.18;
+  }
+
+  private perceive(player: Vector3Like, noise: boolean, terrain: Terrain, crowd: Iterable<EnemyBrain>) {
     const d = distance(this.position, player);
     const heading = Math.atan2(player.x - this.position.x, player.z - this.position.z);
     const inView = d < 2.8 || Math.abs(offset(heading - this.yaw)) < (this.memory > 0 ? 1.6 : 1.1);
@@ -72,13 +82,22 @@ export class EnemyBrain {
     this.look.copy(player).y += 0.18;
     const seen = d < SIGHT && inView && terrain.clear(this.eye, this.look);
     if (seen) {
-      if (!this.visible) this.cooldown = Math.max(this.cooldown, 0.65 + this.phase * 0.35);
+      if (!this.visible) {
+        this.cooldown = Math.max(this.cooldown, 0.65 + this.phase * 0.35);
+        // Only a first-hand sighting can alert nearby idle teammates.
+        // Copy one snapshot, never a live track or a chain of relays.
+        for (const ally of crowd) {
+          if (ally === this || ally.memory || ally.position.distanceToSquared(this.position) > 14 * 14) continue;
+          ally.alert(this.look);
+          ally.contact = "ally";
+        }
+      }
       this.lastKnown.copy(this.look);
+      this.contact = "sight";
       this.memory = MEMORY;
-      const approach = this.mode === "advance" ? 13 : 17;
-      this.change(d > approach ? "advance" : "engage");
     } else if (this.visible) {
-      this.change("investigate");
+      this.contact = "memory";
+      if (this.mode !== "cover") this.change("investigate");
     }
     this.visible = seen;
     if (!seen && noise && d < HEARING) this.alert(player);
@@ -108,7 +127,7 @@ export class EnemyBrain {
       this.strafe = 2 + this.phase * 1.2;
     }
     // Brief stationary intervals between side steps. Back away when rushed.
-    const forward = d < 5 ? -1 : d > 11 ? 1 : 0;
+    const forward = this.mode === "retreat" ? -1 : d > 11 ? 1 : 0;
     const side = this.strafe < 0.75 || this.remaining ? 0 : this.side;
     this.velocity.set(toward.x * forward + toward.z * side, 0, toward.z * forward - toward.x * side)
       .setLength(this.reload >= 0 ? 1.25 : 1.8);
@@ -118,7 +137,7 @@ export class EnemyBrain {
     }
   }
 
-  update(dt: number, player: Vector3Like, noise: boolean, terrain: Terrain, crowd: Iterable<Vector3>) {
+  update(dt: number, player: Vector3Like, noise: boolean, terrain: Terrain, crowd: Iterable<EnemyBrain>) {
     this.elapsed += dt;
     this.memory = Math.max(0, this.memory - dt);
     this.replan -= dt;
@@ -132,7 +151,10 @@ export class EnemyBrain {
         this.cooldown = 0.5;
       }
     }
-    this.perceive(player, noise, terrain);
+    if (!this.memory) this.contact = null;
+    this.perceive(player, noise, terrain, crowd);
+    const action = this.tactics.update(dt, this, terrain, crowd);
+    if (action) this.change(action);
     const p = this.position;
     this.velocity.setScalar(0);
     let heading = this.yaw;
@@ -160,18 +182,26 @@ export class EnemyBrain {
         heading = this.yaw + Math.cos(this.elapsed * 2.1) * dt * 2;
         if (this.elapsed > 2.8) this.change("return");
         break;
+      case "flank":
+      case "cover":
+        if (distance(p, this.tactics.destination) > 0.25) {
+          this.walkTo(this.tactics.destination, this.mode === "cover" ? 2.9 : 2.5, terrain);
+        }
+        break;
+      case "retreat":
       case "engage":
         this.engage(dt, terrain);
         break;
     }
-    if (this.mode === "engage") heading = Math.atan2(this.lastKnown.x - p.x, this.lastKnown.z - p.z);
+    const fighting = this.mode === "engage" || this.mode === "flank" || this.mode === "retreat";
+    if (fighting || this.mode === "cover") heading = Math.atan2(this.lastKnown.x - p.x, this.lastKnown.z - p.z);
     else if (this.velocity.lengthSq()) heading = Math.atan2(this.velocity.x, this.velocity.z);
     const turn = offset(heading - this.yaw);
     this.yaw += MathUtils.clamp(turn, -5 * dt, 5 * dt);
-    if (this.mode !== "engage") this.velocity.multiplyScalar(Math.max(0, Math.cos(turn)));
+    if (!fighting && this.mode !== "cover") this.velocity.multiplyScalar(Math.max(0, Math.cos(turn)));
     // Separation participates in collision checks too: neighbours must
     // never push a guard through a wall or off a platform.
-    for (const other of crowd) {
+    for (const { position: other } of crowd) {
       if (other === p || Math.abs(p.y - other.y) > 1.5) continue;
       const gap = distance(p, other);
       if (gap >= 1.35) continue;
@@ -184,8 +214,8 @@ export class EnemyBrain {
       this.velocity.setScalar(0);
     }
     if (this.velocity.lengthSq()) p.copy(this.candidate);
-    this.aiming = this.visible && this.mode === "engage" && Math.abs(turn) < 0.6 && this.reload < 0;
-    return this.aiming && Math.abs(turn) < 0.12 && this.cooldown <= 0 && distance(p, this.lastKnown) > 2;
+    this.aiming = this.visible && (fighting || this.mode === "cover") && Math.abs(turn) < 0.6 && this.reload < 0;
+    return this.aiming && fighting && Math.abs(turn) < 0.12 && this.cooldown <= 0 && distance(p, this.lastKnown) > 2;
   }
 
   fired() {

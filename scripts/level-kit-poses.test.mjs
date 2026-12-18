@@ -337,6 +337,29 @@ function checkEnemies(scene) {
   const clips = enemyClips(scene, rifles, FALL_URLS.map(loadFbx));
   const guard = createEnemyRig(scene, rifle, clips, 0.15);
   const other = createEnemyRig(scene, rifle, clips, 0.15);
+  // Share immutable buffers, never skeletons. The high-detail model
+  // must retain every triangle of the original including the thin shell.
+  const skins = root => root.getObjectsByProperty("isSkinnedMesh", true);
+  const triangles = parts => parts.reduce((n, part) => n + part.geometry.index.count / 3, 0);
+  const visible = rig => skins(rig.root).filter(m => m.visible && m.layers.isEnabled(0));
+  const near = visible(guard);
+  assert.ok(near.length <= 4 && triangles(near) === triangles(skins(scene)), "batched close mesh");
+  assert.equal(near[0].geometry, visible(other)[0].geometry);
+  assert.notEqual(near[0].skeleton, visible(other)[0].skeleton);
+  const shadow = skins(guard.root).filter(part => part.castShadow);
+  assert.equal(shadow.length, 1);
+  assert.ok(shadow[0].layers.isEnabled(6) && !shadow[0].layers.isEnabled(0));
+  guard.updateDetail(12 ** 2);
+  assert.equal(visible(guard)[0], shadow[0]);
+  assert.ok(triangles(shadow) > 0 && triangles(shadow) < triangles(near) / 5);
+  assert.equal(visible(other).length, near.length, "detail is per instance");
+  guard.updateDetail(9.5 ** 2);
+  assert.equal(visible(guard).length, 1);
+  guard.updateDetail(8 ** 2);
+  guard.updateDetail(9.5 ** 2);
+  assert.equal(visible(guard).length, near.length, "stable across the threshold");
+  const bounds = near[0].boundingSphere.clone().applyMatrix4(near[0].matrixWorld);
+  assert.ok(bounds.containsPoint(pos(guard.head)), "head can remain visible at the viewport edge");
   const ground = () => ({ y: 0, nx: 0, ny: 1, nz: 0 });
   const velocity = new Vector3(0, 0, 4.7);
   const thigh = rig => rig.root.getObjectByName("mixamorigLeftUpLeg").quaternion;
@@ -355,6 +378,7 @@ function checkEnemies(scene) {
   guard.fall(true, false);
   for (let i = 0; i < 180; i++) guard.falling(1 / 60);
   assert.ok(pos(guard.head).y < 0.6, "fall plays to the ground");
+  assert.ok(bounds.containsPoint(pos(guard.head)), "fall remains in the culling bounds");
   assert.ok(thigh(other).equals(still) && pos(other.head).y > 1.5, "independent enemy skeletons");
   console.log("PASS Enemy run, strafe, aim, fall and independent playback");
 }

@@ -4,11 +4,13 @@ import { adaptMixamoClip } from "../../../character-controller/character-animati
 import { FootIKSolver, type GroundQuery } from "../../../character-controller/character-animation/foot-ik-core";
 import { adaptRifleClips, AIM_WALK, BASE, buildRig, NAMES, sampleRifle } from "../../../character-controller/rifle/rifle-animation";
 import { RIFLE_POINTS } from "../../../character-controller/rifle/rifle-config";
+import { BodySurface } from "../../../character-controller/rifle/body-surface";
 import { solveRifleGrip } from "../../../character-controller/rifle/rifle-ik";
 import { createRifleModel } from "../../../character-controller/rifle/rifle-model";
 import { poseMagazine } from "../../../character-controller/rifle/rifle-reload";
 import { hubHandClip, installHubFingers } from "../../starter-hub/hub-fingers";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
+import { prepareEnemyMesh } from "./enemy-mesh";
 
 const falls = ["death from the front", "death from the back", "death from front headshot", "death from back headshot"];
 export const FALL_URLS = falls.map(file => encodeURI("/3d-models/animations-pack/rifle/Pro Rifle Pack/" + file + ".fbx"));
@@ -50,9 +52,12 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
   model.traverse(node => {
     if (!(node instanceof Mesh)) return;
     node.castShadow = true;
-    node.frustumCulled = false;
     node.material = Array.isArray(node.material) ? node.material.map(enemySkin) : enemySkin(node.material);
   });
+  // Hit locations need the individual parts, before rendering batches
+  // them together or switches to a lower detail silhouette.
+  const surface = new BodySurface(model);
+  const updateDetail = prepareEnemyMesh(model);
   root.add(model);
   root.updateMatrixWorld(true);
   const rig = buildRig(root, clips);
@@ -63,7 +68,7 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
   holder.matrixAutoUpdate = false;
   holder.matrix.copy(grip.holder);
   const gun = createRifleModel(rifle);
-  gun.model.traverse(node => { if (node instanceof Mesh) node.castShadow = true; });
+  gun.model.traverse(node => { if (node instanceof Mesh) node.castShadow = node.name === "AK47" || node.name === "AK-magazine"; });
   holder.add(gun.model);
   grip.right.hand.add(holder);
   const head = model.getObjectByName("mixamorigHead")!;
@@ -134,5 +139,5 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
   };
   // A floor or the player may still be loading when the mesh first appears.
   animate(0, new Vector3(), null, false, -1, 0, () => null);
-  return { root, head, holder, muzzle, animate, fall, falling };
+  return { root, head, holder, muzzle, animate, fall, falling, updateDetail, surface };
 }

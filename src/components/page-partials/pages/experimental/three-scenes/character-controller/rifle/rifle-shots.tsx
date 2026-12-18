@@ -20,6 +20,7 @@ import {
 } from "three";
 import { LOOSE_ITEM_GROUP } from "../carry/carry-store";
 import { CameraRecoil } from "./camera-recoil";
+import { BloodFx } from "./rifle-blood";
 import { createCasings, type CasingContact } from "./rifle-casings";
 import { RIFLE, RIFLE_POINTS } from "./rifle-config";
 import { rifleRuntime, useRifle } from "./rifle-store";
@@ -60,8 +61,6 @@ const SAND_DARK = new Color("#8a6644");
 const DUST = new Color("#a7a29a");
 const CHIP = new Color("#5d5a55");
 const SPARK = new Color("#ffcf7a");
-const BLOOD = new Color("#8f1010");
-const BLOOD_DARK = new Color("#4a0707");
 
 function softDot() {
   const canvas = document.createElement("canvas");
@@ -138,6 +137,8 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
   const ray = useMemo(() => new rapier.Ray(new Vector3(), new Vector3()), [rapier]);
   const casings = useMemo(() => createCasings(world, rapier, interactionGroups(0, [1])), [world, rapier]);
   useEffect(() => () => casings.dispose(), [casings]);
+  const blood = useMemo(() => new BloodFx({ world, rapier }), [world, rapier]);
+  useEffect(() => () => blood.dispose(), [blood]);
 
   const fx = useMemo(() => {
     const dot = softDot();
@@ -244,11 +245,9 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
   function impact(hit: Impact) {
     const { point, normal, surface } = hit;
     if (hit.target) {
-      // a living body: a red mist back at the shooter, drops, and spray out the far side
-      hitTarget(hit.target, hit);
-      for (let i = 0; i < 3; i++) spawnPuff(point, normal, i ? BLOOD : BLOOD_DARK, 0.17, 0.8, 1.5, 0.5);
-      spawnParticles(fx.grains, "grain", 16, point, normal, BLOOD, { speed: 3.2, spread: 0.9, life: 0.9, size: 0.024, gravity: 9.8 });
-      spawnParticles(fx.grains, "grain", 12, point, hit.dir, BLOOD_DARK, { speed: 5.5, spread: 0.5, life: 0.8, size: 0.022, gravity: 9.8 });
+      // a living body: the target says where the round met it (see rifle-blood)
+      const wound = hitTarget(hit.target, hit);
+      if (wound) blood.hit({ ...wound, dir: hit.dir });
       return;
     }
     onImpact?.(surface, point, !hit.decal);
@@ -320,6 +319,7 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
     }
 
     casings.step(delta, onCasing);
+    blood.step(delta, camera);
     for (const t of fx.tracers) {
       if (!t.mesh.visible) continue;
       const travelled = (now - t.start) * TRACER_SPEED + 0.6;
@@ -393,6 +393,7 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
       <primitive object={fx.grainMesh} />
       <primitive object={fx.sparkMesh} />
       <primitive object={fx.holeMesh} />
+      <primitive object={blood.group} />
     </>
   );
 }

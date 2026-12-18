@@ -15,6 +15,7 @@ import type { LevelObject } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { createEnemyRig, enemyClips, FALL_URLS } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
+import { enemyPhase } from "./enemy-tactics";
 import { enemyTerrain, RADIUS, type Terrain } from "./enemy-navigation";
 import { Encounter } from "./level-combat";
 
@@ -22,7 +23,6 @@ const WORLD = interactionGroups(0, [1]);
 const BODY = interactionGroups([2, TARGET_GROUP], [0]);
 // Player (0), scenery (1) and other living enemies. Exclude the shooter.
 const SHOT = interactionGroups([0, 1], [0, 1, TARGET_GROUP]);
-const UP = new Vector3(0, 1, 0);
 const FORWARD = new Vector3(0, 0, 1);
 
 type Props = {
@@ -31,7 +31,7 @@ type Props = {
   clips: ReturnType<typeof enemyClips>;
   rifle: Group;
   terrain: Terrain;
-  crowd: Set<Vector3>;
+  crowd: Set<EnemyBrain>;
   encounter: Encounter;
   audio: RefObject<PlayAudio>;
 };
@@ -39,16 +39,16 @@ type Props = {
 const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd, audio, encounter }: Props) {
   const { world, rapier } = useRapier();
   const body = useRef<RapierRigidBody>(null);
-  const pool = useRef<Mesh>(null);
   const flash = useRef<Mesh>(null);
   const tracer = useRef<Mesh>(null);
   const data = useMemo(() => ({ target: object.id }), [object.id]);
   const actor = useMemo(() => {
-    const phase = Math.random();
+    const phase = enemyPhase(object.id);
     const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase);
     const rig = createEnemyRig(source, rifle, clips, phase);
     rig.root.rotation.y = brain.yaw;
     return {
+      torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
       brain, rig, health: 100, dead: -1, fallDuration: 0, placed: false,
       shots: rifleRuntime.shots, flash: 0, fired: false,
       ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
@@ -57,48 +57,47 @@ const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd
   const { brain, rig } = actor;
 
   useEffect(() => {
-    crowd.add(brain.position);
-    const release = registerTarget(object.id, ({ point, dir }) => {
+    crowd.add(brain);
+    const release = registerTarget(object.id, ({ point, dir, normal }) => {
       if (actor.dead >= 0) return;
-      const headshot = point.y > rig.head.getWorldPosition(actor.dir).y - 0.13;
+      // the visible body, not the wider capsule
+      const met = rig.surface.locate(point, dir);
+      const headshot = met ? /head|neck/i.test(met.bone.name) : point.y > rig.head.getWorldPosition(actor.dir).y - 0.13;
+      const wound = { point: met?.point ?? point, normal: met?.normal ?? normal, bone: met?.bone, headshot };
       actor.health -= headshot ? 100 : 34;
       const player = usePlayerPositionStore.getState().position;
       if (player) brain.alert(player, true);
-      if (actor.health > 0) return;
+      if (actor.health > 0) return wound;
       const front = Math.sin(brain.yaw) * dir.x + Math.cos(brain.yaw) * dir.z < 0;
       actor.fallDuration = rig.fall(front, headshot);
       actor.dead = 0;
-      crowd.delete(brain.position);
+      crowd.delete(brain);
       body.current?.collider(0)?.setEnabled(false);
-      const p = brain.position;
-      const ground = terrain.ground(p.x, p.z, p.y + 1, 4);
-      if (ground && pool.current) {
-        pool.current.quaternion.setFromUnitVectors(UP, actor.dir.set(ground.nx, ground.ny, ground.nz));
-        pool.current.rotateX(-Math.PI / 2);
-      }
+      // the pool spreads under the chest once the body is down
+      return { ...wound, killed: { torso: actor.torso, settle: actor.fallDuration * 0.8 } };
     });
     return () => {
       release();
-      crowd.delete(brain.position);
+      crowd.delete(brain);
     };
-  }, [object.id, actor, brain, rig, terrain, crowd]);
+  }, [object.id, actor, brain, rig, crowd]);
 
   function fire() {
     const { muzzle } = rig;
     const { ray, dir } = actor;
     // A guard can see over cover with the muzzle still behind it.
-    if (!terrain.clear(brain.eye, muzzle)) return;
+    if (!terrain.clear(brain.eye, muzzle)) return brain.blocked();
     ray.origin = muzzle;
     ray.dir = dir.subVectors(brain.lastKnown, muzzle).normalize();
     const ahead = world.castRay(ray, muzzle.distanceTo(brain.lastKnown), true, undefined, SHOT, undefined, body.current!);
-    if (ahead && (ahead.collider.parent()?.userData as { type?: string })?.type !== "player") return;
+    if (ahead && (ahead.collider.parent()?.userData as { type?: string })?.type !== "player") return brain.blocked();
     dir.x += MathUtils.randFloatSpread(0.145);
     dir.y += MathUtils.randFloatSpread(0.105);
     dir.z += MathUtils.randFloatSpread(0.145);
     dir.normalize();
     const hit = world.castRay(ray, 52, true, undefined, SHOT, undefined, body.current!);
     const other = hit?.collider.parent();
-    if (targetOf(other?.userData)) return;
+    if (targetOf(other?.userData)) return brain.blocked();
     brain.fired();
     actor.fired = true;
     actor.flash = 0.055;
@@ -117,8 +116,9 @@ const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd
     }
   }
 
-  useFrame((_, frameDelta) => {
+  useFrame(({ camera }, frameDelta) => {
     const dt = Math.min(frameDelta, 0.1);
+    rig.updateDetail(camera.position.distanceToSquared(brain.position));
     if (actor.flash > 0 && (actor.flash -= dt) <= 0) {
       if (flash.current) flash.current.visible = false;
       if (tracer.current) tracer.current.visible = false;
@@ -126,11 +126,6 @@ const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd
     if (actor.dead >= 0) {
       if (actor.dead < actor.fallDuration) rig.falling(dt);
       actor.dead += dt;
-      if (pool.current && actor.dead < 6.1) {
-        const size = 0.95 * MathUtils.smoothstep(actor.dead, 0.7, 6);
-        pool.current.visible = size > 0.01;
-        pool.current.scale.setScalar(Math.max(0.01, size));
-      }
       return;
     }
     const p = brain.position;
@@ -159,10 +154,6 @@ const Enemy = memo(function Enemy({ object, source, clips, rifle, terrain, crowd
       <RigidBody ref={body} type="kinematicPosition" colliders={false} position={object.position} userData={data}>
         <CapsuleCollider args={[0.77, RADIUS]} position={[0, 1.13, 0]} collisionGroups={BODY} />
         <primitive object={rig.root} name={"enemy-" + object.id} dispose={null} />
-        <mesh ref={pool} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={1} raycast={() => null}>
-          <circleGeometry args={[1, 28]} />
-          <meshBasicMaterial color="#3b0505" transparent opacity={0.88} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
-        </mesh>
       </RigidBody>
       <mesh ref={flash} visible={false}>
         <octahedronGeometry args={[0.115]} />
@@ -186,7 +177,7 @@ export function LevelEnemies({ objects, audio, spawn }: LevelEnemiesProps) {
   const clips = useMemo(() => enemyClips(hub.scene, sources, deaths), [hub.scene, sources, deaths]);
   const { world, rapier } = useRapier();
   const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD), [world, rapier]);
-  const crowd = useMemo(() => new Set<Vector3>(), []);
+  const crowd = useMemo(() => new Set<EnemyBrain>(), []);
   const encounter = useMemo(() => new Encounter(spawn), [spawn]);
   useEffect(() => () => encounter.reset(), [encounter]);
   useFrame((_, dt) => {
