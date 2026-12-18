@@ -76,6 +76,7 @@ function PoseStep({ update }: { update: RenderCallback }) {
 type Props = {
   children?: ReactNode;
   onPrepared?: () => void;
+  onMagazineLand?: (at: Pick<Vector3, "x" | "y" | "z">, sand: boolean) => void;
   corrections?: PoseLayer;
   isMoving: boolean;
   isSprinting: boolean;
@@ -84,7 +85,7 @@ type Props = {
   animTimeScale?: number;
 };
 
-export function RiflePose({ children, onPrepared, corrections, isMoving, isSprinting, isGrounded, animTimeScale = 1 }: Props) {
+export function RiflePose({ children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, animTimeScale = 1 }: Props) {
   const sources = useLoader(FBXLoader, URLS) as Group[];
   const { scene } = useGLTF(RIFLE_MODEL);
   const worldScene = useThree(s => s.scene);
@@ -98,6 +99,7 @@ export function RiflePose({ children, onPrepared, corrections, isMoving, isSprin
   const light = useRef<PointLight>(null);
   const previousPhase = useRef(-1);
   const serial = useRef(0);
+  const landed = useRef(new WeakSet<MagazineDrop>());
   const [drops, setDrops] = useState<(MagazineDrop & { id: number })[]>([]);
 
   // the rifle under its own holder: the holder takes the calibrated hand offset
@@ -321,6 +323,11 @@ export function RiflePose({ children, onPrepared, corrections, isMoving, isSprin
       <PoseStep update={fitHands} />
       {kit && drops.length > 0 && createPortal(drops.map(drop => (
         <RigidBody key={drop.id} colliders={false} ccd additionalSolverIterations={3}
+          onCollisionEnter={({ target, other }) => {
+            if (landed.current.has(drop)) return;
+            landed.current.add(drop);
+            onMagazineLand?.(target.collider.translation(), other.collider.shapeType() === rapier.ShapeType.HeightField);
+          }}
           position={drop.position} quaternion={drop.rotation} linearVelocity={drop.velocity.toArray()}
           angularVelocity={drop.spin.toArray()} linearDamping={0.12} angularDamping={1.2}>
           {/* A tilted box along the curve gives a stable resting face. The

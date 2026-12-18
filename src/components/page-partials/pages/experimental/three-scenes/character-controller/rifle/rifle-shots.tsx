@@ -20,6 +20,7 @@ import {
 } from "three";
 import { LOOSE_ITEM_GROUP } from "../carry/carry-store";
 import { CameraRecoil } from "./camera-recoil";
+import { createCasings, type CasingContact } from "./rifle-casings";
 import { RIFLE, RIFLE_POINTS } from "./rifle-config";
 import { rifleRuntime, useRifle } from "./rifle-store";
 
@@ -123,13 +124,17 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onImpact }: {
+export function RifleShots({ onShot, onCasing, onImpact }: {
+  onShot?: (muzzle: Vector3) => void;
+  onCasing?: CasingContact;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
   onImpact?: (surface: Surface, point: Vector3, moved: boolean) => void;
 } = {}) {
   const { world, rapier } = useRapier();
   const scene = useThree((s) => s.scene);
   const ray = useMemo(() => new rapier.Ray(new Vector3(), new Vector3()), [rapier]);
+  const casings = useMemo(() => createCasings(world, rapier, interactionGroups(0, [1])), [world, rapier]);
+  useEffect(() => () => casings.dispose(), [casings]);
 
   const fx = useMemo(() => {
     const dot = softDot();
@@ -255,6 +260,8 @@ export function RifleShots({ onImpact }: {
     state.current.holder = holder;
     if (!holder) return;
     const muzzle = holder.localToWorld(v1.copy(RIFLE_POINTS.muzzle));
+    onShot?.(muzzle);
+    casings.eject(holder);
 
     // where the crosshair is, from in front of the player (as the arms aim)
     const origin = camera.getWorldPosition(new Vector3());
@@ -300,6 +307,7 @@ export function RifleShots({ onImpact }: {
       recoil.fire(useRifle.getState().aiming);
     }
 
+    casings.step(delta, onCasing);
     for (const t of fx.tracers) {
       if (!t.mesh.visible) continue;
       const travelled = (now - t.start) * TRACER_SPEED + 0.6;
@@ -369,6 +377,7 @@ export function RifleShots({ onImpact }: {
     <>
       {fx.tracers.map((t, i) => <primitive key={"t" + i} object={t.mesh} />)}
       {fx.puffs.map((p, i) => <primitive key={"p" + i} object={p.mesh} />)}
+      <primitive object={casings.mesh} />
       <primitive object={fx.grainMesh} />
       <primitive object={fx.sparkMesh} />
       <primitive object={fx.holeMesh} />

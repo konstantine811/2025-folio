@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { ChevronFirst, ChevronLeft, ChevronRight, Clapperboard, Diamond, DiamondPlus, Pause, Play, Trash2 } from "lucide-react";
+import { ChevronFirst, ChevronLeft, ChevronRight, Clapperboard, Diamond, DiamondPlus, Pause, Play, Trash2, Volume2, VolumeX } from "lucide-react";
+import { useSoundEnabledStore } from "@/storage/soundEnabled";
 import { Kbd } from "../three-scenes/games/level-kit/components/editor-ui";
 import type { OffsetKey } from "../three-scenes/character-controller/character-animation/pose-corrections";
 
@@ -23,6 +24,7 @@ export type TimelineProps = {
 
 export default function PoseTimeline(props: TimelineProps) {
   const { time, duration, keys, playing, onToggle, onSeek, onStep, speed, onSpeed } = props;
+  const sound = useSoundEnabledStore(s => s.sceneSound);
   const phase = duration ? Math.min(1, time / duration) : 0;
   const current = keys.find(key => Math.abs(phase - key.time) < 1e-6);
   const line = useRef<HTMLDivElement>(null);
@@ -40,6 +42,10 @@ export default function PoseTimeline(props: TimelineProps) {
       <select aria-label="Швидкість відтворення" value={speed} onChange={e => onSpeed(Number(e.target.value))}>
         {[0.1, 0.25, 0.5, 1, 2].map(n => <option key={n} value={n}>{n}×</option>)}
       </select>
+      {sound && <button className="ps-icon" aria-label="Звук анімації" aria-pressed={sound.enabled}
+        title={sound.enabled ? "Вимкнути звук (M)" : "Увімкнути звук (M)"} onClick={sound.toggle}>
+        {sound.enabled ? <Volume2 /> : <VolumeX />}
+      </button>}
       <button className="ps-key" aria-label="Додати ключ" disabled={!duration || !!current} title="Додати ключ (K)" onClick={props.onAdd}>
         <DiamondPlus /><span>Додати ключ</span><Kbd>K</Kbd>
       </button>

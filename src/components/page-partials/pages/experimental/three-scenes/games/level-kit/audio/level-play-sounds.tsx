@@ -1,86 +1,88 @@
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { interactionGroups, useRapier } from "@react-three/rapier";
-import { useEffect, useMemo, useState, type RefObject } from "react";
-import type { Vector3 } from "three";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { Vector3 } from "three";
 import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
-import { RELOAD, RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { FootfallSounds } from "./footfall-sounds";
-import { LevelSfx, type ReloadStage, type SfxSurface } from "./level-sfx";
+import type { LevelSfx, Reflection, SfxSurface } from "./level-sfx";
+import { useLevelSfx } from "./use-level-sfx";
 
-const HEIGHTFIELD = 7; // rapier ShapeType.HeightField (the desert)
-/** Reload clip beats, as fractions of RIFLE.reloadSeconds. */
-const RELOAD_BEATS: [number, ReloadStage][] = [
-  [RELOAD.unlock, "out"],
-  [RELOAD.lock - 0.1 / RIFLE.reloadSeconds, "in"], // lock click is 100 ms into the sample
-  [RELOAD.bolt, "bolt"],
-];
-export type PlayAudio = { sfx?: LevelSfx; footfalls?: FootfallSounds };
+export type PlayAudio = { sfx?: LevelSfx; footfalls?: FootfallSounds; shot?: (muzzle: Vector3) => void };
 
-/**
- * Owns the Play session's LevelSfx (one AudioContext, closed on exit) and
- * wires it up: the listener on the camera, rifle equip / shots / reload
- * beats, wind (stronger over deserts) and M to mute. Mount inside <Physics>.
- * Footsteps (FootIK) and impacts (RifleShots) reach it through `audio`.
- */
+/** Listen from the follow camera. Shots, impacts and drops come from their
+ * actual game events, while handling follows the shared reload animation. */
 export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>; desert: boolean }) {
-  const surfaceAt = useSurfaceProbe();
-  const [sfx, setSfx] = useState<LevelSfx>();
+  const sound = useLevelSfx("play");
+  const probe = useSoundProbe();
   useEffect(() => {
-    const next = new LevelSfx();
-    audio.current = { sfx: next, footfalls: new FootfallSounds(next, surfaceAt) };
-    setSfx(next);
-    const wake = () => next.resume();
-    const key = (e: KeyboardEvent) => {
-      wake();
-      if (e.code === "KeyM" && !e.repeat) next.setMuted(!next.muted);
+    const sfx = sound.current;
+    if (!sfx) return;
+    audio.current = {
+      sfx, footfalls: new FootfallSounds(sfx, probe.surfaceAt),
+      shot: muzzle => {
+        if (!sfx.muted) sfx.shot(useRifle.getState().aiming, probe.reflections(muzzle));
+      },
     };
-    window.addEventListener("pointerdown", wake);
-    window.addEventListener("keydown", key);
-    wake();
     const unsubscribe = useRifle.subscribe((s, prev) => {
-      if (s.armed !== prev.armed) next.equip(s.armed);
+      if (s.armed !== prev.armed) sfx.equip(s.armed);
     });
     return () => {
-      window.removeEventListener("pointerdown", wake);
-      window.removeEventListener("keydown", key);
       unsubscribe();
       audio.current = {};
-      next.dispose();
     };
-  }, [audio, surfaceAt]);
+  }, [audio, sound, probe]);
 
   useEffect(() => {
-    sfx?.setWind(desert ? 1 : 0.35);
-  }, [sfx, desert]);
+    sound.current?.setWind(desert ? 1 : 0.48);
+  }, [sound, desert]);
 
-  const track = useMemo(() => ({ shots: rifleRuntime.shots, reload: -1 }), []);
+  const previous = useRef(-1);
   useFrame(({ camera }) => {
+    const sfx = sound.current;
     if (!sfx) return;
     sfx.listen(camera);
-    // a reset rifle starts counting from zero again
-    if (rifleRuntime.shots < track.shots) track.shots = rifleRuntime.shots;
-    if (rifleRuntime.shots > track.shots) {
-      track.shots = rifleRuntime.shots;
-      sfx.shot(useRifle.getState().aiming);
-    }
-    const r = rifleRuntime.reload;
-    for (const [at, stage] of RELOAD_BEATS) if (track.reload < at && r >= at) sfx.reload(stage);
-    track.reload = r;
+    const phase = rifleRuntime.reload;
+    if (phase >= 0) sfx.reload(previous.current, phase);
+    previous.current = phase;
   });
 
   return null;
 }
 
-/** A ray straight down: sand (the desert heightfield) or a hard floor. */
-function useSurfaceProbe() {
+function useSoundProbe() {
   const { world, rapier } = useRapier();
+  const camera = useThree(s => s.camera);
   return useMemo(() => {
-    const ray = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+    const ray = new rapier.Ray(new Vector3(), new Vector3());
     const filter = interactionGroups(0, [1]);
-    return (p: Vector3): SfxSurface => {
+    const direction = new Vector3();
+    const hard = (n: number) => n !== rapier.ShapeType.HeightField;
+    function surfaceAt(p: Vector3): SfxSurface {
       ray.origin = { x: p.x, y: p.y + 0.3, z: p.z };
+      ray.dir = { x: 0, y: -1, z: 0 };
       const hit = world.castRay(ray, 1.5, true, undefined, filter);
-      return hit?.collider.shapeType() === HEIGHTFIELD ? "sand" : "floor";
-    };
-  }, [world, rapier]);
+      return hit && !hard(hit.collider.shapeType()) ? "sand" : "floor";
+    }
+    // Probe once per round. The open range recording already has a tail.
+    // Only hard walls and ceilings contribute additional early reflections.
+    function reflections(muzzle: Vector3): Reflection[] {
+      const hits: Reflection[] = [];
+      ray.origin = muzzle;
+      ray.dir = direction;
+      function probe(pan: number) {
+        const hit = world.castRay(ray, 32, true, undefined, filter);
+        if (hit && hard(hit.collider.shapeType())) hits.push({ distance: hit.timeOfImpact, pan });
+      }
+      direction.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+      probe(0.83);
+      direction.negate();
+      probe(-0.83);
+      direction.setFromMatrixColumn(camera.matrixWorld, 2).setY(0).normalize().negate();
+      probe(0);
+      direction.set(0, 1, 0);
+      probe(0);
+      return hits;
+    }
+    return { surfaceAt, reflections };
+  }, [camera, world, rapier]);
 }

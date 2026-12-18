@@ -15,6 +15,7 @@ import {
   useLevelEditorStore, type PlayCharacter,
 } from "../three-scenes/games/level-kit/use-level-editor-store";
 import { usePoseSync } from "../three-scenes/games/level-kit/use-pose-sync";
+import { useLevelSfx } from "../three-scenes/games/level-kit/audio/use-level-sfx";
 import type { Transport } from "./StudioViewport";
 import { boneLabel, canAim, gearOf, isFinger, poseChoices, resetFingers, sideOf, type EditMode, type Focus, type Gear } from "./level-poses";
 import LevelPoseViewport from "./LevelPoseViewport";
@@ -79,6 +80,8 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   const transport = useRef<Transport>({ time: 0, playing: false, speed: 1 });
   const gear = gearOf(pose);
   const attachment = trial ?? gear;
+  const audible = attachment === "rifle" && (pose === "rifle.fire" || pose === "rifle.reload");
+  const sound = useLevelSfx(audible ? "preview" : null);
   const item = gear === "free" ? "" : gear === "rifle" ? "AK" : "Ліхтарик";
   const choices = poseChoices(character, gear);
   const walks = choices.filter(c => c.id.startsWith("rifle.aimWalk"));
@@ -91,6 +94,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   const frames = Math.max(1, Math.round(duration * 30));
 
   function pause() {
+    sound.current?.stopEffects();
     transport.current.playing = false;
     setPlaying(false);
     setTime(transport.current.time);
@@ -104,8 +108,10 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   }
   function toggle() {
     if (!duration) return;
-    transport.current.playing = !playing;
-    setPlaying(!playing);
+    if (playing) return pause();
+    sound.current?.resume();
+    transport.current.playing = true;
+    setPlaying(true);
   }
   function changeSpeed(n: number) {
     transport.current.speed = n;
@@ -398,7 +404,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
       </div>
       <LevelPoseViewport character={character} pose={pose} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
         focus={focus} pitch={pitch} visible={visible} attachment={attachment} fingers={fingers} skeleton={skeleton} gizmo={gizmo && !original && !!duration}
-        mode={mode} keyed={keyed} value={value} transport={transport} onGripLimited={setGripLimited} onDuration={setDuration} onTime={setTime} onSelect={select}
+        mode={mode} keyed={keyed} value={value} transport={transport} sound={sound} onGripLimited={setGripLimited} onDuration={setDuration} onTime={setTime} onSelect={select}
         onPause={pause} onChange={adjust} />
       {!duration && <span className="ps-loading"><LoaderCircle /> Завантажую позу…</span>}
       <div className="ps-stage-foot">

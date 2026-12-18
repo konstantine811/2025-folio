@@ -18,6 +18,7 @@ import { useThemeStore } from "@/storage/themeStore";
 import { ENVIRONMENT_PRESETS } from "../three-scenes/games/level-kit/level-environment";
 import { obriiPilotRig } from "../three-scenes/games/level-kit/components/obrii-pilot-rig";
 import type { PlayCharacter } from "../three-scenes/games/level-kit/use-level-editor-store";
+import type { LevelSfx } from "../three-scenes/games/level-kit/audio/level-sfx";
 import { sampleHubConfig } from "../three-scenes/games/starter-hub/sample-hub.config";
 import { ViewportBoundary, type Transport } from "./StudioViewport";
 import FingerOverlay, { type ProjectFingers } from "./FingerOverlay";
@@ -44,6 +45,7 @@ type Props = {
   value: Offset;
   keyed: boolean;
   transport: RefObject<Transport>;
+  sound: RefObject<LevelSfx | null>;
   onGripLimited: (limited: boolean) => void;
   onDuration: (duration: number) => void;
   onTime: (time: number) => void;
@@ -85,6 +87,8 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
 
   useFrame(({ camera, size, invalidate }, dt) => {
     const t = transport.current;
+    const before = t.time;
+    const landed = rig.magazineLanded;
     if (t.playing) {
       t.time = (t.time + Math.min(dt, 0.1) * t.speed) % rig.duration;
       onTime(t.time);
@@ -92,6 +96,19 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
     }
     const phase = Math.min(t.time / rig.duration, 1);
     const amount = rig.sample(phase, pitch, edits);
+    // Timeline seeks also sample the rig. Only audible forward playback
+    // crosses cue points, including the wrap to frame zero.
+    const sfx = props.sound.current;
+    if (t.playing && sfx) {
+      const wrapped = t.time < before;
+      if (pose === "rifle.reload") {
+        sfx.reload(wrapped ? -1 : before / rig.duration, phase);
+        if (rig.magazineLanded && !landed) sfx.magazine("floor");
+      } else if (pose === "rifle.fire" && ((before === 0 && t.time > 0) || wrapped)) {
+        sfx.shot(true);
+        sfx.casing("floor", undefined, 0.62 / t.speed);
+      }
+    }
     if (frame.limited !== (amount < 1)) {
       frame.limited = amount < 1;
       props.onGripLimited(frame.limited);

@@ -159,6 +159,7 @@ function checkReload(character, scene, animations) {
   assert.ok(mag.visible && !drop.visible && seated() > 0.1, "old magazine clears the receiver");
   const released = pos(mag);
   sample(RELOAD.drop);
+  assert.equal(preview.magazineLanded, false, "release is silent until contact");
   assert.ok(!mag.visible && drop.visible);
   near(pos(drop).distanceTo(released), 0, "continuous release");
   sample(RELOAD.pocket - 0.000001);
@@ -179,10 +180,12 @@ function checkReload(character, scene, animations) {
   near(seated(), 0, "new magazine seated");
   assert.ok(mag.visible && drop.visible);
   sample(1);
+  assert.equal(preview.magazineLanded, true);
   const floor = pos(drop);
   assert.ok(floor.y > 0 && floor.y < 0.03, "empty magazine on the ground");
   sample(0);
   assert.ok(!drop.visible && mag.visible, "rewind restores the weapon");
+  assert.equal(preview.magazineLanded, false, "rewind resets the contact cue");
   sample(0.9);
   near(pos(drop).distanceTo(floor), 0, "scrubbing keeps the landing position");
   const edited = { "rifle.reload": { lefthand: { base: pose, keys: [] } } };

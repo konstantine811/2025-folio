@@ -172,6 +172,7 @@ export function buildPreview(
     item.add(dropped);
   }
   let launch: MagazineDrop | undefined, launchEdits: PoseSet | undefined;
+  let magazineLanded = false;
   function samplePose(phase: number, pitch: number, edits: PoseSet) {
     layer.restore();
     for (const { bone, rotation, position } of rest) {
@@ -188,6 +189,7 @@ export function buildPreview(
   }
   return {
     stage, model, nodes, item: attached, duration,
+    get magazineLanded() { return magazineLanded; },
     sample(phase: number, pitch: number, edits: PoseSet) {
       if (dropped && kit) {
         dropped.visible = phase >= RELOAD.drop;
@@ -199,7 +201,8 @@ export function buildPreview(
         }
       }
       const socket = samplePose(phase, pitch, edits);
-      if (dropped?.visible && launch) previewDrop(dropped, launch, (phase - RELOAD.drop) * duration);
+      magazineLanded = dropped?.visible && launch
+        ? previewDrop(dropped, launch, (phase - RELOAD.drop) * duration) : false;
       stage.updateMatrixWorld(true);
       if (nodes.has(GRIP)) {
         const matrix = socket ?? item.matrixWorld;

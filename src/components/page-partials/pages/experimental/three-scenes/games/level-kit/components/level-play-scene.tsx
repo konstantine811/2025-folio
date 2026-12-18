@@ -352,6 +352,7 @@ function ReadyPlayScene({level,fields}: {
                 </Suspense>
                 {/* Place the feet after locomotion and before aiming the rifle. */}
                 <RiflePose
+                  onMagazineLand={(at, sand) => audio.current.sfx?.magazine(sand ? "sand" : "floor", at)}
                   onPrepared={cameraReady ? startPlaying : undefined}
                   corrections={corrections}
                   isMoving={controllerState.isMoving}
@@ -401,7 +402,8 @@ function ReadyPlayScene({level,fields}: {
           }}
         /></Suspense>}
         {/* tracers, bullet holes, dust and sparks: world space */}
-        <RifleShots onImpact={onImpact} />
+        <RifleShots onImpact={onImpact} onShot={muzzle => audio.current.shot?.(muzzle)}
+          onCasing={(at, sand) => audio.current.sfx?.casing(sand ? "sand" : "floor", at)} />
         <LevelPlaySounds audio={audio} desert={deserts.length > 0} />
         <CarryController items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}

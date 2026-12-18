@@ -19,14 +19,15 @@ function pocketFrame(grip: RifleGrip, body: Quaternion, center: Vector3, rotatio
 
 /** Solve for the left wrist using the same socket in both directions.
  * Pull clear before dropping, reach the hip, lift out, then rock into place.
- * The clip owns the elbow pole and the motion of the bolt afterwards. */
+ * The clip owns the elbow pole and the motion of the bolt afterwards.
+ * Returns how far the hand is between the handguard and the magazine (0..1). */
 export function reloadWrist(
   grip: RifleGrip, body: Quaternion, barrel: Quaternion, right: Vector3,
   phase: number, blend: number, wrist: Vector3, rotation: Quaternion,
 ) {
   const { scale, magazine } = grip;
   const contact = smoothstep(phase, 0.015, 0.137) * blend;
-  if (!contact) return;
+  if (!contact) return 0;
   const pull = smoothstep(phase, RELOAD.unlock, RELOAD.drop) * (1 - smoothstep(phase, RELOAD.align, RELOAD.lock));
   const reach = smoothstep(phase, RELOAD.drop, RELOAD.pocket);
   const returnToGun = smoothstep(phase, RELOAD.lift, RELOAD.align);
@@ -46,6 +47,11 @@ export function reloadWrist(
   point.add(offset.copy(magazine.wrist).multiplyScalar(scale).applyQuaternion(orientation));
   wrist.lerp(point, contact);
   rotation.slerp(orientation.multiply(magazine.rotation), contact);
+  // A closed hand dragged straight back from the handguard would pass
+  // through the magazine. Let go, swing out to the side and come back in.
+  const transit = 4 * contact * (1 - contact);
+  wrist.add(offset.set(0.07, -0.03, 0).multiplyScalar(scale * transit).applyQuaternion(barrel));
+  return transit;
 }
 
 const inverse = new Quaternion(), world = new Quaternion();
@@ -125,4 +131,5 @@ export function previewDrop(node: Object3D, drop: MagazineDrop, seconds: number)
   orientation.setFromUnitVectors(offset, pocket.set(0, Math.sign(offset.y) || 1, 0)).multiply(world);
   world.slerp(orientation, smoothstep(t, impact - 0.092, impact));
   setWorldPose(node, point, world);
+  return seconds >= impact;
 }

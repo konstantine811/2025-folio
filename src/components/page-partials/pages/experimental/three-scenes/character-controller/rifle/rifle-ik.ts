@@ -24,17 +24,45 @@ const to = new Vector3();
 const turn = new Quaternion();
 const rotation = new Quaternion();
 const swing = new Quaternion();
+const local = new Vector3();
+const side = new Vector3();
+const unbarrel = new Quaternion();
+const detour = new Vector3();
+// Receiver, handguard and stock as an ellipse round the bore, in rifle metres:
+// the metal is ±0.02 wide and 0.14–0.25 high, plus the thickness of a palm.
+const BODY = { x: 0.0015, y: 0.195, rx: 0.045, ry: 0.075, back: -0.44, front: 0.34 };
 
 type Arm = RifleGrip["right"];
 
+/** Push a wrist out of the weapon, radially from the bore. A blend between
+ * two holds then goes round the receiver instead of through it. */
+function clearRifle(point: Vector3, grip: RifleGrip, weight: number) {
+  const { right, scale } = grip;
+  local.subVectors(point, rightWrist).applyQuaternion(unbarrel.copy(barrel).invert()).divideScalar(scale).add(right.wrist);
+  const along = MathUtils.smoothstep(local.z, BODY.back - 0.05, BODY.back)
+    * (1 - MathUtils.smoothstep(local.z, BODY.front, BODY.front + 0.05));
+  const dx = (local.x - BODY.x) / BODY.rx, dy = (local.y - BODY.y) / BODY.ry;
+  const r = Math.hypot(dx, dy);
+  if (r >= 1 || along * weight <= 0) return false;
+  const push = (1 / Math.max(r, 0.2) - 1) * along * weight * scale;
+  point.add(local.set(dx * BODY.rx, dy * BODY.ry, 0).multiplyScalar(push).applyQuaternion(barrel));
+  return true;
+}
+
 /** Swing the animated bend plane with the new reach, then solve the elbow
- * and wrist positions independently. Neither joint changes bone length. */
-function placeArm(arm: Arm, goal: Vector3, weight: number, orientation?: Quaternion) {
-  if (weight <= 0) return;
+ * and wrist positions independently. Neither joint changes bone length.
+ * With `around`, the path takes `detour` (rifle metres, weapon axes) and the
+ * wrist stays outside the weapon, also while the clip owns the hand. */
+function placeArm(arm: Arm, goal: Vector3, weight: number, orientation?: Quaternion, around?: RifleGrip, keep = 0) {
+  if (weight <= 0 && !around) return;
   arm.hand.getWorldPosition(hand);
+  reach.lerpVectors(hand, goal, weight);
+  if (around) {
+    reach.add(side.copy(detour).multiplyScalar(around.scale).applyQuaternion(barrel));
+    if (!clearRifle(reach, around, keep) && weight <= 0) return;
+  }
   arm.hand.getWorldQuaternion(rotation).slerp(orientation ?? turn.copy(barrel).multiply(arm.rotation), weight);
 
-  reach.lerpVectors(hand, goal, weight);
   placeElbow(arm.arm, arm.fore, arm.hand, arm.upper, arm.lower, reach);
   arm.fore.getWorldPosition(elbow);
   to.subVectors(reach, elbow).normalize();
@@ -72,8 +100,8 @@ export function solveRifleGrip(
     // The walk and run clips square the shoulders. Keep the support
     // shoulder forward as in the braced idle, leaving room for both elbows.
     left.arm.getWorldPosition(from).sub(right.arm.getWorldPosition(to)).applyQuaternion(inverse);
-    const stance = MathUtils.clamp(Math.atan2(from.z, from.x) - Math.PI / 4, -0.65, 0.65);
-    rotation.identity().slerp(turn, 0.62).multiply(turn.setFromAxisAngle(UP, stance));
+    const stance = MathUtils.clamp(Math.atan2(from.z, from.x) - Math.PI * 0.26, -0.96, 0.96);
+    rotation.identity().slerp(turn, 0.76).multiply(turn.setFromAxisAngle(UP, stance));
     rotateBoneWorld(chest, turn.identity().slerp(rotation, aim * armed));
   }
 
@@ -84,7 +112,7 @@ export function solveRifleGrip(
     // Put the stock at the firing shoulder. Aim along the actual bore, so
     // the offset third-person camera converges even on a nearby object.
     right.arm.getWorldPosition(shoulder);
-    pivot.set(-0.03, 0.012, 0.018).multiplyScalar(scale).applyQuaternion(body).add(shoulder);
+    aimRotation.setFromRotationMatrix(basis.lookAt(target, shoulder, UP)); pivot.set(-0.045, 0.03, 0.073).multiplyScalar(scale).applyQuaternion(aimRotation).add(shoulder);
     aimRotation.setFromRotationMatrix(basis.lookAt(target, pivot, UP));
     barrel.slerp(aimRotation, aim);
     to.subVectors(right.wrist, RIFLE_POINTS.stock).multiplyScalar(scale).applyQuaternion(aimRotation).add(pivot);
@@ -110,15 +138,23 @@ export function solveRifleGrip(
   placeArm(right, rightWrist, armed);
   let contact = hold;
   let openFingers = 0;
+  let transit = 0;
   leftRotation.copy(barrel).multiply(left.rotation);
   if (exchange && reloadPhase < RELOAD.bolt) {
-    reloadWrist(grip, body, barrel, rightWrist, reloadPhase, reload, leftWrist, leftRotation);
+    transit = reloadWrist(grip, body, barrel, rightWrist, reloadPhase, reload, leftWrist, leftRotation);
     contact = 1 - reload * MathUtils.smoothstep(reloadPhase, RELOAD.lock, RELOAD.bolt);
     // Release the old magazine, then close the fingers around the spare.
     openFingers = 0.55 * armed * reload * MathUtils.smoothstep(reloadPhase, RELOAD.drop - 0.01, RELOAD.drop + 0.025)
       * (1 - MathUtils.smoothstep(reloadPhase, RELOAD.pocket - 0.035, RELOAD.pocket));
   }
-  placeArm(left, leftWrist, armed * contact, leftRotation);
+  // Between a hold and the clip's own hand the straight line crosses the
+  // receiver. Bow it out to the support side: level on the way up to the
+  // bolt, low on the way back so the hand comes under the handguard.
+  const bow = exchange ? 4 * contact * (1 - contact) : 0;
+  if (reloadPhase !== undefined && reloadPhase < RELOAD.bolt) detour.set(0.08 * bow, 0, 0);
+  else detour.set(0.09 * bow, -0.04 * bow, 0);
+  openFingers = Math.max(openFingers, 0.5 * armed * transit);
+  placeArm(left, leftWrist, armed * contact, leftRotation, exchange ? grip : undefined, reload);
   for (const finger of right.fingers) finger.bone.quaternion.slerp(finger.rotation, armed);
   for (const { bone, rotation } of left.fingers) {
     bone.quaternion.slerp(rotation, armed * contact);

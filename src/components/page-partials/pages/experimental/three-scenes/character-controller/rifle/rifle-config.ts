@@ -39,9 +39,10 @@ export const RIFLE_POINTS = {
   /** right palm on the pistol grip */
   grip: new Vector3(0.0015, 0.123, -0.145),
   /** center of the lower handguard, between thumb and fingers */
-  handguard: new Vector3(0.0015, 0.205, 0.192),
+  handguard: new Vector3(0.0015, 0.202, 0.151),
   /** Palm centre on the curved magazine, also its pivot when detached. */
   magazine: new Vector3(0.0015, 0.093, 0.031),
+  ejection: new Vector3(-0.026, 0.211, -0.034),
   muzzle: new Vector3(0.0015, 0.2125, 0.465),
   /** point on the barrel axis at the butt of the stock */
   stock: new Vector3(0.0015, 0.2125, -0.42),
