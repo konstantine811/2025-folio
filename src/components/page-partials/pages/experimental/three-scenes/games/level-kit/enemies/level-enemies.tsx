@@ -7,7 +7,6 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { URLS } from "../../../character-controller/rifle/rifle-animation";
 import { RIFLE_MODEL } from "../../../character-controller/rifle/rifle-config";
-import { rifleRuntime } from "../../../character-controller/rifle/rifle-store";
 import { registerTarget, TARGET_GROUP, targetOf } from "../../../character-controller/rifle/rifle-targets";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import type { PlayAudio } from "../audio/level-play-sounds";
@@ -17,7 +16,7 @@ import { createEnemyRig, enemyClips, FALL_URLS } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
 import { enemyPhase } from "./enemy-tactics";
 import { enemyTerrain, RADIUS, type Terrain } from "./enemy-navigation";
-import { Encounter, hpAfterHit, MAX_HP, useEnemyRoster } from "./level-combat";
+import { type Encounter, hpAfterHit, useEnemyRoster } from "./level-combat";
 
 const WORLD = interactionGroups(0, [1]);
 const BODY = interactionGroups([2, TARGET_GROUP], [0]);
@@ -45,16 +44,16 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
   const data = useMemo(() => ({ target: object.id }), [object.id]);
   const actor = useMemo(() => {
     const phase = enemyPhase(object.id);
-    const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase, label);
+    const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase, label, encounter.experience);
     const rig = createEnemyRig(source, rifle, clips, phase);
     rig.root.rotation.y = brain.yaw;
     return {
       torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
-      brain, rig, health: MAX_HP, dead: -1, fallDuration: 0, placed: false,
-      shots: rifleRuntime.shots, flash: 0, fired: false,
+      brain, rig, health: encounter.enemyHealth, dead: -1, fallDuration: 0, placed: false,
+      flash: 0, fired: false,
       ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
     };
-  }, [object, label, source, rifle, clips, rapier]);
+  }, [object, label, source, rifle, clips, rapier, encounter]);
   const { brain, rig } = actor;
 
   useEffect(() => {
@@ -140,9 +139,7 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
     const player = usePlayerPositionStore.getState().position;
     const { playStatus, playMenu } = useLevelEditorStore.getState();
     if (!player || playStatus !== "ready" || playMenu) return;
-    const noise = rifleRuntime.shots > actor.shots;
-    actor.shots = rifleRuntime.shots;
-    const canFire = brain.update(dt, player, noise, terrain, crowd);
+    const canFire = brain.update(dt, player, terrain, crowd, encounter.sight.upperBody);
     body.current?.setNextKinematicTranslation(p);
     rig.root.rotation.y = brain.yaw;
     rig.animate(dt, brain.velocity, brain.aiming ? brain.lastKnown : null, actor.fired, brain.reload, brain.flinch, terrain.ground);
@@ -168,9 +165,14 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
   );
 });
 
-type LevelEnemiesProps = { objects: LevelObject[]; audio: RefObject<PlayAudio>; spawn: readonly number[] };
+type LevelEnemiesProps = {
+  objects: LevelObject[];
+  encounter: Encounter;
+  audio: RefObject<PlayAudio>;
+  playerAnchor: RefObject<Group | null>;
+};
 
-export function LevelEnemies({ objects, audio, spawn }: LevelEnemiesProps) {
+export function LevelEnemies({ objects, encounter, audio, playerAnchor }: LevelEnemiesProps) {
   const hub = useGLTF(sampleHubConfig.modelPath);
   const rifle = useGLTF(RIFLE_MODEL);
   const sources = useLoader(FBXLoader, URLS) as Group[];
@@ -178,11 +180,16 @@ export function LevelEnemies({ objects, audio, spawn }: LevelEnemiesProps) {
   const clips = useMemo(() => enemyClips(hub.scene, sources, deaths), [hub.scene, sources, deaths]);
   const { world, rapier } = useRapier();
   const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD), [world, rapier]);
-  const crowd = useMemo(() => new Set<EnemyBrain>(), []);
-  const encounter = useMemo(() => new Encounter(spawn), [spawn]);
+  const crowd = encounter.living;
+  // After physics and before any guard runs its perception checks.
+  useFrame(() => encounter.sight.sample(playerAnchor.current?.parent), -0.5);
   useEffect(() => {
+    const save = () => encounter.saveExperience();
+    window.addEventListener("pagehide", save);
     useEnemyRoster.setState({ living: crowd });
     return () => {
+      window.removeEventListener("pagehide", save);
+      save();
       useEnemyRoster.setState({ living: null });
       encounter.reset();
     };

@@ -23,6 +23,7 @@ import { RifleShots, type Surface } from "../../../character-controller/rifle/ri
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { LevelEnemies } from "../enemies/level-enemies";
+import { Encounter } from "../enemies/level-combat";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { FLASHLIGHT_DEFAULTS, levelEnvironment } from "../level-environment";
@@ -222,6 +223,8 @@ function ReadyPlayScene({level,fields}: {
   fields?: Map<string, Map<string, DesertField>>;
 }) {
   const [cameraReady, setCameraReady] = useState(false);
+  const [rifleReady, setRifleReady] = useState(false);
+  const onRifleReady = useCallback(() => setRifleReady(true), []);
   const playCamera = useMemo(() => ({ snap: true, onReady: () => setCameraReady(true) }), []);
   const worldRef = useRef<Group>(null);
   useLayoutEffect(() => {
@@ -294,6 +297,7 @@ function ReadyPlayScene({level,fields}: {
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
   const enemies = useMemo(() => level.objects.filter((o) => o.type === "enemy"), [level.objects]);
+  const encounter = useMemo(() => new Encounter(spawn, level.enemyHealth, level.id), [spawn, level.enemyHealth, level.id]);
   // the player waits until the floor under the start has a collider
   const [grounded, setGrounded] = useState(false);
   const onImpact = useCallback(
@@ -311,7 +315,7 @@ function ReadyPlayScene({level,fields}: {
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
         {grounded && enemies.length > 0 && <Suspense fallback={null}>
-          <LevelEnemies objects={enemies} audio={audio} spawn={spawn} />
+          <LevelEnemies objects={enemies} encounter={encounter} audio={audio} playerAnchor={anchor} />
         </Suspense>}
         {grounded && <Suspense fallback={null}><CharacterController
           // a different rig needs a fresh capsule
@@ -358,7 +362,7 @@ function ReadyPlayScene({level,fields}: {
                 {/* Place the feet after locomotion and before aiming the rifle. */}
                 <RiflePose
                   onMagazineLand={(at, sand) => audio.current.sfx?.magazine(sand ? "sand" : "floor", at)}
-                  onPrepared={cameraReady ? startPlaying : undefined}
+                  onPrepared={cameraReady ? onRifleReady : undefined}
                   corrections={corrections}
                   isMoving={controllerState.isMoving}
                   isSprinting={controllerState.isSprinting}
@@ -406,9 +410,18 @@ function ReadyPlayScene({level,fields}: {
             );
           }}
         /></Suspense>}
-        {/* tracers, bullet holes, dust and sparks: world space */}
-        <RifleShots onImpact={onImpact} onShot={muzzle => audio.current.shot?.(muzzle)}
-          onCasing={(at, sand) => audio.current.sfx?.casing(sand ? "sand" : "floor", at)} />
+        {/* Wait for the player's lights before compiling the world-space effects. */}
+        <group visible={cameraReady}>
+          <RifleShots
+            onPrepared={rifleReady ? startPlaying : undefined}
+            onImpact={onImpact}
+            onShot={(muzzle, end) => {
+              encounter.playerShot(muzzle, end);
+              audio.current.shot?.(muzzle);
+            }}
+            onCasing={(at, sand) => audio.current.sfx?.casing(sand ? "sand" : "floor", at)}
+          />
+        </group>
         <LevelPlaySounds audio={audio} desert={deserts.length > 0} />
         <CarryController items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}

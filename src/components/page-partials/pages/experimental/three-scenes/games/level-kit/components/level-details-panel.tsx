@@ -1,6 +1,7 @@
 import { Folder, Lock, Ungroup, Unlock, Group as GroupIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Row, ScrubField, Section } from "./details-ui";
+import { EnemyHealthSettings } from "./enemy-health-settings";
 import { MathUtils } from "three";
 import { groupSelection } from "../editor-runtime";
 import { selectedGroup } from "../level-groups";
@@ -358,6 +359,7 @@ export function LevelDetailsPanel() {
             Перетягніть щось із Content Browser унизу, щоб додати.
           </p>
         )}
+        {selected.length > 0 && selected.every((o) => o.type === "enemy") && <EnemyHealthSettings />}
         {selected.length === 1 && <SingleDetails key={selected[0].id} object={selected[0]} />}
         {selected.length > 1 && (
           <>

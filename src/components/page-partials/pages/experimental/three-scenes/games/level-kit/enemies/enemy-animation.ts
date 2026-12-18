@@ -17,6 +17,7 @@ export const FALL_URLS = falls.map(file => encodeURI("/3d-models/animations-pack
 const directions = AIM_WALK.map(name => NAMES.indexOf(name));
 const base = BASE.map(name => NAMES.indexOf(name));
 const idle = NAMES.indexOf("idle"), walk = NAMES.indexOf("walk"), run = NAMES.indexOf("run");
+const sprint = NAMES.indexOf("sprint");
 const ready = NAMES.indexOf("aimIdle"), fire = NAMES.indexOf("fire"), reload = NAMES.indexOf("reload");
 const skins = new WeakMap<Material, Material>();
 const tint = new Color("#4b4f58");
@@ -102,6 +103,7 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
     const moving = speed > 0.12;
     const aiming = target !== null && reloadPhase < 0;
     const running = !aiming && speed > 3;
+    const sprinting = running && speed > 5.5;
     desired.fill(0);
     if (aiming && moving) {
       const angle = Math.atan2(velocity.x, velocity.z) - root.rotation.y;
@@ -110,11 +112,11 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
       desired[directions[lo]] = 1 - (sector - lo);
       desired[directions[(lo + 1) % 8]] = sector - lo;
     } else {
-      desired[aiming ? ready : !moving ? idle : running ? run : walk] = 1;
+      desired[aiming ? ready : !moving ? idle : sprinting ? sprint : running ? run : walk] = 1;
     }
     // In-place clips. Advance by metres actually travelled, including
     // sideways steps. A blocked character slows to a planted stance.
-    stride = (stride + dt * speed / (running ? 3.55 : aiming ? 2.85 : 2.23)) % 1;
+    stride = (stride + dt * speed / (sprinting ? 4.25 : running ? 3.55 : aiming ? 2.85 : 2.23)) % 1;
     for (const i of base) {
       frame.weights[i] = MathUtils.damp(frame.weights[i], desired[i], 12, dt);
       if (frame.weights[i] < 0.001) frame.weights[i] = 0;

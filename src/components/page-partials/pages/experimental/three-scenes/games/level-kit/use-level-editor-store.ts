@@ -1,6 +1,7 @@
 import type { PoseId } from "../../character-controller/character-animation/pose-corrections";
 import { create } from "zustand";
 import { createDefaultLevel } from "./default-level";
+import { enemyStartingHealth } from "./enemies/level-combat";
 import { loadDraftLevel, saveDraftLevel } from "./level-storage";
 import { cloneObject, isPlayerStart, migrateLevel, spawnFromLevel } from "./level-objects";
 import {
@@ -86,6 +87,7 @@ type LevelEditorState = {
   setCharacter: (character: PlayCharacter) => void;
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
+  setEnemyHealth: (value: number) => void;
   savePoses: (poses: NonNullable<LevelDocument["poses"]>) => void;
 
   /**
@@ -252,6 +254,11 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     },
     setLevelName: (name) =>
       commit((level) => ({ ...level, name }), {}, "level-name"),
+    setEnemyHealth: (value) => {
+      const enemyHealth = enemyStartingHealth(value);
+      if (enemyHealth === enemyStartingHealth(get().level.enemyHealth)) return;
+      commit((level) => ({ ...level, enemyHealth }), {}, "enemy-health");
+    },
 
     select: (id, additive = false, exact = false) =>
       set((state) => {

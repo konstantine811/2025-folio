@@ -14,6 +14,7 @@ import {
 } from "../level-environment";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { DebugToggle } from "./frame-meter";
+import { EnemyHealthSettings } from "./enemy-health-settings";
 import { ColorField, Row, ScrubField, Section } from "./details-ui";
 
 const PRESET_ICONS: Record<EnvironmentPresetId, ComponentType<{ className?: string }>> = {
@@ -57,6 +58,7 @@ export function WorldSettingsPanel() {
       <div className="flex border-b border-border/20 px-3 py-2">
         <DebugToggle />
       </div>
+      <EnemyHealthSettings />
       <Section title="Час доби">
         <div className="grid grid-cols-3 gap-1">
           {(Object.keys(ENVIRONMENT_PRESETS) as EnvironmentPresetId[]).map((id) => {

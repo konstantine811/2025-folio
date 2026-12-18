@@ -377,6 +377,11 @@ function checkEnemies(scene) {
   const before = thigh(guard).clone();
   for (let i = 0; i < 26; i++) advance(null);
   assert.ok(before.angleTo(thigh(guard)) > 0.25, "running changes the leg pose");
+  velocity.z = 7.6;
+  for (let i = 0; i < 35; i++) advance(null);
+  const chasing = thigh(guard).clone();
+  for (let i = 0; i < 16; i++) advance(null);
+  assert.ok(chasing.angleTo(thigh(guard)) > 0.25, "sprinting changes the leg pose");
   velocity.set(1.5, 0, 0);
   const target = new Vector3(0, 1.4, 10);
   for (let i = 0; i < 54; i++) advance(target);
@@ -391,7 +396,7 @@ function checkEnemies(scene) {
   assert.ok(pos(guard.head).y < 0.6, "fall plays to the ground");
   assert.ok(bounds.containsPoint(pos(guard.head)), "fall remains in the culling bounds");
   assert.ok(thigh(other).equals(still) && pos(other.head).y > 1.5, "independent enemy skeletons");
-  console.log("PASS Enemy run, strafe, aim, fall and independent playback");
+  console.log("PASS Enemy run, sprint, strafe, aim, fall and independent playback");
 }
 
 for (const [character, path] of [["hub", sampleHubConfig.modelPath], ["obrii", obriiPilotRig.modelPath]]) {

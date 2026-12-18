@@ -8,7 +8,7 @@ const actions: Record<EnemyMode, string> = {
   guard: "На варті", patrol: "Патрулює", return: "Повертається",
   investigate: "Перевіряє позицію", search: "Шукає ціль",
   engage: "Веде бій", advance: "Зближується", retreat: "Відступає",
-  flank: "Обходить", cover: "Шукає укриття",
+  flank: "Обходить", cover: "Шукає укриття", evade: "Ухиляється",
 };
 const contacts = {
   sight: "Бачить ціль", ally: "Сигнал групи", hit: "Отримав влучання",
@@ -24,19 +24,26 @@ function snapshot() {
   const rows = nearest.map(({ brain, distance }) => {
     const { mode, contact, tactics, label } = brain;
     const { stationary, rush } = tactics.habits;
-    let action = actions[mode];
+    let action = brain.predicting ? mode === "advance" ? "Перехоплює" : "Перевіряє вихід" : actions[mode];
     if (mode === "flank") action += tactics.flankSide > 0 ? " ліворуч" : " праворуч";
     if (mode === "cover") action = brain.visible ? "До укриття" : "За укриттям";
-    const habit = rush > 0.4 ? "гравець зближується" : stationary > 0.45 ? "гравець стоїть" : "";
+    const habit = tactics.habits.fleeing > 0.4 ? "гравець відступає" :
+      rush > 0.4 ? "гравець зближується" : stationary > 0.45 ? "гравець стоїть" : "";
     const detail = [contact ? contacts[contact] : "Без контакту",
-      brain.reload >= 0 ? "перезаряджає" : habit].filter(Boolean).join(" · ");
+      brain.reload >= 0 ? "перезаряджає" : tactics.underFire ? "під вогнем" : habit].filter(Boolean).join(" · ");
     return { label, action, detail, distance: Math.round(distance) };
   });
-  return { count: living?.size ?? 0, rows };
+  const style = nearest[0]?.brain.tactics.habits.experience;
+  const learned = style && [
+    style.bursts > 0.4 && "стрільба чергами",
+    style.hides > 0.4 && "відхід за укриття",
+    style.dodges > 0.4 && (style.preferredSide > 0 ? "ухил ліворуч" : style.preferredSide < 0 ? "ухил праворуч" : "ухил убік"),
+  ].filter(Boolean).join(" · ");
+  return { count: living?.size ?? 0, rows, learned };
 }
 
 function Decisions({ top }: { top: number }) {
-  const [{ count, rows }, set] = useState(snapshot);
+  const [{ count, rows, learned }, set] = useState(snapshot);
   useEffect(() => {
     const id = window.setInterval(() => set(snapshot()), 250);
     return () => window.clearInterval(id);
@@ -46,6 +53,7 @@ function Decisions({ top }: { top: number }) {
       <div className="flex justify-between py-1 tracking-wider uppercase">
         <b>AI · Вороги ({count})</b><span className="opacity-65">F8</span>
       </div>
+      {count > 0 && <p className="pb-2 opacity-75">{learned ? `Твій стиль · ${learned}` : "Вивчають твій стиль гри"}</p>}
       {rows.map(({ label, action, detail, distance }) => (
         <div className="border-t border-foreground/15 py-2" key={label}>
           <div className="flex items-center gap-2">

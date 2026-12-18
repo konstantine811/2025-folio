@@ -5,6 +5,7 @@ import {
   DynamicDrawUsage,
   Group,
   IcosahedronGeometry,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -228,7 +229,7 @@ function poolTexture() {
   return texture(canvas);
 }
 
-type Mist = { mesh: Mesh; material: MeshLambertMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number; spin: number };
+type Mist = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number; spin: number };
 type Drop = { pos: Vector3; vel: Vector3; age: number; life: number; size: number };
 type Wound = { mesh: Mesh; bleed: number; next: number };
 type Pool = { mesh: Mesh; wait: number; torso: Object3D | null; age: number; size: number; stretch: number };
@@ -261,11 +262,13 @@ export class BloodFx {
   private readonly ray;
   private readonly textures;
   private readonly mists: Mist[];
+  private readonly mistMesh: InstancedMesh;
+  private readonly mistColors = new InstancedBufferAttribute(new Float32Array(MISTS * 4), 4).setUsage(DynamicDrawUsage);
   private readonly drops: Drop[];
   private readonly dropMesh: InstancedMesh;
   private readonly stains: InstancedMesh;
   private readonly sprays: InstancedMesh;
-  private readonly woundGeometry = new PlaneGeometry(1, 1);
+  private readonly decalGeometry = new PlaneGeometry(1, 1);
   private readonly woundMaterial: MeshStandardMaterial;
   private readonly wounds: Wound[] = [];
   private readonly pools: Pool[];
@@ -273,9 +276,6 @@ export class BloodFx {
   private readonly splashes: Splash[] = [];
   private next = { mist: 0, drop: 0, stain: 0, spray: 0, pool: 0 };
   private readonly world: Physics["world"];
-  /** Draw every kind once, invisibly, so the first hit does not wait for shaders. */
-  private warm = 3;
-  private readonly warmWound: Mesh;
 
   constructor({ world, rapier }: Physics) {
     this.world = world;
@@ -283,16 +283,20 @@ export class BloodFx {
     this.textures = { mist: mistTexture(), stain: stainTexture(), spray: sprayTexture(), wound: woundTexture(), pool: poolTexture() };
     this.group.name = "blood";
 
-    const quad = new PlaneGeometry(1, 1);
-    this.mists = Array.from({ length: MISTS }, () => {
-      // matte: a cloud of tiny drops scatters light, it has no single highlight
-      const material = new MeshLambertMaterial({ map: this.textures.mist, color: MIST, transparent: true, depthWrite: false, opacity: 0 });
-      const mesh = new Mesh(quad, material);
-      mesh.scale.setScalar(1e-4);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 4;
-      this.group.add(mesh);
-      return { mesh, material, vel: new Vector3(), age: 0, life: 0, size: 0, grow: 0, alpha: 0, spin: 0 };
+    // One draw for the whole cloud. A per-instance RGBA attribute lets each
+    // billboard fade independently (three's built-in instanceColor is RGB).
+    const mistQuad = new PlaneGeometry(1, 1);
+    mistQuad.setAttribute("color", this.mistColors);
+    this.mistMesh = new InstancedMesh(mistQuad, new MeshLambertMaterial({
+      map: this.textures.mist, color: MIST, vertexColors: true, transparent: true, depthWrite: false,
+    }), MISTS);
+    this.mistMesh.frustumCulled = false;
+    this.mistMesh.renderOrder = 4;
+    this.mistMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.mists = Array.from({ length: MISTS }, (_, i) => {
+      this.mistMesh.setMatrixAt(i, ZERO);
+      this.mistColors.setXYZW(i, 1, 1, 1, 0);
+      return { pos: new Vector3(), vel: new Vector3(), age: 0, life: 0, size: 0, grow: 0, alpha: 0, spin: 0 };
     });
 
     // Matte on purpose: a drop this small that reflects the sky reads as a white speck.
@@ -316,18 +320,24 @@ export class BloodFx {
       polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
     }));
     this.pools = Array.from({ length: POOLS }, (_, i) => {
-      const mesh = new Mesh(quad, this.poolMaterials[i % 2]);
-      mesh.scale.setScalar(1e-4);
+      const mesh = new Mesh(this.decalGeometry, this.poolMaterials[i % 2]);
+      mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       mesh.renderOrder = 3;
       this.group.add(mesh);
       return { mesh, wait: -1, torso: null, age: 0, size: 0, stretch: 1 };
     });
-    this.warmWound = new Mesh(this.woundGeometry, this.woundMaterial);
-    this.warmWound.scale.setScalar(1e-4);
-    this.warmWound.frustumCulled = false;
-    this.group.add(this.dropMesh, this.stains, this.sprays, this.warmWound);
+    this.group.add(this.mistMesh, this.dropMesh, this.stains, this.sprays);
+  }
+
+  /** Instanced batches are already in the scene. These variants only appear after a hit. */
+  warmupMeshes() {
+    return [new Mesh(this.decalGeometry, this.woundMaterial), ...this.poolMaterials.map(material => {
+      const mesh = new Mesh(this.decalGeometry, material);
+      mesh.receiveShadow = true;
+      return mesh;
+    })];
   }
 
   hit({ point, normal, dir, bone, headshot = false, killed }: BloodHit) {
@@ -364,7 +374,7 @@ export class BloodFx {
 
   private mist(at: Vector3, dir: Vector3, speed: number, size: number, life: number, alpha: number) {
     const p = this.mists[this.next.mist++ % MISTS];
-    p.mesh.position.copy(at);
+    p.pos.copy(at);
     p.vel.copy(dir).multiplyScalar(speed);
     p.age = 0;
     p.life = life * random(0.8, 1.2);
@@ -372,7 +382,6 @@ export class BloodFx {
     p.grow = size * random(1.6, 2.6);
     p.alpha = alpha;
     p.spin = random(0, Math.PI * 2);
-    p.mesh.visible = true;
   }
 
   private drop(at: Vector3, vel: Vector3, size: number) {
@@ -395,7 +404,7 @@ export class BloodFx {
   }
 
   private wound(point: Vector3, normal: Vector3, bone: Object3D, bleed: number, size: number) {
-    const mesh = new Mesh(this.woundGeometry, this.woundMaterial);
+    const mesh = new Mesh(this.decalGeometry, this.woundMaterial);
     mesh.renderOrder = 4;
     mesh.position.copy(point).addScaledVector(normal, 0.004);
     // the run of blood points down the body
@@ -419,27 +428,29 @@ export class BloodFx {
 
   step(delta: number, camera: Camera) {
     this.time += delta;
-    if (this.warm > 0 && --this.warm === 0) {
-      for (const p of this.mists) if (!p.life) p.mesh.visible = false;
-      for (const p of this.pools) if (!p.torso) p.mesh.visible = false;
-      this.warmWound.removeFromParent();
-    }
-
-    for (const p of this.mists) {
-      if (!p.mesh.visible || !p.life) continue;
+    let mistChanged = false;
+    for (let i = 0; i < this.mists.length; i++) {
+      const p = this.mists[i];
+      if (p.age >= p.life) continue;
+      mistChanged = true;
       p.age += delta;
       const k = p.age / p.life;
       if (k >= 1) {
-        p.mesh.visible = false;
+        this.mistMesh.setMatrixAt(i, ZERO);
         continue;
       }
       // fast out, stops in the air, then settles a little
       p.vel.multiplyScalar(Math.exp(-7 * delta));
       p.vel.y -= 0.9 * delta;
-      p.mesh.position.addScaledVector(p.vel, delta);
-      p.mesh.quaternion.copy(camera.quaternion).multiply(q1.setFromAxisAngle(Z, p.spin));
-      p.mesh.scale.setScalar(p.size + p.grow * (1 - Math.pow(1 - k, 3)));
-      p.material.opacity = p.alpha * Math.pow(1 - k, 1.5) * Math.min(1, k * 20);
+      p.pos.addScaledVector(p.vel, delta);
+      q1.setFromAxisAngle(Z, p.spin).premultiply(camera.quaternion);
+      s1.setScalar(p.size + p.grow * (1 - Math.pow(1 - k, 3)));
+      this.mistMesh.setMatrixAt(i, m1.compose(p.pos, q1, s1));
+      this.mistColors.setW(i, p.alpha * Math.pow(1 - k, 1.5) * Math.min(1, k * 20));
+    }
+    if (mistChanged) {
+      this.mistMesh.instanceMatrix.needsUpdate = true;
+      this.mistColors.needsUpdate = true;
     }
 
     let live = false;
@@ -523,14 +534,12 @@ export class BloodFx {
     for (const w of this.wounds) w.mesh.removeFromParent();
     this.wounds.length = 0;
     for (const t of Object.values(this.textures)) t.dispose();
-    for (const p of this.mists) p.material.dispose();
-    this.mists[0]?.mesh.geometry.dispose();
-    for (const mesh of [this.dropMesh, this.stains, this.sprays]) {
+    for (const mesh of [this.mistMesh, this.dropMesh, this.stains, this.sprays]) {
       mesh.geometry.dispose();
       (mesh.material as MeshStandardMaterial | MeshLambertMaterial).dispose();
       mesh.dispose();
     }
-    this.woundGeometry.dispose();
+    this.decalGeometry.dispose();
     this.woundMaterial.dispose();
     for (const m of this.poolMaterials) m.dispose();
   }

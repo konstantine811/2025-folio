@@ -43,17 +43,23 @@ cursor) or click it (lands where the camera looks).
 
 ## Enemies in Play
 
-Place **Items → Enemy** on a walkable surface. Rotate its arrow to set the initial view and patrol direction. Each guard patrols 3–5 m from its marker, sees up to 32 m and hears player shots within 55 m. Walls need physics enabled to block sight and rounds. After losing sight, a guard checks the last known position, looks around and returns to patrol. Routes use local obstacle avoidance with a bounded search, so large mazes may require different marker placement.
+Place **Items → Enemy** on a walkable surface. Rotate its arrow to set the initial view and patrol direction. Each guard patrols 3–5 m from its marker, sees up to 32 m and hears player shots within 55 m. Walls need physics enabled to block sight and rounds. Routes use local obstacle avoidance with a bounded search, so large mazes may require different marker placement.
 
-Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and guards both start with 100 HP and lose 10 HP per hit, including headshots. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated guards stay down until the next Play session. Combat state stays out of the saved level.
+Set **World Settings → Усі вороги рівня (Enemy) → Здоров’я** to change starting HP for all existing and new guards. Selecting an Enemy in **Details** exposes the same level-wide setting. It is saved as `enemyHealth` in the level JSON and defaults to 100 HP. Each guard starts the next Play session with that amount and takes damage independently.
+
+Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and guards lose 10 HP per hit, including headshots. The player always starts with 100 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated guards stay down until the next Play session. Combat state stays out of the saved level.
 
 Press **F8** or toggle **AI · F8** during Play to see the four nearest living guards, their actions and how they detected the player. To try the tactics, place three guards about 10 m in front of PlayerStart with a wall slightly to one side. Leave space at both ends of the wall.
 
 - A guard who sees the player can share that position with nearby teammates within 14 m. Each guard needs its own clear shot. While one holds position, others can move to either flank.
-- A wounded or reloading guard checks nearby cover against the level colliders. If there is no suitable cover at close range, it backs away.
-- Individual guards remember recent visible movement. Staying still encourages flanking. Repeated approaches make guards retreat sooner.
+- If a low wall hides the torso, guards also check the animated upper chest and head. A guard can see over the wall while the rifle is still too low to fire. The guard will try a higher aim or move for a clearer shot.
+- A close shot prompts a delayed sidestep or a run for cover. The check uses the actual segment from the muzzle to the first impact. The dodge can avoid subsequent rounds. Hits already registered still deal damage. A wounded or reloading guard prioritizes shelter.
+- Individual guards remember recent visible movement. Staying still encourages flanking. Repeated approaches make guards retreat sooner. If you run away, guards can cut across your path and sprint briefly to catch up. After losing sight they check the last sighting and one likely exit, then search and return to patrol. Only a confirmed sighting enables fire.
+- Guards learn how often you fire in bursts and whether you step left, step right or hide after they shoot. They can copy your preferred dodge, return to cover after a burst or stay behind cover longer against sustained fire. Recent observations gradually outweigh older ones. **AI · F8** shows learned patterns and current actions.
 
-The decision loop uses the same behavior tree, action scoring and cooldown helpers as Pik in Obrii. Tactical choices are evaluated every 100–140 ms of simulation time and on urgent changes. Sight and firing checks still run each frame. Observations stay in memory for one Play session and require no network service.
+The decision loop uses the same behavior tree, action scoring and cooldown helpers as Pik in Obrii. Tactical choices are evaluated every 100–140 ms of simulation time and on urgent changes. Sight and firing checks still run each frame. Positions and routes expire with the session. Only aggregate reaction and firing frequencies persist in this browser for the level ID, separately from the level JSON. Clear them with **World Settings → Усі вороги рівня (Enemy) → Пам’ять AI → Скинути**. If local storage is unavailable, learning lasts for one Play session.
+
+To check first-hit performance, start Play in a fresh browser profile with **Debug · FPS** enabled. Keep the first fallen guard in view until the pool appears, then repeat with a second guard. Play prepares impact materials after the character lights are present. The first wound and the first shadowed pool should both reuse those pipelines.
 
 ## Animation Studio
 

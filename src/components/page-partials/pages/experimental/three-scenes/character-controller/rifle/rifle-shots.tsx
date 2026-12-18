@@ -7,6 +7,7 @@ import {
   CanvasTexture,
   Color,
   DynamicDrawUsage,
+  Group,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -126,8 +127,10 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onShot, onCasing, onImpact }: {
-  onShot?: (muzzle: Vector3) => void;
+export function RifleShots({ onPrepared, onShot, onCasing, onImpact }: {
+  /** Set once the play camera, lights and rifle are ready. */
+  onPrepared?: () => void;
+  onShot?: (muzzle: Vector3, end: Vector3) => void;
   onCasing?: CasingContact;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
   onImpact?: (surface: Surface, point: Vector3, moved: boolean) => void;
@@ -202,6 +205,39 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
 
   useEffect(() => () => fx.dispose(), [fx]);
 
+  // compileAsync skips hidden meshes. Draw the missing variants once with the
+  // final lighting and render target, including the pool that receives shadows.
+  useEffect(() => {
+    if (!onPrepared) return;
+    let cancelled = false;
+    const samples = new Group();
+    const tracer = fx.tracers[0].mesh.clone();
+    for (const mesh of [tracer, fx.puffs[0].mesh.clone(), ...blood.warmupMeshes()]) {
+      mesh.visible = true;
+      mesh.frustumCulled = false;
+      mesh.scale.setScalar(1e-5);
+      samples.add(mesh);
+    }
+    scene.add(samples);
+    tracer.onAfterRender = (renderer) => {
+      // Three submits the command buffer after the last onAfterRender.
+      queueMicrotask(async () => {
+        if (!samples.parent) return;
+        samples.removeFromParent();
+        try {
+          if ("waitForGPU" in renderer && typeof renderer.waitForGPU === "function") await renderer.waitForGPU();
+        } catch (error) {
+          console.warn("Rifle effects warm-up failed", error);
+        }
+        if (!cancelled) onPrepared();
+      });
+    };
+    return () => {
+      cancelled = true;
+      samples.removeFromParent();
+    };
+  }, [blood, fx, scene, onPrepared]);
+
   const state = useRef({ shots: rifleRuntime.shots, time: 0, holder: null as Object3D | null });
   const recoil = useMemo(() => new CameraRecoil(), []);
   // before the follow camera (priority 0): take back last frame's push
@@ -270,7 +306,6 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
     state.current.holder = holder;
     if (!holder) return;
     const muzzle = holder.localToWorld(v1.copy(RIFLE_POINTS.muzzle));
-    onShot?.(muzzle);
     casings.eject(holder);
 
     // where the crosshair is, from in front of the player (as the arms aim)
@@ -283,6 +318,7 @@ export function RifleShots({ onShot, onCasing, onImpact }: {
     ray.dir = dir;
     const hit = world.castRayAndGetNormal(ray, RIFLE.aimRange, true, undefined, SHOT_FILTER);
     const target = origin.clone().addScaledVector(dir, hit?.timeOfImpact ?? RIFLE.aimRange);
+    onShot?.(muzzle, target);
 
     // the round flies from the muzzle to that point
     const path = target.clone().sub(muzzle);

@@ -72,6 +72,8 @@ export type LevelDocument = {
   /** Capsule start for play mode — kept in sync with the PlayerStart object. */
   spawn: Vec3;
   objects: LevelObject[];
+  /** Starting HP for every Enemy in this level. Older levels use the player's default. */
+  enemyHealth?: number;
   /** Object groups (missing in older saves). */
   groups?: LevelGroup[];
   /** World Settings (sky, sun, fog, particles). Missing in older saves → day. */
