@@ -1,6 +1,7 @@
 import type { Viewport } from "pixi-viewport";
 import { useTick } from "@pixi/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef } from "react";
+import type { Graphics } from "pixi.js";
 import type { LinkData, NodeData, Project } from "../../types/types";
 import {
   getLinkEndpoints,
@@ -42,13 +43,45 @@ function cubicBezierPoint(
   );
 }
 
+type Pulse = {
+  ax: number; ay: number; cx1: number; cy1: number;
+  cx2: number; cy2: number; bx: number; by: number; index: number;
+};
+
+const noDraw = () => {};
+
+function drawPulses(g: Graphics, curves: Pulse[], timeMs: number) {
+  g.clear();
+  for (const c of curves) {
+    const durationMs = 5200 + (c.index % 5) * 450;
+    const phaseMs = (c.index * 410) % durationMs;
+    const t = ((timeMs + phaseMs) % durationMs) / durationMs;
+    const x = cubicBezierPoint(c.ax, c.cx1, c.cx2, c.bx, t);
+    const y = cubicBezierPoint(c.ay, c.cy1, c.cy2, c.by, t);
+    const wave = 0.5 + 0.5 * Math.sin((timeMs / 1000) * ((Math.PI * 2) / 1.55) + c.index * 0.31);
+    g.circle(x, y, 11);
+    g.fill({ color: LINK_COLOR, alpha: 0.04 + wave * 0.06 });
+    g.circle(x, y, 6);
+    g.fill({ color: LINK_COLOR, alpha: 0.08 + wave * 0.12 });
+    g.circle(x, y, 3.1);
+    g.fill({ color: LINK_COLOR, alpha: 0.14 + wave * 0.18 });
+  }
+}
+
 const LinkLayer = ({ viewport, nodes, links, canvasImages }: Props) => {
   const viewportVersion = useEditorStore((s) => s.viewportVersion);
   void viewportVersion;
-  const [animTimeMs, setAnimTimeMs] = useState(0);
+  // Curves are rebuilt only on re-render (data, pan or zoom). The travelling
+  // pulses are a separate small layer redrawn in the ticker without React
+  // state; per-frame state used to re-tessellate every link on every frame.
+  const pulsesRef = useRef<Graphics | null>(null);
+  const curvesRef = useRef<Pulse[]>([]);
+  const timeRef = useRef(0);
   useTick((ticker) => {
-    if (links.length === 0) return;
-    setAnimTimeMs((prev) => prev + ticker.deltaMS);
+    const g = pulsesRef.current;
+    if (!g) return;
+    timeRef.current += ticker.deltaMS;
+    drawPulses(g, curvesRef.current, timeRef.current);
   });
 
   const normalizedCanvasImages = useMemo(
@@ -94,6 +127,8 @@ const LinkLayer = ({ viewport, nodes, links, canvasImages }: Props) => {
       <pixiGraphics
         draw={(g) => {
           g.clear();
+          const curves: Pulse[] = [];
+          curvesRef.current = curves;
           const pad = 280;
           const screenW = viewport.screenWidth || window.innerWidth;
           const screenH = viewport.screenHeight || window.innerHeight;
@@ -176,43 +211,11 @@ const LinkLayer = ({ viewport, nodes, links, canvasImages }: Props) => {
             g.closePath();
             g.fill({ color: LINK_COLOR, alpha: LINK_ALPHA });
 
-            const durationMs = 5200 + (linkIndex % 5) * 450;
-            const phaseMs = (linkIndex * 410) % durationMs;
-            const t = ((animTimeMs + phaseMs) % durationMs) / durationMs;
-            const pulseX = cubicBezierPoint(
-              geometry.ax,
-              geometry.cx1,
-              geometry.cx2,
-              geometry.bx,
-              t,
-            );
-            const pulseY = cubicBezierPoint(
-              geometry.ay,
-              geometry.cy1,
-              geometry.cy2,
-              geometry.by,
-              t,
-            );
-
-            const pulseWave =
-              0.5 +
-              0.5 *
-                Math.sin(
-                  (animTimeMs / 1000) * ((Math.PI * 2) / 1.55) +
-                    linkIndex * 0.31,
-                );
-
-            g.circle(pulseX, pulseY, 11);
-            g.fill({ color: LINK_COLOR, alpha: 0.04 + pulseWave * 0.06 });
-
-            g.circle(pulseX, pulseY, 6);
-            g.fill({ color: LINK_COLOR, alpha: 0.08 + pulseWave * 0.12 });
-
-            g.circle(pulseX, pulseY, 3.1);
-            g.fill({ color: LINK_COLOR, alpha: 0.14 + pulseWave * 0.18 });
+            curves.push({ ...geometry, index: linkIndex });
           }
         }}
       />
+      <pixiGraphics ref={pulsesRef} draw={noDraw} />
     </pixiContainer>
   );
 };

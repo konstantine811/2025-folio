@@ -1,18 +1,19 @@
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
-import { LabsBackButtonInline } from "@/components/page-partials/pages/experimental/labs-back-button";
+import { Divider, EditorTab, EditorToolbar, Kbd, Splitter, ToolButton } from "./editor-ui";
 import {
   Box,
+  Clapperboard,
   FilePlus2,
   FolderOpen,
   Gamepad2,
   Globe,
   Grid3x3,
+  LoaderCircle,
   Magnet,
   MoveHorizontal,
   MoveRight,
   Repeat,
   Move,
-  Play,
   Redo2,
   RotateCw,
   Save,
@@ -21,10 +22,11 @@ import {
   Undo2,
   Video,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
-import { PLAY_CHARACTERS, useLevelEditorStore, type PlayCharacter, type SnapSettings } from "../use-level-editor-store";
+import { useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
+import { DebugToggle } from "./frame-meter";
 import { WorldSettingsPanel } from "./world-settings-panel";
 import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
@@ -35,6 +37,8 @@ import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/f
 import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
 import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
+import { RIFLE } from "../../../character-controller/rifle/rifle-config";
+import { useRifle } from "../../../character-controller/rifle/rifle-store";
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
 
@@ -58,20 +62,53 @@ const PLAY_KEYS: MenuKey[] = [
   { keys: ["E"], label: "взяти річ" },
   { keys: ["G"], label: "кинути річ з руки" },
   { keys: ["F"], label: "ліхтарик (миша — прицілитись)" },
+  { keys: ["1"], label: "дістати / сховати гвинтівку" },
+  { keys: ["ПКМ"], label: "гвинтівка: цілитись" },
+  { keys: ["ЛКМ"], label: "гвинтівка: стріляти" },
+  { keys: ["R"], label: "перезарядити" },
+  { keys: ["M"], label: "звук вкл / викл" },
   { keys: ["Клік"], label: "захопити мишу" },
   { keys: ["Esc"], label: "закрити меню · зупинити гру" },
   { keys: ["Tab"], label: "меню" },
 ];
 
+/** Play: the rifle key while it is away; ammo and reload while it is out. */
+function RifleHud() {
+  const armed = useRifle((s) => s.armed);
+  const ammo = useRifle((s) => s.ammo);
+  const reloading = useRifle((s) => s.reloading);
+  const key = (k: string) => (
+    <kbd className="grid h-6 min-w-6 place-items-center rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background">{k}</kbd>
+  );
+  return (
+    <div className="pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
+      {armed ? (
+        <>
+          {key("R")}
+          <span className={ammo === 0 ? "text-destructive" : undefined}>
+            AK · {reloading ? "перезарядка…" : `${ammo} / ${RIFLE.magazine}`}
+          </span>
+        </>
+      ) : (
+        <>
+          {key("1")}
+          Гвинтівка
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Play: what the player carries — the level's pick-ups, or the torch a level without them starts with. */
 function usePlayItems(): MenuItem[] {
   const objects = useLevelEditorStore((s) => s.level.objects);
   const pickups = useMemo(() => objects.filter((o) => o.pickup === "flashlight"), [objects]);
+  const test = useLevelEditorStore(s => s.testPose);
   const light = useLevelEditorStore((s) => s.flashlightOn);
   const held = useCarry((s) => s.held);
   const busy = useCarry((s) => s.busy);
   const toggle = useLevelEditorStore.getState().toggleFlashlight;
-  if (!pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
+  if (test && /^(torch|lit)\./.test(test) || !test && !pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
   // only what is in hand: an item left lying in the level is not listed
   return pickups.filter((o) => held.includes(o.id)).map((o) => flashlightItem({ id: o.id, light, busy, toggle }));
 }
@@ -90,82 +127,6 @@ function PlayMenu() {
       <GameMenuButton onClick={() => setOpen(!open)} />
       <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={PLAY_KEYS} />
     </>
-  );
-}
-
-/**
- * Drag handle between panels (Unreal splitter). `onDrag` gets the pointer
- * movement since the press; the caller turns it into a size.
- */
-function Splitter({
-  orientation,
-  className,
-  style,
-  onStart,
-  onDrag,
-}: {
-  orientation: "vertical" | "horizontal";
-  className: string;
-  style: CSSProperties;
-  onStart: () => void;
-  onDrag: (dx: number, dy: number) => void;
-}) {
-  const start = useRef<{ x: number; y: number } | null>(null);
-  return (
-    <div
-      role="separator"
-      aria-orientation={orientation}
-      className={`group/split pointer-events-auto absolute z-10 touch-none ${
-        orientation === "vertical" ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize"
-      } ${className}`}
-      style={style}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, y: e.clientY };
-        onStart();
-      }}
-      onPointerMove={(e) => {
-        if (start.current) onDrag(e.clientX - start.current.x, e.clientY - start.current.y);
-      }}
-      onPointerUp={() => (start.current = null)}
-      onPointerCancel={() => (start.current = null)}
-    >
-      <div
-        className={`absolute bg-primary opacity-0 transition-opacity group-hover/split:opacity-100 group-active/split:opacity-100 ${
-          orientation === "vertical" ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2" : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2"
-        }`}
-      />
-    </div>
-  );
-}
-
-function ToolButton({
-  active,
-  title,
-  onClick,
-  children,
-  className = "",
-}: {
-  active?: boolean;
-  title: string;
-  onClick: () => void;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2 font-mono text-[11px] tracking-wide uppercase transition-colors [&_svg]:size-3.5 ${
-        active
-          ? "border-primary/60 bg-primary/15 text-primary"
-          : "border-transparent text-foreground/80 hover:border-border/25 hover:bg-foreground/5 hover:text-foreground"
-      } ${className}`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -212,16 +173,6 @@ function SnapControl({
   );
 }
 
-function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="rounded border border-border/25 px-1 text-[9px] leading-[14px] text-muted-foreground">{children}</kbd>
-  );
-}
-
-function Divider() {
-  return <span className="mx-1 h-5 w-px bg-border/20" />;
-}
-
 /** Play crosshair (flashlight aim): centered on the canvas, which starts below the header. */
 function Crosshair({ top }: { top: number }) {
   return (
@@ -234,17 +185,20 @@ function Crosshair({ top }: { top: number }) {
   );
 }
 
-export function LevelEditorHud() {
+export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
   useLevelEditorHotkeys();
   const headerSize = useHeaderSizeStore((s) => s.size);
 
   const mode = useLevelEditorStore((s) => s.mode);
+  const playStatus = useLevelEditorStore((s) => s.playStatus);
+  const testPose = useLevelEditorStore(s => s.testPose);
   const transformMode = useLevelEditorStore((s) => s.transformMode);
   const space = useLevelEditorStore((s) => s.space);
   const snap = useLevelEditorStore((s) => s.snap);
   const flySpeed = useLevelEditorStore((s) => s.flySpeed);
   const gameView = useLevelEditorStore((s) => s.gameView);
   const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
+  const armed = useRifle((s) => s.armed);
   const duplicateOffset = useLevelEditorStore((s) => s.duplicateOffset);
   const scaleOneSided = useLevelEditorStore((s) => s.scaleOneSided);
   const canUndo = useLevelEditorStore((s) => s.past.length > 0);
@@ -260,15 +214,39 @@ export function LevelEditorHud() {
   if (mode === "play") {
     return (
       <>
-        {flashlightOn && <Crosshair top={headerSize} />}
-        <PickupPrompt />
+        {playStatus === "ready" ? <>
+          {(flashlightOn || armed) && <Crosshair top={headerSize} />}
+          <PickupPrompt />
+          <RifleHud />
+        </> : (
+          <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>
+            {playStatus === "error" ? (
+              <div role="alert" className="flex max-w-sm flex-col gap-3 rounded-xl border border-border/20 bg-background p-4 text-sm text-foreground">
+                Не вдалося запустити рівень. Поверніться до редактора та повторіть запуск.
+                <button className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={() => store().setMode("edit")}>
+                  До редактора
+                </button>
+              </div>
+            ) : (
+              <div role="status" data-level-loading className="flex items-center gap-2 rounded-full border border-border/20 bg-background/90 px-4 py-2 font-mono text-xs text-foreground">
+                <LoaderCircle className="size-4 animate-spin text-[#65e396]" /> Запускаю рівень…
+              </div>
+            )}
+          </div>
+        )}
         <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" style={{ top: headerSize + 12 }}>
           <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md">
             <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
               <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
               Play
             </span>
-            <PlayMenu />
+            {playStatus === "ready" && <PlayMenu />}
+            <DebugToggle />
+            {testPose && <button className="inline-flex items-center gap-1" onClick={() => {
+              if (document.pointerLockElement) document.exitPointerLock();
+              store().setMode("edit");
+              openStudio();
+            }}><Clapperboard className="size-3.5" /> До пози</button>}
             <button
               type="button"
               className="inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"
@@ -291,13 +269,26 @@ export function LevelEditorHud() {
       data-lenis-prevent-wheel
       data-lenis-prevent-touch
     >
-      {/* ───── toolbar ───── */}
-      <div className="pointer-events-auto absolute inset-x-0 top-0 flex h-10 items-center gap-1.5 border-b border-border/20 bg-background/90 px-2 text-xs text-foreground backdrop-blur-md">
-        <LabsBackButtonInline className="h-7 px-2.5 py-0" />
-        <Divider />
-        <span className="mr-1 font-display text-sm tracking-[0.2em] text-foreground uppercase">
-          Level<span className="text-primary">Kit</span>
-        </span>
+      <EditorToolbar
+        navigation={{ openStudio }}
+        onPlay={() => store().setMode("play")}
+        actions={<>
+          <ToolButton title="Save JSON (Ctrl+S)" onClick={() => downloadLevelJson(store().level)}>
+            <Save /> Save
+          </ToolButton>
+          <ToolButton title="Import JSON" onClick={() => fileRef.current?.click()}>
+            <FolderOpen /> Import
+          </ToolButton>
+          <ToolButton
+            title="New level"
+            onClick={() => {
+              if (window.confirm("Почати новий рівень? (Ctrl+Z поверне)")) store().resetToDefault();
+            }}
+          >
+            <FilePlus2 /> New
+          </ToolButton>
+        </>}
+      >
         <Divider />
         <ToolButton title="Undo (Ctrl+Z)" onClick={() => store().undo()} className={canUndo ? "" : "opacity-40"}>
           <Undo2 />
@@ -390,33 +381,7 @@ export function LevelEditorHud() {
         <ToolButton active={gameView} title="Game view (G)" onClick={() => store().toggleGameView()}>
           <Gamepad2 /> <Kbd>G</Kbd>
         </ToolButton>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <ToolButton title="Save JSON (Ctrl+S)" onClick={() => downloadLevelJson(store().level)}>
-            <Save /> Save
-          </ToolButton>
-          <ToolButton title="Import JSON" onClick={() => fileRef.current?.click()}>
-            <FolderOpen /> Import
-          </ToolButton>
-          <ToolButton
-            title="New level"
-            onClick={() => {
-              if (window.confirm("Почати новий рівень? (Ctrl+Z поверне)")) store().resetToDefault();
-            }}
-          >
-            <FilePlus2 /> New
-          </ToolButton>
-          <CharacterPicker />
-          <button
-            type="button"
-            title="Play (Alt+P / F5)"
-            onClick={() => store().setMode("play")}
-            className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-full bg-[#65e396] px-3.5 font-mono text-[11px] font-semibold tracking-[0.15em] text-black uppercase transition-opacity hover:opacity-85"
-          >
-            <Play className="size-3 fill-current" /> Play
-          </button>
-        </div>
-      </div>
+      </EditorToolbar>
 
       {/* ───── right column: outliner + details ───── */}
       <div
@@ -498,45 +463,15 @@ export function LevelEditorHud() {
 /** Unreal-style tabs over the lower right panel: object Details / World Settings. */
 function DetailsTabs() {
   const [tab, setTab] = useState<"details" | "world">("details");
-  const tabClass = (active: boolean) =>
-    `px-2.5 py-1.5 text-[10px] font-mono tracking-[0.15em] uppercase ${
-      active ? "border-b-2 border-primary text-foreground" : "text-muted-foreground hover:text-foreground"
-    }`;
   return (
     <>
       <div className="flex border-b border-border/20">
-        <button type="button" className={tabClass(tab === "details")} onClick={() => setTab("details")}>
-          Details
-        </button>
-        <button type="button" className={tabClass(tab === "world")} onClick={() => setTab("world")}>
-          World Settings
-        </button>
+        <EditorTab active={tab === "details"} onClick={() => setTab("details")}>Details</EditorTab>
+        <EditorTab active={tab === "world"} onClick={() => setTab("world")}>World Settings</EditorTab>
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === "details" ? <LevelDetailsPanel /> : <WorldSettingsPanel />}
       </div>
     </>
-  );
-}
-
-/** Who walks the level in Play: the hub traveller or the Obrii pilot. */
-function CharacterPicker() {
-  const character = useLevelEditorStore((s) => s.character);
-  return (
-    <label className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-full border border-border/30 px-2.5 font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
-      Герой
-      <select
-        aria-label="Персонаж для Play"
-        value={character}
-        onChange={(e) => useLevelEditorStore.getState().setCharacter(e.target.value as PlayCharacter)}
-        className="cursor-pointer bg-transparent text-[11px] tracking-normal text-foreground normal-case outline-none"
-      >
-        {(Object.keys(PLAY_CHARACTERS) as PlayCharacter[]).map((id) => (
-          <option key={id} value={id} className="bg-background">
-            {PLAY_CHARACTERS[id]}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

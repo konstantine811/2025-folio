@@ -1,3 +1,4 @@
+import type { PoseLayer, Motion } from "../character-animation/pose-corrections";
 import { useGLTF } from "@react-three/drei";
 import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { interactionGroups, useRapier } from "@react-three/rapier";
@@ -21,7 +22,11 @@ import { HELD_FLASHLIGHT } from "../carry/carry-store";
 import { FLASHLIGHT_LENS_Z, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "./flashlight-model";
 
 type FlashlightProps = {
+  corrections?: PoseLayer;
+  motion?: Motion;
   on: boolean;
+  /** Stow the device and release the hand without removing the light from the scene. */
+  equipped?: boolean;
   /** Follow the center of the view within the arm's AIM_LIMITS. */
   aim?: boolean;
   /** Keep some of the run clip's arm swing while aiming. */
@@ -38,6 +43,7 @@ type FlashlightProps = {
   /** light falloff exponent (2 = physical, lower reaches farther) */
   decay?: number;
   castShadow?: boolean;
+  shadowLayerMask?: number;
   /**
    * Each frame: the lens (world), the beam direction and the brightness 0..1 —
    * for scenes whose surfaces ignore three's lights (baked, unlit materials).
@@ -115,7 +121,10 @@ function createBeamMaterialGL() {
  * FootIK — it finds the rig from its parent and must run after both.
  */
 export function Flashlight({
+  corrections,
+  motion = "idle",
   on,
+  equipped = true,
   aim = true,
   running = false,
   aimRayGroups = [1],
@@ -126,6 +135,7 @@ export function Flashlight({
   angle = 0.42,
   decay = 1.5,
   castShadow = true,
+  shadowLayerMask = 1,
   onBeam,
   spotLight = true,
 }: FlashlightProps) {
@@ -140,8 +150,12 @@ export function Flashlight({
   const level = useRef(0); // 0..1 brightness (fade + switch-on flicker)
   const switchedAt = useRef(-1);
 
-  const solver = useMemo(() => new HandGripSolver(side), [side]);
-  useLayoutEffect(() => () => solver.restore(), [solver]);
+  const solver = useMemo(() => equipped ? new HandGripSolver(side) : null, [equipped, side]);
+  useLayoutEffect(() => {
+    if (solver) return () => solver.restore();
+    level.current = 0;
+    if (lightRef.current) lightRef.current.intensity = 0;
+  }, [solver]);
   const device = useMemo(() => new Group(), []);
   const target = useMemo(() => new Object3D(), []);
   const aimFilter = useMemo(() => interactionGroups(0, [...aimRayGroups]), [aimRayGroups]);
@@ -149,7 +163,6 @@ export function Flashlight({
   // Own copy of the model and its material: the lens glow follows this light.
   const { model, lensMaterial } = useMemo(() => {
     const model = source.clone(true);
-    model.name = HELD_FLASHLIGHT;
     let lensMaterial = new MeshStandardMaterial();
     model.traverse((node) => {
       if (!(node instanceof Mesh)) return;
@@ -168,14 +181,14 @@ export function Flashlight({
   );
 
   useEffect(() => {
-    if (on) switchedAt.current = performance.now();
-  }, [on]);
+    if (on && equipped) switchedAt.current = performance.now();
+  }, [on, equipped]);
   useEffect(() => () => lensMaterial.dispose(), [lensMaterial]);
   useEffect(() => () => beamMaterial.dispose(), [beamMaterial]);
 
   useFrame((_, delta) => {
     const root = anchorRef.current?.parent;
-    if (!root) return;
+    if (!root || !solver) return;
 
     // world point under the screen center, past the character
     let aimPoint: Vector3 | null = null;
@@ -199,7 +212,9 @@ export function Flashlight({
     device.quaternion.copy(pose.rotation);
     bodyRef.current?.scale.setScalar(scale);
     lensRef.current?.position.set(0, 0, LENS_Z * scale);
-    target.position.copy(pose.position).addScaledVector(pose.direction, 10);
+    corrections?.apply(root, `${on && aim ? "lit" : "torch"}.${motion}`, corrections.phase, device);
+    const direction = tmp.dir.set(0, 0, 1).applyQuaternion(device.quaternion);
+    target.position.copy(device.position).addScaledVector(direction, 10);
 
     // brightness: quick fade, plus a short flicker right after switching on
     let goal = on ? 1 : 0;
@@ -221,7 +236,7 @@ export function Flashlight({
     lensMaterial.emissiveIntensity = 3 * level.current;
     beamMaterial.uniforms.uColor.value.set(color);
     beamMaterial.uniforms.uOpacity.value = 0.09 * level.current;
-    if (onBeam) onBeam(tmp.origin.copy(pose.position).addScaledVector(pose.direction, LENS_Z * scale), pose.direction, level.current);
+    if (onBeam) onBeam(tmp.origin.copy(device.position).addScaledVector(direction, LENS_Z * scale), direction, level.current);
   });
 
   const beamRadius = Math.tan(angle) * BEAM_LENGTH * 0.8;
@@ -233,8 +248,8 @@ export function Flashlight({
         <>
           <primitive object={device}>
             {/* body + head along +Z, grip at the origin */}
-            <group ref={bodyRef}>
-              <primitive object={model} />
+            <group ref={bodyRef} visible={equipped}>
+              <primitive object={model} name={equipped ? HELD_FLASHLIGHT : ""} />
             </group>
             <group ref={lensRef}>
               {spotLight && <spotLight
@@ -247,6 +262,7 @@ export function Flashlight({
                 penumbra={0.55}
                 decay={decay}
                 castShadow={castShadow}
+                shadow-camera-layers-mask={shadowLayerMask}
                 shadow-mapSize={[1024, 1024]}
                 shadow-camera-near={0.15}
                 shadow-bias={-0.0005}
@@ -254,6 +270,7 @@ export function Flashlight({
               />}
               {/* visible beam: apex at the lens, opening along +Z */}
               <mesh
+                visible={equipped}
                 position-z={BEAM_LENGTH / 2}
                 rotation-x={-Math.PI / 2}
                 material={beamMaterial}

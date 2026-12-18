@@ -1,4 +1,6 @@
+import { readPoses } from "../../character-controller/character-animation/pose-corrections";
 import { FLASHLIGHT_HEAD_RADIUS, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "../../character-controller/character-attachment/flashlight-model";
+import { desertDefaults, desertScale, sandColor } from "./landscape/desert";
 import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
 
 /** Capsule center sits this far above the PlayerStart marker (feet). */
@@ -11,10 +13,23 @@ export const FLASHLIGHT_ASSET = FLASHLIGHT_URL;
 /** lying on its side, on the head */
 const FLASHLIGHT_REST = FLASHLIGHT_HEAD_RADIUS;
 
+export const TYPE_ICON: Record<LevelObjectType, string> = {
+  box: "◼",
+  cylinder: "⬤",
+  sphere: "●",
+  ramp: "◢",
+  stairs: "▟",
+  pointLight: "✦",
+  glb: "▲",
+  desert: "◒",
+  deformable: "❄",
+  playerStart: "⚑",
+};
+
 export type ContentItem = {
   key: string;
   label: string;
-  category: "Shapes" | "Building" | "Surfaces" | "Lights" | "Models" | "Items";
+  category: "Shapes" | "Building" | "Landscape" | "Surfaces" | "Lights" | "Models" | "Items";
   icon: string;
   make: () => Omit<LevelObject, "id" | "position">;
 };
@@ -36,6 +51,11 @@ export const CONTENT_ITEMS: ContentItem[] = [
   { key: "stairs", label: "Stairs", category: "Building", icon: "▟", make: () => ({ ...base, type: "stairs", name: "Stairs", scale: [2, 2, 4], steps: 8, color: "#fdba74" }) },
   { key: "platform", label: "Platform", category: "Building", icon: "▬", make: () => ({ ...base, type: "box", name: "Platform", scale: [3, 0.4, 3], color: "#93c5fd" }) },
   { key: "crate", label: "Physics crate", category: "Building", icon: "▣", make: () => ({ ...base, type: "box", name: "Crate", scale: [0.8, 0.8, 0.8], color: "#b45309", physics: "dynamic" }) },
+
+  {
+    key: "desert", label: "Desert", category: "Landscape", icon: "◒",
+    make: () => ({ ...base, type: "desert", name: "Desert", scale: [...desertScale], color: sandColor, desert: { ...desertDefaults } }),
+  },
 
   // origin at the bottom of the layer; scale X/Z = area, Y = layer depth
   { key: "snow", label: "Snow field", category: "Surfaces", icon: "❄", make: () => ({ ...base, type: "deformable", name: "Snow", surface: "snow", scale: [12, 0.3, 12], color: "#f4f7fb", physics: "none" }) },
@@ -83,6 +103,7 @@ export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "picku
   if (object.pickup === "flashlight") return FLASHLIGHT_REST * object.scale[1];
   switch (object.type) {
     case "glb":
+    case "desert":
     case "deformable":
     case "playerStart":
       return 0; // origin at the feet / model bottom
@@ -126,6 +147,7 @@ export function spawnFromLevel(level: LevelDocument): Vec3 {
 
 /** Old drafts had no PlayerStart object — create one from `spawn`. */
 export function migrateLevel(level: LevelDocument): LevelDocument {
+  if (level.poses) level = { ...level, poses: readPoses(level.poses) };
   if (level.objects.some(isPlayerStart)) return level;
   const [x, y, z] = level.spawn ?? [0, 1.3, 0];
   return {

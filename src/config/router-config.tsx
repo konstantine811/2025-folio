@@ -366,9 +366,9 @@ export const EXPERIMENTAL_ROUTERS: AppRoute[] = [
   {
     path: RoutPath.EXPERIMENTAL_ANIMATION_STUDIO,
     Component: AnimationStudio,
-    id: "Animation Studio · Mixamo",
+    id: "Animation Studio · Level Kit",
     imageUrl: "/images/animation-studio.svg",
-    description: "Import Mixamo characters, compose animations and export glTF / GLB.",
+    description: "Edit Level Kit poses and grips, or compose and export Mixamo animations.",
     icon: "🎬",
     type: ExperimentalTypes.games,
   },

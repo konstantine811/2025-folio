@@ -29,6 +29,33 @@ export function setBoneWorldQuaternion(bone: Object3D, world: Quaternion) {
 }
 
 /**
+ * Position the elbow on the two-link reach circle, carrying the existing
+ * bend plane along with the wrist. The caller then fits the forearm roll.
+ * The requested goal is clamped in place to the arm's reachable radius.
+ */
+export function placeElbow(
+  arm: Object3D, fore: Object3D, wrist: Object3D, upper: number, lower: number, goal: Vector3,
+) {
+  const shoulder = arm.getWorldPosition(vA);
+  const elbow = fore.getWorldPosition(vB);
+  const hand = wrist.getWorldPosition(vC);
+  const reach = goal.sub(shoulder);
+  const distance = Math.min(upper + lower - 0.0001, Math.max(Math.abs(upper - lower) + 0.0001, reach.length()));
+  reach.normalize();
+  const from = vTmp.subVectors(hand, shoulder).normalize();
+  const pole = vAxis.subVectors(elbow, shoulder).projectOnPlane(from);
+  if (pole.lengthSq() < 1e-10) pole.set(0, -1, 0).projectOnPlane(from);
+  if (pole.lengthSq() < 1e-10) pole.set(0, 0, -1).projectOnPlane(from);
+  pole.normalize().applyQuaternion(qTmp.setFromUnitVectors(from, reach));
+  const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
+  const bend = Math.sqrt(Math.max(0, upper ** 2 - along ** 2));
+  from.subVectors(elbow, shoulder).normalize();
+  const to = vT.copy(reach).multiplyScalar(along).addScaledVector(pole, bend).normalize();
+  goal.multiplyScalar(distance).add(shoulder);
+  rotateBoneWorld(arm, qTmp.setFromUnitVectors(from, to));
+}
+
+/**
  * Analytic two-bone IK: move `foot` to `target` by bending hip + knee (or
  * shoulder + elbow). `pole` is the direction the knee/elbow must point (forward, a bit outward). The
  * bend axis comes from it — never from the leg itself: a nearly straight leg

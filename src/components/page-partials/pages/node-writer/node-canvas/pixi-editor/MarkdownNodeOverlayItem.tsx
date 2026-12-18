@@ -701,6 +701,12 @@ function MarkdownBlocksPreview({
   );
 }
 
+// Stable no-ops for the read-only preview. A new inline function on every
+// render defeats the memo below, rebuilds the MDXEditor plugins and recreates
+// every CodeMirror code block on each zoom step.
+const noPasteUpload = async () => "";
+const ignoreBlocksChange = () => {};
+
 function MarkdownReadonlyMdxPreview({
   blocks,
   isDark,
@@ -727,8 +733,8 @@ function MarkdownReadonlyMdxPreview({
         selectionEditorMode="toolbar"
         isDarkMode={isDark}
         isSelectionOwner={false}
-        uploadPasteImage={async () => ""}
-        onBlocksChange={() => {}}
+        uploadPasteImage={noPasteUpload}
+        onBlocksChange={ignoreBlocksChange}
       />
     </div>
   );
@@ -1785,6 +1791,10 @@ const MarkdownNodeOverlayItem = ({
   onStartNodeResize,
   onStartTouchReadOnlyNavigation,
 }: Props) => {
+  // Once shown, a node stays mounted and is only hidden off screen or when
+  // too small. Remounting rebuilds its MDXEditor and every CodeMirror block,
+  // which made each zoom step and pan back over a node stall.
+  const [mounted, setMounted] = useState(false);
   const computeAccentBorderColor = (hex: string, darkMode: boolean): string => {
     const rgb = parseHexRgb(hex);
     if (!rgb) {
@@ -1858,11 +1868,9 @@ const MarkdownNodeOverlayItem = ({
   const titleClass = headingLabelClass(headingLevel);
   const shouldRenderLiveEditor = !readOnly && !isImageNode && isSelected;
 
-  if (!isInWorldView) {
-    return null;
-  }
-
-  if (!isRenderableSize) return null;
+  const hidden = !isInWorldView || !isRenderableSize;
+  if (!hidden && !mounted) setMounted(true);
+  if (hidden && !mounted) return null;
 
   return (
     <div
@@ -1874,6 +1882,7 @@ const MarkdownNodeOverlayItem = ({
         height,
         zIndex: layerZIndex,
         contain: "layout paint style",
+        display: hidden ? "none" : undefined,
       }}
       className="group/node-overlay pointer-events-auto absolute select-none"
       data-overlay-node-id={node.id}

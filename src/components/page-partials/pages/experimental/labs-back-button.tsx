@@ -1,6 +1,4 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect } from "react";
-import { create } from "zustand";
 import { cn } from "@/utils/classname";
 import { matchPath, useLocation } from "react-router";
 import { EXPERIMENTAL_ROUTERS } from "@/config/router-config";
@@ -11,12 +9,6 @@ import { useLabsNavigationStore } from "@/storage/labs-navigation-store";
 import SoundHoverElement from "@/components/ui-abc/sound-hover-element";
 import WrapperHoverElement from "@/components/ui-abc/wrapper-hover-element";
 import { HoverStyleElement, SoundTypeElement } from "@/types/sound";
-
-/** How many inline buttons (e.g. inside an editor toolbar) replace the overlay right now. */
-const useInlineBackStore = create<{ count: number; add: (d: number) => void }>((set) => ({
-  count: 0,
-  add: (d) => set((s) => ({ count: s.count + d })),
-}));
 
 function useLabsGoBack() {
   const location = useLocation();
@@ -57,13 +49,8 @@ function BackButton({ className }: { className?: string }) {
  * while mounted, the fixed overlay below is hidden.
  */
 export function LabsBackButtonInline({ className }: { className?: string }) {
-  useEffect(() => {
-    const { add } = useInlineBackStore.getState();
-    add(1);
-    return () => add(-1);
-  }, []);
   return (
-    <WrapperHoverElement as="div" className="shrink-0">
+    <WrapperHoverElement as="div" className="labs-inline-back shrink-0">
       <BackButton className={className} />
     </WrapperHoverElement>
   );
@@ -73,18 +60,17 @@ export function LabsBackButtonInline({ className }: { className?: string }) {
 export default function LabsBackButton() {
   const location = useLocation();
   const headerHeight = useHeaderSizeStore((state) => state.size);
-  const inline = useInlineBackStore((s) => s.count > 0);
   const isExample = EXPERIMENTAL_ROUTERS.some((route) => matchPath({
     path: route.path.startsWith("/") ? route.path : `/${route.path}`,
     end: false,
   }, location.pathname));
 
-  if (!isExample || inline) return null;
+  if (!isExample) return null;
 
   return (
     <WrapperHoverElement
       as="div"
-      className="fixed left-4 z-[100]"
+      className="fixed left-4 z-[100] [#root:has(.labs-inline-back)_&]:hidden"
       style={{ top: headerHeight + 16 }}
     >
       <BackButton />

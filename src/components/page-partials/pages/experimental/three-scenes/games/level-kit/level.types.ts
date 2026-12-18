@@ -1,3 +1,5 @@
+import type { PoseLibrary } from "../../character-controller/character-animation/pose-corrections";
+import type { DesertSettings } from "./landscape/desert";
 import type { LevelEnvironment } from "./level-environment";
 
 export type LevelObjectType =
@@ -8,6 +10,7 @@ export type LevelObjectType =
   | "stairs"
   | "pointLight"
   | "glb"
+  | "desert"
   | "deformable"
   | "playerStart";
 
@@ -31,6 +34,8 @@ export type LevelObject = {
   physics: LevelPhysics;
   /** Hidden only inside the editor viewport (Unreal "H"). */
   hidden?: boolean;
+  /** Desert uses scale for width, dune height and depth in metres. */
+  desert?: DesertSettings;
   /** deformable: what the layer is made of (scale Y = layer depth) */
   surface?: DeformableSurfaceKind;
   /** glb: served path, e.g. /3d-models/foo.glb */
@@ -70,6 +75,8 @@ export type LevelDocument = {
   groups?: LevelGroup[];
   /** World Settings (sky, sun, fog, particles). Missing in older saves → day. */
   environment?: LevelEnvironment;
+  /** Non-destructive animation adjustments, per character and clip. */
+  poses?: PoseLibrary;
 };
 
 export type EditorTransformMode = "translate" | "rotate" | "scale";

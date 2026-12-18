@@ -1,10 +1,9 @@
 import { ThemePalette } from "@/config/theme-colors.config";
 import { useThemeStore } from "@/storage/themeStore";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   animate,
   AnimationPlaybackControlsWithThen,
-  motion,
   useMotionValue,
   useMotionValueEvent,
 } from "framer-motion";
@@ -51,9 +50,9 @@ const SineWave = ({
 }: Props) => {
   const theme = useThemeStore((s) => s.selectedTheme);
   const phaseControls = useRef<AnimationPlaybackControlsWithThen>(null);
-  const [d, setD] = useState(() =>
-    buildSinePath(width, height, amplitude, frequency, segments, 0, 1)
-  );
+  // The wave animates forever in the site header. Write the path straight
+  // to the DOM so it never re-renders React on every animation frame.
+  const pathRef = useRef<SVGPathElement>(null);
 
   const phase = useMotionValue(0);
   const energy = useMotionValue(1);
@@ -75,7 +74,8 @@ const SineWave = ({
         energyRef.current.get()
       );
 
-    setD((currentPath) => (currentPath === nextPath ? currentPath : nextPath));
+    const path = pathRef.current;
+    if (path && path.getAttribute("d") !== nextPath) path.setAttribute("d", nextPath);
   }, [amplitude, frequency, height, segments, width]);
 
   useMotionValueEvent(phase, "change", updatePath);
@@ -122,8 +122,9 @@ const SineWave = ({
           y1={height / 2}
           y2={height / 2}
         />
-        <motion.path
-          d={d}
+        <path
+          ref={pathRef}
+          d={buildSinePath(width, height, amplitude, frequency, segments, phase.get(), energy.get())}
           fill="none"
           strokeWidth={0.4}
           strokeLinecap="round"

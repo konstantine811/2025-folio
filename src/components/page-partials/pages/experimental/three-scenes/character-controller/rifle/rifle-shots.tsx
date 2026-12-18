@@ -1,0 +1,377 @@
+import { useFrame, useThree } from "@react-three/fiber";
+import { interactionGroups, useRapier } from "@react-three/rapier";
+import { useEffect, useMemo, useRef } from "react";
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  CanvasTexture,
+  Color,
+  DynamicDrawUsage,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  type Object3D,
+  PlaneGeometry,
+  Quaternion,
+  SRGBColorSpace,
+  Vector3,
+} from "three";
+import { LOOSE_ITEM_GROUP } from "../carry/carry-store";
+import { CameraRecoil } from "./camera-recoil";
+import { RIFLE, RIFLE_POINTS } from "./rifle-config";
+import { rifleRuntime, useRifle } from "./rifle-store";
+
+/**
+ * What the rounds do: a tracer from the muzzle to the point under the
+ * crosshair, then an impact that depends on the surface: sand throws up a
+ * plume of dust and grains, a floor a grey puff, chips and a hole, a wall a
+ * hole and sparks. Dynamic bodies get a push. World space: mount inside
+ * <Physics>, anywhere. Reads the rifle from the scene by name.
+ */
+
+/** level geometry and loose items, never the player's capsule */
+const SHOT_FILTER = interactionGroups(0, [1, LOOSE_ITEM_GROUP]);
+const HEIGHTFIELD = 7; // rapier ShapeType.HeightField
+/** what the eye can follow; real rounds cross the screen in a frame */
+const TRACER_SPEED = 260;
+const TRACER_LENGTH = 2.2;
+/** radians of cone: aimed, and from the hip */
+const SPREAD = { aimed: 0.002, hip: 0.012 };
+const PUSH = 0.35;
+
+const TRACERS = 12;
+const PUFFS = 56;
+const GRAINS = 160;
+const SPARKS = 96;
+const HOLES = 160;
+
+export type Surface = "sand" | "floor" | "wall";
+type Impact = { at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean };
+type Tracer = { mesh: Mesh; from: Vector3; dir: Vector3; length: number; start: number };
+type Puff = { mesh: Mesh; material: MeshStandardMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number };
+type Particle = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; color: Color; gravity: number };
+
+const SAND = new Color("#c99a68");
+const SAND_DARK = new Color("#8a6644");
+const DUST = new Color("#a7a29a");
+const CHIP = new Color("#5d5a55");
+const SPARK = new Color("#ffcf7a");
+
+function softDot() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext("2d")!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.45, "rgba(255,255,255,0.55)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
+/** a dark hole with a ragged, lighter rim of chipped material */
+function bulletHole() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext("2d")!;
+  const rim = g.createRadialGradient(32, 32, 4, 32, 32, 30);
+  rim.addColorStop(0, "rgba(40,36,32,0.9)");
+  rim.addColorStop(0.5, "rgba(70,64,58,0.45)");
+  rim.addColorStop(1, "rgba(70,64,58,0)");
+  g.fillStyle = rim;
+  g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = "rgba(25,22,20,0.55)";
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + Math.random() * 0.6;
+    const len = 12 + Math.random() * 14;
+    g.beginPath();
+    g.moveTo(32 + Math.cos(a) * 5, 32 + Math.sin(a) * 5);
+    g.lineTo(32 + Math.cos(a + 0.2) * len * 0.6, 32 + Math.sin(a + 0.2) * len * 0.6);
+    g.lineTo(32 + Math.cos(a) * len, 32 + Math.sin(a) * len);
+    g.stroke();
+  }
+  g.fillStyle = "rgba(8,7,6,1)";
+  g.beginPath();
+  g.arc(32, 32, 5.5, 0, Math.PI * 2);
+  g.fill();
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
+const v1 = new Vector3();
+const v2 = new Vector3();
+const q1 = new Quaternion();
+const m1 = new Matrix4();
+const s1 = new Vector3();
+const Z = new Vector3(0, 0, 1);
+const ZERO = new Matrix4().makeScale(0, 0, 0);
+const black = new Color(0, 0, 0);
+const tint = new Color();
+
+const random = (min: number, max: number) => min + Math.random() * (max - min);
+/** a random direction in the hemisphere around `normal`, biased toward it */
+function scatter(normal: Vector3, spread: number, out: Vector3) {
+  out.set(random(-1, 1), random(-1, 1), random(-1, 1)).normalize().multiplyScalar(spread).add(normal);
+  if (out.dot(normal) < 0.1) out.addScaledVector(normal, 0.5);
+  return out.normalize();
+}
+
+export function RifleShots({ onImpact }: {
+  /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
+  onImpact?: (surface: Surface, point: Vector3, moved: boolean) => void;
+} = {}) {
+  const { world, rapier } = useRapier();
+  const scene = useThree((s) => s.scene);
+  const ray = useMemo(() => new rapier.Ray(new Vector3(), new Vector3()), [rapier]);
+
+  const fx = useMemo(() => {
+    const dot = softDot();
+    const hole = bulletHole();
+
+    const tracerGeometry = new BoxGeometry(1, 1, 1);
+    const tracerMaterial = new MeshBasicMaterial({ color: "#ffe2a0", blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+    const tracers: Tracer[] = Array.from({ length: TRACERS }, () => {
+      const mesh = new Mesh(tracerGeometry, tracerMaterial);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
+      return { mesh, from: new Vector3(), dir: new Vector3(), length: 0, start: -1 };
+    });
+
+    const quad = new PlaneGeometry(1, 1);
+    const puffs: Puff[] = Array.from({ length: PUFFS }, () => {
+      // lit like the scene: dust stays dust at night, it does not glow
+      const material = new MeshStandardMaterial({ map: dot, transparent: true, depthWrite: false, opacity: 0, roughness: 1, metalness: 0 });
+      const mesh = new Mesh(quad, material);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 3;
+      return { mesh, material, vel: new Vector3(), age: 1, life: 0, size: 0, grow: 0, alpha: 0 };
+    });
+
+    const box = new BoxGeometry(1, 1, 1);
+    const grainMesh = new InstancedMesh(box, new MeshStandardMaterial({ roughness: 1 }), GRAINS);
+    const sparkMesh = new InstancedMesh(box, new MeshBasicMaterial({ blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }), SPARKS);
+    const holeMesh = new InstancedMesh(
+      quad,
+      new MeshBasicMaterial({ map: hole, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+      HOLES,
+    );
+    for (const mesh of [grainMesh, sparkMesh, holeMesh]) {
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.setMatrixAt(i, ZERO);
+        // the colour attribute exists from the first frame: no shader rebuild on the first shot
+        mesh.setColorAt(i, mesh === holeMesh ? tint.set(1, 1, 1) : black);
+      }
+    }
+    holeMesh.castShadow = holeMesh.receiveShadow = false;
+    grainMesh.castShadow = true;
+    const particles = (count: number): Particle[] =>
+      Array.from({ length: count }, () => ({ pos: new Vector3(), vel: new Vector3(), age: 1, life: 0, size: 0, color: new Color(), gravity: 0 }));
+
+    return {
+      tracers, puffs, grainMesh, sparkMesh, holeMesh,
+      grains: particles(GRAINS), sparks: particles(SPARKS),
+      next: { tracer: 0, puff: 0, grain: 0, spark: 0, hole: 0 },
+      impacts: [] as Impact[],
+      dispose() {
+        dot.dispose(); hole.dispose(); tracerGeometry.dispose(); tracerMaterial.dispose(); quad.dispose(); box.dispose();
+        for (const p of puffs) p.material.dispose();
+        for (const mesh of [grainMesh, sparkMesh, holeMesh]) { (mesh.material as MeshBasicMaterial).dispose(); mesh.dispose(); }
+      },
+    };
+  }, []);
+
+  useEffect(() => () => fx.dispose(), [fx]);
+
+  const state = useRef({ shots: rifleRuntime.shots, time: 0, holder: null as Object3D | null });
+  const recoil = useMemo(() => new CameraRecoil(), []);
+  // before the follow camera (priority 0): take back last frame's push
+  useFrame(({ camera }) => recoil.undo(camera), -1);
+
+  function spawnPuff(point: Vector3, normal: Vector3, color: Color, size: number, life: number, speed: number, alpha: number) {
+    const p = fx.puffs[fx.next.puff++ % PUFFS];
+    p.mesh.position.copy(point).addScaledVector(normal, size * 0.3);
+    scatter(normal, 0.9, p.vel).multiplyScalar(speed * random(0.5, 1));
+    p.material.color.copy(color);
+    p.age = 0;
+    p.life = life * random(0.8, 1.2);
+    p.size = size * random(0.7, 1.1);
+    p.grow = size * random(1.2, 2.2);
+    p.alpha = alpha;
+    p.mesh.visible = true;
+  }
+
+  function spawnParticles(list: Particle[], key: "grain" | "spark", count: number, point: Vector3, normal: Vector3, color: Color, o: { speed: number; spread: number; life: number; size: number; gravity: number }) {
+    for (let i = 0; i < count; i++) {
+      const p = list[fx.next[key]++ % list.length];
+      p.pos.copy(point).addScaledVector(normal, 0.02);
+      scatter(normal, o.spread, p.vel).multiplyScalar(o.speed * random(0.4, 1));
+      p.age = 0;
+      p.life = o.life * random(0.6, 1.2);
+      p.size = o.size * random(0.6, 1.3);
+      p.color.copy(color).offsetHSL(0, 0, random(-0.06, 0.06));
+      p.gravity = o.gravity;
+    }
+  }
+
+  function placeHole(point: Vector3, normal: Vector3) {
+    const i = fx.next.hole++ % HOLES;
+    q1.setFromUnitVectors(Z, normal).multiply(new Quaternion().setFromAxisAngle(Z, Math.random() * Math.PI * 2));
+    const size = random(0.07, 0.1);
+    m1.compose(v1.copy(point).addScaledVector(normal, 0.004), q1, s1.set(size, size, size));
+    fx.holeMesh.setMatrixAt(i, m1);
+    fx.holeMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function impact(hit: Impact) {
+    const { point, normal, surface } = hit;
+    onImpact?.(surface, point, !hit.decal);
+    if (surface === "sand") {
+      // a plume thrown up and away from the slope, and grains that fall back
+      for (let i = 0; i < 4; i++) spawnPuff(point, normal, i % 2 ? SAND : SAND_DARK, 0.35, 1.4, 1.4, 0.75);
+      spawnPuff(point, normal, SAND, 0.18, 0.5, 3.5, 0.9);
+      spawnParticles(fx.grains, "grain", 14, point, normal, SAND, { speed: 4.5, spread: 0.6, life: 0.9, size: 0.025, gravity: 9.8 });
+      return;
+    }
+    if (hit.decal) placeHole(point, normal);
+    const floor = surface === "floor";
+    for (let i = 0; i < (floor ? 3 : 2); i++) spawnPuff(point, normal, DUST, floor ? 0.28 : 0.2, 1.1, 1.1, 0.6);
+    spawnParticles(fx.grains, "grain", floor ? 8 : 6, point, normal, CHIP, { speed: 3.5, spread: 0.8, life: 0.7, size: 0.018, gravity: 9.8 });
+    spawnParticles(fx.sparks, "spark", floor ? 5 : 8, point, normal, SPARK, { speed: 7, spread: 1.1, life: 0.18, size: 0.012, gravity: 4 });
+  }
+
+  function fire(camera: Object3D) {
+    const holder = (state.current.holder?.parent ? state.current.holder : null) ?? scene.getObjectByName("rifle-holder") ?? null;
+    state.current.holder = holder;
+    if (!holder) return;
+    const muzzle = holder.localToWorld(v1.copy(RIFLE_POINTS.muzzle));
+
+    // where the crosshair is, from in front of the player (as the arms aim)
+    const origin = camera.getWorldPosition(new Vector3());
+    const dir = camera.getWorldDirection(new Vector3());
+    origin.addScaledVector(dir, Math.max(0, v2.copy(muzzle).sub(origin).dot(dir) - 0.5));
+    const spread = useRifle.getState().aiming ? SPREAD.aimed : SPREAD.hip;
+    dir.add(v2.set(random(-1, 1), random(-1, 1), random(-1, 1)).multiplyScalar(spread)).normalize();
+    ray.origin = origin;
+    ray.dir = dir;
+    const hit = world.castRayAndGetNormal(ray, RIFLE.aimRange, true, undefined, SHOT_FILTER);
+    const target = origin.clone().addScaledVector(dir, hit?.timeOfImpact ?? RIFLE.aimRange);
+
+    // the round flies from the muzzle to that point
+    const path = target.clone().sub(muzzle);
+    const length = path.length();
+    const t = fx.tracers[fx.next.tracer++ % TRACERS];
+    t.from.copy(muzzle);
+    t.dir.copy(path).divideScalar(length || 1);
+    t.length = length;
+    t.start = state.current.time;
+    t.mesh.visible = true;
+
+    if (!hit) return;
+    const normal = new Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
+    if (normal.dot(dir) > 0) normal.negate();
+    const body = hit.collider.parent();
+    const dynamic = !!body?.isDynamic();
+    if (dynamic) body!.applyImpulseAtPoint(v2.copy(dir).multiplyScalar(PUSH), target, true);
+    const surface: Surface = hit.collider.shapeType() === HEIGHTFIELD ? "sand" : normal.y > 0.7 ? "floor" : "wall";
+    fx.impacts.push({ at: state.current.time + length / TRACER_SPEED, point: target, normal, dir: dir.clone(), surface, decal: !dynamic });
+  }
+
+  useFrame(({ camera }, frameDelta) => {
+    // a hidden tab (or a paused loop) resumes with one huge step
+    const delta = Math.min(frameDelta, 0.1);
+    const st = state.current;
+    st.time += delta;
+    const now = st.time;
+    // a long frame can hold more than one round
+    while (st.shots < rifleRuntime.shots) {
+      st.shots++;
+      fire(camera);
+      recoil.fire(useRifle.getState().aiming);
+    }
+
+    for (const t of fx.tracers) {
+      if (!t.mesh.visible) continue;
+      const travelled = (now - t.start) * TRACER_SPEED + 0.6;
+      const head = Math.min(t.length, travelled);
+      const tail = Math.min(t.length, Math.max(0, travelled - TRACER_LENGTH));
+      if (tail >= t.length - 0.01) { t.mesh.visible = false; continue; }
+      t.mesh.position.copy(t.from).addScaledVector(t.dir, (head + tail) / 2);
+      t.mesh.quaternion.setFromUnitVectors(Z, t.dir);
+      t.mesh.scale.set(0.014, 0.014, Math.max(0.01, head - tail));
+    }
+
+    for (let i = fx.impacts.length - 1; i >= 0; i--) {
+      if (fx.impacts[i].at > now) continue;
+      impact(fx.impacts[i]);
+      fx.impacts.splice(i, 1);
+    }
+
+    for (const p of fx.puffs) {
+      if (!p.mesh.visible) continue;
+      p.age += delta;
+      const k = p.age / p.life;
+      if (k >= 1) { p.mesh.visible = false; continue; }
+      p.vel.multiplyScalar(Math.exp(-3 * delta));
+      p.vel.y += 0.25 * delta; // warm dust drifts up a little
+      p.mesh.position.addScaledVector(p.vel, delta);
+      p.mesh.quaternion.copy(camera.quaternion);
+      p.mesh.scale.setScalar(p.size + p.grow * Math.sqrt(k));
+      p.material.opacity = p.alpha * (1 - k) * Math.min(1, k * 12);
+    }
+
+    const step = (mesh: InstancedMesh, list: Particle[], stretch: boolean) => {
+      let live = false;
+      list.forEach((p, i) => {
+        if (p.age >= p.life) return;
+        live = true;
+        p.age += delta;
+        if (p.age >= p.life) { mesh.setMatrixAt(i, ZERO); return; }
+        p.vel.y -= p.gravity * delta;
+        p.pos.addScaledVector(p.vel, delta);
+        const k = p.age / p.life;
+        const size = p.size * (stretch ? 1 : 1 - k * k);
+        if (stretch) {
+          q1.setFromUnitVectors(Z, v1.copy(p.vel).normalize());
+          s1.set(size, size, size * 8);
+        } else {
+          q1.setFromAxisAngle(v1.set(1, 1, 0).normalize(), p.age * 12);
+          s1.setScalar(size);
+        }
+        mesh.setMatrixAt(i, m1.compose(p.pos, q1, s1));
+        mesh.setColorAt(i, stretch ? tint.copy(p.color).lerp(black, k) : p.color);
+      });
+      if (live) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    };
+    step(fx.grainMesh, fx.grains, false);
+    step(fx.sparkMesh, fx.sparks, true);
+
+    // Recoil on top of the follow camera, which re-aims it every frame first,
+    // so the next shot's ray still starts from the unshaken view.
+    recoil.update(delta);
+    recoil.apply(camera);
+  });
+
+  return (
+    <>
+      {fx.tracers.map((t, i) => <primitive key={"t" + i} object={t.mesh} />)}
+      {fx.puffs.map((p, i) => <primitive key={"p" + i} object={p.mesh} />)}
+      <primitive object={fx.grainMesh} />
+      <primitive object={fx.sparkMesh} />
+      <primitive object={fx.holeMesh} />
+    </>
+  );
+}

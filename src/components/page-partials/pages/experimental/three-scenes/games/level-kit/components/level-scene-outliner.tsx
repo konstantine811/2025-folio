@@ -1,23 +1,12 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { focusSelection } from "../editor-runtime";
+import { TYPE_ICON } from "../level-objects";
 import { selectedGroup } from "../level-groups";
 import type { LevelGroup, LevelObject, LevelObjectType } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
 
 const EMPTY_GROUPS: LevelGroup[] = [];
-
-export const TYPE_ICON: Record<LevelObjectType, string> = {
-  box: "◼",
-  cylinder: "⬤",
-  sphere: "●",
-  ramp: "◢",
-  stairs: "▟",
-  pointLight: "✦",
-  glb: "▲",
-  deformable: "❄",
-  playerStart: "⚑",
-};
 
 const TYPE_LABEL: Record<LevelObjectType, string> = {
   box: "StaticMesh",
@@ -27,6 +16,7 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   stairs: "StaticMesh",
   pointLight: "PointLight",
   glb: "Model",
+  desert: "Landscape",
   deformable: "Surface",
   playerStart: "PlayerStart",
 };

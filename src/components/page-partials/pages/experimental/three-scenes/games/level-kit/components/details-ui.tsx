@@ -14,29 +14,36 @@ export function ScrubField({
   value,
   step,
   onChange,
+  ariaLabel,
+  onStart,
+  live = false,
 }: {
   label: string;
   labelClass: string;
   value: number;
   step: number;
   onChange: (value: number) => void;
+  ariaLabel?: string;
+  onStart?: () => void;
+  /** Preview valid keystrokes immediately when editing an animated pose. */
+  live?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const scrub = useRef<{ start: number; acc: number } | null>(null);
 
-  const commitDraft = () => {
-    if (draft === null) return;
-    const next = Number(draft.replace(",", ".").trim());
-    if (Number.isFinite(next)) onChange(next);
-    setDraft(null);
+  const apply = (text: string) => {
+    const next = Number(text.replace(",", ".").trim());
+    if (text.trim() && Number.isFinite(next) && next !== value) onChange(next);
   };
 
   return (
     <div className="flex min-w-0 flex-1 items-stretch overflow-hidden rounded bg-input/30 ring-primary/60 focus-within:ring-1">
       <span
-        className={`flex w-4 shrink-0 cursor-ew-resize items-center justify-center text-[9px] font-bold text-white ${labelClass}`}
+        className={`flex w-4 shrink-0 cursor-ew-resize touch-none items-center justify-center text-[9px] font-bold text-white ${labelClass}`}
+        title="Тягніть для зміни значення · Shift для точного налаштування"
         onPointerDown={(e) => {
           e.preventDefault();
+          onStart?.();
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
           scrub.current = { start: value, acc: 0 };
         }}
@@ -46,23 +53,34 @@ export function ScrubField({
           onChange(scrub.current.start + Math.round(scrub.current.acc) * step);
         }}
         onPointerUp={() => (scrub.current = null)}
+        onPointerCancel={() => (scrub.current = null)}
       >
         {label}
       </span>
       <input
+        aria-label={ariaLabel}
         className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[11px] tabular-nums outline-none"
         value={draft ?? fmt(value)}
         onFocus={(e) => {
-          setDraft(fmt(value));
-          requestAnimationFrame(() => e.target.select());
+          onStart?.();
+          requestAnimationFrame(() => {
+            if (document.activeElement === e.target) e.target.select();
+          });
         }}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitDraft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (live) apply(e.target.value);
+        }}
+        onBlur={() => {
+          if (!live && draft !== null) apply(draft);
+          setDraft(null);
+        }}
         onKeyDown={(e) => {
+          if (live && (e.ctrlKey || e.metaKey) && ["KeyZ", "KeyY"].includes(e.code)) setDraft(null);
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           if (e.key === "Escape") {
             setDraft(null);
-            (e.target as HTMLInputElement).blur();
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
           }
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();

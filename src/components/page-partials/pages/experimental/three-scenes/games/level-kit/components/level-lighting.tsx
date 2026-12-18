@@ -1,89 +1,44 @@
 import { Environment, Lightformer } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { DirectionalLight, Object3D, Vector3 } from "three";
+import { Component, Suspense, useEffect, useMemo, type ReactNode } from "react";
+import { DirectionalLight } from "three";
+import { SunShadows } from "./sun-shadows";
+import { useRenderQuality } from "./render-quality";
 import { levelEnvironment, sunDirection, type LevelEnvironment } from "../level-environment";
 import { useLevelEditorStore } from "../use-level-editor-store";
+import { DesertSky } from "../landscape/desert-sky";
 import { AmbientParticles } from "./ambient-particles";
 
-const SUN_DISTANCE = 40;
-const SHADOW_MAP = 2048;
-/** half size (m) of the shadowed square around the view: smaller = sharper */
-const SHADOW_EXTENT = { editor: 40, play: 26 } as const;
-
-/**
- * Sun whose shadow area travels with the camera (and so with the player),
- * a bit ahead of it, instead of covering a fixed square around the origin.
- * The center is snapped to whole shadow-map texels in the light's frame, so
- * shadow edges stay still while moving instead of crawling.
- */
-function FollowSun({
-  direction,
-  extent,
-  color,
-  intensity,
-}: {
+function FollowSun({ direction, mode, color, intensity }: {
   direction: [number, number, number];
-  extent: number;
+  mode: "editor" | "play";
   color: string;
   intensity: number;
 }) {
-  const lightRef = useRef<DirectionalLight>(null);
-  const target = useMemo(() => new Object3D(), []);
-  const [dx, dy, dz] = direction;
-  const basis = useMemo(() => {
-    const dir = new Vector3(dx, dy, dz).normalize();
-    const helper = Math.abs(dir.y) > 0.99 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
-    const right = new Vector3().crossVectors(helper, dir).normalize();
-    const up = new Vector3().crossVectors(dir, right).normalize();
-    return { dir, right, up, center: new Vector3(), forward: new Vector3() };
-  }, [dx, dy, dz]);
-
-  useFrame(({ camera }) => {
-    const light = lightRef.current;
-    if (!light) return;
-    const { dir, right, up, center, forward } = basis;
-    // center: the camera's ground point, pushed ahead along the view
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    if (forward.lengthSq() > 1e-6) forward.normalize();
-    center.copy(camera.position).addScaledVector(forward, extent * 0.45);
-    center.y -= 3; // about where the player / the ground under the view is
-    // snap across the light to whole texels
-    const texel = (extent * 2) / SHADOW_MAP;
-    const r = Math.round(center.dot(right) / texel) * texel;
-    const u = Math.round(center.dot(up) / texel) * texel;
-    const d = center.dot(dir);
-    center.copy(right).multiplyScalar(r).addScaledVector(up, u).addScaledVector(dir, d);
-
-    target.position.copy(center);
-    target.updateMatrixWorld();
-    light.position.copy(center).addScaledVector(dir, SUN_DISTANCE);
-  });
+  const enabled = intensity > .05;
+  const { light, shadows } = useMemo(() => {
+    const light = new DirectionalLight();
+    light.castShadow = enabled;
+    const shadows = enabled ? new SunShadows(light, mode) : null;
+    return { light, shadows };
+  }, [mode, enabled]);
+  const quality = useRenderQuality(s => s.level);
+  useEffect(() => shadows?.setQuality(quality), [shadows, quality]);
+  useFrame(({ camera }, delta) => shadows?.syncCamera(camera, delta));
+  useEffect(() => () => {
+    if (light.parent) return; // Still mounted during effect replay.
+    shadows?.dispose();
+    light.dispose();
+  }, [light, shadows]);
 
   return (
     <>
-      <primitive object={target} />
-      <directionalLight
-        ref={lightRef}
-        target={target}
-        castShadow={intensity > 0.05}
-        color={color}
-        intensity={intensity}
-        shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
-        shadow-camera-left={-extent}
-        shadow-camera-right={extent}
-        shadow-camera-top={extent}
-        shadow-camera-bottom={-extent}
-        shadow-camera-near={0.5}
-        // reaches far below the center: the editor camera can be high above the level
-        shadow-camera-far={SUN_DISTANCE + 100}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-      />
+      <primitive object={light.target} />
+      <primitive object={light} position={direction} color={color} intensity={intensity} />
     </>
   );
 }
+
 /** The editor shows the same look, but with thinner fog so the level stays readable. */
 const EDITOR_FOG_SCALE = 0.3;
 
@@ -170,6 +125,7 @@ export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" })
     <>
       <color attach="background" args={[env.skyColor]} />
       {fogDensity > 0 && <fogExp2 attach="fog" args={[env.skyColor, fogDensity]} />}
+      {env.preset === "desert" && <DesertSky env={env} />}
       <Exposure value={env.exposure} />
       {p.enabled && (
         <AmbientParticles
@@ -187,10 +143,8 @@ export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" })
         intensity={env.ambientIntensity}
       />
       <FollowSun
-        // a new extent needs a fresh shadow camera
-        key={mode}
+        mode={mode}
         direction={[dx, dy, dz]}
-        extent={SHADOW_EXTENT[mode === "play" ? "play" : "editor"]}
         color={env.sunColor}
         intensity={env.sunIntensity}
       />

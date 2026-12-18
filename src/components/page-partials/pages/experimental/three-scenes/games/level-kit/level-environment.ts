@@ -62,7 +62,7 @@ export type LevelEnvironment = {
 
 export const FLASHLIGHT_DEFAULTS = { intensity: 1, range: 40 } as const;
 
-export type EnvironmentPresetId = "day" | "sunset" | "night" | "overcast";
+export type EnvironmentPresetId = "day" | "sunset" | "night" | "overcast" | "desert";
 
 /** The tunable part of an environment (no preset bookkeeping). */
 export type EnvironmentValues = Omit<LevelEnvironment, "preset" | "saved">;
@@ -114,6 +114,15 @@ export const ENVIRONMENT_PRESETS: Record<
       envIntensity: 0.75,
       exposure: 1,
       particles: { ...dust, color: "#ffd9a8", opacity: 0.8 },
+    },
+  },
+  desert: {
+    label: "Пустеля",
+    env: {
+      skyColor: "#f3c39a", fogDensity: .011, sunColor: "#ffce99", sunIntensity: 3.6,
+      sunElevation: 16, sunAzimuth: 238, ambientSky: "#bcb6e1", ambientGround: "#945945",
+      ambientIntensity: .54, envMap: "procedural", envIntensity: .4, exposure: 1,
+      particles: { ...dust, enabled: true, color: "#ffda99", opacity: .45 },
     },
   },
   night: {

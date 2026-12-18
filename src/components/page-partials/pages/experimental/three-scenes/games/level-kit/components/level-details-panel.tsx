@@ -7,7 +7,8 @@ import { selectedGroup } from "../level-groups";
 import type { LevelGroup, LevelObject, LevelPhysics, Vec3 } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { isShape } from "./level-object-view";
-import { TYPE_ICON } from "./level-scene-outliner";
+import { DesertDetails } from "../landscape/desert-details";
+import { TYPE_ICON } from "../level-objects";
 
 const AXIS = [
   { key: "X", color: "bg-red-500" },
@@ -105,7 +106,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
         )}
         {!isMarker && (
           <Vec3Row
-            label="Scale"
+            label={object.type === "desert" ? "Розмір, м" : "Scale"}
             value={object.scale}
             step={0.05}
             onChange={(axis, v) => setAxis("scale", axis, v)}
@@ -122,6 +123,8 @@ function SingleDetails({ object }: { object: LevelObject }) {
           />
         )}
       </Section>
+
+      {object.type === "desert" && <DesertDetails object={object} />}
 
       {object.type !== "playerStart" && (
         <Section title={object.type === "pointLight" ? "Light" : "Rendering"}>
@@ -219,7 +222,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
         </Section>
       )}
 
-      {!isMarker && object.type !== "deformable" && (
+      {!isMarker && object.type !== "deformable" && object.type !== "desert" && (
         <Section title="Physics">
           <PhysicsPicker
             value={object.physics}

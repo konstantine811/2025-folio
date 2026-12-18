@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { interactionGroups, useRapier } from "@react-three/rapier";
 import { useMemo, useRef } from "react";
 import { Group } from "three";
-import { FootIKSolver, type GroundQuery } from "./foot-ik-core";
+import { FootIKSolver, type FootRest, type GroundQuery } from "./foot-ik-core";
 
 /**
  * Foot IK (Unreal "Foot Placement" style) for Mixamo-like rigs.
@@ -11,16 +11,24 @@ import { FootIKSolver, type GroundQuery } from "./foot-ik-core";
  */
 export function FootIK({
   enabled = true,
+  rest,
+  isStanding,
   rayGroups = [1],
+  onPose,
 }: {
   /** Turn off in the air (blends back to the pure animation). */
   enabled?: boolean;
+  rest?: FootRest;
+  /** Evaluated after animation, including turns that step in place. */
+  isStanding?: () => boolean;
   /** Collision groups the foot rays may hit (world). */
   rayGroups?: readonly number[];
+  /** Optional surface effects sample planted feet after both legs are solved. */
+  onPose?: (solver: FootIKSolver, grounded: boolean, query: GroundQuery, delta: number) => void;
 }) {
   const { world, rapier } = useRapier();
   const anchorRef = useRef<Group>(null);
-  const solver = useMemo(() => new FootIKSolver(), []);
+  const solver = useMemo(() => new FootIKSolver(rest), [rest]);
   const filter = useMemo(() => interactionGroups(0, [...rayGroups]), [rayGroups]);
 
   const query = useMemo<GroundQuery>(
@@ -41,7 +49,9 @@ export function FootIK({
 
   useFrame((_, delta) => {
     const root = anchorRef.current?.parent;
-    if (root) solver.update(root, delta, enabled, query);
+    if (!root) return;
+    solver.update(root, delta, enabled, query, isStanding?.());
+    onPose?.(solver, enabled, query, delta);
   });
 
   return <group ref={anchorRef} />;

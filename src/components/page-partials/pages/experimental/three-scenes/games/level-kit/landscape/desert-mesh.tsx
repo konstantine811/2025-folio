@@ -1,0 +1,159 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { HeightfieldCollider, RigidBody } from "@react-three/rapier";
+import { BackSide, Vector3, type Group } from "three";
+import { TERRAIN_SHADOW_MASK } from "./shadow-layers";
+import { createSandCompute } from "./desert-compute";
+import { MeshStandardNodeMaterial, type WebGPURenderer } from "three/webgpu";
+import { materialColor, positionLocal } from "three/tsl";
+import { renderGeometry, terrainRaycast, tileDetail, type Detail } from "./desert-lod";
+import { DesertTracks, type DesertTrail } from "./desert-tracks";
+import type { LevelObject } from "../level.types";
+import { requestField } from "./desert-loader";
+import { desertLayout, sandColor, type DesertField } from "./desert";
+
+// Keep standard lighting, fog, shadows and the pilot's real spot light.
+// Let the terrain normals and height tint define the dunes without repeating stripes.
+function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail; trail?: DesertTrail; object: LevelObject; field: DesertField; selected?: boolean }) {
+  const geometry = useMemo(() => renderGeometry(field,detail),[field,detail]);
+  const raycast = useMemo(() => terrainRaycast(field),[field]);
+  useEffect(() => () => {
+    if (geometry!==field.geometry) geometry.dispose();
+  },[geometry,field]);
+  const renderer = useThree(state=>state.gl) as unknown as WebGPURenderer;
+  const sand = useMemo(() => {
+    const material = new MeshStandardNodeMaterial({ color: object.color ?? sandColor, roughness: .96 });
+    // Only the lee side casts terrain shadows. Sampling the sun-facing
+    // slope against its own depth produces stripes at grazing angles.
+    material.shadowSide = BackSide;
+    material.vertexColors = true;
+    material.colorNode = materialColor.rgb.mul(positionLocal.y.mul(.17).add(.89));
+    if (selected) material.emissive.setRGB(.035, .018, 0);
+    return material;
+  }, [object.color, selected]);
+  const gpu = useMemo(()=>trail && (renderer.backend as {isWebGPUBackend?: boolean}).isWebGPUBackend
+    ? createSandCompute(renderer,sand,object.scale,field.settings) : undefined,[renderer,sand,object,field,trail]);
+  const tracks = useMemo(() => trail ? new DesertTracks(field,object,gpu) : undefined,[field,object,trail,gpu]);
+  const shadowGeometry = useMemo(()=>tracks?.createShadowGeometry(),[tracks]);
+  useEffect(() => () => shadowGeometry?.dispose(), [shadowGeometry]);
+  useEffect(() => () => gpu?.material.dispose(), [gpu]);
+  useEffect(() => () => sand.dispose(), [sand]);
+  useLayoutEffect(() => {
+    if (!tracks || !trail) return;
+    tracks.material = sand;
+    const unregister = trail.register(tracks);
+    return () => { unregister(); tracks.clear(); };
+  }, [tracks, trail, sand]);
+  return (
+    <mesh geometry={geometry} raycast={raycast} material={sand} userData={{ snowSurface: true }} receiveShadow castShadow={!tracks}>
+      {shadowGeometry && <mesh geometry={shadowGeometry} material={sand}
+        layers-mask={TERRAIN_SHADOW_MASK} castShadow userData={{ snowSurface: true }} />}
+      {tracks && <primitive object={tracks.group} />}
+    </mesh>
+  );
+}
+
+type WindowProps = {
+  object: LevelObject;
+  selected?: boolean;
+  play?: { initial: Map<string, DesertField>; anchor: RefObject<Group | null>; spawn: Vector3; groups: number; trail?: DesertTrail };
+};
+
+// LOD changes never remount the physical tile or regenerate its heightfield.
+const GroundCollider = memo(function GroundCollider({field,tile,groups}: {
+  field: DesertField; tile: LevelObject; groups: number;
+}) {
+  const [x,y,z]=tile.scale;
+  return <HeightfieldCollider args={[field.rows,field.cols,field.heights,{x,y,z}]} collisionGroups={groups} />;
+});
+
+const Tile = memo(function Tile({ object, selected, play, layout, x, z, detail }: WindowProps & {
+  layout: ReturnType<typeof desertLayout>; x: number; z: number; detail: Detail;
+}) {
+  const tile = useMemo(() => layout.tile(x,z),[layout,x,z]);
+  const {width, depth, settings} = layout;
+  // Scrubbing footprint controls in Details must not rebuild 25 terrain grids.
+  const {seed, spacing, wind, crest, warp, roughness, resolution, infinite} = settings;
+  const playSettings = play ? settings : undefined;
+  const initial=play?.initial;
+  const terrain=useMemo(()=>playSettings ?? {
+    seed, spacing, wind, crest, warp, roughness, resolution, infinite,
+  },[playSettings,seed,spacing,wind,crest,warp,roughness,resolution,infinite]);
+  const request=useMemo(()=>[width,depth,terrain,x,z] as const,[width,depth,terrain,x,z]);
+  const [loaded,setLoaded]=useState(()=>{
+    const field=initial?.get(x+","+z);
+    return field ? {request,field} : undefined;
+  });
+  useEffect(()=>{
+    // The startup batch hands ownership to individual tiles on mount.
+    initial?.delete(x+","+z);
+    if (loaded?.request===request) return;
+    return requestField([...request],detail,field=>setLoaded({request,field}));
+  },[initial,x,z,request,detail,loaded]);
+  const field=loaded?.field;
+  useEffect(() => () => field?.geometry.dispose(), [field]);
+  if (!field) return null;
+  const mesh = <DesertMesh object={tile} field={field} detail={detail} selected={selected}
+    trail={detail===1 ? play?.trail : undefined} />;
+  if (!play) {
+    // The editor already applies the authored transform on the parent.
+    const sx = width/object.scale[0], sz = depth/object.scale[2];
+    return <group position={[x*sx,0,z*sz]} scale={[sx,1,sz]}>{mesh}</group>;
+  }
+  return (
+    <RigidBody type="fixed" colliders={false} position={tile.position} rotation={tile.rotation}>
+      <group scale={tile.scale}>{mesh}</group>
+      <GroundCollider field={field} tile={tile} groups={play.groups} />
+    </RigidBody>
+  );
+});
+
+export function DesertWindow(props: WindowProps) {
+  const {object,play} = props;
+  const layout = useMemo(() => desertLayout(object),[object]);
+  const point = useMemo(() => new Vector3(),[]);
+  const camera = useThree(state=>state.camera);
+  const {radius} = layout;
+  const [view,setView] = useState(() => {
+    const target=play?.spawn ?? camera.position;
+    const [cx,cz]=layout.locate(target);
+    const local=layout.localPoint(target);
+    const details: Detail[]=[];
+    for(let z=-radius;z<=radius;z++) for(let x=-radius;x<=radius;x++) {
+      details.push(tileDetail(layout,local,cx+x,cz+z));
+    }
+    return {cx,cz,details};
+  });
+  useFrame(({camera},delta) => {
+    const actor = play?.anchor.current?.getWorldPosition(point);
+    play?.trail?.advance(delta,actor);
+    if (!radius || (play && !actor)) return;
+    const target=actor ?? camera.getWorldPosition(point);
+    const [cx,cz]=layout.locate(target);
+    const local=layout.localPoint(target);
+    const side=radius*2+1;
+    const moved=cx!==view.cx || cz!==view.cz;
+    let changed: Detail[] | undefined;
+    for(let z=-radius;z<=radius;z++) for(let x=-radius;x<=radius;x++) {
+      const i=(z+radius)*side+x+radius;
+      const dx=cx+x-view.cx, dz=cz+z-view.cz;
+      const previous=Math.abs(dx)<=radius && Math.abs(dz)<=radius
+        ? view.details[(dz+radius)*side+dx+radius] : undefined;
+      const detail=tileDetail(layout,local,cx+x,cz+z,previous);
+      if (view.details[i]!==detail) {
+        changed ??= view.details.slice();
+        changed[i]=detail;
+      }
+    }
+    if (moved || changed) setView({cx,cz,details:changed ?? view.details});
+  });
+  const {cx,cz}=view;
+  const tiles = [];
+  for (let z=-radius;z<=radius;z++) for (let x=-radius;x<=radius;x++) {
+    const tx = radius ? x+cx : 0, tz = radius ? z+cz : 0;
+    tiles.push(<Tile key={tx+","+tz} {...props} layout={layout} x={tx} z={tz} detail={radius ? view.details[tiles.length] ?? 1 : 1} />);
+  }
+  return <>{tiles}</>;
+}
+
+export const EditorDesert = DesertWindow;

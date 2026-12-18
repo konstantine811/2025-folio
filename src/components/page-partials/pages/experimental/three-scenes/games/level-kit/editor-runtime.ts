@@ -2,6 +2,7 @@ import {
   Box3,
   Camera,
   Group,
+  Matrix3,
   Mesh,
   Object3D,
   Plane,
@@ -160,7 +161,7 @@ export function surfaceAt(
   const hit = firstMeshHit(exclude);
   if (hit) {
     const normal = hit.face
-      ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+      ? hit.face.normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(hit.object.matrixWorld))
       : new Vector3(0, 1, 0);
     return { point: hit.point.clone(), normal };
   }
@@ -182,6 +183,7 @@ function placementFor(partial: Pick<LevelObject, "type" | "scale">, clientX: num
   const position = new Vector3(0, 0, 0);
   if (surface) {
     const { point, normal } = surface;
+    if (partial.type === "desert") return position.set(snapValue(point.x), point.y, snapValue(point.z));
     const [sx, , sz] = partial.scale;
     const extent =
       Math.abs(normal.x) * (sx / 2) +
@@ -287,6 +289,10 @@ export function dropSelectionToFloor() {
   const { selectedIds, level, applyTransforms } = useLevelEditorStore.getState();
   if (!selectedIds.length) return;
   const transforms: Record<string, ObjectTransform> = {};
+  // A regenerated landscape may have risen through a prop or the spawn marker.
+  const terrains = level.objects.filter(o => o.type === "desert" && !o.hidden && !selectedIds.includes(o.id))
+    .map(o => editorRuntime.nodes.get(o.id)).filter((node): node is Group => !!node);
+  const ceiling = Math.max(...terrains.map(node => new Box3().setFromObject(node).max.y));
   selectedIds.forEach((id) => {
     const node = editorRuntime.nodes.get(id);
     const object = level.objects.find((o) => o.id === id);
@@ -294,12 +300,17 @@ export function dropSelectionToFloor() {
     node.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(node);
     if (box.isEmpty()) return;
-    const center = box.getCenter(new Vector3());
+    const center = object.type === "playerStart" ? new Vector3(...object.position) : box.getCenter(new Vector3());
     raycaster.set(new Vector3(center.x, box.min.y + 0.02, center.z), new Vector3(0, -1, 0));
     const hit = firstMeshHit(selectedIds);
     let dy = 0;
     if (hit) dy = hit.point.y - box.min.y;
     else if (box.min.y > 0) dy = -box.min.y;
+    if (ceiling > box.min.y && object.type !== "desert") {
+      raycaster.set(new Vector3(center.x, ceiling+1, center.z), new Vector3(0,-1,0));
+      const sand = raycaster.intersectObjects(terrains,true)[0];
+      if (sand && sand.point.y > box.min.y) dy = sand.point.y - box.min.y;
+    }
     if (Math.abs(dy) < 1e-4) return;
     transforms[id] = {
       position: [object.position[0], object.position[1] + dy, object.position[2]],

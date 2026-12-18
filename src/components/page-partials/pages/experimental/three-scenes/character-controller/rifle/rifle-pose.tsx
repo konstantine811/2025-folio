@@ -1,0 +1,346 @@
+import { useGLTF } from "@react-three/drei";
+import { createPortal, useFrame, useLoader, useThree, type RenderCallback } from "@react-three/fiber";
+import { CuboidCollider, interactionGroups, RigidBody, useRapier } from "@react-three/rapier";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  AdditiveBlending,
+  DoubleSide,
+  Group,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  PointLight,
+  Quaternion,
+  Vector3,
+} from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import type { PoseLayer } from "../character-animation/pose-corrections";
+import { LOOSE_ITEM_GROUPS } from "../carry/carry-store";
+import { AIM_WALK, BASE, buildRig, NAMES, URLS, restoreRifle, sampleRifle, type Rig } from "./rifle-animation";
+import { solveRifleGrip } from "./rifle-ik";
+import { RELOAD, RIFLE, RIFLE_MODEL, RIFLE_POINTS, type RifleClipName } from "./rifle-config";
+import { createRifleModel } from "./rifle-model";
+import { poseMagazine, releaseMagazine, type MagazineDrop } from "./rifle-reload";
+import { rifleRuntime, stepRifle, useRifle } from "./rifle-store";
+
+/**
+ * Rifle locomotion, fire and reload, played over the character's own
+ * locomotion. Both arms follow the same weapon frame.
+ *
+ * Mount after the character model. Run FootIK between the two passes so
+ * pelvis correction on slopes cannot move the barrel off the crosshair.
+ */
+
+const AIM_FILTER = interactionGroups(0, [1]);
+const vA = new Vector3();
+const vB = new Vector3();
+const qInv = new Quaternion();
+const AIM_WALK_INDEX = AIM_WALK.map((name) => NAMES.indexOf(name));
+/** the Pro Rifle Pack walks: 1.9 m per cycle on a Mixamo body with hips 0.906 m up */
+const WALK_STRIDE = 1.9;
+const WALK_HIP_HEIGHT = 0.906;
+
+function MuzzleFlash({ flash }: { flash: RefObject<Group | null> }) {
+  const material = useMemo(
+    () =>
+      new MeshBasicMaterial({
+        color: "#ffc070",
+        transparent: true,
+        opacity: 0.9,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false,
+      }),
+    [],
+  );
+  const geometry = useMemo(() => new PlaneGeometry(1, 1), []);
+  useEffect(() => () => { material.dispose(); geometry.dispose(); }, [material, geometry]);
+  // three crossed quads: a star from the front, a cone from the side
+  return (
+    <group ref={flash} position={RIFLE_POINTS.muzzle} visible={false}>
+      <mesh geometry={geometry} material={material} position={[0, 0, 0.09]} rotation={[0, Math.PI / 2, 0]} scale={[0.18, 0.07, 1]} />
+      <mesh geometry={geometry} material={material} position={[0, 0, 0.09]} rotation={[Math.PI / 2, Math.PI / 2, 0]} scale={[0.18, 0.07, 1]} />
+      <mesh geometry={geometry} material={material} scale={[0.1, 0.1, 1]} />
+    </group>
+  );
+}
+
+// Siblings at the same frame priority run in mount order, after the mixer.
+function PoseStep({ update }: { update: RenderCallback }) {
+  useFrame(update);
+  return null;
+}
+
+type Props = {
+  children?: ReactNode;
+  onPrepared?: () => void;
+  corrections?: PoseLayer;
+  isMoving: boolean;
+  isSprinting: boolean;
+  isGrounded: boolean;
+  /** extra locomotion clip speed (stairs) */
+  animTimeScale?: number;
+};
+
+export function RiflePose({ children, onPrepared, corrections, isMoving, isSprinting, isGrounded, animTimeScale = 1 }: Props) {
+  const sources = useLoader(FBXLoader, URLS) as Group[];
+  const { scene } = useGLTF(RIFLE_MODEL);
+  const worldScene = useThree(s => s.scene);
+  const get = useThree(s => s.get);
+  const { world, rapier } = useRapier();
+  const ray = useMemo(() => new rapier.Ray(new Vector3(), new Vector3()), [rapier]);
+  const aimPoint = useMemo(() => new Vector3(), []);
+  const anchor = useRef<Group>(null);
+  const rig = useRef<Rig | null>(null);
+  const flash = useRef<Group>(null);
+  const light = useRef<PointLight>(null);
+  const previousPhase = useRef(-1);
+  const serial = useRef(0);
+  const [drops, setDrops] = useState<(MagazineDrop & { id: number })[]>([]);
+
+  // the rifle under its own holder: the holder takes the calibrated hand offset
+  const { holder, kit } = useMemo(() => {
+    const group = new Group();
+    group.name = "rifle-holder";
+    group.matrixAutoUpdate = false;
+    group.visible = false;
+    const { model, kit } = createRifleModel(scene);
+    model.traverse((o) => {
+      if (o instanceof Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    group.add(model);
+    return { holder: group, kit };
+  }, [scene]);
+
+  useEffect(() => {
+    if (!onPrepared) return;
+    if (holder.visible) {
+      onPrepared();
+      return;
+    }
+    // Once the follow camera and all lights are in place, compile against the
+    // actual environment and fog. The initialized renderer collects visible
+    // objects synchronously, then awaits the GPU. Hide the AK before drawing.
+    const { gl, camera, scene: world } = get();
+    let cancelled = false;
+    // During compilation Three can still have the last shadow camera's frustum.
+    const meshes = holder.getObjectsByProperty("isMesh", true).filter(o => o.frustumCulled);
+    holder.visible = true;
+    for (const mesh of meshes) mesh.frustumCulled = false;
+    const compiled = gl.compileAsync(world, camera);
+    for (const mesh of meshes) mesh.frustumCulled = true;
+    holder.visible = false;
+    compiled
+      .catch(error => console.warn("Rifle warm-up failed", error))
+      .then(() => { if (!cancelled) onPrepared(); });
+    return () => { cancelled = true; };
+  }, [get, holder, onPrepared]);
+
+  const blend = useRef({
+    armed: 0,
+    aim: 0,
+    weights: NAMES.map(() => 0),
+    times: NAMES.map(() => 0),
+    fire: 0,
+    reload: 0,
+    reloadTime: 0,
+    shots: 0,
+    clip: "idle" as RifleClipName,
+    phase: 0,
+    /** shared cycle of the eight aimed walks, so the feet agree while they blend */
+    walkPhase: 0,
+    lastPos: new Vector3(NaN, NaN, NaN),
+    /** smoothed velocity in the character's own frame (+Z forward, +X left) */
+    move: new Vector3(),
+  });
+
+  useEffect(() => () => { holder.removeFromParent(); }, [holder]);
+
+  const animate: RenderCallback = (_, delta) => {
+    stepRifle(delta);
+    const root = anchor.current?.parent;
+    if (!root) return;
+    if (rig.current?.root !== root) rig.current = buildRig(root, sources);
+    const r = rig.current;
+    if (!r) return;
+    // (re)attach: a remount's cleanup takes the holder off the hand
+    if (holder.parent !== r.grip.right.hand) {
+      holder.matrix.copy(r.grip.holder);
+      r.grip.right.hand.add(holder);
+    }
+
+    restoreRifle(r);
+    const p = r.pelvis;
+
+    const { armed, aiming, firing } = useRifle.getState();
+    const b = blend.current;
+    const ease = (rate: number) => 1 - Math.exp(-rate * delta);
+    b.armed += ((armed ? 1 : 0) - b.armed) * ease(armed ? 14 : 10);
+    if (firing || b.armed > 0.999) b.armed = 1;
+    holder.visible = armed;
+    if (b.armed < 0.002) {
+      b.armed = b.aim = 0;
+      for (const c of r.channels) c.written.set(NaN, NaN, NaN, NaN);
+      p?.written.set(NaN, NaN, NaN);
+      return;
+    }
+
+    // How the body actually moves relative to where it faces. While aiming
+    // or firing the body faces the sights, so a sideways step is a strafe.
+    root.getWorldPosition(vA);
+    if (delta > 0 && Number.isFinite(b.lastPos.x)) {
+      vB.subVectors(vA, b.lastPos).divideScalar(delta).applyQuaternion(qInv.copy(root.getWorldQuaternion(qInv)).invert());
+      vB.y = 0;
+      b.move.lerp(vB, ease(10));
+    }
+    b.lastPos.copy(vA);
+
+    // which full-body clips
+    const run = rifleRuntime.reload >= 0 ? false : isSprinting;
+    const facing = aiming || firing;
+    const targets = NAMES.map(() => 0);
+    let base: RifleClipName;
+    if (!isGrounded) base = "air";
+    else if (facing && isMoving && b.move.lengthSq() > 0.04) {
+      // between the two nearest of the eight directions
+      const sector = ((Math.atan2(b.move.x, b.move.z) / (Math.PI / 4)) % 8 + 8) % 8;
+      const lo = Math.floor(sector) % 8, hi = (lo + 1) % 8, t = sector - Math.floor(sector);
+      targets[AIM_WALK_INDEX[lo]] = 1 - t;
+      targets[AIM_WALK_INDEX[hi]] += t;
+      base = AIM_WALK[t < 0.5 ? lo : hi];
+    } else if (facing) base = isMoving ? "aimWalk" : "aimIdle";
+    else base = isMoving ? (run ? "sprint" : "run") : "idle";
+    if (!targets.some(Boolean)) targets[NAMES.indexOf(base)] = 1;
+
+    // The feet keep time with the ground: one cycle per stride travelled,
+    // the stride scaled to this body's hip height.
+    const walkLength = r.clips[AIM_WALK_INDEX[0]].duration;
+    let walkRate = 1;
+    if (isMoving && p) {
+      const hip = p.bone.getWorldPosition(vB).y - vA.y;
+      const stride = (WALK_STRIDE * Math.max(0.2, hip)) / WALK_HIP_HEIGHT;
+      walkRate = MathUtils.clamp((b.move.length() * walkLength) / stride, 0.3, 1.8);
+    }
+    b.walkPhase = (b.walkPhase + (delta * walkRate) / walkLength) % 1;
+    for (const name of BASE) {
+      const i = NAMES.indexOf(name);
+      const target = targets[i];
+      const directional = AIM_WALK_INDEX.includes(i);
+      if (target && b.weights[i] < 0.01 && !directional) b.times[i] = 0;
+      b.weights[i] += (target - b.weights[i]) * ease(12);
+      if (b.weights[i] < 0.002) b.weights[i] = 0;
+      const speed = isMoving && name !== "air" ? animTimeScale : 1;
+      if (directional) b.times[i] = b.walkPhase * r.clips[i].duration;
+      else if (b.weights[i] > 0) b.times[i] = (b.times[i] + delta * speed) % r.clips[i].duration;
+    }
+
+    // upper-body layers: one fire clip per round, the reload over its own time
+    const fireIndex = NAMES.indexOf("fire");
+    const reloadIndex = NAMES.indexOf("reload");
+    const period = 1 / RIFLE.fireRate;
+    b.fire += ((firing ? 1 : 0) - b.fire) * ease(firing ? 30 : 8);
+    const fireTime = (Math.min(rifleRuntime.sinceShot, period) / period) * r.clips[fireIndex].duration * 0.999;
+    const reloading = rifleRuntime.reload >= 0;
+    if (reloading) b.reloadTime = rifleRuntime.reload * r.clips[reloadIndex].duration;
+    b.reload += ((reloading ? 1 : 0) - b.reload) * ease(reloading ? 10 : 6);
+    if (firing || b.reload < 0.001) b.reload = 0;
+    else if (b.reload > 0.999) b.reload = 1;
+
+    b.clip = reloading ? "reload" : firing ? "fire" : base;
+    const index = NAMES.indexOf(b.clip);
+    b.phase = (reloading ? b.reloadTime : firing ? fireTime : b.times[index]) / r.clips[index].duration;
+    sampleRifle(r, b, fireTime);
+    for (const c of r.channels) if (!c.upper) c.written.copy(c.bone.quaternion);
+    p?.written.copy(p.bone.position);
+
+    // Raise smoothly, but line up the first shot even if fired from low ready.
+    b.aim = firing ? 1 : MathUtils.clamp(b.aim + (aiming ? delta : -delta) / 0.18, 0, 1);
+
+    // muzzle flash: one frame-ish burst per round
+    const shown = armed && rifleRuntime.sinceShot < 0.05;
+    if (flash.current) {
+      if (shown && b.shots !== rifleRuntime.shots) {
+        b.shots = rifleRuntime.shots;
+        flash.current.rotation.z = Math.random() * Math.PI;
+        flash.current.scale.setScalar(0.8 + Math.random() * 0.5);
+      }
+      flash.current.visible = shown;
+    }
+  };
+
+  const fitHands: RenderCallback = ({ camera }) => {
+    const r = rig.current;
+    const b = blend.current;
+    if (light.current) light.current.intensity = 0;
+    if (!r || !b.armed) return;
+    const aim = MathUtils.smoothstep(b.aim, 0, 1) * (1 - b.reload);
+    if (aim > 0) {
+      const origin = camera.getWorldPosition(vA);
+      const dir = camera.getWorldDirection(vB);
+      // Start in front of the player. The camera can be metres behind the
+      // shoulder, so a wall behind the character must not steer the muzzle.
+      const depth = r.grip.right.arm.getWorldPosition(aimPoint).sub(origin).dot(dir);
+      origin.addScaledVector(dir, Math.max(0, depth));
+      ray.origin = origin;
+      ray.dir = dir;
+      const hit = world.castRay(ray, RIFLE.aimRange, true, undefined, AIM_FILTER);
+      const distance = Math.max(r.grip.scale * 0.95, hit?.timeOfImpact ?? RIFLE.aimRange);
+      aimPoint.copy(origin).addScaledVector(dir, distance);
+    }
+    const phase = holder.visible ? rifleRuntime.reload : -1;
+    solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed, b.reload, phase >= 0 ? phase : 1);
+
+    for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);
+    if (holder.visible) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
+    if (kit && holder.visible) {
+      if (previousPhase.current < RELOAD.drop && phase >= RELOAD.drop) {
+        poseMagazine(kit, r.grip, r.root, RELOAD.drop);
+        const next = { ...releaseMagazine(kit.magazine, r.root), id: ++serial.current };
+        // Bound the number of sleeping bodies, including after repeated reloads.
+        setDrops(old => [...old.slice(-3), next]);
+      }
+      poseMagazine(kit, r.grip, r.root, phase);
+    }
+    previousPhase.current = phase;
+    if (holder.visible && flash.current?.visible && light.current && anchor.current) {
+      const muzzle = flash.current.getWorldPosition(light.current.position);
+      anchor.current.worldToLocal(muzzle);
+      light.current.intensity = 40;
+    }
+  };
+
+  return (
+    <>
+      <PoseStep update={animate} />
+      {children}
+      <PoseStep update={fitHands} />
+      {kit && drops.length > 0 && createPortal(drops.map(drop => (
+        <RigidBody key={drop.id} colliders={false} ccd additionalSolverIterations={3}
+          position={drop.position} quaternion={drop.rotation} linearVelocity={drop.velocity.toArray()}
+          angularVelocity={drop.spin.toArray()} linearDamping={0.12} angularDamping={1.2}>
+          {/* A tilted box along the curve gives a stable resting face. The
+              narrow ribs on the render mesh would make a hull rock and drift. */}
+          <CuboidCollider args={[0.015 * drop.scale, 0.1 * drop.scale, 0.04 * drop.scale]}
+            rotation={[-0.36, 0, 0]} collisionGroups={LOOSE_ITEM_GROUPS} mass={0.24}
+            contactSkin={0.001} friction={0.8} restitution={0.23} />
+          <mesh name="AK-dropped" scale={drop.scale} geometry={kit.magazine.geometry}
+            material={kit.magazine.material} castShadow receiveShadow dispose={null} />
+        </RigidBody>
+      )), worldScene)}
+      <group ref={anchor}>
+        {createPortal(<MuzzleFlash flash={flash} />, holder)}
+        {/* Keep the light outside the hidden holder. Changing the light set
+            recompiles every lit WebGPU material when drawing the rifle. */}
+        <pointLight ref={light} color="#ffa040" intensity={0} distance={7} decay={2} />
+      </group>
+    </>
+  );
+}
+
+RiflePose.preload = () => useLoader.preload(FBXLoader, URLS);
+useGLTF.preload(RIFLE_MODEL);

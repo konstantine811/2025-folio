@@ -1,8 +1,8 @@
-import { CapsuleCollider, RigidBody } from "@react-three/rapier";
+import { CapsuleCollider, RigidBody, useRapier } from "@react-three/rapier";
 import { ReactNode, useMemo, useRef } from "react";
 import { Group } from "three";
 
-import { useCharacterControllerPhysics, type FollowCameraConstraint, type GuidedMovement } from "../useCharacterControllerPhysics";
+import { useCharacterControllerPhysics, type FollowCameraConstraint, type FollowCameraStart, type GuidedMovement } from "../useCharacterControllerPhysics";
 import { capsuleVolume } from "../physics/float-support";
 import { Component, Entity, EntityType } from "../ecs";
 import { WeaponSensor } from "../character-attachment/weapon-sensor";
@@ -37,6 +37,7 @@ type CharacterControllerProps = {
   /** When false, external code drives the main camera during play. */
   manageCamera?: boolean;
   cameraMode?: "third-person" | "first-person";
+  cameraStart?: FollowCameraStart;
   constrainCamera?: FollowCameraConstraint;
   guidedMovement?: GuidedMovement;
 
@@ -52,8 +53,8 @@ type CharacterControllerProps = {
   jumpHeight?: number;
   /** Third-person camera shift to the right (m), e.g. over the shoulder while aiming. */
   cameraShoulderOffset?: number;
-  /** Aiming: turn to face the camera while standing. */
-  turnToCamera?: boolean;
+  /** True turns in place beyond a threshold. "always" also faces the view while strafing. */
+  turnToCamera?: boolean | "always";
   /** Animated turn in place (see TurnInPlaceDriver). */
   turnDriver?: TurnInPlaceDriver;
   /** Seconds of anticipation animation before the takeoff impulse. */
@@ -86,6 +87,7 @@ export function CharacterController({
   startModelRotationY = 0,
   manageCamera = true,
   cameraMode = "third-person",
+  cameraStart,
   constrainCamera,
   guidedMovement,
   minimumGroundY,
@@ -131,6 +133,7 @@ export function CharacterController({
     startModelRotationY,
     manageCamera,
     cameraMode,
+    cameraStart,
     constrainCamera,
     guidedMovement,
     moveSpeed,
@@ -150,6 +153,7 @@ export function CharacterController({
     floatHeight,
   });
   // Floating: same top, bottom raised by floatHeight (radius kept)
+  const { rapier } = useRapier();
   const colliderHalfHeight = Math.max(0.05, capsuleHalfHeight - floatHeight / 2);
   const colliderOffsetY = floatHeight / 2;
   // Rapier derives mass from collider volume: keep it equal to the classic
@@ -180,6 +184,11 @@ export function CharacterController({
               args={[colliderHalfHeight, capsuleRadius]}
               position={[0, colliderOffsetY, 0]}
               density={colliderDensity}
+              // A frictionless floating capsule must slide off a lip even
+              // when the block has friction (Rapier averages by default).
+              {...(floatHeight > 0 && friction === 0 && {
+                friction: 0, frictionCombineRule: rapier.CoefficientCombineRule.Min,
+              })}
               collisionGroups={capsuleCollisionGroups}
             />
 

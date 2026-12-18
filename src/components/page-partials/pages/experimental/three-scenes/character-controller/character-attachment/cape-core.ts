@@ -77,6 +77,13 @@ const WEIGHT = 1.8;
 const BODY_DAMPING = 0.975;
 const STEP = 1 / 120;
 const ITERATIONS = 8;
+/** At low frame rates take fewer, longer steps. A fixed step would need more
+ *  steps per frame exactly when frames are already slow. */
+const MAX_STEPS = 3;
+const MAX_H = 1 / 30;
+/** Constraint passes per step once the frame needs MAX_STEPS. Slightly
+ *  stretchier cloth instead of a slower frame. */
+const SLOW_ITERATIONS = 5;
 
 export class CapeSim {
   readonly cols: number;
@@ -93,6 +100,8 @@ export class CapeSim {
   private radii: number[] | null = null;
   private opts: Required<CapeOptions>;
   private accumulator = 0;
+  /** length of the previous step, for time-corrected Verlet velocity */
+  private lastH = STEP;
   private time = 0;
   private ready = false;
   private lastCenter = new Vector3();
@@ -278,6 +287,7 @@ export class CapeSim {
   /** Lay the cloth straight down from the pins and compute rest lengths. */
   private reset() {
     const { cols, rows, pos, prev } = this;
+    this.lastH = STEP;
     const { up, right, back } = this.t;
     const torso = this.w.Hips.distanceTo(this.w.Neck);
     const length = torso * this.opts.length;
@@ -345,15 +355,20 @@ export class CapeSim {
     }
   }
 
-  private step(alpha: number) {
+  private step(alpha: number, h: number, iterations: number) {
     const { cols, pos, prev } = this;
     const n = pos.length / 3;
-    const g = GRAVITY * WEIGHT * STEP * STEP;
-    const damping = this.opts.damping;
+    const g = GRAVITY * WEIGHT * h * h;
+    // Damping factors are tuned per 1/120 s step.
+    const scale = h / STEP;
+    const damping = this.opts.damping ** scale;
+    const settle = BODY_DAMPING ** scale;
+    const ratio = h / this.lastH;
+    this.lastH = h;
     // gentle gusts, mostly from behind the character
     const gust = (Math.sin(this.time * 1.7) * 0.5 + Math.sin(this.time * 3.1 + 1.3) * 0.3 + 0.6) * this.opts.wind;
-    const wx = this.t.back.x * gust * STEP * STEP;
-    const wz = this.t.back.z * gust * STEP * STEP;
+    const wx = this.t.back.x * gust * h * h;
+    const wz = this.t.back.z * gust * h * h;
 
     const body = [this.bodyStep.x, this.bodyStep.y, this.bodyStep.z];
     for (let k = cols; k < n; k++) {
@@ -364,7 +379,7 @@ export class CapeSim {
         // swinging relative to the body dies out fast (heavy cloth settles);
         // moving along with the body only meets the light air drag
         const b = body[a];
-        const v = (b + (x - prev[i + a] - b) * BODY_DAMPING) * damping;
+        const v = (b + ((x - prev[i + a]) * ratio - b) * settle) * damping;
         prev[i + a] = x;
         pos[i + a] = x + v + (a === 1 ? g : a === 0 ? wx * flutter : wz * flutter);
       }
@@ -378,7 +393,7 @@ export class CapeSim {
       }
 
     const k = this.constraints;
-    for (let it = 0; it < ITERATIONS; it++) {
+    for (let it = 0; it < iterations; it++) {
       for (let j = 0; j < this.rest.length; j++) {
         const ia = k[j * 2], ib = k[j * 2 + 1];
         const a = ia * 3, b = ib * 3;
@@ -397,7 +412,7 @@ export class CapeSim {
         pos[b + 1] -= dy * diff * wb;
         pos[b + 2] -= dz * diff * wb;
       }
-      if (it % 2 === 1 || it === ITERATIONS - 1) for (let p = cols; p < n; p++) this.collide(p * 3);
+      if (it % 2 === 1 || it === iterations - 1) for (let p = cols; p < n; p++) this.collide(p * 3);
     }
   }
 
@@ -408,15 +423,19 @@ export class CapeSim {
     // first frame or teleport (respawn, Play start): lay it out fresh
     if (!this.ready || this.t.center.distanceTo(this.lastCenter) > 2) this.reset();
 
-    this.accumulator = Math.min(this.accumulator + Math.min(delta, 0.1), STEP * 8);
-    const steps = Math.floor(this.accumulator / STEP);
+    this.accumulator = Math.min(this.accumulator + Math.min(delta, 0.1), MAX_STEPS * MAX_H);
+    let steps = Math.floor(this.accumulator / STEP), h = STEP;
+    if (steps > MAX_STEPS) {
+      steps = MAX_STEPS;
+      h = Math.min(MAX_H, this.accumulator / MAX_STEPS);
+    }
     this.bodyStep.subVectors(this.t.center, this.lastCenter).divideScalar(Math.max(1, steps));
     this.lastCenter.copy(this.t.center);
     for (let s = 0; s < steps; s++) {
-      this.time += STEP;
-      this.step((s + 1) / steps);
+      this.time += h;
+      this.step((s + 1) / steps, h, steps < MAX_STEPS ? ITERATIONS : SLOW_ITERATIONS);
     }
-    this.accumulator -= steps * STEP;
+    this.accumulator = Math.max(0, this.accumulator - steps * h);
 
     const attr = this.geometry.getAttribute("position") as BufferAttribute;
     attr.needsUpdate = true;

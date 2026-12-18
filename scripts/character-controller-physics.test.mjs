@@ -55,8 +55,10 @@ function mountController(world, body, options) {
     three: THREE,
     ...physicsModules,
     '@/components/common/hooks/camera/useFollowCamera': { default: () => ({ pivot, followCam, cameraCollisionDetect() {} }), __esModule: true },
-    '@/components/common/game-controller/store/control-game-store': { useControlStore: () => controls },
-    '@/utils/game.utils': { getPivotMovingDirection: () => controls.forward ? pivot.rotation.y : null },
+    '@/components/common/game-controller/store/control-game-store': { useControlStore: { getState: () => controls } },
+    '@/utils/game.utils': {
+      getPivotMovingDirection: () => controls.leftward ? pivot.rotation.y + Math.PI / 2 : controls.forward ? pivot.rotation.y : null,
+    },
     '@/components/common/game-controller/utils/physics': {
       createMovementVelocity: (x,z,speed,y) => ({ x:x*speed,y,z:z*speed }),
       createJumpImpulse: force => ({ x:0,y:force*7.5,z:0 }),
@@ -85,6 +87,32 @@ function mountController(world, body, options) {
 
 {
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(30, 1.25, -20));
+  const ready = [];
+  const { camera, frame, pivot, render } = mountController(world, body, {
+    capsuleHalfHeight: .8, capsuleRadius: .4,
+    cameraStart: { snap: true, onReady: () => ready.push(camera.position.toArray()) },
+  });
+  camera.position.set(9, 7, 11);
+  const orbit = pivot.children[0];
+  pivot.remove(orbit);
+  frame(1/120);
+  assert.equal(ready.length, 0, "Wait until the follow camera is attached");
+  pivot.add(orbit);
+  frame(1/120);
+  assert.deepEqual(ready, [[30, 2.25, -25]], "The first playable frame looks from behind the actual spawn");
+  assert.ok(camera.getWorldDirection(new THREE.Vector3()).z > .999);
+  render();
+  body.setTranslation({ x: 31, y: 1.25, z: -20 }, true);
+  frame(1/120);
+  assert.equal(ready.length, 1, "The camera handoff happens only once");
+  assert.ok(camera.position.x > 30 && camera.position.x < 31, "Keep smooth follow after spawning");
+  world.free();
+  console.log("PASS: Level Kit starts at the player even when the editor camera was far away");
+}
+
+{
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 1, 0));
   let frameDelta;
   const { camera, frame, pivot } = mountController(world, body, {
@@ -106,6 +134,25 @@ function mountController(world, body, options) {
   }
   world.free();
   console.log("PASS: Custom orbit collision has no follow spring or stale zoom");
+}
+
+{
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 1.2, 0).lockRotations());
+  world.createCollider(RAPIER.ColliderDesc.capsule(.8, .4), body);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(50, .5, 50).setTranslation(0, -.5, 0));
+  const player = mountController(world, body, { capsuleHalfHeight: .8, capsuleRadius: .4, turnToCamera: "always" });
+  player.controls.forward = false;
+  player.pivot.rotation.y = .2;
+  for (let i = 0; i < 50; i++) player.step();
+  assert.ok(Math.abs(player.model.rotation.y - .2) < .001, "Small aiming turns have no idle dead zone");
+  player.controls.leftward = true;
+  player.pivot.rotation.y = .45;
+  for (let i = 0; i < 50; i++) player.step();
+  assert.ok(Math.abs(player.model.rotation.y - .45) < .001, "Face the view while strafing");
+  assert.ok(body.translation().x > .1 && body.translation().z < 0, "Travel left relative to the view");
+  world.free();
+  console.log("PASS: Continuous aim turns while standing and strafing");
 }
 
 function simulate(renderHz, jumpStartDelay = 0, holdJump = false, movingJumpStartDelay = jumpStartDelay, movingAtTakeoff = true, spawnY = 1.2, minimumGroundY) {
@@ -228,3 +275,59 @@ for (const sprint of [false, true]) for (const sill of [false, true]) {
   world.free();
 }
 console.log("PASS: Walk and sprint braking, held input, low sills, diagonal movement and departure");
+
+// Stand just beyond the upper block with no input. Facing along the edge
+// must give the same fall as facing away with a rear ray still on the top.
+for (const [half,radius] of [[.8,.4],[.6,.29]]) {
+  for (const offset of [.46,.2,.04,.01,-.04]) for (const yaw of [0,Math.PI/2,Math.PI]) {
+    const world = new RAPIER.World({x:0,y:-9.81,z:0});
+    world.numSolverIterations = 8;
+    const height = half+radius;
+    world.createCollider(RAPIER.ColliderDesc.cuboid(6,.5,6).setTranslation(0,-.5,0));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(3,.6,2).setTranslation(0,.6,-2));
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(0,1.2+height,offset).setGravityScale(3).setLinearDamping(1).lockRotations());
+    world.createCollider(RAPIER.ColliderDesc.capsule(half-.2,radius).setTranslation(0,.2,0).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),body);
+    const player = mountController(world,body,{
+      capsuleHalfHeight:half,capsuleRadius:radius,floatHeight:.4,startModelRotationY:yaw,
+    });
+    player.controls.forward=false;
+    player.render();
+    let fell=false;
+    for(let i=0;i<180;i++) if(!player.step().isGrounded) fell=true;
+    const feet = body.translation().y-height;
+    assert.ok(Math.abs(feet-(offset>0 ? 0 : 1.2))<.02,
+      JSON.stringify({offset,yaw,radius,feet,z:body.translation().z}));
+    assert.equal(fell,offset>0);
+    assert.ok(player.step().isGrounded);
+    world.free();
+  }
+}
+console.log("PASS: Both floating rigs lose edge support independently of facing and land on the lower floor");
+
+// The center support requirement must still allow climbing real treads.
+for (const descending of [false,true]) {
+  const world = new RAPIER.World({x:0,y:-9.81,z:0});
+  world.numSolverIterations = 8;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(5,.5,10).setTranslation(0,-.5,0));
+  for(let i=0;i<4;i++) {
+    const rise=.18*(i+1);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(2,rise/2,.2).setTranslation(0,rise/2,.2+.4*i));
+  }
+  world.createCollider(RAPIER.ColliderDesc.cuboid(2,.36,3).setTranslation(0,.36,4.6));
+  const yaw=descending ? Math.PI : 0;
+  const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+    .setTranslation(0,descending ? 1.92 : 1.2,descending ? 2.6 : -1)
+    .setGravityScale(3).setLinearDamping(1).lockRotations());
+  world.createCollider(RAPIER.ColliderDesc.capsule(.6,.4).setTranslation(0,.2,0)
+    .setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),body);
+  const player=mountController(world,body,{
+    capsuleHalfHeight:.8,capsuleRadius:.4,floatHeight:.4,startModelRotationY:yaw,
+    moveSpeed:4,walkSpeedMultiplier:.5,
+  });
+  player.pivot.rotation.y=yaw;
+  for(let i=0;i<140;i++) assert.ok(player.step().isGrounded,'Stay grounded on stairs');
+  assert.ok(Math.abs(body.translation().y-(descending ? 1.2 : 1.92))<.02);
+  world.free();
+}
+console.log("PASS: Ascending and descending stairs");

@@ -1,4 +1,4 @@
-import { Cloud, Moon, RotateCcw, Sun, Sunset } from "lucide-react";
+import { Mountain, Cloud, Moon, RotateCcw, Sun, Sunset } from "lucide-react";
 import type { ComponentType } from "react";
 import {
   ENV_MAPS,
@@ -13,6 +13,7 @@ import {
   type LevelParticles,
 } from "../level-environment";
 import { useLevelEditorStore } from "../use-level-editor-store";
+import { DebugToggle } from "./frame-meter";
 import { ColorField, Row, ScrubField, Section } from "./details-ui";
 
 const PRESET_ICONS: Record<EnvironmentPresetId, ComponentType<{ className?: string }>> = {
@@ -20,6 +21,7 @@ const PRESET_ICONS: Record<EnvironmentPresetId, ComponentType<{ className?: stri
   sunset: Sunset,
   night: Moon,
   overcast: Cloud,
+  desert: Mountain,
 };
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -52,8 +54,11 @@ export function WorldSettingsPanel() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex border-b border-border/20 px-3 py-2">
+        <DebugToggle />
+      </div>
       <Section title="Час доби">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-3 gap-1">
           {(Object.keys(ENVIRONMENT_PRESETS) as EnvironmentPresetId[]).map((id) => {
             const Icon = PRESET_ICONS[id];
             const active = env.preset === id;

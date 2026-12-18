@@ -41,6 +41,23 @@ coloured X/Y/Z label to scrub, ↑/↓ to step (Shift ×10).
 Content Browser: drag a tile into the viewport (lands on the surface under the
 cursor) or click it (lands where the camera looks).
 
+## Animation Studio
+
+Open **Анімації** in the Level Kit toolbar or visit `/animation-studio`. Both use the current local level. Choose the character, then the AK, flashlight or unarmed set. The aimed walk has eight directions. **Предмет у руці** lets you try a different prop for preview only.
+
+- **AK + руки** opens **Предмет → Разом із руками**. Drag the green Y arrow to raise the gun, or enter millimetres under **Зсув, мм**. Rotation pivots at the grip. Both wrists keep their offsets, elbows bend and the shoulders follow as needed. A reach warning indicates that the motion was limited to keep the hands together. **Ліхтарик + рука** affects the carrying arm only.
+- Studio and Play store this shared movement in one `$grip` track per clip. **Лише предмет** applies the separate `$item` adjustment afterwards. Existing item and bone tracks remain independent.
+- **AK → Перезаряджання** opens the **Хват** view from the left so you can follow the magazine from the hip pocket to the rifle. Scrub the 2.6 s clip to inspect the release, pickup and insertion. Studio previews a flat floor. In Play, fire at least once and press **R**. Dropped magazines collide with the level, and the four most recent ones remain in the scene.
+- Focus a hand above the viewport. Drag to orbit, scroll to zoom, and use **F** to refocus the selection. Select a joint in the inspector or click a joint with the skeleton visible. **Move (1)** and **Rotate (2)** activate the 3D gizmo. **3D** toggles it.
+- **Пальці** focuses the hand and toggles its joint controls. On either character select one of the five colour-coded fingers and a joint from **1** (base) to **3** (tip). Drag the point horizontally to adjust local X in the current mode. Hold **Shift** for smaller increments. **Чотири разом** adds a shared bend on top of the mannequin's individual joints.
+- The mannequin uses rigid hinges in Studio and Play, including the inverted outline. The AK and flashlight have their own grips. **Базова поза пальців** indicates that no finger corrections are active for the selected hand. **Відновити пальці · цей кліп** clears that hand's finger adjustments and keys, including legacy shared bends. Wrist, item, opposite hand and other clips stay unchanged. Undo restores the whole operation.
+- Drag an X, Y or Z label to scrub a value, hold **Shift** for finer control, or type a number. The inspector width and timeline height share Level Kit's saved panel sizes.
+- **Весь кліп** changes the selected bone or equipped prop throughout that clip. The copy button applies that single adjustment to all clips of the same set and character, keeping their individual keys.
+- **Ключі** records additional rotation and translation at the playhead. Press **K** to add a key and drag its diamond to retime it. Use **Space** to play and **← / →** to step. **Оригінал** shows the unedited pose.
+- **Save** or **Ctrl/⌘ S** saves to the local level. **Play** saves and starts the game with the selected equipment. Trigger the action with the usual controls and use **До пози** to resume editing. The editor's JSON export includes `poses`. The standalone studio also offers the original Mixamo file workflow.
+
+Offsets are applied after the grip solver and restored before the next animation frame. Positions use local millimetres, rotations use XYZ degrees, and key times are fractions of the clip length. Run `node_modules/.bin/esbuild scripts/level-kit-poses.test.mjs --bundle --platform=node --format=esm | node --input-type=module` to exercise both real rigs.
+
 ## Files
 
 - `level.types.ts`, `level-objects.ts` — data model, catalog, migration
@@ -53,3 +70,26 @@ cursor) or click it (lands where the camera looks).
   `level-details-panel.tsx`, `level-content-browser.tsx` — editor UI
 
 Hotkeys use `KeyboardEvent.code`, so they work on a Ukrainian layout too.
+
+## Desert landscape
+
+1. Choose **Content → Landscape → Desert** and click or drag it onto the level. The hit point sets the terrain base. The initial field is 240 × 240 m with an 8 m dune height control.
+2. In Details, use X/Z for width and length and Y for dune height. Wind is measured in degrees from local +X toward +Z. The crest percentage sets the windward fraction of a wavelength. Grid resolution (32–384) is the segment count along the longer side.
+3. Use **Новий рельєф** to change the seed. **Скинути дюни** restores the default dimensions, sand color and generator parameters. Both support undo. The draft and JSON store parameters, not mesh data.
+4. **Освітлення рівня · Пустеля** switches the entire scene to a warm sky, low sun, distant silhouettes and dust. Adjust the sun in World Settings. Adding terrain alone preserves the current lighting.
+5. Select a prop or PlayerStart and press **End** to place it on the sand after an edit. Play also raises a buried spawn automatically. The fixed Rapier heightfield and visual mesh use the same triangles. The landscape is bounded by default.
+6. Enable **Нескінченна пустеля** in Details for continuous procedural terrain. A 5 × 5 tile window follows the editor camera or the player during Play. Each tile spans half the X and Z size (minimum 32 m per axis), with half the grid resolution along its longer side. Automatic LOD retains full detail near the player or editor camera, and samples roughly every second or fourth interior vertex farther away. All levels share full-resolution edges. Dense dune settings may retain higher detail. Ground physics and editor picking always use the original heightfield. Only active tiles have ground colliders. Keep dynamic props within this area.
+7. **Сліди на піску** controls how long each completed footprint stays clear (**До заметання**, 1–60 seconds, default 8, zero disables), wind erosion time (**Заметання**, 1–60 seconds, default 3), size (50–180%), depth (0–60 mm) and raised rim (0–30 mm). Time runs throughout Play, including while standing still and away from a tile. When walking starts, the existing footprint stays in place while the contact shadow and raised rim soften. Its timer starts when the step is confirmed. One history covers all tiles in a Desert. Dense footprint meshes unload beyond 24 m from the player and return within 20 m at their current age. On re-entry, up to eight old footprints are restored per frame, nearest first. New steps are processed immediately. Settings persist in the level. Prints reset on leaving Play and leave collision heights unchanged. The flat Sand field has its own simulation.
+
+Import the example `outputs/level-kit/arah.json` from the repository root to explore three towers. Export your current level first if you want to keep its draft.
+Run `node --experimental-transform-types scripts/level-kit-desert.test.mjs` from the repository root to compare Rapier ray hits to the rendered mesh.
+
+Run `node --experimental-transform-types scripts/level-kit-tracks-benchmark.mjs` to measure CPU updates on a repeated route with 476 footprints at 60 s delay and 60 s erosion. This excludes rendering.
+
+Run `node --experimental-transform-types scripts/level-kit-lod.test.mjs` to check LOD coverage, tile borders, picking and triangle counts.
+
+Desert tiles are generated in a shared module worker. Play waits for the initial collision grids. Streaming prioritizes nearby tiles and cancels obsolete queued work. Run `node --experimental-transform-types scripts/level-kit-worker.test.mjs` to verify transferred geometry and heights.
+
+WebGPU computes pressure, rim, erosion and slope for dirty footprint patches. WebGL2 and patches with more than 512 overlapping contacts use the CPU implementation. To compare GPU and CPU output in a WebGPU browser on the Vite dev server, run `await (await import("/scripts/level-kit-sand-gpu.test.mjs")).checkSand()` in the console.
+
+Sun shadows use two blended cascades at 1536 and 768 pixels per side. Play splits at 14 m and fades out by 56 m. The editor uses 22 m and 88 m. Run `node --experimental-transform-types scripts/level-kit-shadows.test.mjs` to check camera changes and cascade stability.

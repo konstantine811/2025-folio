@@ -70,7 +70,7 @@ function Rig(props: Props) {
   </>;
 }
 
-class ViewportBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class ViewportBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() { return this.state.failed ? <p role="alert" className="as-empty">Не вдалося відкрити 3D-перегляд. Перевірте підтримку WebGL та перезавантажте сторінку.</p> : this.props.children; }

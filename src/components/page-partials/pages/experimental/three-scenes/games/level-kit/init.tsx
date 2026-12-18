@@ -2,7 +2,9 @@ import MainWrapperOffset from "@/components/ui-abc/main-wrapper-offset";
 import InitKeyboardController from "@/components/common/game-controller/init-keyboard";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { Canvas } from "@react-three/fiber";
-import { Suspense } from "react";
+import { FrameMeter } from "./components/frame-meter";
+import { AdaptiveQuality } from "./components/adaptive-quality";
+import { lazy, Suspense, useRef, useState } from "react";
 import { WebGPURenderer } from "three/webgpu";
 import type { WebGPURendererParameters } from "three/src/renderers/webgpu/WebGPURenderer.js";
 import ThreeLoader from "../../common/three-loader";
@@ -14,18 +16,25 @@ import { CONTENT_DRAG_MIME } from "./components/level-content-browser";
 import { editorRuntime, placeContentAt, previewContentAt } from "./editor-runtime";
 import { useLevelEditorStore } from "./use-level-editor-store";
 
-function LevelKitPage() {
+import { usePoseSync } from "./use-pose-sync";
+
+const LevelPoseStudio = lazy(() => import("../../../animation-studio/LevelPoseStudio"));
+
+function LevelKitPage({ openStudio }: { openStudio: () => void }) {
+  usePoseSync();
   const mode = useLevelEditorStore((s) => s.mode);
+  const ready = useLevelEditorStore((s) => s.playStatus === "ready");
   const playMenu = useLevelEditorStore((s) => s.playMenu);
   const headerSize = useHeaderSizeStore((s) => s.size);
   const layout = useEditorLayout();
+  const fps = useRef<HTMLSpanElement>(null);
   const editing = mode === "edit";
 
   return (
     <MainWrapperOffset>
-      {mode === "play" && !playMenu && <InitKeyboardController isIgnorePause />}
-      {!isDev && <ThreeLoader />}
-      <LevelEditorHud />
+      {ready && !playMenu && <InitKeyboardController isIgnorePause />}
+      {!isDev && editing && <ThreeLoader />}
+      <LevelEditorHud openStudio={openStudio} />
 
       {/* In edit mode the viewport sits between the panels, like the Unreal viewport. */}
       <div
@@ -68,19 +77,35 @@ function LevelKitPage() {
           }}
           camera={{ position: [9, 7, 11], fov: 60, near: 0.05, far: 400 }}
           onPointerDown={(e) => {
-            if (mode !== "play" || e.pointerType !== "mouse") return;
+            if (!ready || e.pointerType !== "mouse") return;
             void (e.target as HTMLCanvasElement).requestPointerLock()?.catch(() => {});
           }}
         >
-          <Suspense fallback={null}>
-            <LevelKitExperience />
-          </Suspense>
+          <LevelKitExperience />
+          <AdaptiveQuality mode={mode} />
+          {layout.debug && <FrameMeter target={fps} mode={mode} />}
         </Canvas>
       </div>
+      {layout.debug && (
+        <span
+          ref={fps}
+          data-level-fps
+          className="pointer-events-none fixed z-50 rounded-md border border-white/15 bg-black/80 px-2.5 py-1.5 font-mono text-xs whitespace-pre text-[#86efac] tabular-nums"
+          style={editing
+            ? { top: headerSize + TOOLBAR_HEIGHT + 12, right: layout.rightWidth + 12 }
+            : { top: headerSize + 60, left: "50%", transform: "translateX(-50%)" }}
+        >
+          — FPS
+        </span>
+      )}
     </MainWrapperOffset>
   );
 }
 
 export default function LevelKitInit() {
-  return <LevelKitPage />;
+  const [studio, setStudio] = useState(false);
+  if (studio) return <Suspense fallback={<ThreeLoader />}>
+    <LevelPoseStudio onLevel={() => setStudio(false)} />
+  </Suspense>;
+  return <LevelKitPage openStudio={() => setStudio(true)} />;
 }

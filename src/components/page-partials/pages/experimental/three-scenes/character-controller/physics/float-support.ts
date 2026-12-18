@@ -7,7 +7,7 @@
  *
  * Pure math, no three/rapier imports: unit-testable and simulated in Node.
  */
-import { DOWN, isWalkable, type CastRay, type Vec3Like } from "./ray-cast";
+import { DOWN, isWalkable, type CastRay, type RayHit, type Vec3Like } from "./ray-cast";
 
 export type FloatSupportInput = {
   /** body center y */
@@ -117,13 +117,18 @@ export function sampleGroundLine(
   facing: number,
   rayLength: number,
   maxDelta: number,
+  center: RayHit | null,
 ) {
   const fx = Math.sin(facing);
   const fz = Math.cos(facing);
-  const samples = GROUND_SAMPLE_OFFSETS.map((d) => {
+  // A distant tread can refine the slope, but cannot support the body over
+  // empty space. Reuse the center ray already cast by probeGround.
+  if (!isWalkable(center)) return { ground: null, fx, fz };
+  const samples: { d: number; y: number | null }[] = GROUND_SAMPLE_OFFSETS.map((d) => {
     const hit = cast({ x: pos.x + fx * d, y: pos.y, z: pos.z + fz * d }, DOWN, rayLength);
     return { d, y: isWalkable(hit) ? hit.point.y : null };
   });
+  samples.push({ d: 0, y: center.point.y });
   return { ground: estimateGround(samples, maxDelta), fx, fz };
 }
 

@@ -45,6 +45,7 @@ const ANIM_TURN_DEADZONE = MathUtils.degToRad(55);
 
 /** A scene can resolve the requested orbit itself instead of the follow spring. */
 export type FollowCameraConstraint = (camera: Camera, target: Vector3, delta: number) => void;
+export type FollowCameraStart = { snap?: boolean; onReady?: () => void };
 
 /** Optional short world-space interaction, still using the player's dynamic capsule. */
 export type GuidedMovement = (
@@ -76,6 +77,7 @@ type UseCharacterControllerPhysicsParams = {
   /** When false, pivot still tracks the player but camera is driven externally. */
   manageCamera?: boolean;
   cameraMode?: "third-person" | "first-person";
+  cameraStart?: FollowCameraStart;
   constrainCamera?: FollowCameraConstraint;
   guidedMovement?: GuidedMovement;
 
@@ -91,9 +93,9 @@ type UseCharacterControllerPhysicsParams = {
   /**
    * Aiming: while standing, turn the character to face the camera once it
    * looks more than TURN_TO_CAMERA_DEADZONE away (moving still faces the
-   * movement direction).
+   * movement direction). "always" follows the view during movement too.
    */
-  turnToCamera?: boolean;
+  turnToCamera?: boolean | "always";
   /**
    * Turn in place with an animation: the controller asks, the animator plays
    * a turn clip and reports its root yaw, which the model follows exactly.
@@ -130,6 +132,7 @@ export function useCharacterControllerPhysics({
   spawnGroundGraceFrames = 20,
   manageCamera = true,
   cameraMode = "third-person",
+  cameraStart,
   constrainCamera,
   guidedMovement,
   moveSpeed = 9,
@@ -155,8 +158,6 @@ export function useCharacterControllerPhysics({
 
   const { rapier, world } = useRapier();
 
-  const controls = useControlStore();
-  const { forward, backward, rightward, leftward } = controls;
 
   const { pivot, followCam, cameraCollisionDetect } = useFollowCamera({
     disableFollowCam: false,
@@ -219,6 +220,7 @@ export function useCharacterControllerPhysics({
   const shoulderShift = useMemo(() => new Vector3(), []);
   const lookTarget = useMemo(() => new Vector3(), []);
   const shoulderRef = useRef(0);
+  const cameraStarted = useRef(false);
   const renderBodyPos = useMemo(() => new Vector3(), []);
   const stepSmoother = useMemo(() => new VisualStepSmoother(), []);
   const raycastFilter = useMemo(
@@ -227,7 +229,8 @@ export function useCharacterControllerPhysics({
   );
 
   /**
-   * Render loop: model step smoothing + camera follow.
+   * Render loop: model step smoothing + camera follow. Continuous aim
+   * needs the final camera before the character samples its crosshair ray.
    */
   useFrame(({ camera }, delta) => {
     if (delta > 1) delta %= 1;
@@ -256,7 +259,12 @@ export function useCharacterControllerPhysics({
       pivotPosition.set(t.x, t.y, t.z);
     }
     pivotPosition.y += capsuleHalfHeight + capsuleRadius / 2;
-    pivot.position.lerp(pivotPosition, 1 - Math.exp(-11 * delta));
+    // Level Kit reuses an arbitrary editor camera, sometimes far from spawn.
+    // Wait for the orbit to be attached before handing off the first frame.
+    if (cameraStart && !followCam.parent) return;
+    const snap = !cameraStarted.current && cameraStart?.snap;
+    const follow = snap ? 1 : 1 - Math.exp(-11 * delta);
+    pivot.position.lerp(pivotPosition, follow);
 
     if (!manageCamera) return;
     if (cameraMode === "first-person") {
@@ -265,7 +273,7 @@ export function useCharacterControllerPhysics({
     } else {
       followCam.getWorldPosition(followCamPosition);
       // over-the-shoulder: slide camera and look target along the camera's right
-      shoulderRef.current += (cameraShoulderOffset - shoulderRef.current) * (1 - Math.exp(-6 * delta));
+      shoulderRef.current += (cameraShoulderOffset - shoulderRef.current) * (snap ? 1 : 1 - Math.exp(-6 * delta));
       shoulderShift.subVectors(pivot.position, followCamPosition).setY(0);
       if (shoulderShift.lengthSq() > 1e-6) {
         shoulderShift.normalize().set(-shoulderShift.z, 0, shoulderShift.x).multiplyScalar(shoulderRef.current);
@@ -278,12 +286,16 @@ export function useCharacterControllerPhysics({
         camera.position.copy(followCamPosition);
         constrainCamera(camera, lookTarget, delta);
       } else {
-        camera.position.lerp(followCamPosition, 1 - Math.exp(-11 * delta));
+        camera.position.lerp(followCamPosition, follow);
       }
       camera.lookAt(lookTarget);
       if (!constrainCamera) cameraCollisionDetect(delta);
     }
-  });
+    if (!cameraStarted.current) {
+      cameraStarted.current = true;
+      cameraStart?.onReady?.();
+    }
+  }, turnToCamera === "always" ? -1 : 0);
 
   useAfterPhysicsStep(() => {
     const body = playerRef.current?.rigidBody;
@@ -299,6 +311,10 @@ export function useCharacterControllerPhysics({
     const body = playerRef.current?.rigidBody;
     if (!body) return;
     recoverBelowFloor(body, minimumGroundY, capsuleHalfHeight, capsuleRadius);
+    // Read input here instead of subscribing, so key presses and clicks do not
+    // re-render the controller, the character, the torch and the cape.
+    const controls = useControlStore.getState();
+    const { forward, backward, rightward, leftward } = controls;
     const delta = world.timestep;
     const pos = body.translation();
     setPlayerPosition(pos);
@@ -338,6 +354,7 @@ export function useCharacterControllerPhysics({
         currentRotation.current,
         supportDistance + floatHeight + 0.3,
         floatHeight + 0.05,
+        probe.center,
       );
       const v0 = body.linvel();
       const result = floatSupport({
@@ -523,7 +540,7 @@ export function useCharacterControllerPhysics({
         ? Math.exp(-GROUND_BRAKE_RATE * Math.min(delta, 1 / 20))
         : 0.92;
       body.setLinvel({ x: linvel.x * keep, y: linvel.y, z: linvel.z * keep }, true);
-      if (turnToCamera && isGroundedStable && !animTurnRef.current) {
+      if (turnToCamera === true && isGroundedStable && !animTurnRef.current) {
         // shortest way from where we face to where the camera looks
         const diff = Math.atan2(
           Math.sin(pivot.rotation.y - targetRotation.current),
@@ -558,6 +575,15 @@ export function useCharacterControllerPhysics({
     }
 
     // Model rotation
+    if (turnToCamera === "always" && !guided) {
+      // Keep the movement vector camera-relative while facing the sights.
+      if (turnDriver) turnDriver.request = null;
+      animTurnRef.current = null;
+      turningInPlaceRef.current = false;
+      const yaw = currentRotation.current - pivot.rotation.y;
+      currentRotation.current = pivot.rotation.y + Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      targetRotation.current = pivot.rotation.y;
+    }
     const animTurn = animTurnRef.current;
     if (animTurn && turnDriver) {
       // follow the turn clip's root yaw exactly → the feet don't slide
@@ -670,12 +696,14 @@ export function useCharacterControllerPhysics({
       : run ? 1 : climbFactorRef.current;
     const animTimeScale = Math.round(gaitRate * 20) / 20;
 
+    // Vertical speed only matters in the air (jump and fall clips, landing
+    // sounds). On the ground it is zero, so walking over dunes and slopes does
+    // not re-render the character on every physics step. In the air it is
+    // published in 0.5 m/s steps, a few renders per jump instead of one per step.
+    const airborne = !isGroundedPublished || isJumpPreparing;
+    const vy = airborne ? linvel.y : 0;
     setControllerState((prev) => {
-      const needsVelocity =
-        !isGroundedPublished ||
-        isJumpPreparing ||
-        Math.abs(prev.velocity.y - linvel.y) > 0.12 ||
-        Math.abs(linvel.y) > 0.25;
+      const needsVelocity = Math.abs(prev.velocity.y - vy) > (airborne ? 0.5 : 0);
 
       if (
         prev.isGrounded === isGroundedPublished &&
@@ -699,7 +727,7 @@ export function useCharacterControllerPhysics({
         isMoving,
         isSprinting,
         animTimeScale,
-        velocity: linvel,
+        velocity: { x: linvel.x, y: vy, z: linvel.z },
       };
     });
   });

@@ -1,3 +1,4 @@
+import type { PoseId } from "../../character-controller/character-animation/pose-corrections";
 import { create } from "zustand";
 import { createDefaultLevel } from "./default-level";
 import { loadDraftLevel, saveDraftLevel } from "./level-storage";
@@ -50,6 +51,7 @@ const COALESCE_MS = 900;
 
 type LevelEditorState = {
   mode: HubMode;
+  playStatus?: "loading" | "ready" | "error";
   level: LevelDocument;
   selectedIds: string[];
   transformMode: EditorTransformMode;
@@ -67,6 +69,8 @@ type LevelEditorState = {
   playMenu: boolean;
   /** Who walks the level in Play. A per-browser preference, not part of the level. */
   character: PlayCharacter;
+  studioPose: PoseId;
+  testPose?: PoseId;
   /** offset of the last Alt+drag copy — Ctrl+D repeats it (arrays of walls, pillars…) */
   duplicateOffset: Vec3 | null;
   clipboard: LevelObject[];
@@ -77,11 +81,12 @@ type LevelEditorState = {
   lastCommitKey: string | null;
   lastCommitAt: number;
 
-  setMode: (mode: HubMode) => void;
+  setMode: (mode: HubMode, testPose?: PoseId) => void;
   toggleFlashlight: () => void;
   setCharacter: (character: PlayCharacter) => void;
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
+  savePoses: (poses: NonNullable<LevelDocument["poses"]>) => void;
 
   /**
    * Viewport/Outliner selection. A group member selects its whole group;
@@ -148,7 +153,7 @@ export const PLAY_CHARACTERS = {
   obrii: "Пілот «Обрію»",
 } as const;
 export type PlayCharacter = keyof typeof PLAY_CHARACTERS;
-const CHARACTER_KEY = "level-kit:character";
+export const CHARACTER_KEY = "level-kit:character";
 
 function storedCharacter(): PlayCharacter {
   try {
@@ -209,6 +214,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     flashlightOn: false,
     playMenu: false,
     character: storedCharacter(),
+    studioPose: "rifle.aimIdle",
     duplicateOffset: null,
     clipboard: [],
     clipboardGroups: [],
@@ -217,9 +223,14 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     lastCommitKey: null,
     lastCommitAt: 0,
 
-    setMode: (mode) => {
-      get().persistDraft();
-      set({ mode, flashlightOn: false, playMenu: false });
+    setMode: (mode, testPose) => {
+      if (mode === "play") get().persistDraft();
+      set({
+        mode, testPose,
+        playStatus: mode === "play" ? "loading" : undefined,
+        flashlightOn: !!testPose?.startsWith("lit."),
+        playMenu: false,
+      });
     },
     toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
     setCharacter: (character) => {
@@ -232,6 +243,13 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     },
     setLevel: (level) =>
       commit(() => migrateLevel(level), { selectedIds: [] }),
+    savePoses: (poses) => {
+      const stored = loadDraftLevel();
+      if (stored && stored.id !== get().level.id && !saveTimer) throw new Error("level-changed");
+      // Persist first. If storage is full the editor keeps its unsaved draft.
+      saveDraftLevel({ ...get().level, poses });
+      commit(level => ({ ...level, poses }));
+    },
     setLevelName: (name) =>
       commit((level) => ({ ...level, name }), {}, "level-name"),
 
@@ -530,9 +548,21 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
 });
 
 /* Autosave the draft (debounced) on every level change. */
+// Storage events are already persisted. Never echo them back to the other tab.
+let receiving = false;
+export function receiveStudioLevel(level: LevelDocument) {
+  receiving = true;
+  const changed = useLevelEditorStore.getState().level.id !== level.id;
+  try { useLevelEditorStore.setState(changed ? { level, selectedIds: [], past: [], future: [] } : { level }); }
+  finally { receiving = false; }
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 useLevelEditorStore.subscribe((state, prev) => {
-  if (state.level === prev.level) return;
+  if (state.level === prev.level || receiving) return;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveDraftLevel(useLevelEditorStore.getState().level), 400);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveDraftLevel(useLevelEditorStore.getState().level);
+  }, 400);
 });

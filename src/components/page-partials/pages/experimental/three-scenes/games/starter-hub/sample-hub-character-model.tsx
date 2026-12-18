@@ -1,12 +1,17 @@
+import type { PoseLayer } from "../../character-controller/character-animation/pose-corrections";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { useFrame } from "@react-three/fiber";
 import { useAnimations, useFBX, useGLTF } from "@react-three/drei";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type AnimationAction, type AnimationClip, Group, MathUtils, Mesh, type Object3D } from "three";
 import { adaptMixamoClip, spreadArms } from "../../character-controller/character-animation/adapt-mixamo-clip";
 import { createTurnClip, type TurnInPlaceDriver } from "../../character-controller/character-animation/turn-in-place";
 import { type TurnClipSet, useTurnInPlace } from "../../character-controller/character-animation/use-turn-in-place";
+import { hubHandClip, installHubFingers } from "./hub-fingers";
 import { sampleHubConfig } from "./sample-hub.config";
 
 type SampleHubCharacterModelProps = {
+  corrections?: PoseLayer;
   isMoving: boolean;
   isSprinting: boolean;
   isGrounded: boolean;
@@ -44,7 +49,7 @@ function LocomotionPackLoader({ target, onLoad }: { target: Object3D; onLoad: (c
     const turn = (fbx: typeof left90, name: string) => {
       const t = createTurnClip(fbx, target, name, idle);
       spreadArms(t.clip, target, PACK_ARM_SPREAD);
-      return t;
+      return { ...t, clip: hubHandClip(t.clip) };
     };
     const turns = {
       left90: turn(left90, "TURN_L90"),
@@ -53,7 +58,7 @@ function LocomotionPackLoader({ target, onLoad }: { target: Object3D; onLoad: (c
       right180: turn(right180, "TURN_R180"),
     };
     spreadArms(idle, target, PACK_ARM_SPREAD); // after the turns: they rebase onto its first key
-    return { idle, turns };
+    return { idle: hubHandClip(idle), turns };
   }, [idleFbx, left90, right90, left180, right180, target]);
 
   useEffect(() => onLoad(clips), [clips, onLoad]);
@@ -66,11 +71,18 @@ export function SampleHubCharacterModel({
   isGrounded,
   animTimeScale = 1,
   turnDriver,
+  corrections,
 }: SampleHubCharacterModelProps) {
   const group = useRef<Group>(null);
   const activeClip = useRef<string | null>(null);
-  const { scene, animations } = useGLTF(sampleHubConfig.modelPath);
-  const { actions, mixer } = useAnimations(animations, group);
+  const { scene: source, animations } = useGLTF(sampleHubConfig.modelPath);
+  const scene = useMemo(() => {
+    const model = clone(source);
+    installHubFingers(model);
+    return model;
+  }, [source]);
+  const clips = useMemo(() => animations.map(hubHandClip), [animations]);
+  const { actions, mixer } = useAnimations(clips, group);
   const [pack, setPack] = useState<PackClips | null>(null);
 
   const packIdle = useMemo(() => (pack ? mixer.clipAction(pack.idle, scene) : null), [pack, mixer, scene]);
@@ -126,6 +138,10 @@ export function SampleHubCharacterModel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `action` only reads actions / packIdle
   }, [actions, packIdle, isGrounded, isMoving, isSprinting, animTimeScale]);
 
+  useFrame(() => {
+    if (corrections && activeClip.current) corrections.follow(action(activeClip.current));
+  });
+
   useTurnInPlace({
     driver: turnDriver,
     mixer,
@@ -138,7 +154,7 @@ export function SampleHubCharacterModel({
 
   return (
     <>
-      <primitive ref={group} object={scene} />
+      <primitive ref={group} object={scene} dispose={null} />
       {turnDriver && (
         <Suspense fallback={null}>
           <LocomotionPackLoader target={scene} onLoad={setPack} />

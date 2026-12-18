@@ -8,6 +8,7 @@ const CATEGORIES: Array<ContentItem["category"] | "All"> = [
   "All",
   "Shapes",
   "Building",
+  "Landscape",
   "Surfaces",
   "Lights",
   "Models",
@@ -20,7 +21,7 @@ export function LevelContentBrowser() {
 
   return (
     <div className="flex h-full">
-      <nav className="flex w-28 shrink-0 flex-col gap-0.5 border-r border-border/20 p-1.5">
+      <nav className="flex w-28 shrink-0 overflow-y-auto flex-col gap-0.5 border-r border-border/20 p-1.5">
         <p className="px-1.5 pb-1 text-[10px] font-mono tracking-[0.15em] text-muted-foreground uppercase">
           Content
         </p>

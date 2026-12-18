@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 
 /** Resizable editor panels (px), remembered between visits. */
 type EditorLayout = {
+  debug: boolean;
   rightWidth: number;
   bottomHeight: number;
   /** Outliner share of the right column (rest is Details) */
@@ -24,6 +25,7 @@ export const clampLayout = (key: keyof typeof LAYOUT_LIMITS, v: number) =>
 export const useEditorLayout = create<EditorLayout>()(
   persist(
     (set) => ({
+      debug: false,
       rightWidth: 320,
       bottomHeight: 176,
       outlinerShare: 0.4,

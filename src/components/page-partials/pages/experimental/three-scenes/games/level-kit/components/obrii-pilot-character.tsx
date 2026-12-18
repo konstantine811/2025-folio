@@ -1,3 +1,4 @@
+import type { PoseLayer } from "../../../character-controller/character-animation/pose-corrections";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
@@ -18,7 +19,7 @@ import { obriiPilotRig } from "./obrii-pilot-rig";
  * player. Same rig, clips and stride matching as the free walk on the deck;
  * none of the ship's tour, dock or console logic.
  */
-const MODEL = "/3d-models/obrii/pilot.glb";
+const MODEL = obriiPilotRig.modelPath;
 const stable = [sciFiCharacterConfig.animations.walk, "Walk", "Run", "Idle"];
 const origin: [number, number, number] = [0, 0, 0];
 // On the deck the leads run ~6 m to the dock; free in a level they trail ~2.8 m.
@@ -30,7 +31,8 @@ export type ObriiPilotRig = { head: Object3D; hips: Object3D; sockets: Vector3[]
 
 /** The model, inside the controller's moving body. Hands its rig to `onRig`
  *  so the cables can be simulated in world space outside that body. */
-export function ObriiPilotCharacter({ controllerState, onRig, turnDriver }: {
+export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, corrections }: {
+  corrections?: PoseLayer;
   controllerState: CharacterControllerState;
   onRig: (rig: ObriiPilotRig | null) => void;
   /** turning to the camera on the spot steps the feet round (pack turn clips) */
@@ -93,6 +95,10 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver }: {
       mixer.stopAllAction();
     };
   }, [actions, mixer]);
+
+  useFrame(() => {
+    if (corrections && current.current) corrections.follow(actions[current.current]);
+  });
 
   // Match the feet to the capsule's travel, as on the deck.
   useFrame(() => {

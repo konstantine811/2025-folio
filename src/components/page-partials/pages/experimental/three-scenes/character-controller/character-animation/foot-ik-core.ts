@@ -11,6 +11,8 @@ import { rotateBoneWorld, solveTwoBone } from "./ik-utils";
 export type GroundHit = { y: number; nx: number; ny: number; nz: number };
 /** Vertical ray down from (x, fromY, z), `length` long → walkable hit or null. */
 export type GroundQuery = (x: number, z: number, fromY: number, length: number) => GroundHit | null;
+/** Height of each joint above a flat sole, in world metres. */
+export type FootRest = { ankle: number; toe: number };
 
 export type Leg = {
   up: Bone;
@@ -65,12 +67,12 @@ function findBone(root: Object3D, suffix: string): Bone | null {
 
 export class FootIKSolver {
   rig: { hips: Bone; legs: [Leg, Leg] } | null = null;
-  /** ankle height above the sole, measured from the idle pose */
   ankleRest: number | null = null;
-  /** toe joint height above the sole, measured from the idle pose */
   toeRest: number | null = null;
   private restSamples: number[] = [];
   private toeSamples: number[] = [];
+  /** Optional compression of soft ground under each loaded foot, in metres. */
+  readonly surfaceSink = [0,0];
   pelvis = 0;
   ikWeight = 0;
   private lastLegBones: { bone: Bone; base: Quaternion; written: Quaternion }[] = [];
@@ -82,6 +84,16 @@ export class FootIKSolver {
   private kneePoleR = new Vector3();
   private normal = new Vector3();
   private tiltTarget = new Quaternion();
+  private stance = 0;
+
+  constructor(rest?: FootRest) {
+    // A clip can finish loading in the middle of a step or jump. Known
+    // rigs have fixed clearances independent of the first animation frames.
+    if (rest) {
+      this.ankleRest = rest.ankle;
+      this.toeRest = rest.toe;
+    }
+  }
 
   /**
    * Ground for the ankle (highest of the heel/toe surface planes, taken under
@@ -108,7 +120,10 @@ export class FootIKSolver {
   }
 
   /** Call after the animation mixer, every frame. `root` = model group (origin at the feet). */
-  update(root: Object3D, delta: number, enabled: boolean, query: GroundQuery) {
+  update(root: Object3D, delta: number, enabled: boolean, query: GroundQuery, standing = false) {
+    // Fade out the last step as locomotion blends to idle. A different
+    // pelvis height in a standing clip is not a lifted foot.
+    this.stance = enabled ? MathUtils.clamp(this.stance + (standing ? delta : -delta) / 0.15, 0, 1) : 0;
     this.placeFeet(root, delta, enabled, query);
 
     // The pilot's clips key the helper at half the shin rotation. External
@@ -194,9 +209,9 @@ export class FootIKSolver {
     const w = this.ikWeight;
 
     // 1) per foot: filtered ground height, then the ankle correction it needs
-    legs.forEach((leg) => {
+    legs.forEach((leg,index) => {
       const ankleY = leg.foot.getWorldPosition(vC).y;
-      const stride = Math.max(0, ankleY - this.rootPos.y - rest); // animation lift (swing)
+      const stride = (1 - this.stance) * Math.max(0, ankleY - this.rootPos.y - rest);
       const planted = stride < PLANTED_STRIDE;
       const fromY = Math.max(ankleY + 0.3, this.rootPos.y + MAX_UP + 0.1);
       const ground = this.groundUnder(leg, fromY, fromY - (this.rootPos.y - MAX_DOWN) + 0.25, query);
@@ -254,6 +269,11 @@ export class FootIKSolver {
         const toeNeed = ground.toeY + this.toeRest - toeAboveAnkle - ankleY;
         leg.need = Math.min(MAX_UP, Math.max(leg.need, toeNeed));
       }
+      if (enabled && raw && this.surfaceSink[index]) {
+        const sink = leg.plant*this.surfaceSink[index];
+        leg.need = Math.max(-MAX_DOWN,leg.need-sink);
+        leg.support -= sink;
+      }
     });
 
     // 2) hips drop to the standing foot that needs to go lowest — a foot in the
@@ -279,7 +299,7 @@ export class FootIKSolver {
     );
     legs.forEach((leg, index) => {
       const ankleDelta = w * leg.need - this.pelvis;
-      if (Math.abs(ankleDelta) > 0.004) {
+      if (Math.abs(ankleDelta) > (this.stance === 1 ? 0.001 : 0.004)) {
         const target = leg.foot.getWorldPosition(new Vector3());
         target.y += ankleDelta;
         // The knee axis comes from the pole, not the exact leg plane, so a big

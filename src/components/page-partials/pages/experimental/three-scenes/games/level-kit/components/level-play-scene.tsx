@@ -1,25 +1,39 @@
-import { CuboidCollider, interactionGroups, Physics, RigidBody, type RigidBodyAutoCollider } from "@react-three/rapier";
+import { useFrame } from "@react-three/fiber";
+import { PoseLayer, type Motion } from "../../../character-controller/character-animation/pose-corrections";
+import { CuboidCollider, interactionGroups, Physics, RigidBody, useRapier, type RigidBodyAutoCollider } from "@react-three/rapier";
 import { CharacterController } from "../../../character-controller/controller/character-controller";
 import { FootIK } from "../../../character-controller/character-animation/foot-ik";
 import { gpuShell } from "../../../character-controller/carry/item-outline-gpu";
 import { useFlashlightKey } from "../../../character-controller/carry/flashlight-controls";
 import { Flashlight } from "../../../character-controller/character-attachment/flashlight";
 import { Cape } from "../../../character-controller/character-attachment/cape";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LevelPlaySounds, type PlayAudio } from "../audio/level-play-sounds";
+import { useGLTF } from "@react-three/drei";
 import { LiftPose } from "../../../character-controller/character-animation/lift-pose";
 import { PickupSequence } from "../../../character-controller/character-animation/pickup-sequence";
 import { LOOSE_ITEM_GROUP, resetCarry, useCarry } from "../../../character-controller/carry/carry-store";
 import { LooseItem } from "../../../character-controller/carry/loose-item";
 import { CarryController } from "../../../character-controller/carry/carry-controller";
 import { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
+import { RIFLE } from "../../../character-controller/rifle/rifle-config";
+import { useRifleControls } from "../../../character-controller/rifle/rifle-controls";
+import { RiflePose } from "../../../character-controller/rifle/rifle-pose";
+import { RifleShots, type Surface } from "../../../character-controller/rifle/rifle-shots";
+import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { FLASHLIGHT_DEFAULTS, levelEnvironment } from "../level-environment";
-import { spawnFromLevel } from "../level-objects";
-import type { LevelObject } from "../level.types";
+import { Vector3, type Group } from "three";
+import { requestField } from "../landscape/desert-loader";
+import { type DesertField, liftSpawn, desertLayout } from "../landscape/desert";
+import { DesertTrail, trackFootfalls } from "../landscape/desert-tracks";
+import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shadow-layers";
+import { DesertWindow } from "../landscape/desert-mesh";
+import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
+import type { LevelDocument, LevelObject } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
-import { LevelLighting } from "./level-lighting";
 import { DeformableSurface } from "./deformable-surface";
 import { GlbModel, isShape, LevelPointLight, ShapeMesh } from "./level-object-view";
 import { ObriiPilotCables, ObriiPilotCharacter, type ObriiPilotRig } from "./obrii-pilot-character";
@@ -32,6 +46,11 @@ import { obriiPilotRig } from "./obrii-pilot-rig";
  * Fixed–fixed pairs are skipped by Rapier anyway.
  */
 const LEVEL_WORLD_GROUPS = interactionGroups(1, [0, 1, 2, LOOSE_ITEM_GROUP]);
+function startPlaying() {
+  if (useLevelEditorStore.getState().playStatus === "loading") {
+    useLevelEditorStore.setState({ playStatus: "ready" });
+  }
+}
 
 function colliderFor(object: LevelObject): RigidBodyAutoCollider {
   switch (object.type) {
@@ -47,7 +66,7 @@ function colliderFor(object: LevelObject): RigidBodyAutoCollider {
   }
 }
 
-function PlayObject({ object }: { object: LevelObject }) {
+const PlayObject = memo(function PlayObject({ object }: { object: LevelObject }) {
   const { position, rotation, scale, physics } = object;
 
   if (object.type === "playerStart") return null;
@@ -112,20 +131,127 @@ function PlayObject({ object }: { object: LevelObject }) {
       {visual}
     </RigidBody>
   );
-}
-
+});
 
 /** Flashlight candela at multiplier 1 (with decay 1: ~22 at 4 m, vs ~5 before). */
 const FLASHLIGHT_BASE = 90;
 
+function FreePose({ corrections, motion }: { corrections: PoseLayer; motion: Motion }) {
+  const ref = useRef<Group>(null);
+  useFrame(() => {
+    if (ref.current?.parent) corrections.apply(ref.current.parent, `free.${motion}`, corrections.phase);
+  });
+  return <group ref={ref} />;
+}
+
 export function LevelPlayScene() {
+  // Fetch the animation pack alongside physics and the level geometry.
+  useEffect(() => { RiflePose.preload(); }, []);
   const level = useLevelEditorStore((s) => s.level);
+  const [ready,setReady]=useState<{level: LevelDocument; fields: Map<string, Map<string, DesertField>>}>();
+  const hasDesert=level.objects.some(o=>o.type==="desert");
+  useEffect(()=>{
+    if (!hasDesert || ready?.level===level) return;
+    // Start physics only when the whole initial window can support bodies,
+    // including loose objects and spawns exactly on a tile boundary.
+    const origin=new Vector3(...spawnFromLevel(level));
+    const fields=new Map<string, Map<string, DesertField>>();
+    const cancel: (()=>void)[]=[];
+    let pending=0;
+    for (const object of level.objects) {
+      if (object.type!=="desert") continue;
+      const layout=desertLayout(object);
+      const [cx,cz]=layout.locate(origin);
+      const tiles=new Map<string, DesertField>();
+      fields.set(object.id,tiles);
+      const r=layout.radius;
+      for (let z=cz-r;z<=cz+r;z++) for (let x=cx-r;x<=cx+r;x++) {
+        pending++;
+        cancel.push(requestField([layout.width,layout.depth,layout.settings,x,z],0,field=>{
+          tiles.set(x+","+z,field);
+          if (--pending===0) setReady({level,fields});
+        }));
+      }
+    }
+    return ()=>cancel.forEach(stop=>stop());
+  },[level,hasDesert,ready]);
+  // Solid GLBs must be loaded before their RigidBody mounts: Rapier builds
+  // auto colliders once, and a still-loading model would leave the wireframe
+  // placeholder's 1 m cube as the floor (the player falls through the rest).
+  const solid = useMemo(() => [...new Set(level.objects.flatMap(o =>
+    o.type === "glb" && o.asset && !o.pickup && o.physics !== "none" ? [o.asset] : []))], [level.objects]);
+  if (hasDesert && ready?.level!==level) return null;
+  const scene = <ReadyPlayScene level={level} fields={ready?.fields} />;
+  return solid.length ? <Suspense fallback={null}><SolidAssets urls={solid}>{scene}</SolidAssets></Suspense> : scene;
+}
+
+/**
+ * Rapier gets a static object's auto collider one render after the body
+ * (useEffect → setState), so a player spawned in the same commit falls for a
+ * few steps with nothing below. On a slow first frame (shader compiles) that
+ * is long enough to drop through a thin floor. Hold the player back until a
+ * ray from the start hits the world; over empty space, give up after 2 s.
+ */
+function SpawnGate({ spawn, onReady }: { spawn: readonly number[]; onReady: (ready: boolean) => void }) {
+  const { world, rapier } = useRapier();
+  const gate = useMemo(() => ({
+    ray: new rapier.Ray({ x: spawn[0], y: spawn[1] + 0.5, z: spawn[2] }, { x: 0, y: -1, z: 0 }),
+    filter: interactionGroups(0, [1]),
+    waited: 0,
+    done: false,
+  }), [rapier, spawn]);
+  useFrame((_, delta) => {
+    if (gate.done) return;
+    gate.waited += Math.min(delta, 0.1);
+    if (world.castRay(gate.ray, 1000, true, undefined, gate.filter) || gate.waited > 2) {
+      gate.done = true;
+      onReady(true);
+    }
+  });
+  return null;
+}
+
+function SolidAssets({ urls, children }: { urls: string[]; children: ReactNode }) {
+  useGLTF(urls);
+  return children;
+}
+
+function ReadyPlayScene({level,fields}: {
+  level: LevelDocument;
+  fields?: Map<string, Map<string, DesertField>>;
+}) {
+  const [cameraReady, setCameraReady] = useState(false);
+  const playCamera = useMemo(() => ({ snap: true, onReady: () => setCameraReady(true) }), []);
+  const worldRef = useRef<Group>(null);
+  useLayoutEffect(() => {
+    if (worldRef.current) return bindFlashlightCasters(worldRef.current);
+  }, []);
+  const anchor = useRef<Group>(null);
+  const footOrigin = useMemo(() => new Vector3(),[]);
+  const { deserts, onPose, spawn } = useMemo(() => {
+    const spawn = [...spawnFromLevel(level)] as typeof level.spawn;
+    const origin = new Vector3(...spawn);
+    const trails: DesertTrail[] = [];
+    const deserts = level.objects.filter(o => o.type==="desert").map(object => {
+      const layout = desertLayout(object);
+      const [x,z] = layout.locate(origin);
+      const initial=fields!.get(object.id)!;
+      const field=initial.get(x+","+z)!;
+      liftSpawn(spawn,layout.tile(x,z),field,SPAWN_CAPSULE_LIFT);
+      const trail = layout.settings.trackDelay ? new DesertTrail(layout.settings) : undefined;
+      if (trail) trails.push(trail);
+      return {object, play:{initial,anchor,spawn:origin,groups:LEVEL_WORLD_GROUPS,trail}};
+    });
+    return { deserts, onPose: trails.length ? trackFootfalls(trails) : undefined, spawn };
+  }, [level,fields]);
   const start = level.objects.find((o) => o.type === "playerStart");
   const pickups = useMemo(() => level.objects.filter((o) => o.pickup), [level.objects]);
   const torches = useMemo(() => pickups.filter((o) => o.pickup === "flashlight").map((o) => o.id), [pickups]);
   // A level with a flashlight lying in it starts empty-handed; others keep the torch in hand.
   const pickupIds = useMemo(() => pickups.map((o) => o.id), [pickups]);
-  const heldTorch = useCarry((s) => !torches.length || s.held.some((id) => torches.includes(id)));
+  const testPose = useLevelEditorStore(s => s.testPose);
+  const heldTorch = useCarry(s => s.held.some(id => torches.includes(id))
+    || (testPose ? /^(lit|torch)\./.test(testPose) : !torches.length));
   const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
   useFlashlightKey(heldTorch, useLevelEditorStore.getState().toggleFlashlight);
   const sequence = useMemo(() => new PickupSequence(), []);
@@ -150,76 +276,133 @@ export function LevelPlayScene() {
   const turnDriver = useMemo(() => new TurnInPlaceDriver(), []);
   const character = useLevelEditorStore((s) => s.character);
   const pilot = character === "obrii";
+  const poses = level.poses?.[character];
+  const corrections = useMemo(() => poses && new PoseLayer(poses), [poses]);
+  useFrame(() => corrections?.restore(), -3);
+  useLayoutEffect(() => () => corrections?.restore(), [corrections]);
   const [pilotRig, setPilotRig] = useState<ObriiPilotRig | null>(null);
+  // 1 takes the rifle out (any Mixamo rig); the torch waits in the pocket
+  useRifleControls(true);
+  useEffect(() => {
+    if (testPose?.startsWith("rifle.")) useRifle.setState({ armed: true });
+  }, [testPose]);
+  const armed = useRifle((s) => s.armed);
+  const aiming = useRifle((s) => s.aiming);
+  const firing = useRifle((s) => s.firing);
+  const torchOut = heldTorch && !armed;
+  // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
+  const audio = useRef<PlayAudio>({});
+  // the player waits until the floor under the start has a collider
+  const [grounded, setGrounded] = useState(false);
+  const onImpact = useCallback(
+    (surface: Surface, point: Vector3, moved: boolean) => audio.current.sfx?.impact(surface, point, moved), []);
 
   return (
     <>
-      <LevelLighting mode="play" />
-      <Physics interpolate gravity={[0, -9.81, 0]} numSolverIterations={8}>
+      {/* Physics, then follow camera (-1), then the pose and crosshair ray. */}
+      <Physics interpolate updatePriority={-2} gravity={[0, -9.81, 0]} numSolverIterations={8}>
         {/* snowDeformers: these meshes dig into snow / sand */}
-        <group userData={{ snowDeformers: true }}>
-          {level.objects.map((object) => (
-            <PlayObject key={object.id} object={object} />
-          ))}
+        <group ref={worldRef} userData={{ snowDeformers: true }}>
+          {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
+          {level.objects.map(object => object.type !== "desert" && <PlayObject key={object.id} object={object} />)}
         </group>
 
-        <CharacterController
+        <SpawnGate spawn={spawn} onReady={setGrounded} />
+        {grounded && <Suspense fallback={null}><CharacterController
           // a different rig needs a fresh capsule
           key={character}
-          startPosition={spawnFromLevel(level)}
+          startPosition={spawn}
+          cameraStart={playCamera}
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
-          moveSpeed={pilot ? obriiPilotRig.runSpeed : 8}
+          // facing the sights (aiming or firing) the legs strafe at the aimed walk's pace
+          moveSpeed={aiming || firing ? RIFLE.aimMoveSpeed : pilot ? obriiPilotRig.runSpeed : 8}
           walkSpeedMultiplier={pilot ? obriiPilotRig.walkMultiplier : 0.85}
           maxStepHeight={0.32}
           floatHeight={0.4}
+          friction={0}
           jumpHeight={pilot ? obriiPilotRig.jumpHeight : 2.2}
           {...(pilot && { capsuleHalfHeight: obriiPilotRig.capsuleHalfHeight, capsuleRadius: obriiPilotRig.capsuleRadius })}
-          cameraShoulderOffset={flashlightOn ? 0.6 : 0}
-          turnToCamera={flashlightOn}
+          cameraShoulderOffset={armed ? RIFLE.shoulderOffset : torchOut && flashlightOn ? 0.6 : 0}
+          turnToCamera={armed ? (aiming || firing) && "always" : torchOut && flashlightOn}
           turnDriver={turnDriver}
           guidedMovement={sequence.drive}
           capsuleCollisionGroups={starterHubCollision.player}
           raycastFilterGroups={[1]}
           raycastMembershipGroup={0}
-          renderCharacter={({ modelRef, controllerState }) => (
-            <group
-              ref={modelRef}
-              userData={{ snowDeformers: true }}
-              position={[0, pilot ? -obriiPilotRig.centre + 0.005 : sampleHubConfig.modelOffsetY, 0]}
-              scale={pilot ? obriiPilotRig.scale : sampleHubConfig.modelScale}
-            >
-              {pilot ? (
-                <ObriiPilotCharacter controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
-              ) : (
-                <StarterHubCharacter controllerState={controllerState} turnDriver={turnDriver} />
-              )}
-              {/* the lift plays over locomotion, before the feet and the hand-held item */}
-              <Suspense fallback={null}>
-                <LiftPose sequence={sequence} />
-              </Suspense>
-              <FootIK
-                enabled={controllerState.isGrounded}
-                rayGroups={[1]}
-              />
-              {/* in the air the jump/fall animation owns the arm (aim would cut through the head) */}
-              {heldTorch && (
-                <Flashlight
-                  on={flashlightOn}
-                  aim={controllerState.isGrounded}
-                  running={pilot ? controllerState.isSprinting : controllerState.isMoving}
-                  aimRayGroups={[1]}
-                  intensity={flashlightIntensity}
-                  distance={flashlightRange}
-                  decay={1}
-                  angle={0.48}
-                />
-              )}
-              {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
-              {!pilot && <Cape />}
-            </group>
-          )}
-        />
+          renderCharacter={({ modelRef, controllerState }) => {
+            const motion = !controllerState.isGrounded ? "air" : !controllerState.isMoving ? "idle"
+              : pilot && !controllerState.isSprinting ? "walk" : "run";
+            return (
+              <group
+                ref={modelRef}
+                userData={{ snowDeformers: true }}
+                position={[0, pilot ? -obriiPilotRig.centre + 0.005 : sampleHubConfig.modelOffsetY, 0]}
+                scale={pilot ? obriiPilotRig.scale : sampleHubConfig.modelScale}
+              >
+                <group ref={anchor} />
+                {pilot ? (
+                  <ObriiPilotCharacter corrections={corrections} controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
+                ) : (
+                  <StarterHubCharacter corrections={corrections} controllerState={controllerState} turnDriver={turnDriver} />
+                )}
+                {/* the lift plays over locomotion, before the feet and the hand-held item */}
+                <Suspense fallback={null}>
+                  <LiftPose sequence={sequence} />
+                </Suspense>
+                {/* Place the feet after locomotion and before aiming the rifle. */}
+                <RiflePose
+                  onPrepared={cameraReady ? startPlaying : undefined}
+                  corrections={corrections}
+                  isMoving={controllerState.isMoving}
+                  isSprinting={controllerState.isSprinting}
+                  isGrounded={controllerState.isGrounded}
+                  animTimeScale={controllerState.animTimeScale}
+                >
+                  <FootIK
+                    rest={pilot ? obriiPilotRig.footRest : sampleHubConfig.footRest}
+                    isStanding={() => !controllerState.isMoving && !controllerState.isJumpPreparing && !turnDriver.active}
+                    onPose={(solver,grounded,query,delta) => {
+                      if (!anchor.current) return;
+                      const root = anchor.current.getWorldPosition(footOrigin);
+                      // heel strikes and landings → footstep sounds
+                      audio.current.footfalls?.feel(solver, grounded, controllerState.isMoving, root, delta);
+                      onPose?.(
+                        solver, grounded, query, root,
+                        controllerState.isMoving, delta, modelRef.current?.rotation.y ?? 0, turnDriver.active,
+                      );
+                    }}
+                    enabled={controllerState.isGrounded}
+                    rayGroups={[1]}
+                  />
+                </RiflePose>
+                {/* in the air the jump/fall animation owns the arm (aim would cut through the head) */}
+                {heldTorch && (
+                  <Flashlight
+                    equipped={torchOut}
+                    motion={motion}
+                    corrections={corrections}
+                    on={flashlightOn}
+                    shadowLayerMask={FLASHLIGHT_SHADOW_MASK}
+                    aim={controllerState.isGrounded}
+                    running={pilot ? controllerState.isSprinting : controllerState.isMoving}
+                    aimRayGroups={[1]}
+                    intensity={flashlightIntensity}
+                    distance={flashlightRange}
+                    decay={1}
+                    angle={0.48}
+                  />
+                )}
+                {corrections && !armed && !torchOut && <FreePose corrections={corrections} motion={motion} />}
+                {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
+                {!pilot && <Cape />}
+              </group>
+            );
+          }}
+        /></Suspense>}
+        {/* tracers, bullet holes, dust and sparks: world space */}
+        <RifleShots onImpact={onImpact} />
+        <LevelPlaySounds audio={audio} desert={deserts.length > 0} />
         <CarryController items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}
         {pilot && pilotRig && <ObriiPilotCables rig={pilotRig} />}

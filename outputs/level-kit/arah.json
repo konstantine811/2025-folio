@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "id": "arah",
+  "name": "Арах",
+  "updatedAt": "2026-12-17T14:21:16.245Z",
+  "spawn": [
+    0,
+    2.2197955648104424,
+    4
+  ],
+  "environment": {
+    "preset": "desert",
+    "skyColor": "#f3c39a",
+    "fogDensity": 0.011,
+    "sunColor": "#ffce99",
+    "sunIntensity": 3.6,
+    "sunElevation": 16,
+    "sunAzimuth": 238,
+    "ambientSky": "#bcb6e1",
+    "ambientGround": "#945945",
+    "ambientIntensity": 0.54,
+    "envMap": "procedural",
+    "envIntensity": 0.4,
+    "exposure": 1,
+    "particles": {
+      "enabled": true,
+      "count": 700,
+      "color": "#ffda99",
+      "size": 34,
+      "opacity": 0.45,
+      "glow": false
+    }
+  },
+  "objects": [
+    {
+      "id": "arah-sand",
+      "name": "Дюни",
+      "type": "desert",
+      "position": [
+        -1,
+        0,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        240,
+        8,
+        240
+      ],
+      "physics": "static",
+      "color": "#e7ba89",
+      "desert": {
+        "seed": 2187,
+        "spacing": 47,
+        "wind": 18,
+        "crest": 70,
+        "warp": 35,
+        "roughness": 22,
+        "resolution": 256
+      }
+    },
+    {
+      "id": "pilot",
+      "type": "playerStart",
+      "position": [
+        0,
+        0.9197955648104426,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "physics": "none",
+      "name": "PlayerStart"
+    },
+    {
+      "type": "glb",
+      "id": "tower-2",
+      "name": "Вежа 1",
+      "position": [
+        11,
+        3.665547542572067,
+        37
+      ],
+      "scale": [
+        1.65,
+        1.65,
+        1.65
+      ],
+      "physics": "static",
+      "rotation": [
+        0,
+        0.45,
+        0
+      ],
+      "asset": "/3d-models/dune/tower.glb"
+    },
+    {
+      "type": "glb",
+      "id": "tower-3",
+      "name": "Вежа 2",
+      "position": [
+        18,
+        5.034056345621775,
+        40
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "physics": "static",
+      "rotation": [
+        0,
+        0.45,
+        0
+      ],
+      "asset": "/3d-models/dune/tower.glb"
+    },
+    {
+      "type": "glb",
+      "id": "tower-4",
+      "name": "Вежа 3",
+      "position": [
+        -16,
+        1.5562282021840335,
+        58
+      ],
+      "scale": [
+        1.8,
+        1.8,
+        1.8
+      ],
+      "physics": "static",
+      "rotation": [
+        0,
+        0.45,
+        0
+      ],
+      "asset": "/3d-models/dune/tower.glb"
+    }
+  ]
+}

@@ -6,6 +6,8 @@ export const sampleHubConfig = {
   /** Visual offset from capsule center (feet align to collider bottom ~−1.2). */
   modelOffsetY: -1.21,
   modelScale: 1.5,
+  /** Ankle and toe joint above the sole in metres at modelScale. */
+  footRest: { ankle: 0.141, toe: 0.011 },
   /** Mixamo Locomotion Pack (FBX) — turn in place + its idle. */
   locomotionPack: {
     dir: "/3d-models/animations-pack/Locomotion Pack",

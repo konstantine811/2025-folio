@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ArrowLeft, Download, LoaderCircle, Pause, Play, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { Euler, type Object3D } from 'three';
 import { useHeaderSizeStore } from '@/storage/headerSizeStore';
@@ -9,6 +9,7 @@ import { MissingResourcesError } from './asset-resources';
 import StudioViewport, { type Transport } from './StudioViewport';
 import { SkinWeightEditor, type BrushMode } from './skin-weights';
 import './animation-studio.css';
+import LevelPoseStudio from './LevelPoseStudio';
 
 const emptyDraft = (): Draft => ({ name: 'Моя анімація', duration: 2, layers: [], keys: [] });
 const masks: [Mask, string][] = [['all', 'Усе тіло'], ['upper', 'Верх тіла'], ['lower', 'Низ тіла'], ['left', 'Ліва сторона'], ['right', 'Права сторона']];
@@ -17,6 +18,13 @@ const message = (e: unknown) => e instanceof Error ? e.message : 'Не вдал�
 type PendingImport = { kind: 'character' | 'animations'; files: File[]; resources: string[]; canSkipTextures: boolean };
 
 export default function AnimationStudio() {
+  const [advanced, setAdvanced] = useState(false);
+  const navigate = useNavigate();
+  return advanced ? <MixamoStudio onBack={() => setAdvanced(false)} />
+    : <LevelPoseStudio onLevel={() => navigate('/three-level-kit')} onAdvanced={() => setAdvanced(true)} />;
+}
+
+function MixamoStudio({ onBack }: { onBack: () => void }) {
   const hs = useHeaderSizeStore(s => s.size);
   const [root, setRoot] = useState<Object3D | null>(null);
   const [weightEditor, setWeightEditor] = useState<SkinWeightEditor | null>(null);
@@ -173,7 +181,9 @@ export default function AnimationStudio() {
   return <main className="animation-studio" style={{ paddingTop: hs + 16 }}>
     <header className="as-header">
       <div><Link to="/labs" className="as-back"><ArrowLeft size={14} /> Майстерня / Games</Link><h1>Animation Studio <span>Mixamo</span></h1><p>Персонаж, рух і власні анімації — в одному файлі.</p></div>
-      <div className="as-export"><select aria-label="Формат експорту" value={format} onChange={e => setFormat(e.target.value)}><option value="glb">GLB · один файл</option><option value="gltf">glTF · вбудовані ресурси</option></select>
+      <div className="as-export"><button disabled={!!busy} onClick={() => {
+          if (!root || window.confirm('Повернутися до поз Level Kit? Незбережені файли Mixamo буде закрито.')) onBack();
+        }}><ArrowLeft size={15} /> Пози Level Kit</button><select aria-label="Формат експорту" value={format} onChange={e => setFormat(e.target.value)}><option value="glb">GLB · один файл</option><option value="gltf">glTF · вбудовані ресурси</option></select>
         <button className="as-primary" disabled={!root || !included.length || !!busy} onClick={() => void run('Експортую персонажа…', async () => {
           const blob = await exportCharacter(root!, included.map(c => c.clip), format === 'glb');
           downloadBlob(blob, `${fileName}-animated.${format}`); setNotice(`Експортовано анімацій: ${included.length}.`);

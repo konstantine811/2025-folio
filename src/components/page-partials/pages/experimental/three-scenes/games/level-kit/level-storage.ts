@@ -1,6 +1,6 @@
 import type { LevelDocument } from "./level.types";
 
-const DRAFT_KEY = "level-kit:draft";
+export const DRAFT_KEY = "level-kit:draft";
 
 export function loadDraftLevel(): LevelDocument | null {
   try {

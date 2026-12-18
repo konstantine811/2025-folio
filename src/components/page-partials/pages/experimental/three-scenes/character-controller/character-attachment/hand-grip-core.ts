@@ -36,7 +36,14 @@ const FIST = {
   Pinky:  { curl: [54, 52.5, 29], spread: [-7, 0, 0] },
   Thumb:  { curl: [15.5, 8.5, -16], spread: [-14, 12, 31] },
 };
-// On the sample hub character two chains drive the whole hand.
+// Absolute X angles for the independently hinged mannequin fingers.
+const HUB_FIST = {
+  index: [73, 78, 58],
+  middle: [87, 83, 66],
+  ring: [80, 75, 60],
+  pinky: [61, 77, 62],
+};
+// Fallback for a two-chain rig without independent fingers.
 const CURL = [0.95, 1.05, 0.75];
 const THUMB_CURL = [0.25, 0.5, 0.45]; // thumb 1-3 around the grip axis: over the fingers
 const THUMB_ROLL = -0.1; // thumb base around the finger axis (− = toward the palm)
@@ -85,7 +92,25 @@ function buildRig(root: Object3D, side: "Right" | "Left"): Rig | null {
   const frame = new Quaternion();
   const knuckle = b("HandMiddle1") ?? index[0] ?? null;
   const little = b("HandPinky1") ?? b("HandRing1");
-  if (index[0] && little && knuckle) {
+  const palm = bones.has(side.toLowerCase() + "fingerindex1") ? index[0]?.parent : null;
+  if (palm) {
+    // The mannequin has rigid links in centimetres. Hold the narrow part
+    // of the torch across the palm instead of adding curl to the current clip.
+    const sign = side === "Right" ? 1 : -1;
+    frame.copy(palm.quaternion);
+    if (sign < 0) frame.multiply(new Quaternion().setFromAxisAngle(LOCAL_Z, Math.PI));
+    center = new Vector3(2 * sign, 7.25, 1.69).applyQuaternion(palm.quaternion);
+    for (const bone of index) fingers.push({ bone, pose: new Quaternion() });
+    for (const [name, curl] of Object.entries(HUB_FIST)) {
+      curl.forEach((angle, i) => {
+        const bone = bones.get(side.toLowerCase() + "finger" + name + (i + 1));
+        if (bone) fingers.push({ bone, pose: new Quaternion().setFromEuler(new Euler(deg(angle), 0, 0)) });
+      });
+    }
+    thumb.forEach((bone, i) => fingers.push({ bone, pose: new Quaternion().setFromEuler(
+      new Euler(deg([-34, 35, 26][i]), 0, deg(sign * [16, -11, -14][i])),
+    ) }));
+  } else if (index[0] && little && knuckle) {
     const sign = side === "Right" ? 1 : -1;
     const g = index[0].position.clone().sub(little.position);
     const width = g.length();

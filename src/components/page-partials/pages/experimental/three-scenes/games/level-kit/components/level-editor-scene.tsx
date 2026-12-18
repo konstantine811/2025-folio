@@ -8,10 +8,10 @@ import { contentItemByKey, createObject } from "../level-objects";
 import { selectedGroup } from "../level-groups";
 import type { LevelObject, Vec3 } from "../level.types";
 import { useLevelEditorStore, type ObjectTransform } from "../use-level-editor-store";
+import { EditorDesert } from "../landscape/desert-mesh";
 import { EditorViewportControls } from "./editor-viewport-controls";
 import { EditorGrid } from "./editor-grid";
 import { DeformableBounds, DeformableSurface } from "./deformable-surface";
-import { LevelLighting } from "./level-lighting";
 import {
   GlbModel,
   isShape,
@@ -56,6 +56,7 @@ const EditorObject = memo(function EditorObject({
           <DeformableBounds selected={selected && !gameView} />
         </>
       )}
+      {object.type === "desert" && <EditorDesert object={object} selected={selected && !gameView} />}
       {isShape(object) && <ShapeMesh object={object} selected={selected && !gameView} />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} />}
       {object.type === "pointLight" && (
@@ -429,6 +430,7 @@ function ContentPreview() {
   if (!object) return null;
   return (
     <group ref={ref} rotation={object.rotation} scale={object.scale}>
+      {object.type === "desert" && <EditorDesert object={object} selected />}
       {isShape(object) && <ShapeMesh object={object} selected />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected />}
       {object.type === "pointLight" && <LightMarker object={object} selected />}
@@ -448,7 +450,6 @@ export function LevelEditorScene() {
 
   return (
     <>
-      <LevelLighting />
       {!gameView && (
         <EditorGrid
           cellSize={cell}
