@@ -28,7 +28,8 @@ function snapshot() {
   const rows = nearest.map(({ brain, distance }) => {
     if ("motion" in brain) {
       const { label, motion, contact } = brain;
-      const action = !contact && motion === "SandWalk" ? "Повертається" : hunts[motion];
+      const action = brain.waitingForLanding ? "Чекає місця" :
+        !contact && motion === "SandWalk" ? "Повертається" : hunts[motion];
       return { label, action, detail: contact ? contacts[contact] : "Без контакту", distance: Math.round(distance) };
     }
     const { mode, contact, tactics, label } = brain;

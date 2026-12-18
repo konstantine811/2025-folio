@@ -3,7 +3,8 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import type { PlayerSight } from "./level-combat";
 import { StalkerContact } from "./stalker-contact";
 import { stalkerSprint } from "./stalker-sprint";
-import { STALKER_SCALE, type StalkerMotion } from "./stalker-brain";
+import type { StalkerMotion } from "./stalker-brain";
+import { STALKER_SCALE } from "./stalker-motion";
 import { TERRAIN_SHADOW_MASK } from "../landscape/shadow-layers";
 
 export const STALKER_URL = "/3d-models/obrii/sand-stalker.glb";
@@ -12,9 +13,9 @@ export const STALKER_URL = "/3d-models/obrii/sand-stalker.glb";
 export function stalkerRig(source: Object3D, clips: AnimationClip[]) {
   const model = clone(source);
   model.scale.setScalar(STALKER_SCALE);
-  const walk = AnimationClip.findByName(clips, "Stalker_SandWalk");
-  if (!walk) throw new Error("Missing Sand Stalker walk cycle");
-  const sprint = stalkerSprint(model, walk);
+  const idle = AnimationClip.findByName(clips, "Stalker_Idle");
+  if (!idle) throw new Error("Missing Sand Stalker neutral pose");
+  const sprint = stalkerSprint(model, idle);
   const mesh = model.getObjectByProperty("isSkinnedMesh", true) as SkinnedMesh;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.layers.mask |= TERRAIN_SHADOW_MASK;
@@ -35,7 +36,11 @@ export function stalkerRig(source: Object3D, clips: AnimationClip[]) {
       next.reset().setLoop(LoopOnce, 1).play();
       // The hunting clock owns the pose, including the exact impact frame.
       next.paused = true;
-      if (action) next.crossFadeFrom(action, motion === "Idle" || motion === "SandWalk" ? 0.13 : 0.065, false);
+      if (action) {
+        const transition = motion === "Idle" || motion === "SandWalk" ? 0.13
+          : motion === "Sprint" || action.getClip() === sprint ? 0.11 : 0.075;
+        next.crossFadeFrom(action, transition, false);
+      }
       action = next;
     }
     action.time = time;

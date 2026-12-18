@@ -1,6 +1,6 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import { placeElbow, rotateBoneWorld, setBoneWorldQuaternion } from "../../../character-controller/character-animation/ik-utils";
-import { IMPACT_FRAME } from "./stalker-brain";
+import { IMPACT_FRAME } from "./stalker-motion";
 import type { PlayerSight } from "./level-combat";
 
 type Torso = NonNullable<PlayerSight["upperBody"]>;

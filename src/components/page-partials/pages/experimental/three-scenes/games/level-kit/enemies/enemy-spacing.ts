@@ -107,5 +107,50 @@ export function enemySpacing(step: Step, roster?: Roster) {
     return !blocker(actor, actor.position, landing);
   }
 
-  return { place, advance, leapClear };
+  /** Only first-hand sightings travel through the pack. A neighbour
+   * following a tip cannot keep the others tracking a hidden player. */
+  function packSight(actor: StalkerBrain) {
+    if (!roster) return;
+    let nearest = 15 * 15, report: Vector3 | undefined;
+    for (const other of roster.stalkers) {
+      if (other === actor || !other.visible || other.contact !== "sight") continue;
+      const d = actor.position.distanceToSquared(other.position);
+      if (d < nearest) {
+        nearest = d;
+        report = other.lastKnown;
+      }
+    }
+    return report;
+  }
+
+  /** Look several steps ahead and steer towards the open tangent before
+   * reaching the hard clearance limit. Consider reserved landings too. */
+  function steeringOffset(actor: StalkerBrain, yaw: number, remaining: number) {
+    if (!roster || remaining < 0.12) return 0;
+    const p = actor.position;
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    const ahead = Math.min(3.2, remaining + 2 * radius(actor));
+    let left = 0, right = 0;
+    for (const group of groups) for (const other of group) {
+      if (other === actor) continue;
+      const q = destination(other);
+      if (Math.abs(q.y - p.y) > 1.1) continue;
+      const x = q.x - p.x, z = q.z - p.z;
+      const front = x * dx + z * dz;
+      if (front <= 0 || front >= ahead) continue;
+      const lateral = x * dz - z * dx;
+      const margin = radius(actor) + radius(other) + 0.24;
+      if (Math.abs(lateral) >= margin) continue;
+      const tangent = Math.asin(Math.min(1, margin / Math.hypot(x, z)));
+      const bearing = Math.atan2(lateral, front);
+      left = Math.max(left, tangent - bearing);
+      right = Math.max(right, tangent + bearing);
+    }
+    // Both exits are occupied. Wait instead of alternating between two
+    // neighbours. Head-on approaches choose their own right consistently.
+    if (Math.min(left, right) > (remaining < 1.8 ? 1.2 : Math.PI / 2)) return null;
+    return right <= left ? right : -left;
+  }
+
+  return { place, advance, leapClear, packSight, steeringOffset };
 }

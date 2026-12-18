@@ -10,6 +10,7 @@ import { buildDesert } from "../src/components/page-partials/pages/experimental/
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
 import { Encounter, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
+import { SPRINT_STRIDE, SPRINT_CYCLE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-motion.ts";
 import { STALKER_URL, stalkerRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
 
 const demo = createStalkerPreview();
@@ -41,6 +42,27 @@ for (const [name, end] of [["Idle", 96], ["SandWalk", 72], ["Bound", 78], ["Claw
   }
   assert.ok(bone(b, "Hips").equals(rest), "no cross-talk between clones");
 }
+// Finish blending out of the previous clip before sampling a full stride.
+a.pose("Sprint", 0, 0.15);
+for (const [leg, phase] of [["Left", 0], ["Right", 0.5]]) {
+  let planted;
+  let knee, heel = 0;
+  for (let i = 0; i <= 48; i++) {
+    a.pose("Sprint", ((phase + i / 48) % 1) * SPRINT_CYCLE, SPRINT_CYCLE / 48);
+    const nextKnee = bone(a, leg + "Leg");
+    if (knee) assert.ok(nextKnee.distanceTo(knee) < 0.26, "no knee flip during recovery");
+    knee = nextKnee;
+    const foot = bone(a, leg + "Foot");
+    heel = Math.max(heel, foot.y);
+    if (i > 12) continue;
+    foot.z += SPRINT_STRIDE * i / 48;
+    planted ??= foot;
+    assert.ok(foot.distanceTo(planted) < 0.015, "no sliding on " + leg + " stance");
+    assert.ok(Math.abs(bone(a, leg + "ToeBase").y - 0.07) < 0.03);
+  }
+  assert.ok(heel > 0.95, "heel folds up under hip in flight");
+}
+assert.ok(bone(b, "Hips").equals(rest), "sprint is isolated from other actors");
 a.dispose();
 b.dispose();
 console.log("PASS Stalker level round-trip, five GLB actions and independent skeletons");
@@ -61,12 +83,30 @@ for (const fps of [10, 15, 30, 60, 120]) {
   const player = new Vector3(...demo.spawn);
   player.y = terrain.ground(player.x, player.z, 10, 100).y + 1.2;
   const phases = new Set(), impacts = [];
+  let hit = false, start = 0;
   for (let i = 0; i < fps * 8; ++i) {
-    if (agent.update(1 / fps, player, terrain)) impacts.push(agent.motion);
+    const previous = agent.motion;
+    const strike = agent.update(1 / fps, player, terrain);
+    if (agent.motion !== previous) {
+      if (previous === "Pounce" || previous === "Claw") assert.ok(hit, "attack connected");
+      start = i;
+      hit = false;
+    }
+    if (strike) {
+      assert.ok(!hit, "one hit per attack at " + fps + " fps");
+      const duration = (i - start) / fps;
+      if (agent.motion === "Pounce") assert.ok(duration > 0.55 && duration <= 0.75, "extended running jump");
+      else assert.ok(duration >= 0.3 && duration <= 0.41, "short claw windup");
+      if (!impacts.length) assert.ok(i / fps < 1.6, "close the gap across the dunes");
+      impacts.push(agent.motion);
+      hit = true;
+      agent.connected();
+    }
     phases.add(agent.motion);
   }
-  assert.ok(phases.has("SandWalk") && phases.has("Bound"));
-  assert.deepEqual(impacts, ["Pounce", "Claw"], "one hit per attack at " + fps + " fps");
+  assert.ok(phases.has("Sprint") && phases.has("Pounce"), "launch the attack directly from a sprint");
+  assert.deepEqual(impacts.slice(0, 2), ["Pounce", "Claw"]);
+  assert.ok(impacts.length >= 6, "keep pressure on a stationary target");
 }
 world.removeCollider(field, true);
 const box = (x, y, z, w, h, d) => world.createCollider(
@@ -76,6 +116,33 @@ box(0, 1.6, 0, 5, 3.2, 0.7);
 box(9, 0.6, -0.3, 6, 1.2, 0.6);
 box(20, 2.95, 0, 7, 0.2, 12);
 world.step();
+
+// Check motion in world metres independently of the source animation.
+{
+  const hunter = new StalkerBrain(new Vector3(-15, 0, -25), 0);
+  const target = new Vector3(-15, 1.2, 0);
+  const fps = 60, air = [];
+  let launch = false, fullSpeed = false;
+  for (let f = 0; f < 180; f++) {
+    const previous = hunter.motion;
+    const before = hunter.position.z;
+    if (hunter.update(1 / fps, target, terrain)) break;
+    const speed = (hunter.position.z - before) * fps;
+    if (f === 0) assert.ok(speed > 0 && speed < 1, "push from rest");
+    if (hunter.motion === "Sprint" && speed >= 9.99) fullSpeed = true;
+    if (previous === "Sprint" && hunter.motion === "Pounce") {
+      assert.ok(speed > 8, "carry the run into take-off");
+      launch = true;
+    }
+    if (hunter.position.y > 0.01) air.push(hunter.position.clone());
+  }
+  assert.ok(launch && fullSpeed && air.length >= 28);
+  for (let i = 2; i < air.length; i++) {
+    const delta = air[i].clone().add(air[i - 2]).addScaledVector(air[i - 1], -2).multiplyScalar(fps ** 2);
+    assert.ok(Math.abs(delta.y + 9.81 * 3) < 0.001, "player and hunter share gravity");
+    assert.ok(Math.abs(delta.z) < 0.001, "no midair acceleration on a clear jump");
+  }
+}
 const player = new Vector3(0, 1.2, 4);
 const agent = new StalkerBrain(new Vector3(0, 0, -4), 0);
 const encounter = new Encounter([0, 1.3, 4], 40);
@@ -103,7 +170,8 @@ for (const x of [9, 20]) {
     b.update(1 / 30, player.set(x, 1.2, 4), terrain);
     if (x === 20) assert.equal(b.lift, 0, "no leap into a low ceiling");
     if (x === 9 && Math.abs(b.position.z + 0.3) < 0.3) {
-      assert.ok(b.lift > 1.2, "clear fence");
+      assert.equal(b.motion, "Bound");
+      assert.ok(b.position.y > 1.2, "clear fence with the physical body");
       crossed = true;
     }
   }
@@ -126,11 +194,14 @@ for (const [motion, range] of [["Pounce", 4], ["Claw", 1.5]]) {
 }
 const claw = new StalkerBrain(new Vector3(30, 0, 0), 0);
 player.set(30, 1.2, 1.5);
-for (let i = 0; i < 45; ++i) claw.update(1 / 60, player, terrain);
+for (let i = 0; i < 30 && claw.motion !== "Claw"; ++i) claw.update(1 / 60, player, terrain);
 assert.equal(claw.motion, "Claw");
 box(30, 1.5, 0.9, 2, 3, 0.2);
 world.step();
-for (let i = 0; i < 80; ++i) assert.equal(claw.update(1 / 60, player, terrain), false, "late cover blocks attack");
+for (let i = 0; i < 80 && claw.motion === "Claw"; ++i) {
+  assert.equal(claw.update(1 / 60, player, terrain), false, "late cover blocks attack");
+}
+assert.equal(claw.motion, "Idle");
 
 // Exercise the same two player skeletons as Play. Keep the joints, skip
 // graphics-only geometry and textures in the headless loader.
@@ -192,19 +263,21 @@ for (const [url, scale, height, yaw] of [
   // Check the furthest launch on flat ground, with a rotated hunter. The
   // player's floating Rapier collider starts 40 cm above their soles.
   const capsule = height > 1 ? new RAPIER.Capsule(0.6, 0.4) : new RAPIER.Capsule(0.4, 0.29);
-  for (const fps of [10, 60, 120]) for (const distance of [1.55, 5]) {
+  for (const fps of [10, 60, 120]) for (const distance of [1.55, 5, 9.8]) {
     const attacker = new StalkerBrain(new Vector3(-20, 0, 0), Math.PI / 2);
     const stationary = new Vector3(-20 + distance, height, 0);
     model.position.set(stationary.x, 0, 0);
     model.rotation.y = yaw + Math.PI / 2;
     simulation.sight.sample(model);
     const upper = simulation.sight.upperBody;
-    let hits = 0;
+    let hits = 0, attacking = false;
     for (let i = 0; i < 2.45 * fps; i++) {
       const strike = attacker.update(1 / fps, stationary, terrain, upper);
       testRig.model.position.copy(attacker.position).y -= attacker.lift;
       testRig.model.rotation.y = attacker.yaw;
       const contact = testRig.pose(attacker.motion, attacker.time, 1 / fps, upper);
+      if (attacking && attacker.motion === "Idle") break;
+      attacking ||= attacker.motion === "Pounce" || attacker.motion === "Claw";
       if (!strike) continue;
       assert.equal(attacker.motion, distance > 2 ? "Pounce" : "Claw");
       assert.ok(contact, url + " " + attacker.motion + " @ " + fps);
@@ -219,6 +292,31 @@ for (const [url, scale, height, yaw] of [
     }
     assert.equal(hits, 1, "exactly one impact including hit stop @ " + fps);
   }
+
+  // A hunter should catch a straight sprint even at the lower frame cap.
+  for (const fps of [10, 30, 60, 120]) {
+    const predator = new StalkerBrain(new Vector3(-15, 0, -28), 0, 0.78);
+    const runner = new Vector3(-15, height, -13);
+    model.rotation.y = 0;
+    testRig.model.rotation.y = 0;
+    let impact = false, burst = false;
+    for (let i = 0; i < fps * 5; i++) {
+      runner.z += 8 / fps;
+      model.position.copy(runner).setY(0);
+      simulation.sight.sample(model);
+      const before = predator.position.z;
+      const strike = predator.update(1 / fps, runner, terrain, simulation.sight.upperBody);
+      if (predator.motion === "Sprint" && (predator.position.z - before) * fps > 11) burst = true;
+      testRig.model.position.copy(predator.position).y -= predator.lift;
+      const contact = testRig.pose(predator.motion, predator.time, 1 / fps, simulation.sight.upperBody);
+      if (!strike) continue;
+      assert.equal(predator.motion, "Pounce");
+      assert.ok(i / fps < (fps >= 60 ? 3.5 : 5), "catch a fleeing player with a 15 m head start");
+      impact = !!contact;
+      break;
+    }
+    assert.ok(impact && burst, url + " running intercept @ " + fps);
+  }
   testRig.model.position.setScalar(0);
   testRig.model.rotation.y = 0;
 
@@ -229,8 +327,12 @@ for (const [url, scale, height, yaw] of [
   const rest = head.getWorldPosition(new Vector3());
   const hips = model.getObjectByName("mixamorigHips");
   const base = hips.getWorldPosition(new Vector3());
-  assert.equal(simulation.melee(body, new Vector3(), true), true);
+  assert.equal(simulation.melee(body, new Vector3(), true, -0.7), true);
   assert.equal(useVitals.getState().hp, 70);
+  const splash = useVitals.getState().splash;
+  assert.deepEqual(splash, { heavy: true, side: -0.7 });
+  simulation.hit(body);
+  assert.equal(useVitals.getState().splash, splash, "rifle hits do not replay claw blood");
   assert.ok(body.linvel().z > 3 && !body.linvel().y);
   simulation.reaction.apply(model, 0.075);
   assert.ok(head.getWorldPosition(vertex).z > rest.z + 0.08, "recoil follows hit direction");
@@ -238,20 +340,24 @@ for (const [url, scale, height, yaw] of [
   simulation.reaction.restore();
   assert.ok(head.getWorldPosition(vertex).distanceTo(rest) < 1e-6, "pose restored");
   simulation.reset();
+  assert.equal(useVitals.getState().splash, null);
   world.removeRigidBody(body);
 }
 testRig.dispose();
 console.log("PASS Both player rigs, skinned claw clearance, held contact, dodge, impulse and pose recovery");
+console.log("PASS Sprint stance, take-off momentum, ballistic flight and interception of a runner at 8 m/s");
 
 const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
-for (const damage of [30, 20, 20, 20, 20]) encounter.hit(body, damage);
+for (let i = 0; i < 5; i++) encounter.melee(body, new Vector3(0, 0, -1), false, 0.9);
 assert.equal(useVitals.getState().hp, 0);
+assert.deepEqual(useVitals.getState().splash, { heavy: false, side: 0.9 });
 encounter.update(1);
 assert.equal(useVitals.getState().hp, 100);
 assert.equal(body.translation().z, 4);
 assert.equal(encounter.melee(body, new Vector3(0, 0, 2), true), false);
 assert.equal(body.linvel().z, 0, "protected player takes no impulse");
 assert.equal(useVitals.getState().hp, 100, "respawn protection");
+assert.equal(useVitals.getState().splash, null, "respawn clears the screen and blocks blood while protected");
 encounter.reset();
 world.free();
 console.log("PASS Sand hunt at 10–120 fps, hearing, pathfinding, fences, dodges, damage and respawn");

@@ -12,7 +12,7 @@ const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 const box = (x, y, z, w, h, d) => world.createCollider(
   RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z));
 box(0, -0.1, 0, 60, 0.2, 60);
-box(12, 1.25, 3, 15, 2.5, 6);
+box(12, 2.25, 3, 15, 4.5, 6);
 world.step();
 const create = () => {
   const encounter = new Encounter([0, 1.2, 0]);
@@ -47,7 +47,7 @@ for (const fps of [10, 60, 120]) {
   // Three hunters in single file see a player on an inaccessible ledge.
   const { hunter, terrain } = create();
   const pack = [hunter(12, -5), hunter(12, -7), hunter(12, -9)];
-  const player = new Vector3(12, 3.7, 1);
+  const player = new Vector3(12, 5.7, 1);
   for (let i = 0; i < fps * 11; i++) {
     for (const a of pack) {
       a.update(1 / fps, player, terrain);
@@ -57,6 +57,110 @@ for (const fps of [10, 60, 120]) {
   }
   assert.ok(pack[1].position.z > -1, "the second hunter found a place beside the first");
   assert.ok(pack.every(a => a.motion === "Idle"), "no alternating steps against the wall");
+}
+
+{
+  const wall = box(-10, 2.1, -2, 4, 4.2, 0.3);
+  world.step();
+  const { hunter, terrain, encounter } = create();
+  const spotter = hunter(-6, -1), follower = hunter(-10, -4);
+  const player = new Vector3(-10, 1.2, 0);
+  spotter.update(0.02, player, terrain);
+  follower.update(0.02, player, terrain);
+  assert.equal(spotter.contact, "sight");
+  assert.equal(follower.visible, false);
+  assert.equal(follower.contact, "ally");
+  assert.ok(follower.lastKnown.equals(player));
+  encounter.stalkers.delete(spotter);
+  player.x += 0.4;
+  follower.update(0.1, player, terrain);
+  assert.equal(follower.contact, "memory");
+  assert.equal(follower.lastKnown.x, -10, "a report cannot track a hidden player");
+  world.removeCollider(wall, true);
+}
+
+for (const fps of [10, 60, 120]) {
+  const shelf = box(-10, 1.25, 1.5, 3, 2.5, 8);
+  world.step();
+  const { hunter, terrain, encounter } = create();
+  const pack = [[0, -4], [-0.7, -6], [1, -6], [2, -5], [2, 1], [2.2, -1], [-2.1, 0], [-2.3, 1.5]]
+    .map(([x, z]) => hunter(x - 10, z));
+  const player = new Vector3(-10, 3.7, 0);
+  const attackers = new Set();
+  for (let f = 0; f < fps * 3; f++) {
+    for (const a of pack) {
+      if (a.update(1 / fps, player, terrain)) {
+        assert.ok(Math.abs(a.position.y - 2.5) < 1e-4, "no hits through the platform");
+        attackers.add(a);
+      }
+      if (!f) assert.ok(a.visible, "spot the player above the lip");
+      if (f > fps * 2 && a.position.y < 0.1) assert.equal(a.motion, "Idle", "no shuffling under a full ledge");
+    }
+    checkSpacing(pack);
+  }
+  assert.ok(attackers.size >= 2, "land on different sides of the player and attack");
+  assert.ok(pack.some(a => a.waitingForLanding), "wait for a safe opening");
+  for (const a of attackers) encounter.stalkers.delete(a);
+  const waiting = [...encounter.stalkers];
+  let replaced = false;
+  for (let f = 0; f < fps * 2; f++) {
+    for (const a of waiting) if (a.update(1 / fps, player, terrain)) replaced = true;
+    checkSpacing(waiting);
+  }
+  assert.ok(replaced, "resume the hunt when a landing opens up");
+  world.removeCollider(shelf, true);
+}
+
+{
+  const shelf = box(-10, 1.6, 0, 2, 3.2, 5);
+  world.step();
+  const { hunter, terrain } = create();
+  const a = hunter(-10, -5);
+  const player = new Vector3(-10, 4.4, -1.85);
+  let sidestepped = false;
+  for (let f = 0; f < 180; f++) {
+    a.update(1 / 60, player, terrain);
+    if (a.position.y < 0.1 && Math.abs(a.position.x + 10) > 1) sidestepped = true;
+    assert.ok(Math.hypot(a.position.x - player.x, a.position.z - player.z) > 0.94, "avoid jumping through the player");
+  }
+  assert.ok(sidestepped && a.position.y > 3.19, "approach a defended edge from the side");
+  world.removeCollider(shelf, true);
+}
+
+{
+  const shelf = box(-10, 1.25, 0, 1.1, 2.5, 5);
+  world.step();
+  const { hunter, terrain } = create();
+  const a = hunter(-13, -4);
+  const player = new Vector3(-10, 3.7, 0);
+  for (let i = 0; i < 120; i++) a.update(1 / 60, player, terrain);
+  assert.ok(Math.abs(a.position.y - 2.5) < 1e-4, "land lengthwise on a narrow block");
+  player.set(-10, 1.2, -6);
+  for (let i = 0; i < 180; i++) a.update(1 / 60, player, terrain);
+  assert.ok(Math.abs(a.position.y) < 1e-4 && a.position.z < -4, "follow the player down");
+  const roof = box(-10, 5.5, 0, 10, 0.2, 12);
+  world.step();
+  const other = hunter(-10, -2.91);
+  player.set(-10, 3.7, 1.6);
+  for (let i = 0; i < 60; i++) {
+    other.update(1 / 60, player, terrain);
+    assert.ok(other.visible, "look above a lip that blocks the lower sight line");
+    assert.notEqual(other.motion, "Bound", "a low ceiling blocks the climb");
+  }
+  world.removeCollider(roof, true);
+  world.removeCollider(shelf, true);
+}
+
+{
+  const { hunter, terrain } = create();
+  const a = hunter(0, -2.8), b = hunter(0, 0);
+  const player = new Vector3(0, 1.2, 4);
+  for (let i = 0; i < 60; i++) {
+    a.update(1 / 60, player, terrain);
+    if (i === 2) assert.ok(Math.abs(a.position.x) > 0.01 && a.position.z < -2.6, "steer during the first push");
+    checkSpacing([a, b]);
+  }
+  assert.ok(a.position.z > 1, "pass the stationary hunter");
 }
 
 for (const fps of [10, 60, 120]) {
@@ -87,8 +191,8 @@ for (const fps of [10, 60, 120]) {
   const step = new Vector3();
   assert.ok(terrain.leapClear(crossing, goal));
   const player = new Vector3(-2, 1.2, 0);
-  for (let i = 0; i < 60 && lead.motion !== "Bound"; i++) lead.update(1 / 60, player, terrain);
-  assert.equal(lead.motion, "Bound");
+  for (let i = 0; i < 60 && lead.motion !== "Pounce"; i++) lead.update(1 / 60, player, terrain);
+  assert.equal(lead.motion, "Pounce");
   assert.ok(!terrain.leapClear(crossing, goal), "crossing arcs cannot be booked at the same time");
   assert.ok(!terrain.leapClear(crossing, lead.jumpTarget), "landing already taken");
   terrain.advance(walker, 0, 0.45, step);
@@ -110,4 +214,4 @@ for (const fps of [10, 60, 120]) {
 }
 
 world.free();
-console.log("PASS Crowd clearance, ledge queues, mixed pursuits, crossing leaps, deaths and stacked starts");
+console.log("PASS Pack sightings, steering, platform pursuit, ledge queues, mixed pursuits, crossing leaps, deaths and stacked starts");
