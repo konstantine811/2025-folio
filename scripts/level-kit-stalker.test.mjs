@@ -2,11 +2,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Group, Vector3 } from "three";
+import { Group, MeshStandardMaterial, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createStalkerPreview } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/default-level.ts";
 import { contentItemByKey, createObject, cloneObject, migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
 import { buildDesert } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert.ts";
+import { DesertTracks, DesertTrail } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert-tracks.ts";
+import { StalkerTracks } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/stalker-tracks.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
 import { Encounter, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
@@ -73,7 +75,8 @@ const terrain = enemyTerrain({ world, rapier: RAPIER }, 0xffffffff);
 const dunes = demo.objects.find(o => o.type === "desert");
 const spawn = demo.objects.find(o => o.type === "enemy");
 const [x, y, z] = dunes.scale;
-const { rows, cols, heights } = buildDesert(x, z, dunes.desert);
+const duneField = buildDesert(x, z, dunes.desert);
+const { rows, cols, heights } = duneField;
 const field = world.createCollider(RAPIER.ColliderDesc.heightfield(rows, cols, Float32Array.from(heights), { x, y, z }));
 world.step();
 for (const fps of [10, 15, 30, 60, 120]) {
@@ -82,11 +85,12 @@ for (const fps of [10, 15, 30, 60, 120]) {
   const agent = new StalkerBrain(p, spawn.rotation[1], 0.6);
   const player = new Vector3(...demo.spawn);
   player.y = terrain.ground(player.x, player.z, 10, 100).y + 1.2;
-  const phases = new Set(), impacts = [];
+  const phases = new Set(), impacts = [], contacts = [];
   let hit = false, start = 0;
   for (let i = 0; i < fps * 8; ++i) {
     const previous = agent.motion;
     const strike = agent.update(1 / fps, player, terrain);
+    if (agent.cue && agent.cue !== "windup") contacts.push(agent.cue);
     if (agent.motion !== previous) {
       if (previous === "Pounce" || previous === "Claw") assert.ok(hit, "attack connected");
       start = i;
@@ -106,7 +110,92 @@ for (const fps of [10, 15, 30, 60, 120]) {
   }
   assert.ok(phases.has("Sprint") && phases.has("Pounce"), "launch the attack directly from a sprint");
   assert.deepEqual(impacts.slice(0, 2), ["Pounce", "Claw"]);
+  assert.deepEqual(contacts, ["step", "takeoff", "land"], "one cue per contact at " + fps + " fps");
   assert.ok(impacts.length >= 6, "keep pressure on a stationary target");
+}
+{
+  const trail = new DesertTrail(duneField.settings);
+  const tile = new DesertTracks(duneField, dunes);
+  tile.material = new MeshStandardMaterial();
+  const detach = trail.register(tile);
+  const pack = new StalkerTracks([trail], []);
+  const [marks, grains] = pack.group.children;
+  const viewer = new Vector3(0, 1, 0);
+  const advance = dt => { trail.advance(dt, viewer); pack.advance(dt, viewer); };
+  function step(kind, x, z, side = 1, query = terrain.ground) {
+    const y = terrain.ground(x, z, 10, 20).y;
+    pack.contact(kind, new Vector3(x, y, z), new Vector3(x, y, z+.2), side, y, viewer, query);
+  }
+  step("land", 18, 0, 1, () => assert.fail("no distant ground queries"));
+  step("land", 0, 0, 1, () => ({ y:4, nx:0, ny:1, nz:0 }));
+  advance(.05);
+  assert.ok(!marks.visible && !grains.visible && !tile.group.children.length, "no sand on a platform");
+  step("sprint", .25, .25);
+  step("takeoff", -.25, .25, -1);
+  advance(.1);
+  const liveGrains=()=>grains.geometry.drawRange.count/6;
+  assert.ok(grains.visible && liveGrains()===20 && marks.visible);
+  assert.equal(tile.group.children.length, 0, "running uses one decal batch without rebuilding terrain");
+  const { uv, position, color } = marks.geometry.attributes;
+  const vertices = position.count/96;
+  assert.equal(uv.getX(0), 1-uv.getX(vertices), "opposite feet");
+  for (let i=0; i<2*vertices; i++) {
+    const y=terrain.ground(position.getX(i),position.getZ(i),10,20).y;
+    assert.ok(Math.abs(position.getY(i)-y-.002)<.0001, "follow the dune, including across triangles");
+  }
+  advance(2.4);
+  assert.ok(color.getW(0)<color.getW(vertices-1), "wind crosses the paw");
+  advance(.6);
+  assert.ok(!marks.visible && !grains.visible);
+
+  const original=duneField.geometry.index.array.slice();
+  for (let i=0; i<8; i++) for (const side of [-1,1]) step("land", i-4, 1+side*.3, side);
+  advance(.1);
+  assert.equal(tile.prints.length, 4, "deep impressions have a separate, pack-wide cap");
+  assert.ok(marks.visible && liveGrains()===128, "remaining landings use decals and pooled grains");
+  advance(.07);
+  let deepest=0;
+  const q=new Vector3();
+  for (const mesh of tile.group.children) {
+    const pos=mesh.geometry.attributes.position;
+    for (let i=0; i<pos.count; i++) {
+      q.fromBufferAttribute(pos,i).multiply({x,y,z});
+      const before=q.y;
+      if (trail.project(q,Infinity)) deepest=Math.max(deepest,q.y-before);
+    }
+  }
+  assert.ok(deepest>.023 && deepest<=.06, "landing depresses real sand more than a regular step");
+  viewer.set(40,1,0);
+  advance(.016);
+  assert.equal(tile.group.children.length,0);
+  assert.deepEqual(duneField.geometry.index.array,original);
+  viewer.set(0,1,0);
+  advance(.016);
+  assert.ok(!marks.visible && !tile.group.children.length, "no distant replay of monster contacts");
+  const heel = new Vector3(.5,0,.5);
+  trail.project(heel,Infinity);
+  assert.ok(trail.stamp(heel,heel.clone().setZ(.65),1));
+  for (let i=0; i<120; i++) {
+    step("sprint", i%8, 2);
+    advance(.01);
+  }
+  assert.equal(pack.marks.filter(m=>m.delay).length,96);
+  step("land",.5,.5);
+  advance(3.1);
+  assert.ok(!marks.visible && !grains.visible);
+  assert.equal(tile.prints.length,1,"a player's overlapping step keeps its own lifetime");
+  pack.dispose();
+  detach();
+  tile.clear();
+  tile.material.dispose();
+  duneField.geometry.dispose();
+  const flat = new StalkerTracks([], [{position:[0,0,0], rotation:[0,0,0], scale:[12,.15,12]}]);
+  const at = new Vector3();
+  flat.contact("walk", at, new Vector3(0,0,.2), 1, 0, viewer, () => ({ y:0, nx:0, ny:1, nz:0 }));
+  flat.advance(.1, viewer);
+  assert.ok(Math.abs(flat.group.children[0].geometry.attributes.position.getY(0)-.152)<.0001);
+  flat.dispose();
+  console.log("PASS Stalker paw placement, spray, wind, landing depth, player isolation, range and pack budgets");
 }
 world.removeCollider(field, true);
 const box = (x, y, z, w, h, d) => world.createCollider(

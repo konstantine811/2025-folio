@@ -27,13 +27,14 @@ export class StalkerBrain {
   readonly home: Vector3;
   readonly lastKnown = new Vector3();
   readonly strikeFrom = new Vector3();
+  readonly pushOff = new Vector3();
   motion: StalkerMotion = "Idle";
   time = 0;
   lift = 0;
   visible = false;
   waitingForLanding = false;
   contact: "sight" | "sound" | "hit" | "memory" | "ally" | null = null;
-  cue: "step" | "land" | "windup" | null = null;
+  cue: "step" | "takeoff" | "land" | "windup" | null = null;
   private readonly eye = new Vector3();
   private readonly candidate = new Vector3();
   private readonly landing = new Vector3();
@@ -57,6 +58,10 @@ export class StalkerBrain {
 
   get jumpTarget() {
     return this.motion === "Bound" || this.motion === "Pounce" ? this.landing : this.position;
+  }
+
+  get plantedFoot() {
+    return this.time < (this.motion === "Sprint" ? SPRINT_CYCLE : 2.4) / 2 ? 0 : 1;
   }
 
   connected() {
@@ -165,8 +170,14 @@ export class StalkerBrain {
     return true;
   }
 
-  private sampleLeap(dt: number) {
+  private sampleLeap(dt: number, before = 0) {
     this.turn(this.launchYaw, dt);
+    if (before < this.leap.take && this.elapsed >= this.leap.take) {
+      // A long frame can place the rig well into flight. Keep the actual
+      // launch point for the spray, independently of the displayed pose.
+      this.leap.sample(this.pushOff, this.leap.take);
+      this.cue = "takeoff";
+    }
     this.time = this.leap.frame(this.elapsed) / 30;
     this.lift = this.leap.sample(this.position, this.elapsed);
     return false;
@@ -272,7 +283,7 @@ export class StalkerBrain {
       if (strike) this.elapsed = impact;
       if (motion === "Claw") this.time = clawFrame(this.elapsed) / 30;
       else {
-        this.sampleLeap(dt);
+        this.sampleLeap(dt, before);
         if (before < this.leap.land && this.elapsed >= this.leap.land) this.cue = "land";
       }
       if (strike) return this.inReach(player, terrain);

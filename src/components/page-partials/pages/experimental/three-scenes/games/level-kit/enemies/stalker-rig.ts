@@ -23,6 +23,10 @@ export function stalkerRig(source: Object3D, clips: AnimationClip[]) {
   mesh.boundingSphere = new Sphere(new Vector3(0, 0.78, 0), 1.05);
   const mixer = new AnimationMixer(model);
   const claws = new StalkerContact(model);
+  const feet = ["Left","Right"].map(side => ({
+    ankle: model.getObjectByName("mixamorig" + side + "Foot")!,
+    toe: model.getObjectByName("mixamorig" + side + "ToeBase")!,
+  }));
   let action: AnimationAction | undefined;
   function pose(motion: StalkerMotion, time: number, delta: number, upper?: PlayerSight["upperBody"]) {
     // A paused mixer can skip unchanged tracks. Never feed the previous
@@ -49,5 +53,5 @@ export function stalkerRig(source: Object3D, clips: AnimationClip[]) {
     return null;
   }
   pose("Idle", 0, 0);
-  return { model, pose, dispose: () => mesh.skeleton.dispose() };
+  return { model, pose, feet, dispose: () => mesh.skeleton.dispose() };
 }

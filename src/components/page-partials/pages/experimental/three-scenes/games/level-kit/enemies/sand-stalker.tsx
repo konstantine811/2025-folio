@@ -8,6 +8,7 @@ import { BodySurface } from "../../../character-controller/rifle/body-surface";
 import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { registerTarget } from "../../../character-controller/rifle/rifle-targets";
 import type { PlayAudio } from "../audio/level-play-sounds";
+import type { StalkerTracks } from "../landscape/stalker-tracks";
 import { STALKER_NAME } from "../level-objects";
 import type { LevelObject } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
@@ -26,11 +27,12 @@ type Props = {
   encounter: Encounter;
   bodyGroups: number;
   shotGroups: number;
+  tracks?: StalkerTracks;
 };
 
 const FALL = 0.82;
 
-export const SandStalker = memo(function SandStalker({ object, index, terrain, audio, blood, encounter, bodyGroups, shotGroups }: Props) {
+export const SandStalker = memo(function SandStalker({ object, index, terrain, audio, blood, encounter, bodyGroups, shotGroups, tracks }: Props) {
   const { world, rapier } = useRapier();
   const { scene, animations } = useGLTF(STALKER_URL);
   const body = useRef<RapierRigidBody>(null);
@@ -44,6 +46,7 @@ export const SandStalker = memo(function SandStalker({ object, index, terrain, a
     const direction = new Vector3();
     return {
       brain, rig, direction, ray: new rapier.Ray(brain.strikeFrom, direction),
+      ankle: new Vector3(), toe: new Vector3(),
       data: { target: object.id }, placed: false, hp: encounter.enemyHealth, dead: -1, drop: 0,
       surface: new BodySurface(rig.model), torso: rig.model.getObjectByName("mixamorigSpine1")!,
     };
@@ -112,7 +115,27 @@ export const SandStalker = memo(function SandStalker({ object, index, terrain, a
     }
     rig.model.rotation.y = brain.yaw;
     const contact = rig.pose(brain.motion, brain.time, dt, upper);
-    if (brain.cue) audio.current.sfx?.stalker(p, brain.cue);
+    const cue = brain.cue;
+    if (cue && cue !== "takeoff") audio.current.sfx?.stalker(p, cue);
+    if (tracks && cue && cue !== "windup") {
+      const root = cue === "takeoff" ? brain.pushOff : p;
+      const kind = cue === "step" ? (brain.motion === "Sprint" ? "sprint" : "walk") : cue;
+      const { ankle, toe } = actor;
+      for (let i = 0; i < rig.feet.length; i++) {
+        if (cue === "step" && i !== brain.plantedFoot) continue;
+        const side = i === 0 ? 1 : -1;
+        if (cue === "takeoff") {
+          // Both jump clips push through the toes 30 cm either side of the hips.
+          const x = Math.sin(brain.yaw), z = Math.cos(brain.yaw);
+          ankle.set(root.x + side*.3*z - .2*x, root.y, root.z - side*.3*x - .2*z);
+          toe.set(ankle.x + .18*x, root.y, ankle.z + .18*z);
+        } else {
+          rig.feet[i].ankle.getWorldPosition(ankle);
+          rig.feet[i].toe.getWorldPosition(toe);
+        }
+        tracks.contact(kind, ankle, toe, side, root.y, player, terrain.ground);
+      }
+    }
     if (!strike || !contact) return;
 
     // A moving obstacle or a different enemy can intercept the strike.

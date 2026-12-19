@@ -32,6 +32,7 @@ import { Vector3, type Group } from "three";
 import { requestField } from "../landscape/desert-loader";
 import { type DesertField, liftSpawn, desertLayout } from "../landscape/desert";
 import { DesertTrail, trackFootfalls } from "../landscape/desert-tracks";
+import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shadow-layers";
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
@@ -244,7 +245,7 @@ function ReadyPlayScene({level,fields}: {
   }, []);
   const anchor = useRef<Group>(null);
   const footOrigin = useMemo(() => new Vector3(),[]);
-  const { deserts, onPose, spawn } = useMemo(() => {
+  const { deserts, onPose, spawn, tracks } = useMemo(() => {
     const spawn = [...spawnFromLevel(level)] as typeof level.spawn;
     const origin = new Vector3(...spawn);
     const trails: DesertTrail[] = [];
@@ -258,8 +259,12 @@ function ReadyPlayScene({level,fields}: {
       if (trail) trails.push(trail);
       return {object, play:{initial,anchor,spawn:origin,groups:LEVEL_WORLD_GROUPS,trail}};
     });
-    return { deserts, onPose: trails.length ? trackFootfalls(trails) : undefined, spawn };
+    const fieldsOfSand = level.objects.filter(o => o.type === "deformable" && o.surface === "sand");
+    const tracks = (trails.length || fieldsOfSand.length) && level.objects.some(o => o.type === "enemy" && o.enemyKind === "stalker")
+      ? new StalkerTracks(trails, fieldsOfSand) : undefined;
+    return { deserts, onPose: trails.length ? trackFootfalls(trails) : undefined, spawn, tracks };
   }, [level,fields]);
+  useEffect(() => () => tracks?.dispose(), [tracks]);
   const start = level.objects.find((o) => o.type === "playerStart");
   const pickups = useMemo(() => level.objects.filter((o) => o.pickup), [level.objects]);
   const torches = useMemo(() => pickups.filter((o) => o.pickup === "flashlight").map((o) => o.id), [pickups]);
@@ -328,7 +333,7 @@ function ReadyPlayScene({level,fields}: {
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
         {grounded && enemies.length > 0 && <Suspense fallback={null}>
-          <LevelEnemies objects={enemies} encounter={encounter} audio={audio} blood={blood} playerAnchor={anchor} />
+          <LevelEnemies objects={enemies} encounter={encounter} audio={audio} blood={blood} playerAnchor={anchor} tracks={tracks} />
         </Suspense>}
         {grounded && <Suspense fallback={null}><CharacterController
           // a different rig needs a fresh capsule

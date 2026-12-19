@@ -37,7 +37,7 @@ export class StalkerLeap {
   private readonly probe = new Vector3();
   private readonly previous = new Vector3();
   private pose = poses.Bound;
-  private take = 0;
+  take = 0;
   private air = 0;
   private roll = 0;
   private lip = 0;

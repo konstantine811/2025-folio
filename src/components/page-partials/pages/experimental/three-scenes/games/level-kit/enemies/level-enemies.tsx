@@ -11,6 +11,7 @@ import { RIFLE_MODEL } from "../../../character-controller/rifle/rifle-config";
 import { registerTarget, TARGET_GROUP, targetOf } from "../../../character-controller/rifle/rifle-targets";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import type { PlayAudio } from "../audio/level-play-sounds";
+import type { StalkerTracks } from "../landscape/stalker-tracks";
 import type { LevelObject } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { createEnemyRig, enemyClips, FALL_URLS } from "./enemy-animation";
@@ -170,6 +171,7 @@ const Enemy = memo(function Enemy({ object, label, source, clips, rifle, terrain
 });
 
 type LevelEnemiesProps = {
+  tracks?: StalkerTracks;
   objects: LevelObject[];
   encounter: Encounter;
   blood: RefObject<BloodFx | null>;
@@ -189,7 +191,7 @@ function Guards({ objects, encounter, audio, terrain }: Omit<LevelEnemiesProps, 
       rifle={rifle.scene} terrain={terrain} crowd={encounter.living} audio={audio} encounter={encounter} />);
 }
 
-export function LevelEnemies({ objects, encounter, audio, blood, playerAnchor }: LevelEnemiesProps) {
+export function LevelEnemies({ objects, encounter, audio, blood, playerAnchor, tracks }: LevelEnemiesProps) {
   const { world, rapier } = useRapier();
   const terrain = useMemo(() => enemyTerrain({ world, rapier }, WORLD, encounter), [world, rapier, encounter]);
   // After physics and before any guard runs its perception checks.
@@ -205,8 +207,11 @@ export function LevelEnemies({ objects, encounter, audio, blood, playerAnchor }:
       encounter.reset();
     };
   }, [encounter]);
-  useFrame((_, dt) => {
-    if (!useLevelEditorStore.getState().playMenu) encounter.update(Math.min(dt, 0.1));
+  useFrame(({ camera }, dt) => {
+    const { playMenu, playStatus } = useLevelEditorStore.getState();
+    if (!playMenu) encounter.update(Math.min(dt, 0.1));
+    const viewer = tracks && playStatus === "ready" && usePlayerPositionStore.getState().position;
+    if (viewer && tracks) tracks.advance(dt, viewer, camera.matrixWorld);
   });
   return (
     <>
@@ -215,7 +220,8 @@ export function LevelEnemies({ objects, encounter, audio, blood, playerAnchor }:
       </Suspense>}
       {objects.map((object, i) => object.enemyKind === "stalker" &&
         <SandStalker key={object.id} object={object} index={i + 1} terrain={terrain} encounter={encounter} blood={blood}
-          audio={audio} bodyGroups={BODY} shotGroups={SHOT} />)}
+          audio={audio} bodyGroups={BODY} shotGroups={SHOT} tracks={tracks} />)}
+      {tracks && <primitive object={tracks.group} dispose={null} />}
     </>
   );
 }

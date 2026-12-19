@@ -6,10 +6,19 @@ import type { FootIKSolver, GroundQuery } from "../../../character-controller/ch
 import type { LevelObject } from "../level.types";
 import type { DesertField, DesertSettings } from "./desert";
 
+// Short-lived impacts share the terrain grid with player footprints. Positive
+// pressure compresses the surface, negative pressure raises a rim.
+export type SandImpact = {
+  pressure: (lateral: number, forward: number) => number;
+  delay: number;
+  fade: number;
+};
+
 export type Print = {
   age: number; weight: number; load: number; loaded: boolean; fade: number; seed: number; id: number;
   x: number; z: number; dx: number; dz: number; side: number;
   windX: number; windZ: number; phase: number;
+  impact?: SandImpact;
 };
 
 export const STEP = .014;
@@ -44,6 +53,13 @@ function profile(p: Print, a: number, b: number, out: Float32Array, k: number) {
   // rim before filling the hollow. Coordinates are local to the print,
   // so a footprint split between tiles has the same erosion on both.
   const delay = Math.max(0,Math.min(.45,.225+(a*p.windX+b*p.windZ)*1.15+.025*drift));
+  if (p.impact) {
+    const depth = p.impact.pressure(u, v);
+    out[k] = Math.max(0, depth);
+    out[k+1] = Math.max(0, -depth);
+    out[k+2] = delay;
+    return;
+  }
   // A continuous sole avoids hard creases where separate pressure
   // lobes used to meet. Keep a narrower, shallower inner arch.
   const arch = pressure((v+.022)/.081,0);
@@ -69,7 +85,7 @@ function bakePrint(p: Print, grid: Float32Array, scale: number, out: Float32Arra
     const a=ax/scale, b=az/scale;
     if (a*a+b*b>PRINT_RADIUS*PRINT_RADIUS) continue;
     const lateral=a*p.dz-b*p.dx, end=Math.max(0,Math.abs(a*p.dx+b*p.dz)-.085);
-    if (lateral*lateral+end*end>.15*.15) continue;
+    if (!p.impact && lateral*lateral+end*end>.15*.15) continue;
     const shade=p.load ? .36*p.load*pressure(lateral/.115,end/.1) : 0;
     out[start]=i/6;
     out[start+1]=shade;
@@ -97,6 +113,9 @@ function composite(out: Float32Array, data: Float32Array, p: Print) {
       const t=Math.max(0,Math.min(1,(p.fade-data[k+2])/.55));
       const amount=1-t*t*(3-2*t);
       const weight=p.weight*amount;
+      // Cavities remain readable on the shaded side of a dune. Erode
+      // their occlusion on the same wind front as the displacement.
+      if (j===0 && p.impact) out[base+10]=Math.max(out[base+10],weight*Math.min(.51,.2*data[k]));
       out[dst]=Math.max(out[dst],weight*data[k]);
       out[dst+1]=Math.max(out[dst+1],weight*amount*data[k+1]);
     }
@@ -114,10 +133,12 @@ export interface SandCompute {
 export class DesertTracks {
   readonly group = new Group();
   private readonly inverse: Matrix4;
+  private readonly transform: Matrix4;
+  private readonly sample = new Vector3();
   private readonly prints: Print[] = [];
   private readonly patches = new Map<number, Mesh>();
   private readonly updates = new Map<number, {
-    edges:string; capacity:number;
+    edges:string; capacity:number; gpu:boolean;
     update:(next?:Print[])=>void;
   }>();
   private scratch = new Float32Array(0);
@@ -130,7 +151,8 @@ export class DesertTracks {
 
   constructor(private field: DesertField, private object: LevelObject, readonly gpu?: SandCompute) {
     const rotation = new Quaternion().setFromEuler(new Euler(...object.rotation));
-    this.inverse = new Matrix4().compose(new Vector3(...object.position), rotation, new Vector3(1,1,1)).invert();
+    this.transform = new Matrix4().compose(new Vector3(...object.position), rotation, new Vector3(1,1,1));
+    this.inverse = this.transform.clone().invert();
     this.original = field.geometry.index!.array.slice();
     // Group fine terrain cells into roughly metre-sized patches.
     this.block = Math.max(1, Math.round(field.cols / Math.max(.1,object.scale[0])));
@@ -148,31 +170,47 @@ export class DesertTracks {
   // Render with the same material as the surrounding terrain.
   material?: Material;
 
-  stamp(heel: Vector3, toe: Vector3, side: number, id=0, adjacent=false, age=0, batch?: Set<number>) {
+  private height(a: Vector3) {
+    const [w,h,d] = this.object.scale;
+    const { cols, rows, heights } = this.field;
+    const u = (a.x/w+.5)*cols, v = (a.z/d+.5)*rows;
+    if (u<0 || v<0 || u>=cols || v>=rows) return;
+    const col = Math.floor(u), row = Math.floor(v);
+    const fx = u-col, fz = v-row;
+    const i = col*(rows+1)+row;
+    const y = fx+fz<=1
+      ? heights[i]*(1-fx-fz) + heights[i+1]*fz + heights[i+rows+1]*fx
+      : heights[i+rows+2]*(fx+fz-1) + heights[i+1]*(1-fx) + heights[i+rows+1]*(1-fz);
+    return y*h;
+  }
+
+  // Project the corners of a decal onto the same triangles as Rapier,
+  // without a raycast per vertex. Validate the contact centre first.
+  project(point: Vector3, tolerance: number) {
+    const local = this.sample.copy(point).applyMatrix4(this.inverse);
+    const y = this.height(local);
+    if (y === undefined || Math.abs(local.y-y) > tolerance) return;
+    point.copy(local).setY(y).applyMatrix4(this.transform);
+    return this.object;
+  }
+
+  stamp(heel: Vector3, toe: Vector3, side: number, id=0, adjacent=false, age=0, batch?: Set<number>, impact?: SandImpact) {
     const { trackSize, trackDelay, trackFade } = this.field.settings;
     if (!trackDelay || (id>=0 && age>=trackDelay+trackFade)) return false;
     const a = this.ankle.copy(heel).applyMatrix4(this.inverse);
     const b = this.toe.copy(toe).applyMatrix4(this.inverse);
-    const [w,h,d] = this.object.scale;
+    const [w,,d] = this.object.scale;
     if (!adjacent) {
-      const { cols, rows, heights } = this.field;
-      const u = (a.x/w+.5)*cols, v = (a.z/d+.5)*rows;
-      if (u<0 || v<0 || u>=cols || v>=rows) return false;
-      const col = Math.floor(u), row = Math.floor(v);
-      const fx = u-col, fz = v-row;
-      const i = col*(rows+1)+row;
-      const y = fx+fz<=1
-        ? heights[i]*(1-fx-fz) + heights[i+1]*fz + heights[i+rows+1]*fx
-        : heights[i+rows+2]*(fx+fz-1) + heights[i+1]*(1-fx) + heights[i+rows+1]*(1-fz);
-      if (Math.abs(a.y-y*h) > .025) return false; // standing on a prop or another surface
+      const y = this.height(a);
+      if (y === undefined || Math.abs(a.y-y) > .025) return false;
     }
     const length = Math.hypot(b.x-a.x,b.z-a.z);
     if (length < .025) return false;
     const dx = (b.x-a.x)/length, dz = (b.z-a.z)/length;
-    const offset = .07*trackSize/100;
+    const offset = impact ? 0 : .07*trackSize/100;
     const wind = this.field.settings.wind*Math.PI/180;
     const p = {
-      x: a.x+offset*dx, z: a.z+offset*dz, dx, dz, side, id,
+      x: a.x+offset*dx, z: a.z+offset*dz, dx, dz, side, id, impact,
       seed: heel.x*11+heel.z*7, age, weight: compression(age,id<0),
       loaded:id<0, load: id<0 ? 1 : 0, fade:id>=0 && age>=trackDelay ? (age-trackDelay)/trackFade : -1,
       windX:Math.cos(wind), windZ:Math.sin(wind),
@@ -218,10 +256,11 @@ export class DesertTracks {
   advance(delta: number, elapsed=this.elapsed+delta) {
     this.elapsed=elapsed;
     if (!this.prints.length || delta<=0) return;
-    const {trackDelay,trackFade} = this.field.settings;
     const dirty = new Set<number>(), remove = new Set<number>();
     for (let i=this.prints.length-1;i>=0;i--) {
       const p=this.prints[i];
+      const trackDelay=p.impact?.delay ?? this.field.settings.trackDelay;
+      const trackFade=p.impact?.fade ?? this.field.settings.trackFade;
       p.age+=p.id<0 ? stanceDelta(delta) : delta;
       if (p.id>=0 && p.age>=trackDelay+trackFade) {
         this.prints.splice(i,1);
@@ -287,8 +326,11 @@ export class DesertTracks {
       const west=crossX(left), east=crossX(left+width), north=crossZ(top), south=crossZ(top+depth);
       edges+=String.fromCharCode(+west+2*(+east)+4*(+north)+8*(+south));
     }
+    // The compute kernel specialises in shoe soles. Bake rare, custom
+    // impressions with the CPU sampler, including any overlapping shoes.
+    const gpu=prints.length<=512 && !prints.some(p=>p.impact) ? this.gpu : undefined;
     const cached=this.updates.get(key);
-    if(cached && cached.edges===edges && prints.length<=cached.capacity) {
+    if(cached && cached.gpu===!!gpu && cached.edges===edges && prints.length<=cached.capacity) {
       cached.update(prints);
       return;
     }
@@ -312,7 +354,6 @@ export class DesertTracks {
     const count=cells*(steps+1)**2;
     // Grow the uniform block only when the local overlap outgrows it.
     // Extremely dense patches retain the CPU path instead of truncating history.
-    const gpu=prints.length<=512 ? this.gpu : undefined;
     const capacity=gpu ? Math.max(16,2**Math.ceil(Math.log2(prints.length))) : Infinity;
     const samples=gpu ? undefined : new Float32Array(count*6);
     const pos=new Float32Array(count*3), normals=new Float32Array(count*3);
@@ -364,7 +405,7 @@ export class DesertTracks {
     // every vertex to recompute the bounding sphere on each wind update.
     patch.computeBoundingSphere();
     patch.boundingSphere!.radius+=.06/this.object.scale[1];
-    this.updates.set(key,{edges,capacity,update});
+    this.updates.set(key,{edges,capacity,update,gpu:!!gpu});
     update(prints);
     const mesh = new Mesh(patch,gpu?.material ?? this.material);
     mesh.receiveShadow = true;
@@ -390,7 +431,7 @@ export class DesertTracks {
     }
     const height=(data:Float32Array,k:number)=>{
       const rim=Math.min(trackRim*data[k+1],Math.max(14,trackRim));
-      return (rim*(1-data[k])-trackDepth*data[k])/1000;
+      return (rim*Math.max(0,1-data[k])-Math.min(60,trackDepth*data[k]))/1000;
     };
     return (next?:Print[]) => {
       if(next) {
@@ -443,7 +484,7 @@ export class DesertTrail {
   private history: { visible: boolean; born: number; heel: Vector3; toe: Vector3; side: number; id: number }[] = [];
   private serial = 0;
   private standing = new Map<number,typeof this.history[number]>();
-  constructor(private settings: DesertSettings) {}
+  constructor(readonly settings: DesertSettings) {}
 
   get sink() { return Math.min(.025,this.settings.trackDepth*.0014); }
 
@@ -526,6 +567,25 @@ export class DesertTrail {
     this.tiles.add(tile);
     this.sync(tile,[...this.history.filter(p=>p.visible),...this.standing.values()]);
     return () => { this.tiles.delete(tile); };
+  }
+
+  project(point: Vector3, tolerance = .025) {
+    for (const tile of this.tiles) {
+      const object=tile.project(point,tolerance);
+      if (object) return object;
+    }
+  }
+
+  // The caller owns these short-lived contacts and their shared limit.
+  // Keep them out of the player's history and standing-foot IDs.
+  indent(point: Vector3, toe: Vector3, side: number, impact: SandImpact) {
+    const id=++this.serial;
+    for (const tile of this.tiles) tile.stamp(point,toe,side,id,true,0,undefined,impact);
+    return id;
+  }
+
+  removeIndent(id: number) {
+    for (const tile of this.tiles) tile.removePrint(id);
   }
 
   stamp(heel: Vector3, toe: Vector3, side: number, standing=false) {

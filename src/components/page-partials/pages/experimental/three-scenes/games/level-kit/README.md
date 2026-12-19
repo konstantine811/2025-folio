@@ -49,6 +49,10 @@ Place **Items → Піщаний Сталкер** to add a melee hunter, or sele
 
 The Stalker detects an exposed player within 36 m and hears gunfire within 55 m. It accelerates to 10 m/s and can reach 12.85 m/s when chasing a fleeing player. The sprint covers 6.4 m in two steps. The feet follow the distance travelled, including during acceleration and braking. After losing contact the hunter follows the last known position, searches and walks home.
 
+In Play, Stalkers leave mirrored claw prints on Desert and Sand field surfaces. The pack shares 96 contacts within 15 m of the player. A single mesh draws the textured prints and a second batch draws up to 128 airborne grains and dust puffs. On Desert, up to four landing prints at a time also depress the terrain, reaching about 28 mm at the default depth. Extra landings use the textured prints. The flat Sand field uses the textured version for every contact.
+
+Prints stay clear for up to two seconds, then wind fills them over one second. **Сліди на піску → До заметання** can shorten the clear time or disable all Desert tracks at zero. The landscape's wind and size apply to the claws. Player footprints keep their own timers and history.
+
 The hunter can cover up to 8.6 m in a running attack. It estimates where the player will be at impact and checks the flight path and landing before committing. Step sideways after take-off to evade it. The jump uses the player's gravity scale, with separate timing for the push, flight and recovery. A pounce costs 30 HP and a claw strike costs 20 HP.
 
 During a swipe or landing, the arms bend to stop the leading claw or knuckle at the player's posed torso. A hit requires both this contact and a clear physics query to the player capsule. It briefly checks the swing, plays a thud and pushes the player away. The player leans with the impact and recovers over the current animation. A damaging strike sprays blood from the contact point and briefly spatters the screen towards the attacker. The centre stays clear. Respawn clears the overlay. No extra animation files are required.
