@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { notes } from "./english";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BookOpen, X } from "lucide-react";
 import { DeckButton } from "./deck-button";
@@ -6,7 +8,8 @@ import { captions, type Keepsake } from "../tour/keepsakes";
 export function PersonalNote({ note, image }: { note: Keepsake; image: CanvasImageSource }) {
   const [open, setOpen] = useState(false);
   const print = useRef<HTMLCanvasElement>(null);
-  const [title, text] = captions[note.topic];
+  const { t, i18n } = useTranslation();
+  const [title, text] = (i18n.language === "en" ? notes : captions)[note.topic];
   const [x, y, w, h] = note.rect;
   useLayoutEffect(() => {
     if (!open) return;
@@ -28,9 +31,9 @@ export function PersonalNote({ note, image }: { note: Keepsake; image: CanvasIma
   return <>
     {open && <aside className="obrii-note" aria-live="polite" aria-labelledby="obrii-note-title">
       <canvas ref={print} width={w} height={h} role="img"
-        aria-label={note.topic === "print" ? "Дві сімейні світлини в настільній рамці" : title} />
+        aria-label={note.topic === "print" ? t("game.photos") : title} />
       <div>
-        <span>КОСТЯНТИН АБРАМКІН</span>
+        <span>{t("portfolio.name").toUpperCase()}</span>
         <h2 id="obrii-note-title" className="sci-fi-hero-title">{title}</h2>
         <p>{text}</p>
       </div>
@@ -39,7 +42,7 @@ export function PersonalNote({ note, image }: { note: Keepsake; image: CanvasIma
       <DeckButton className="obrii-interact" aria-keyshortcuts="E" data-action="read" aria-expanded={open}
         onClick={() => setOpen(prev => !prev)}>
         <kbd>E</kbd>{open ? <X size={17} aria-hidden /> : <BookOpen size={17} aria-hidden />}
-        {open ? "Закрити" : title}
+        {open ? t("game.close") : title}
       </DeckButton>
     </div>
   </>;

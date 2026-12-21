@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { DeckButton } from "../../../demo-scenes/obrii/hud/deck-button";
+import { DeckLanguage } from "../../../demo-scenes/obrii/hud/deck-language";
 import { useMatch } from "react-router";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
@@ -17,21 +20,22 @@ import { DebugToggle } from "./frame-meter";
 import "./arah.css";
 import { BloodOnScreen } from "./melee-splash";
 
-const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
+const PICKUP_LABELS: Record<string, string> = { flashlight: "takeTorch" };
 
 /** Play: what E does at the pick-up the player stands by. */
 function PickupPrompt() {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const focus = useCarry((s) => s.focus);
   const pickup = useLevelEditorStore((s) => (focus ? activeLevel(s).objects.find((o) => o.id === focus)?.pickup : undefined));
   const drop = useLoot(s => s.focus);
   const weapon = useRifle(s => s.weapon);
   if (!pickup && !drop) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
+    <div className="arah-pickup pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
       <div className="flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
         <kbd className="grid size-6 place-items-center rounded-full bg-foreground text-[11px] font-bold text-background">E</kbd>
-        {pickup ? PICKUP_LABELS[pickup] ?? "Взяти" : drop && (
-          <span>Обміняти · {WEAPONS[weapon].name} → {WEAPONS[drop.weapon].name}
+        {pickup ? t(PICKUP_LABELS[pickup] ?? "take") : drop && (
+          <span>{t("swap")} · {t(weapon)} → {t(drop.weapon)}
             {!WEAPONS[drop.weapon].melee && ` (${drop.ammo})`}</span>
         )}
       </div>
@@ -41,18 +45,18 @@ function PickupPrompt() {
 
 const PLAY_KEYS: MenuKey[] = [
   ...MOVE_KEYS,
-  { keys: ["E"], label: "взяти річ / обміняти зброю" },
-  { keys: ["G"], label: "кинути річ з руки" },
-  { keys: ["F"], label: "ліхтарик (миша — прицілитись)" },
-  { keys: ["1"], label: "дістати / сховати зброю" },
-  { keys: ["ПКМ", "Q"], label: "цілитись (короткий клік або Q — зафіксувати)" },
-  { keys: ["ЛКМ"], label: "стріляти / серія ударів пилкою" },
-  { keys: ["ПКМ", "Q"], label: "блок пилкою спереду (тримай ПКМ або перемикай Q)" },
-  { keys: ["R"], label: "перезарядити" },
-  { keys: ["M"], label: "звук вкл / викл" },
-  { keys: ["Клік"], label: "захопити мишу" },
-  { keys: ["Esc"], label: "закрити меню · зупинити гру" },
-  { keys: ["Tab"], label: "меню" },
+  { keys: ["E"], label: "pick" },
+  { keys: ["G"], label: "throw" },
+  { keys: ["F"], label: "light" },
+  { keys: ["1"], label: "arm" },
+  { keys: ["$right", "Q"], label: "aim" },
+  { keys: ["$left"], label: "shoot" },
+  { keys: ["$right", "Q"], label: "guard" },
+  { keys: ["R"], label: "reloadKey" },
+  { keys: ["M"], label: "audio" },
+  { keys: ["$click"], label: "capture" },
+  { keys: ["Esc"], label: "esc" },
+  { keys: ["Tab"], label: "menu" },
 ];
 
 function flashDamage(node: HTMLDivElement | null) {
@@ -102,27 +106,28 @@ function HitMarker() {
 }
 
 function PlayerHealth({ top }: { top: number }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const { hp, hit, protected: grace, splash, bearing } = useVitals();
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 overflow-hidden" style={{ top }}>
       {splash && <BloodOnScreen splash={splash} />}
       {hp === 0 ? (
         <div className="grid h-full place-items-center bg-black/40 text-sm font-medium text-white" role="status">
-          Повернення на старт…
+          {t("respawn")}
         </div>
       ) : hit > 0 && !grace && (
         <IncomingHit key={hit} bearing={bearing} />
       )}
       <HitMarker />
-      <div className="absolute bottom-6 left-4 flex h-9 items-center gap-2 rounded-full border border-border/20 bg-background/85 px-4 font-mono text-xs text-foreground backdrop-blur-md">
+      <div className="arah-health absolute bottom-6 left-4 flex h-9 items-center gap-2 rounded-full border border-border/20 bg-background/85 px-4 font-mono text-xs text-foreground backdrop-blur-md">
         <span className={hp > 30 ? "text-emerald-500" : "text-red-500"}>✚</span>
-        <div role="meter" aria-label="Здоров’я" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={MAX_HP}
+        <div role="meter" aria-label={t("health")} aria-valuenow={hp} aria-valuemin={0} aria-valuemax={MAX_HP}
           className="relative h-1.5 w-24 overflow-hidden rounded-full bg-foreground/20">
           <div className="absolute inset-y-0 left-0 bg-orange-300 transition-[width] delay-150 duration-300" style={{ width: (hp / MAX_HP) * 100 + "%" }} />
           <div className={`relative h-full transition-colors ${hp > 30 ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: (hp / MAX_HP) * 100 + "%" }} />
         </div>
         <span>{hp}</span>
-        {grace && <span>Захист</span>}
+        {grace && <span>{t("protection")}</span>}
       </div>
     </div>
   );
@@ -133,19 +138,21 @@ function RifleHud() {
   const armed = useRifle((s) => s.armed);
   const ammo = useRifle((s) => s.ammo);
   const weapon = useRifle(s => s.weapon);
-  const { name, magazine, melee } = WEAPONS[weapon];
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
+  const name = t(weapon);
+  const { magazine, melee } = WEAPONS[weapon];
   const blocking = useRifle(s => s.blocking && !s.firing);
   const reloading = useRifle((s) => s.reloading);
   const key = (k: string) => (
     <kbd className="grid h-6 min-w-6 place-items-center rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background">{k}</kbd>
   );
   return (
-    <div className="pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
-      {armed && melee ? <>{key("ЛКМ")}{name}{key("ПКМ")}<span className={blocking ? "text-amber-500" : undefined}>Блок</span></> : armed ? (
+    <div className="arah-weapon pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
+      {armed && melee ? <>{key(t("left"))}{name}{key(t("right"))}<span className={blocking ? "text-amber-500" : undefined}>{t("block")}</span></> : armed ? (
         <>
           {key("R")}
           <span className={ammo === 0 ? "text-destructive" : undefined}>
-            {name} · {reloading ? "перезарядка…" : `${ammo} / ${magazine}`}
+            {name} · {reloading ? t("reload") : `${ammo} / ${magazine}`}
           </span>
         </>
       ) : (
@@ -183,7 +190,7 @@ function PlayMenu() {
   }, [open]);
   return (
     <>
-      <GameMenuButton onClick={() => setOpen(!open)} />
+      <GameMenuButton open={open} onClick={() => setOpen(!open)} />
       <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={PLAY_KEYS} />
     </>
   );
@@ -203,7 +210,14 @@ function Crosshair({ top }: { top: number }) {
 
 /** Play: the in-game HUD (health, weapon, prompts, menu) and the bar with Stop. */
 export function PlayHud({ openStudio }: { openStudio: () => void }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const game = !!useMatch("/game");
+  useEffect(() => {
+    if (!game) return;
+    const previous = document.title;
+    document.title = t("arah") + " · " + t("valley") + " — " + t("ship");
+    return () => { document.title = previous; };
+  }, [game, t]);
   const headerSize = useHeaderSizeStore((s) => game ? 0 : s.size);
   const playStatus = useLevelEditorStore((s) => s.playStatus);
   const hasEnemies = useLevelEditorStore(s => activeLevel(s).objects.some(o => o.type === "enemy" || o.type === "foundry"));
@@ -215,7 +229,7 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
   useEffect(() => {
     if (!landing) return;
     const skip = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat) return;
+      if (event.code !== "Space" || event.repeat || event.target instanceof HTMLButtonElement) return;
       event.preventDefault();
       useLevelEditorStore.setState({ playStatus: "ready" });
     };
@@ -225,15 +239,16 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
 
   if (landing || (game && playStatus === "loading")) return (
     <div className="arah-intro" data-landing={landing} style={{ top: headerSize }}>
+      {game && <DeckLanguage />}
       <div role="status" data-level-loading={!landing || undefined}>
-        <span>ОБРІЙ / 04</span>
-        <strong>Арах</strong>
-        <p>Долина кілець / {landing ? "Висадка" : "Завантаження"}</p>
+        <span>{t("ship")} / 04</span>
+        <strong>{t("arah")}</strong>
+        <p>{t("valley")} / {t(landing ? "landing" : "loading")}</p>
         {!landing && <LoaderCircle className="mt-4 size-4 animate-spin" />}
       </div>
-      <button type="button" onClick={() => landing
+      <DeckButton onClick={() => landing
         ? useLevelEditorStore.setState({ playStatus: "ready" })
-        : store().setMode("edit")}>{landing ? "Пропустити" : "Вийти · Esc"}</button>
+        : store().setMode("edit")}>{landing ? t("skip") : t("exit") + " · Esc"}</DeckButton>
     </div>
   );
   return (
@@ -247,24 +262,25 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
         <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>
           {playStatus === "error" ? (
             <div role="alert" className="flex max-w-sm flex-col gap-3 rounded-xl border border-border/20 bg-background p-4 text-sm text-foreground">
-              Не вдалося запустити рівень.
+              {t("error")}
               <button className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={() => store().setMode("edit")}>
-                {game ? "До портфоліо" : "До редактора"}
+                {t(game ? "portfolio" : "editor")}
               </button>
             </div>
           ) : (
             <div role="status" data-level-loading className="flex items-center gap-2 rounded-full border border-border/20 bg-background/90 px-4 py-2 font-mono text-xs text-foreground">
-              <LoaderCircle className="size-4 animate-spin text-[#65e396]" /> Запускаю рівень…
+              <LoaderCircle className="size-4 animate-spin text-[#65e396]" /> {t("start")}
             </div>
           )}
         </div>
       )}
       <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" style={{ top: headerSize + 12 }}>
-        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md">
+        <div className={game ? "arah-bar" : "pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md"}>
           <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
             <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
-            {game ? "Арах" : "Play"}
+            {game ? t("arah") : "Play"}
           </span>
+          {game && <DeckLanguage />}
           {playStatus === "ready" && <PlayMenu />}
           {!game && <DebugToggle />}
           {!game && hasEnemies && playStatus === "ready" && <EnemyDebug top={headerSize + 64} />}
@@ -272,14 +288,15 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
             if (document.pointerLockElement) document.exitPointerLock();
             store().setMode("edit");
             openStudio();
-          }}><Clapperboard className="size-3.5" /> До пози</button>}
-          <button
-            type="button"
-            className={game ? "inline-flex items-center gap-1.5 rounded-full border border-white/25 px-3 py-1 uppercase hover:bg-white/15" : "inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"}
-            onClick={() => store().setMode("edit")}
-          >
-            {game ? <><ArrowLeft className="size-3" /> На корабель</> : <><Square className="size-3 fill-current" /> Stop</>} · Esc
-          </button>
+          }}><Clapperboard className="size-3.5" /> {t("pose")}</button>}
+          {game ? (
+            <DeckButton className="arah-return" aria-keyshortcuts="Escape" onClick={() => store().setMode("edit")}>
+              <ArrowLeft size={15} aria-hidden /> {t("back")} <kbd>Esc</kbd>
+            </DeckButton>
+          ) : (
+            <button type="button" className="inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"
+              onClick={() => store().setMode("edit")}><Square className="size-3 fill-current" /> Stop · Esc</button>
+          )}
         </div>
       </div>
     </>

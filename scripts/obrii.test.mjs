@@ -366,6 +366,34 @@ const trail = loadTS("obrii/pik/companion-trail.ts", {
   "../tour/journey": { deckHeight, SEAT }, "../ship/expedition": expedition,
 });
 const guide = { ...expedition, ...trail };
+{
+  const en = JSON.parse(read("src/locales/en/game.json"));
+  const ua = JSON.parse(read("src/locales/ua/game.json"));
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(ua).sort());
+  for (const key of Object.keys(en)) {
+    const slots = value => (value.match(/{{\w+}}/g) || []).sort();
+    assert.deepEqual(slots(en[key]), slots(ua[key]), key);
+    assert.ok(en[key].trim() && ua[key].trim(), key);
+  }
+  const radio = loadTS("obrii/ship/ship-announcements.ts");
+  const { runCommand } = loadTS("obrii/ship/ship-terminal.ts", {
+    "./expedition": expedition, "./ship-announcements": radio,
+  });
+  for (const language of [ua, en]) {
+    const ctx = {
+      state: { ...guide.initialExpedition, door: "open" },
+      english: language === en, worldTitle: key => language[key],
+      update: fn => { ctx.state = fn(ctx.state); }, ignite() {},
+    };
+    const example = runCommand("help()", ctx).lines.find(line => line.startsWith("rift.open"));
+    assert.ok(example.includes(language.magic));
+    assert.ok(!runCommand(example.split(" · ")[0], ctx).error);
+    assert.equal(guide.destinations[ctx.state.portal].cue, "magic");
+    assert.ok(runCommand("ship.status()", ctx).lines[0].includes(language.magic));
+    assert.equal(runCommand("rift.open(99)", ctx).error, true);
+  }
+  console.log("PASS: Ukrainian and English game labels, interpolation and localized portal commands");
+}
 const { learning, utility, PikBrain } = (() => {
   const utility = loadTS("../game-ai/utility.ts");
   const tree = loadTS("../game-ai/behavior-tree.ts");
@@ -388,6 +416,14 @@ const { learning, utility, PikBrain } = (() => {
   assert.notEqual(profile.rhythm,other.rhythm);
   assert.equal(profile.rhythm,restored.rhythm);
   const context = {state: guide.initialExpedition, room:"радіорубці", station:"Пульсар", profile};
+  const english = { ...context, station: "Pulsar", english: true };
+  const room = replyTo("Where are we?", english);
+  assert.match(room.text, /radio room/);
+  assert.match(replyTo("Yes", english, room).text, /Pulsar/);
+  assert.match(replyTo("Where next?", english).text, /airlock/);
+  assert.equal(replyTo("More hints", english).style, "caring");
+  assert.ok(replyTo("Dance", english).dance);
+  assert.match(replyTo("Dance", { ...english, alarm:true }).text, /pressure.reset/);
   const where = replyTo("Де ми?",context);
   assert.match(where.text,/радіорубці/);
   assert.match(replyTo("Так!",context,where).text,/Пульсар/);

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState, TouchEvent } from "react";
 import { useControlStore } from "./store/control-game-store";
 import { usePauseStore } from "./store/usePauseMode";
@@ -13,6 +14,7 @@ function clampToRadius(dx: number, dy: number, r = MAX_DRAG) {
 }
 
 const JoystickController = () => {
+  const { t } = useTranslation();
   const areaRef = useRef<HTMLDivElement>(null);
   const originRef = useRef({ x: 0, y: 0 });
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -123,7 +125,7 @@ const JoystickController = () => {
         <button
           draggable={false}
           data-game-control="jump"
-          className="w-[60px] h-[60px] rounded-full bg-blue-600 text-white text-sm font-semibold shadow-md
+          className="w-[60px] h-[60px] rounded-full bg-blue-600 text-white text-xs font-semibold shadow-md
                active:scale-95 transition-transform
                touch-none select-none
                [-webkit-user-select:none] [-webkit-touch-callout:none]
@@ -131,13 +133,13 @@ const JoystickController = () => {
           onTouchStart={() => setJump(true)}
           onTouchEnd={() => setJump(false)}
         >
-          Jump
+          {t("game.jump")}
         </button>
 
         {isFolioZoneActive ? (
           <button
             draggable={false}
-            className="w-[60px] h-[60px] rounded-full bg-black text-foreground text-sm font-semibold shadow-md
+            className="min-w-[60px] px-2 h-[60px] rounded-full bg-black text-foreground text-xs font-semibold shadow-md
                active:scale-95 transition-transform
                touch-none select-none
                [-webkit-user-select:none] [-webkit-touch-callout:none]
@@ -146,7 +148,7 @@ const JoystickController = () => {
               setIsGameStarted(false);
             }}
           >
-            To Folio
+            {t("game.folio")}
           </button>
         ) : null}
       </div>

@@ -104,52 +104,6 @@
   padding-block: max(20px, env(safe-area-inset-top)) 55px;
   background: linear-gradient(#000c, transparent);
 }
-/* The scene stays on Labs' dark palette even in light mode. Lift the idle
-   label slightly so it is readable over a moving, illuminated background. */
-.obrii-button, .obrii .obrii-back, .obrii-views {
-  --foreground: var(--ob-label, #d4d4d4);
-  --background: var(--ob-ink, #000);
-  --primary: var(--ob-accent, #4a80e8);
-  --muted-foreground: #a6a6a6;
-}
-.obrii-button {
-  position: relative;
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  line-height: 15px;
-  text-shadow: none;
-  pointer-events: auto;
-  transition-property: background-color, border-color, color, scale;
-}
-.obrii-button[data-filled=true] {
-  /* Composite the 70% Labs fill over black, independent of the current frame. */
-  background: color-mix(in srgb, var(--ob-label) 70%, var(--ob-ink));
-}
-.obrii-button[data-filled=true]:is(:hover,:focus-visible) { background: var(--ob-label); }
-.obrii-button[data-filled=false]:focus-visible { color: var(--ob-label); }
-.obrii-corners {
-  position: absolute;
-  inset: -1px 3px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity .16s;
-}
-.obrii-button:is(:hover,:focus-visible) .obrii-corners,
-.obrii-views [data-preview=true] .obrii-corners { opacity: 1; }
-.obrii .obrii-button:focus-visible, .obrii .obrii-views button:focus-visible {
-  outline: 1px solid var(--ob-label);
-  outline-offset: 3px;
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .obrii-button:hover { scale: 1.055; }
-  .obrii-button:active { scale: .98; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .obrii-button, .obrii-corners { transition: none; }
-}
 .obrii-id, .obrii-mode, .obrii-help, .obrii-play {
   display: flex;
   align-items: center;

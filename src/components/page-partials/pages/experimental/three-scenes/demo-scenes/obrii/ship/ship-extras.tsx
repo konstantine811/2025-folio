@@ -9,17 +9,24 @@ import {
   windowOverlay, windowShot, type Country,
 } from "./ship-view";
 
-const hemisphere = (lat: number, lon: number) =>
+const places: Record<string, string> = {
+  "Муніципалітет Декелія": "Dhekelia", "Військова база Гуантанамо": "Guantánamo Bay Naval Base",
+  "Бір-Тавіль": "Bir Tawil", "Скарборо": "Scarborough",
+};
+const hemisphere = (lat: number, lon: number, en: boolean) => en
+  ? `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? "N" : "S"} · ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? "E" : "W"}`
+  :
   `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? "пн. ш." : "пд. ш."} · ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? "сх. д." : "зх. д."}`;
 
 // The same country always sounds the same.
 const seedOf = (name: string) => [...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7);
 
 export function ShipExtras({ actor, playing, trip }: { actor: Vector3; playing: boolean; trip: Journey }) {
+  const regions = useMemo(() => new Intl.DisplayNames("en", { type: "region" }), []);
   const tools = useMemo(() => ({
     point: new Vector3(), toEye: new Vector3(), normal: new Vector3(), ndc: new Vector2(), ray: new Ray(),
     globe: new Sphere(earthCentre, earthConfig.radius), hit: new Vector3(), forward: new Vector3(),
-    countries: undefined as Country[] | undefined, hovered: undefined as Country | undefined, traced: 0,
+    lang: "", countries: undefined as Country[] | undefined, hovered: undefined as Country | undefined, traced: 0,
   }), []);
   const viewing = useShipLife(s => s.viewing);
   useEffect(() => {
@@ -75,16 +82,25 @@ export function ShipExtras({ actor, playing, trip }: { actor: Vector3; playing: 
     }
     const { lat, lon } = latLonAt(surface, seconds);
     const country = tools.countries && countryAt(tools.countries, lat, lon);
+    const entered = tip.hidden;
     tip.hidden = false;
     tip.style.transform = `translate3d(${((1 + globePointer.x) * size.width / 2 + 16).toFixed(0)}px,${((1 - globePointer.y) * size.height / 2 + 16).toFixed(0)}px,0)`;
     // A new country: restart the draw-on, the fill and the tooltip's entrance.
-    if (country !== tools.hovered) {
+    const lang = document.documentElement.lang;
+    if (entered || country !== tools.hovered || tools.lang !== lang) {
+      tools.lang = lang;
       tools.hovered = country;
       // The border draws itself with a sound; sweeping fast across a coast stays quiet.
       const now = clock.elapsedTime;
       if (country && now - tools.traced > .35) trip.audio?.trace(seedOf(country.name));
       if (country) tools.traced = now;
-      tip.querySelector("b")!.textContent = country ? country.name : "Світовий океан";
+      let label = country?.name ?? "Світовий океан";
+      if (lang === "en") {
+        if (!country) label = "World Ocean";
+        else if (/^[A-Z]{2}$/.test(country.code)) label = regions.of(country.code) ?? label;
+        else label = places[country.name] ?? label;
+      }
+      tip.querySelector("b")!.textContent = label;
       tip.querySelector("em")!.textContent = country?.code && country.code !== "-99" ? country.code : "";
       for (const el of [border, tip] as Element[]) {
         el.classList.remove("obrii-enter");
@@ -92,7 +108,7 @@ export function ShipExtras({ actor, playing, trip }: { actor: Vector3; playing: 
         el.classList.add("obrii-enter");
       }
     }
-    tip.querySelector("small")!.textContent = hemisphere(lat, lon);
+    tip.querySelector("small")!.textContent = hemisphere(lat, lon, lang === "en");
     let d = "";
     for (const ring of country?.rings ?? []) {
       let pen = false;

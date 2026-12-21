@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ArrowUpRight, Orbit, X } from "lucide-react";
 import { consoleEvent, destinations, type Expedition } from "../ship/expedition";
@@ -13,6 +14,7 @@ export function WorldPicker({ canvas, state, update, choose, trip }: {
   update: Dispatch<SetStateAction<Expedition>>;
   choose: (index: number) => void;
 }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const dialog = useRef<HTMLDialogElement>(null);
   const locked = useRef(false);
   const selected = state.preview ?? 0;
@@ -60,22 +62,22 @@ export function WorldPicker({ canvas, state, update, choose, trip }: {
         }
       }}>
       <div className="obrii-targets">
-        <h2 id="obrii-routes"><Orbit size={18} /> Обери світ</h2>
+        <h2 id="obrii-routes"><Orbit size={18} /> {t("choose")}</h2>
         <div className="obrii-views">
           {destinations.map((item, i) => (
             <button key={item.path} type="button" aria-keyshortcuts={String(i+1)}
-              data-preview={selected === i} aria-label={item.title}
+              data-preview={selected === i} aria-label={item.cue ? t(item.cue) : item.title}
               onMouseEnter={e => e.currentTarget.focus({ preventScroll: true })}
               onFocus={() => preview(i)}
               onClick={e => finish(i, (e.nativeEvent as PointerEvent).pointerType || "mouse")}>
               <img src={item.image} alt="" draggable={false} />
               <kbd>{i + 1}</kbd>
-              <span className="obrii-destination">{item.title}<ArrowUpRight size={19} aria-hidden /></span>
+              <span className="obrii-destination">{item.cue ? t(item.cue) : item.title}<ArrowUpRight size={19} aria-hidden /></span>
               <i aria-hidden="true" className="obrii-corners"><QuadCorners /></i>
             </button>
           ))}
         </div>
-        <DeckButton className="obrii-cancel" aria-label="Закрити вибір світу"
+        <DeckButton className="obrii-cancel" aria-label={t("closeWorlds")}
           onClick={e => finish(undefined, (e.nativeEvent as PointerEvent).pointerType || "mouse")}>
           <kbd>Esc</kbd><X size={17} />
         </DeckButton>

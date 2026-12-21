@@ -185,7 +185,8 @@ export function DeckLife({ deck, actor, inspecting, trip }: { deck: Object3D; ac
       audio?.effect(lifeCues.squeal, at, 8, 1, critter.rat ? .8 : 1.25);
       const caught = useShipLife.getState().caught + 1;
       useShipLife.setState({ caught });
-      toast(`${critter.rat ? "Щура" : "Мишу"} спіймано й відпущено · ${caught}`);
+      toast(document.documentElement.lang === "en" ? `${critter.rat ? "Rat" : "Mouse"} caught and released · ${caught}`
+        : `${critter.rat ? "Щура" : "Мишу"} спіймано й відпущено · ${caught}`);
       remark("caught");
       return finish();
     }

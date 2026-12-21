@@ -16,8 +16,8 @@ export const routine: readonly PaLine[] = ["pressure", "mice", "orbit", "hatch",
 
 // Stations on the RX-03 dial. "signal" is the original song.
 export const stations = [
-  { clip: "signal", frequency: "101.6", title: "Далека орбіта" },
-  { clip: "radio-numbers", frequency: "88.4", title: "Цифрова станція" },
-  { clip: "radio-morse", frequency: "94.0", title: "Маяк «Обрій»" },
-  { clip: "radio-pulsar", frequency: "107.2", title: "Пульсар PSR B0329" },
+  { clip: "signal", frequency: "101.6", en: "Distant Orbit", title: "Далека орбіта" },
+  { clip: "radio-numbers", frequency: "88.4", en: "Numbers Station", title: "Цифрова станція" },
+  { clip: "radio-morse", frequency: "94.0", en: "Obrii Beacon", title: "Маяк «Обрій»" },
+  { clip: "radio-pulsar", frequency: "107.2", en: "Pulsar PSR B0329", title: "Пульсар PSR B0329" },
 ] as const;

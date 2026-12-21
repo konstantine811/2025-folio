@@ -3,8 +3,9 @@ import { preload } from "react-dom";
 import { models } from "../experimental/three-scenes/demo-scenes/obrii/deck/stream-paths";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Menu, X } from "lucide-react";
-import { LocalStorageKey } from "@/config/local-storage.config";
+import { ArrowUpRight, Gamepad2, Menu, X } from "lucide-react";
+import { DeckButton, DeckLink } from "../experimental/three-scenes/demo-scenes/obrii/hud/deck-button";
+import { DeckLanguage } from "../experimental/three-scenes/demo-scenes/obrii/hud/deck-language";
 import DialogContact from "./DialogContact/DialogContact";
 import { getProjectsData } from "./Experience/constant";
 import { projectPath, workLinks } from "./work-links";
@@ -123,13 +124,6 @@ export default function PortfolioHome() {
     };
   }, [menu]);
 
-  function language() {
-    const next = i18n.language === "ua" ? "en" : "ua";
-    void i18n.changeLanguage(next);
-    try { localStorage.setItem(LocalStorageKey.lang, JSON.stringify(next)); } catch { /* session only */ }
-    setMenu(false);
-  }
-
   const switchView = lite ? "/?view=3d" : "/?view=lite";
   const liteLink = <Link to={switchView} onClick={() => { setFailed(false); setMenu(false); }}>
     {t(lite ? "portfolio.landing.scene" : "portfolio.landing.lite")}
@@ -143,28 +137,30 @@ export default function PortfolioHome() {
           <span>{i18n.language === "ua" ? "ОБРІЙ" : "OBRII"}</span><b>03</b>
         </Link>
         <nav className="folio-nav">
-          {!lite ? <Link to="/?view=lite">{t("portfolio.landing.work")}</Link>
-            : supported === false ? <a href="#projects">{t("portfolio.landing.work")}</a> : liteLink}
-          <Link to="/game">{t("pages.game")}</Link>
-          <Link to="/labs">Labs</Link>
-          <Link to="/blog">{t("pages.blog")}</Link>
+          <DeckLink to={lite && supported === false ? { search: location.search, hash: "#projects" } : switchView}
+            onClick={() => { if (lite && supported === false) document.getElementById("projects")?.scrollIntoView(); }}>
+            {t(lite && supported !== false ? "portfolio.landing.scene" : "portfolio.landing.work")}
+          </DeckLink>
+          <DeckLink to="/game"><Gamepad2 size={15} aria-hidden />{t("pages.game")}</DeckLink>
+          <DeckLink to="/labs">Labs</DeckLink>
+          <DeckLink to="/blog">{t("pages.blog")}</DeckLink>
         </nav>
+        <DeckLanguage />
         <DialogContact open={contact} onOpenChange={setContact} trigger={
-          <button className="folio-contact">
+          <DeckButton selected className="folio-contact" aria-label={t("portfolio.landing.discuss")}>
             <span>{t("portfolio.landing.discuss")}</span><b>{t("portfolio.landing.contact")}</b>
             <ArrowUpRight size={15} aria-hidden />
-          </button>
+          </DeckButton>
         } />
         <div className="folio-navigation" ref={menuRoot}>
-          <button ref={menuButton} aria-label={t("portfolio.landing.menu")} aria-expanded={menu}
-            onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={20} />}</button>
+          <DeckButton className="folio-menu-button" ref={menuButton} aria-label={t("portfolio.landing.menu")} aria-expanded={menu}
+            onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={18} />}</DeckButton>
           {menu && <nav onClick={() => setMenu(false)}>
             {supported !== false && liteLink}
             <Link to="/portfolio">{t("pages.portfolio")}</Link>
             <Link to="/game">{t("pages.game")}</Link>
             <Link to="/labs">Labs</Link>
             <Link to="/blog">{t("pages.blog")}</Link>
-            <button onClick={language}>{i18n.language === "ua" ? "English" : "Українська"}</button>
           </nav>}
         </div>
       </header>

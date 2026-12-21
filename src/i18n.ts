@@ -3,37 +3,34 @@ import { initReactI18next } from "react-i18next";
 
 // імпортуємо переклади
 import translationEN from "./locales/en/translation.json";
+import gameEN from "./locales/en/game.json";
+import gameUA from "./locales/ua/game.json";
 import translationUA from "./locales/ua/translation.json";
-import { LocalStorageKey } from "./config/local-storage.config";
 
 export enum LanguageType {
   EN = "en",
   UA = "ua",
 }
-// Функція для визначення мови
-const getBrowserLanguage = () => {
-  const storedLang = localStorage.getItem(LocalStorageKey.lang);
-  if (storedLang) {
-    return JSON.parse(storedLang) as keyof typeof LanguageType;
-  }
-  return LanguageType.UA;
-};
 
 // ресурси
 const resources = {
   en: {
-    translation: translationEN,
+    translation: { ...translationEN, game: gameEN },
   },
   ua: {
-    translation: translationUA,
+    translation: { ...translationUA, game: gameUA },
   },
 };
+
+i18n.on("languageChanged", language => {
+  document.documentElement.lang = language === LanguageType.UA ? "uk" : "en";
+});
 
 i18n
   .use(initReactI18next) // підключаємо до React
   .init({
     resources,
-    lng: getBrowserLanguage(), // мова за замовчуванням
+    lng: document.documentElement.lang === "en" ? LanguageType.EN : LanguageType.UA,
     fallbackLng: LanguageType.EN, // якщо немає перекладу, підставить англійську
 
     interpolation: {

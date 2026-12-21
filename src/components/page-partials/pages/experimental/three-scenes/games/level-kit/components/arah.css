@@ -28,6 +28,62 @@
 }
 .arah-intro span { color: #ffd69b; }
 .arah-intro strong { display: block; margin-block: .1em; font: 500 min(17vw,16vh)/1 var(--font-display,sans-serif); letter-spacing: .06em; }
-.arah-intro button { text-transform: uppercase; padding: 12px 15px; background: #100d0c60; cursor: pointer; border: 1px solid #fff5; white-space: nowrap; }
-.arah-intro button:hover, .arah-intro button:focus-visible { background: #fff2da; color: #120a09; }
-@media(max-width:520px){ .arah-intro{flex-direction:column;justify-content:flex-end;align-items:start} }
+.arah-intro > .deck-language {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: 6vw;
+}
+.arah-bar {
+  display: flex;
+  pointer-events: auto;
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+  background: #080b10df;
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+  font: 600 11px/1 var(--font-mono, monospace);
+}
+.arah-bar > span { margin: 0 9px; color: #c5ecf1; }
+.arah-bar > span > span { background: #9ef3f9; }
+.arah-bar kbd {
+  border: 1px solid #ffffff38;
+  border-radius: 3px;
+  background: #ffffff0c;
+  padding: 4px 5px;
+  font-size: 10px;
+  color: #cadae4;
+}
+@media (max-width: 510px), (pointer: coarse) {
+  .arah-bar kbd { display: none; }
+  .arah-bar .obrii-button { gap: 5px; padding-inline: 9px; }
+}
+@media (max-width: 415px) {
+  .arah-bar { gap: 5px; }
+  .arah-bar > span { margin-inline: 4px; }
+  .arah-bar .game-menu-trigger > span { display: none; }
+}
+@media (max-width: 350px) {
+  .arah-bar > span { display: none; }
+}
+@media (max-width: 520px) {
+  .arah-intro { flex-direction: column; justify-content: flex-end; align-items: start; }
+  .arah-health { bottom: 68px; }
+  .arah-pickup { bottom: 114px; padding-inline: 12px; }
+}
+
+/* Keep both thumbs clear of the readouts when the touch controls mount. */
+body:has([data-game-control="stick"]) :is(.arah-health, .arah-weapon) {
+  top: 80px;
+  bottom: auto;
+}
+body:has([data-game-control="stick"]) .arah-pickup { bottom: 134px; }
+body:has(.arah-bar) [data-game-control="jump"] {
+  border: 1px solid #caefff70;
+  background: #090d12ed;
+  color: #b5f4ff;
+}
+@media (max-width: 520px) {
+  body:has([data-game-control="stick"]) .arah-weapon { top: 124px; }
+}

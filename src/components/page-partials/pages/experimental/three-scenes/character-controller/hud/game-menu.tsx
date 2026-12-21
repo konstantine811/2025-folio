@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { Menu } from "lucide-react";
+import { DeckButton } from "../../demo-scenes/obrii/hud/deck-button";
+import { DeckLanguage } from "../../demo-scenes/obrii/hud/deck-language";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -6,11 +10,7 @@ export type MenuItemAction = { key?: string; label: string; onClick: () => void;
 export type MenuItem = { id: string; name: string; state: string; actions?: MenuItemAction[] };
 
 type Tab = "items" | "keys" | "settings";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "items", label: "Речі" },
-  { id: "keys", label: "Клавіші" },
-  { id: "settings", label: "Налаштування" },
-];
+const TABS: Tab[] = ["items", "keys", "settings"];
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
@@ -21,15 +21,13 @@ function Kbd({ children }: { children: ReactNode }) {
 }
 
 /** The button that opens the menu, for the HUD (and touch screens). */
-export function GameMenuButton({ onClick, className = "" }: { onClick: () => void; className?: string }) {
+export function GameMenuButton({ onClick, open }: { onClick: () => void; open: boolean }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-black/60 py-1 pr-3.5 pl-1 font-mono text-[11px] tracking-[0.12em] text-white/85 uppercase backdrop-blur-md hover:bg-black/75 ${className}`}
-    >
-      <Kbd>Tab</Kbd>Меню
-    </button>
+    <DeckButton className="game-menu-trigger" aria-expanded={open} aria-keyshortcuts="Tab"
+      aria-label={t("menu")} onClick={onClick}>
+      <Menu size={15} aria-hidden /><span>{t("menu")}</span><Kbd>Tab</Kbd>
+    </DeckButton>
   );
 }
 
@@ -50,6 +48,7 @@ export function GameMenu({
   keys: MenuKey[];
   settings?: ReactNode;
 }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const [tab, setTab] = useState<Tab>("items");
   if (!open) return null;
   // a portal: HUD bars use backdrop-filter, which would trap a fixed overlay inside them
@@ -59,22 +58,22 @@ export function GameMenu({
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
       role="dialog"
       aria-modal="true"
-      aria-label="Меню гри"
+      aria-label={t("menuLabel")}
     >
       <div className="w-full max-w-[460px] rounded-xl border border-white/12 bg-[#0c0d10]/92 font-mono text-white shadow-2xl">
         <div className="flex items-center gap-1 border-b border-white/10 p-1.5">
-          {TABS.map((t) => (
+          {TABS.map((id) => (
             <button
-              key={t.id}
+              key={id}
               type="button"
-              onClick={() => setTab(t.id)}
-              aria-pressed={tab === t.id}
-              className={`rounded-md px-3 py-1.5 text-[11px] tracking-[0.14em] uppercase ${tab === t.id ? "bg-white/12 text-white" : "text-white/55 hover:text-white/85"}`}
+              onClick={() => setTab(id)}
+              aria-pressed={tab === id}
+              className={`rounded-md px-1.5 sm:px-3 py-2 text-[10px] sm:text-[11px] tracking-[0.06em] uppercase ${tab === id ? "bg-white/12 text-white" : "text-white/55 hover:text-white/85"}`}
             >
-              {t.label}
+              {t(id)}
             </button>
           ))}
-          <button type="button" onClick={onClose} className="ml-auto flex items-center gap-2 px-2 text-[11px] text-white/55 hover:text-white">
+          <button type="button" aria-label={t("close")} onClick={onClose} className="ml-auto flex items-center gap-2 px-2 text-[11px] text-white/55 hover:text-white">
             <Kbd>Esc</Kbd>
           </button>
         </div>
@@ -86,8 +85,8 @@ export function GameMenu({
                 {items.map((item) => (
                   <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5">
                     <div className="mr-auto">
-                      <div className="text-[13px] text-white">{item.name}</div>
-                      <div className="text-[11px] text-white/50">{item.state}</div>
+                      <div className="text-[13px] text-white">{t(item.name)}</div>
+                      <div className="text-[11px] text-white/50">{t(item.state)}</div>
                     </div>
                     {item.actions?.map((a) => (
                       <button
@@ -98,14 +97,14 @@ export function GameMenu({
                         className={`flex items-center gap-2 rounded-md border border-white/12 py-1 pr-2.5 pl-1 text-[11px] uppercase hover:bg-white/10 ${a.active ? "bg-white/12" : ""}`}
                       >
                         {a.key && <Kbd>{a.key}</Kbd>}
-                        {a.label}
+                        {t(a.label)}
                       </button>
                     ))}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="py-6 text-center text-white/45">Порожньо</p>
+              <p className="py-6 text-center text-white/45">{t("empty")}</p>
             ))}
 
           {tab === "keys" && (
@@ -114,23 +113,21 @@ export function GameMenu({
                 <li key={k.label} className="flex items-center gap-3 py-0.5">
                   <span className="flex min-w-[112px] flex-wrap gap-1">
                     {k.keys.map((key) => (
-                      <Kbd key={key}>{key}</Kbd>
+                      <Kbd key={key}>{key.startsWith("$") ? t(key.slice(1)) : key}</Kbd>
                     ))}
                   </span>
-                  <span className="text-white/75">{k.label}</span>
+                  <span className="text-white/75">{t(k.label)}</span>
                 </li>
               ))}
             </ul>
           )}
 
-          {tab === "settings" &&
-            (settings ?? (
-              <p className="py-6 text-center leading-relaxed text-white/45">
-                Тут будуть налаштування: перепризначення клавіш,
-                <br />
-                чутливість миші, гучність.
-              </p>
-            ))}
+          {tab === "settings" && <>
+            <div className="flex items-center justify-between gap-3 p-3">
+              <span>{t("language")}</span><DeckLanguage />
+            </div>
+            {settings}
+          </>}
         </div>
       </div>
     </div>,

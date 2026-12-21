@@ -1,9 +1,13 @@
+import { useTranslation } from "react-i18next";
+import { subtitles } from "./english";
 import { useEffect, useRef, useState } from "react";
 import { Radio } from "lucide-react";
 import { pikTopics, pikText, type PikCue, type PikLink } from "../pik/pik-dialogue";
 
 /** `hold` keeps the bubble up while its instruction still applies. */
 export function PikSpeech({ link, cue, hold = false }: { link: PikLink; cue?: PikCue; hold?: boolean }) {
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: "game" });
+  const lines = i18n.language === "en" ? subtitles : pikText;
   const [active, setActive] = useState<PikCue>();
   const last = useRef<{ cue: PikCue; time: number } | null>(null);
 
@@ -42,11 +46,11 @@ export function PikSpeech({ link, cue, hold = false }: { link: PikLink; cue?: Pi
   }, [active, link, hold]);
 
   if (!active) return null;
-  return <div ref={link.bubble} className="obrii-speech" role="status" aria-atomic="true" lang="uk">
+  return <div ref={link.bubble} className="obrii-speech" role="status" aria-atomic="true" lang={i18n.language === "en" ? "en" : "uk"}>
     <div key={active} className="obrii-dialogue">
-      <span className="obrii-pik"><i aria-hidden="true" />Пік</span>
-      <span>{pikText[active]}</span>
-      <Radio className="obrii-radio" size={15} aria-label="Радіозв’язок" />
+      <span className="obrii-pik"><i aria-hidden="true" />{t("pik")}</span>
+      <span>{lines[active]}</span>
+      <Radio className="obrii-radio" size={15} aria-label={t("radioLink")} />
     </div>
     <i className="obrii-leader" aria-hidden="true" />
   </div>;

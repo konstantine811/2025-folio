@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { PikRoute } from "./pik/pik-route";
 import { Suspense, useEffect, useMemo, useRef, type Ref } from "react";
 import { Canvas, useFrame, useLoader } from "@react-three/fiber";
@@ -68,6 +69,7 @@ export function Flight({ ready, aiDebug, helmetStyle, canvasRef, trip, playing, 
   trip: Journey; playing: boolean; load: (stations: Station[]) => void; update: UpdateTour;
 }) {
   // The pilot solves the same obstacles the companion poses each frame.
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const shut = systems.expedition.door !== "open";
   const cableWorld = useMemo(() => createDeckCableWorld(shut), [shut]);
   const actors = <>
@@ -84,7 +86,7 @@ export function Flight({ ready, aiDebug, helmetStyle, canvasRef, trip, playing, 
       flat dpr={[1, Math.min(1.5, getDprCap()[1])]}
       camera={{ position: [0, 1.7, CAMERA_DISTANCE - SEAT], near: CAMERA_NEAR, far: CAMERA_FAR, fov: CAMERA_FOV }}
       gl={{ antialias: !isMobileDevice, powerPreference: "high-performance", stencil: true }}
-      fallback={<div className="obrii-message">Для перегляду потрібна підтримка WebGL 2.</div>}
+      fallback={<div className="obrii-message">{t("webgl")}</div>}
     >
       <Suspense fallback={null}>
         <Suspense fallback={null}><EarthWindow inspecting={!!inspection} /></Suspense>

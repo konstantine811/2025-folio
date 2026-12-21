@@ -39,6 +39,23 @@
         <noscript>Для перегляду проєктів увімкніть JavaScript.</noscript>
       </main>
     </div>
+    <script>
+      // Set the language before the application bundle and the 3D scene load.
+      (() => {
+        const requested = new URLSearchParams(location.search).get("lang");
+        let language = requested;
+        if (!["uk", "ua", "en"].includes(requested)) {
+          try { language = JSON.parse(localStorage.getItem("lang")); } catch {}
+        }
+        if (language !== "en") return;
+        document.documentElement.lang = "en";
+        document.title = "Konstantin Abramkin — Interactive maps and 3D websites";
+        const cover = document.querySelector("#root main");
+        cover.querySelector("h1").textContent = "Konstantin Abramkin";
+        cover.querySelector("p").textContent = "I build interactive maps and 3D worlds for the web.";
+        cover.querySelector("nav a:last-child").textContent = "All projects";
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

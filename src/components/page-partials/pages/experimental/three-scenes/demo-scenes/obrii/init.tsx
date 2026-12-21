@@ -11,6 +11,7 @@ import { isMobileDevice } from "@/utils/device-capabilities";
 import { LabsBackButtonInline } from "../../../labs-back-button";
 import { deckTheme, ice } from "./deck/palette";
 import { beacon, horizon } from "./deck/insignia";
+import { DeckLanguage } from "./hud/deck-language";
 import { DeckButton } from "./hud/deck-button";
 import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, type Nearby } from "./ship/expedition";
 import { Crossing } from "./portal/crossing";
@@ -277,9 +278,10 @@ function Obrii({ home }: { home?: HomeControls }) {
             <svg viewBox="0 0 48 36" fill="currentColor" aria-hidden="true">
               <path d={horizon} /><path d={beacon} fill={deckTheme.primary} />
             </svg>
-            ОБРІЙ <b>03</b>
+            {t("game.ship")} <b>03</b>
           </div></>}
           <div className="obrii-tools">
+            {!home && <DeckLanguage />}
             {loaded && <SoundButton status={sound.status} toggle={sound.toggle} />}
             {ready && !playing ? (
               <DeckButton
@@ -326,7 +328,7 @@ function Obrii({ home }: { home?: HomeControls }) {
                 <span>{t("portfolio.tour.interactive")}</span>
                 <h2 className="sci-fi-hero-title">{t("portfolio.tour.explore")}</h2>
                 <DeckButton selected className="obrii-start" onClick={e => play((e.nativeEvent as PointerEvent).pointerType)}>
-                  <Play size={15} fill="currentColor" aria-hidden /> Play
+                  <Play size={15} fill="currentColor" aria-hidden /> {t("game.play")}
                 </DeckButton>
               </section>
             )}
@@ -349,7 +351,7 @@ function Obrii({ home }: { home?: HomeControls }) {
                 </div>
                 <DeckButton selected={!finished} className="obrii-quick-play" title={t("portfolio.tour.playNow")} aria-label={t("portfolio.tour.playNow")}
                   onClick={e => play((e.nativeEvent as PointerEvent).pointerType)}>
-                  <Play size={13} fill="currentColor" aria-hidden="true" /> Play
+                  <Play size={13} fill="currentColor" aria-hidden="true" /> {t("game.play")}
                 </DeckButton>
               </div>
             </div>

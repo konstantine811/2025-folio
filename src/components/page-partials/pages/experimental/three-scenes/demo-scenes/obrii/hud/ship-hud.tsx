@@ -1,3 +1,5 @@
+import { announcements } from "./english";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Eye, Megaphone, Power, Radio, SquareTerminal, TriangleAlert, X } from "lucide-react";
 import { DeckButton } from "./deck-button";
@@ -8,11 +10,7 @@ import { cities, globePointer, windowOverlay, windowShot } from "../ship/ship-vi
 import { remark, useShipLife, type Extra } from "../ship/ship-life";
 import { Console, type ConsoleProps } from "./ship-console";
 
-const labels: Record<Extra, { text: (station: number) => string; Icon: typeof Power }> = {
-  terminal: { text: () => "Бортовий термінал", Icon: SquareTerminal },
-  radio: { text: s => `Перемкнути хвилю · ${stations[(s + 1) % stations.length].frequency}`, Icon: Radio },
-  window: { text: () => "Подивитися у вікно", Icon: Eye },
-};
+const icons: Record<Extra, typeof Power> = { terminal: SquareTerminal, radio: Radio, window: Eye };
 
 type Props = ConsoleProps & {
   /** How many route actions already hold E and F. */
@@ -32,6 +30,7 @@ function useFresh<T extends { at: number } | undefined>(value: T, seconds: numbe
 }
 
 export function ShipHud({ trip, canvas, state, update, taken, blocked }: Props) {
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: "game" });
   const extra = useShipLife(s => s.extra);
   const alarm = useShipLife(s => s.alarm);
   const viewing = useShipLife(s => s.viewing);
@@ -121,12 +120,12 @@ export function ShipHud({ trip, canvas, state, update, taken, blocked }: Props) 
     return () => window.removeEventListener("keydown", down);
   });
 
-  const { text, Icon } = extra ? labels[extra] : labels.window;
+  const Icon = icons[extra ?? "window"];
   return <>
     {alarm && <div className="obrii-alarm" role="alert">
-      <TriangleAlert size={16} aria-hidden /> ТРИВОГА · падіння тиску в магістралі 3 · бортовий термінал на містку → help
+      <TriangleAlert size={16} aria-hidden /> {t("alarm")}
     </div>}
-    {pa && <div key={pa.at} className="obrii-pa" aria-live="polite"><Megaphone size={15} aria-hidden /><span>{pa.text}</span></div>}
+    {pa && <div key={pa.at} className="obrii-pa" aria-live="polite"><Megaphone size={15} aria-hidden /><span>{i18n.language === "en" ? announcements[pa.line] : pa.text}</span></div>}
     {toastNow && <div key={toastNow.at} className="obrii-toast" aria-live="polite">{toastNow.text}</div>}
     <div ref={el => { windowOverlay.current = el; }} className="obrii-cities" data-shown="false" aria-hidden={!viewing}>
       <svg className="obrii-globe-border">
@@ -137,20 +136,20 @@ export function ShipHud({ trip, canvas, state, update, taken, blocked }: Props) 
         </defs>
         <path className="fill" /><path className="glow" pathLength={1} /><path className="line" pathLength={1} /><path className="comet" pathLength={1} />
       </svg>
-      {cities.map((city, i) => <span key={city.name} data-city={i} hidden><i />{city.name}</span>)}
+      {cities.map((city, i) => <span key={city.name} data-city={i} hidden><i />{i18n.language === "en" ? city.en : city.name}</span>)}
       <div className="obrii-globe-tip" hidden>
         <i className="obrii-corners" aria-hidden><QuadCorners /></i>
         <span><em /><b /></span><small />
       </div>
     </div>
     {viewing && <div className="obrii-window-hint">
-      <span>Наведи на країну · тягни, щоб оглянути · коліщатко — наблизити</span>
-      <DeckButton className="obrii-interact" onClick={() => useShipLife.setState({ viewing: false })}><kbd>E</kbd><X size={15} aria-hidden />Відійти</DeckButton>
+      <span>{t("globe")}</span>
+      <DeckButton className="obrii-interact" onClick={() => useShipLife.setState({ viewing: false })}><kbd>E</kbd><X size={15} aria-hidden />{t("stepBack")}</DeckButton>
     </div>}
     {open && <Console trip={trip} canvas={canvas} state={state} update={update} />}
     {usable && <div className="obrii-actions obrii-extra" data-slot={taken}>
       <DeckButton className="obrii-interact" data-action={extra} aria-keyshortcuts={key} onClick={() => activate(extra)}>
-        <kbd>{key}</kbd><Icon size={17} aria-hidden />{text(station)}
+        <kbd>{key}</kbd><Icon size={17} aria-hidden />{extra && t(extra)}{extra === "radio" && " · " + stations[(station + 1) % stations.length].frequency}
       </DeckButton>
     </div>}
   </>;

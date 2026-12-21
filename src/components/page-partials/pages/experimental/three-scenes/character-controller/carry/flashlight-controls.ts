@@ -5,9 +5,9 @@ import { carryActions, useCarry } from "./carry-store";
 
 /** The movement keys every play mode lists first in its game menu. */
 export const MOVE_KEYS: MenuKey[] = [
-  { keys: ["W", "A", "S", "D"], label: "рух" },
-  { keys: ["Shift"], label: "біг" },
-  { keys: ["Пробіл"], label: "стрибок" },
+  { keys: ["W", "A", "S", "D"], label: "move" },
+  { keys: ["Shift"], label: "run" },
+  { keys: ["$space"], label: "jump" },
 ];
 
 /**
@@ -34,11 +34,11 @@ export function useFlashlightKey(enabled: boolean, toggle: () => void) {
 export function flashlightItem({ id, light, busy, toggle, tossable = true }: {
   id: string; light: boolean; busy: boolean; toggle: () => void; tossable?: boolean;
 }): MenuItem {
-  const switchLight = { key: "F", label: light ? "Вимкнути" : "Увімкнути", active: light, onClick: toggle };
+  const switchLight = { key: "F", label: light ? "switchOff" : "switchOn", active: light, onClick: toggle };
   return {
     id,
-    name: "Ліхтарик",
-    state: light ? "Світить" : "Вимкнений",
-    actions: busy ? undefined : tossable ? [switchLight, { key: "G", label: "Кинути", onClick: () => carryActions.toss() }] : [switchLight],
+    name: "torch",
+    state: light ? "on" : "off",
+    actions: busy ? undefined : tossable ? [switchLight, { key: "G", label: "toss", onClick: () => carryActions.toss() }] : [switchLight],
   };
 }

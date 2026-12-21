@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Fingerprint, Flashlight, MessageCircle, Mouse, Orbit, Power, Waypoints, X } from "lucide-react";
 import { carryActions, useCarry } from "../../../character-controller/carry/carry-store";
@@ -14,13 +15,8 @@ import { WorldPicker } from "./world-picker";
 import { PersonalNote } from "./personal-note";
 
 const buttons = {
-  wake: { text: "Увімкнути Піка", Icon: Power },
-  sleep: { text: "Вимкнути Піка", Icon: Power },
-  portfolio: { text: "Перейти в режим портфоліо", Icon: Mouse },
-  unlock: { text: "Відкрити шлюз", Icon: Fingerprint },
-  power: { text: "Пуск", Icon: Power },
-  retune: { text: "Змінити світ", Icon: Waypoints },
-  enter: { text: "Перейти", Icon: Orbit },
+  wake: Power, sleep: Power, portfolio: Mouse, unlock: Fingerprint,
+  power: Power, retune: Waypoints, enter: Orbit,
 };
 
 type Props = {
@@ -35,6 +31,7 @@ type Props = {
 };
 
 export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfolio, onEnter }: Props) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const { area } = nearby;
   const targets = targetsAt(state, nearby);
   const world = typeof state.portal === "number" ? destinations[state.portal] : undefined;
@@ -160,23 +157,23 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
       : canTalk && questions && chat
       ? <PikChat link={link} state={state} close={closeTopics} />
       : canTalk && questions
-      ? <div className="obrii-actions obrii-questions" role="group" aria-label="Запитати Піка">
-        {pikTopics.map(({ title }, i) => (
+      ? <div className="obrii-actions obrii-questions" role="group" aria-label={t("ask")}>
+        {pikTopics.map(({ title, memory }, i) => (
           <DeckButton key={title} className="obrii-interact" aria-keyshortcuts={String(i + 1)}
             onClick={() => ask(i)}>
-            <kbd>{i + 1}</kbd>{title}
+            <kbd>{i + 1}</kbd>{t(memory)}
           </DeckButton>
         ))}
         <DeckButton className="obrii-interact" aria-keyshortcuts="3" onClick={() => setChat(true)}>
-          <kbd>3</kbd>Чат із Піком
+          <kbd>3</kbd>{t("chatPik")}
         </DeckButton>
-        <DeckButton className="obrii-interact" aria-label="Закрити теми" aria-keyshortcuts="R Escape"
+        <DeckButton className="obrii-interact" aria-label={t("closeTopics")} aria-keyshortcuts="R Escape"
           onClick={closeTopics}><kbd>R</kbd><X size={17} aria-hidden /></DeckButton>
       </div>
       : torchOffered && !state.terminal
       ? <div className="obrii-actions">
         <DeckButton className="obrii-interact" data-action="take" aria-keyshortcuts="E" onClick={() => carryActions.pick()}>
-          <kbd>E</kbd><Flashlight size={17} aria-hidden />Взяти ліхтарик
+          <kbd>E</kbd><Flashlight size={17} aria-hidden />{t("takeTorch")}
         </DeckButton>
       </div>
       : !targets.length && !state.terminal && nearby.note && trip.album
@@ -186,17 +183,17 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
         {targets.map((target, index) => {
           const action = actionAt(state, target);
           if (!action || action === "choose") return null;
-          const { text, Icon } = buttons[action];
+          const Icon = buttons[action];
           const key = index === 0 ? "E" : "F";
           return <DeckButton key={target} className="obrii-interact" data-action={action}
             onClick={() => interactHere(target)} aria-keyshortcuts={key}>
             <kbd>{key}</kbd><Icon size={17} aria-hidden="true" />
-            {text}{action === "enter" && world ? " · " + world.title : ""}
+            {t(action === "portfolio" ? "return" : action)}{action === "enter" && world ? " · " + (world.cue ? t(world.cue) : world.title) : ""}
           </DeckButton>;
         })}
         {canTalk && <DeckButton className="obrii-interact" data-action="talk" aria-keyshortcuts="R"
           onClick={openTopics}>
-          <kbd>R</kbd><MessageCircle size={17} aria-hidden />Поговорити
+          <kbd>R</kbd><MessageCircle size={17} aria-hidden />{t("talk")}
         </DeckButton>}
       </div>}
   </>;

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { useGLTF } from "@react-three/drei";
@@ -21,6 +22,7 @@ class AssetBoundary extends Component<{ children: ReactNode; fail: () => void },
 }
 
 export function PortalTravel({ crossing, stay }: { crossing: Crossing; stay: () => void }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const { zone } = crossing;
   const navigate = useTransitionRouteTo();
   const { pathname } = useLocation();
@@ -55,10 +57,10 @@ export function PortalTravel({ crossing, stay }: { crossing: Crossing; stay: () 
       </Suspense>
     </AssetBoundary>}
     {crossed && <div className="obrii-arrival">
-      <span>{failed ? "Не вдалося завантажити світ" : "Завантаження"}</span>
-      <strong>{zone.title}</strong>
+      <span>{t(failed ? "failedWorld" : "loading")}</span>
+      <strong>{zone.cue ? t(zone.cue) : zone.title}</strong>
       {!failed && <i aria-hidden />}
-      {(failed || (slow && !ready)) && <DeckButton autoFocus onClick={stay}>Повернутися на корабель</DeckButton>}
+      {(failed || (slow && !ready)) && <DeckButton autoFocus onClick={stay}>{t("back")}</DeckButton>}
     </div>}
   </div>;
 }

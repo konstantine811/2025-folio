@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { useProgress } from "@react-three/drei";
 import { SceneLoadingOverlay } from "../../scene-loading";
@@ -6,6 +7,7 @@ import { DeckButton } from "./deck-button";
 const revealMs = 220;
 
 export function DeckLoading({ mounted, onDone }: { mounted: boolean; onDone: () => void }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     if (mounted) {
@@ -27,7 +29,7 @@ export function DeckLoading({ mounted, onDone }: { mounted: boolean; onDone: () 
 
   return (
     <div className="obrii-loading" data-mounted={mounted} style={{ animationDuration: `${revealMs}ms` }}>
-      <SceneLoadingOverlay label="Завантаження" progress={mounted ? 100 : progress} />
+      <SceneLoadingOverlay label={t("loading")} progress={mounted ? 100 : progress} />
     </div>
   );
 }
@@ -38,8 +40,8 @@ export class SceneError extends Component<{children: ReactNode}, {failed: boolea
   render() {
     return this.state.failed ? (
       <div className="obrii-message" role="alert">
-        Не вдалося завантажити корабель.
-        <DeckButton onClick={() => window.location.reload()}>Спробувати знову</DeckButton>
+        <Trans i18nKey="game.failedShip" />
+        <DeckButton onClick={() => window.location.reload()}><Trans i18nKey="game.retry" /></DeckButton>
       </div>
     ) : this.props.children;
   }

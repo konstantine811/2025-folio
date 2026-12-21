@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from "react";
 import { SquareTerminal, X } from "lucide-react";
 import { DeckButton } from "./deck-button";
@@ -18,9 +19,11 @@ export type ConsoleProps = {
 
 // The bridge terminal: a command line over the scene.
 export function Console({ trip, canvas, state, update }: ConsoleProps) {
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: "game" });
+  const english = i18n.language === "en";
   const [log, setLog] = useState<{ text: string; kind: "in" | "out" | "error" }[]>([
-    { text: "OBRII-OS 3.1 · міст, консоль 2", kind: "out" },
-    { text: "Введи help() — список команд. Esc — вийти.", kind: "out" },
+    { text: english ? "OBRII-OS 3.1 · Bridge, console 2" : "OBRII-OS 3.1 · міст, консоль 2", kind: "out" },
+    { text: english ? "Type help() for commands. Press Esc to exit." : "Введи help() — список команд. Esc — вийти.", kind: "out" },
   ]);
   const [history, setHistory] = useState<string[]>([]);
   const cursor = useRef(-1);
@@ -47,6 +50,7 @@ export function Console({ trip, canvas, state, update }: ConsoleProps) {
     cursor.current = -1;
     if (line.trim()) setHistory(h => [line, ...h].slice(0, 30));
     const reply = runCommand(line, {
+      english, worldTitle: key => t(key),
       state, update, caught, station, alarming: useShipLife.getState().alarm,
       dance: () => {
         shipPulse.danceUntil = performance.now() / 1000 + 6;
@@ -74,16 +78,16 @@ export function Console({ trip, canvas, state, update }: ConsoleProps) {
     if (reply.exit) window.setTimeout(close, 350);
   }
   return (
-    <div className="obrii-console" role="dialog" aria-label="Бортовий термінал">
+    <div className="obrii-console" role="dialog" aria-label={t("terminal")}>
       <header><SquareTerminal size={15} aria-hidden /> pilot@obrii:~
-        <DeckButton className="obrii-console-close" aria-label="Закрити термінал" onClick={close}><kbd>Esc</kbd><X size={15} /></DeckButton>
+        <DeckButton className="obrii-console-close" aria-label={t("close")} onClick={close}><kbd>Esc</kbd><X size={15} /></DeckButton>
       </header>
       <div ref={scroll} className="obrii-console-log" aria-live="polite">
         {log.map((entry, i) => <p key={i} data-kind={entry.kind}>{entry.text}</p>)}
       </div>
       <form onSubmit={submit}>
         <span aria-hidden>&gt;</span>
-        <input ref={input} spellCheck={false} autoComplete="off" aria-label="Команда" placeholder={help[0].split(" · ")[2]}
+        <input ref={input} spellCheck={false} autoComplete="off" aria-label={english ? "Command" : "Команда"} placeholder={help[0].split(" · ")[2]}
           onKeyDown={e => {
             if (e.key === "Escape") { e.preventDefault(); close(); }
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {
