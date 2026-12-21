@@ -39,8 +39,11 @@ function App() {
     location.pathname.startsWith("/three-") ||
     location.pathname.startsWith(RoutPath.NODE_WRITER);
   const useFullViewportShell = hideFooter;
-  // Завантажуємо звуки тільки після першої взаємодії користувача
+  // Obrii owns its audio. A tap on Play must not queue the entire site
+  // sound library ahead of the ship's collision world and controls.
+  const ownAudio = portfolio || location.pathname === `/${RoutPath.EXPERIMENTAL_THREE_OBRII}`;
   useLayoutEffect(() => {
+    if (ownAudio) return;
     let soundsLoaded = false;
 
     const loadSoundsOnInteraction = () => {
@@ -78,7 +81,7 @@ function App() {
       window.removeEventListener("keydown", loadSoundsOnInteraction);
       window.removeEventListener("touchstart", loadSoundsOnInteraction);
     };
-  }, []);
+  }, [ownAudio]);
 
   useSmoothScroll(!isTouch); // Увімкнути smooth scroll тільки для non-touch пристроїв
 

@@ -23,6 +23,12 @@
   z-index: 1;
   background: var(--ob-ink);
 }
+.obrii-loading[role=status] {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: rgb(3 6 10 / 75%);
+}
 .obrii:has(.obrii-loading) .obrii-top { visibility: hidden; }
 .obrii:has(.obrii-crossing) .obrii-top, #root:has(.obrii-crossing) [data-site-menu] { visibility: hidden; }
 .obrii-crossing {
@@ -61,7 +67,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .obrii-loading[data-mounted=true] {
     animation-name: obrii-reveal;
-    animation-delay: 300ms;
     animation-timing-function: ease-out;
     animation-fill-mode: forwards;
   }

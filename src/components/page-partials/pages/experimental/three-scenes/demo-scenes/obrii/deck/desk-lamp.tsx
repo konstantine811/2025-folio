@@ -93,5 +93,3 @@ export function DeskLamp() {
     </group>
   );
 }
-
-useGLTF.preload(url);

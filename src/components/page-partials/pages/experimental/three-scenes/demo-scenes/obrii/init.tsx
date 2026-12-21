@@ -1,5 +1,5 @@
 import { usePikMemory } from "./pik/use-pik-memory";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Leva } from "leva";
 import { MathUtils, Vector3, Vector4 } from "three";
@@ -16,13 +16,11 @@ import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, 
 import { Crossing } from "./portal/crossing";
 import { PortalTravel } from "./portal/portal-travel";
 import { ConsoleMotion } from "./pilot/console-motion";
-import { GuideHud } from "./hud/guide-hud";
 import { PikLink } from "./pik/pik-dialogue";
 import { SoundButton } from "./audio/sound-controls";
 import { useDeckSound } from "./audio/use-deck-sound";
 import type { HelmetStyle } from "./pilot/prism-helmet";
 import { PikDebug } from "./hud/pik-debug";
-import { PlayMenu } from "./hud/play-menu";
 import { useGameMenu } from "../../character-controller/hud/use-game-menu";
 import { bindPlayPointer, capturePointer, releasePointer, type LookMode } from "./hud/play-pointer";
 import type { Inspection } from "./tour/portrait-camera";
@@ -36,6 +34,9 @@ import { useKeyboardInset } from "./hud/keyboard-inset";
 import "./obrii.css";
 import { DeckLoading, SceneError } from "./hud/deck-loading";
 import { Flight, type UpdateTour } from "./flight";
+
+const GuideHud = lazy(() => import("./hud/guide-hud").then(m => ({ default: m.GuideHud })));
+const PlayMenu = lazy(() => import("./hud/play-menu").then(m => ({ default: m.PlayMenu })));
 
 const hudColors = {
   "--ob-accent": deckTheme.primary,
@@ -179,6 +180,7 @@ function Obrii({ home }: { home?: HomeControls }) {
     trip.audio?.respond("play");
     seek(trip.progress);
     capturePointer(canvas.current, pointerType || (isMobileDevice ? "touch" : "mouse"));
+    setWarmed(false);
     setPlaying(true);
   }, [seek, trip]);
 
@@ -189,6 +191,7 @@ function Obrii({ home }: { home?: HomeControls }) {
 
   function returnToPortfolio(from: "chair" | "restart") {
     if (from === "restart") sound.reset();
+    setWarmed(true);
     setPlaying(false);
     setNearby({ area: "bridge", pikInFocus: false });
     // PIK returns to the dock with the tour. Keep the unlocked hatch and route.
@@ -261,13 +264,13 @@ function Obrii({ home }: { home?: HomeControls }) {
           touch.current = y;
         }}
       >
-        <Flight aiDebug={playing && aiDebug && !crossing && !menuOpen} helmetStyle={helmetStyle} canvasRef={canvas} trip={trip} playing={playing} inspection={inspection} load={setStations} update={update} onReady={warm}
+        <Flight ready={ready} aiDebug={playing && aiDebug && !crossing && !menuOpen} helmetStyle={helmetStyle} canvasRef={canvas} trip={trip} playing={playing} inspection={inspection} load={setStations} update={update} onReady={warm}
           systems={{ expedition, link, onNearby: setNearby, opened, onRead, terminal, crossing, onEnter: enter }} />
         {crossing && <PortalTravel crossing={crossing} stay={() => setCrossing(undefined)} />}
         {playing && !atDesk && !crossing && !still && !menuOpen && <InitKeyboardController isIgnorePause />}
         {playing && aiDebug && !crossing && !menuOpen && <PikDebug link={link} />}
-        {playing && !crossing && <GuideHud trip={trip} link={link} nearby={nearby} state={expedition} update={setExpedition} onEnter={enter}
-          canvas={canvas} onPortfolio={() => returnToPortfolio("chair")} />}
+        {playing && !crossing && <Suspense fallback={null}><GuideHud trip={trip} link={link} nearby={nearby} state={expedition} update={setExpedition} onEnter={enter}
+          canvas={canvas} onPortfolio={() => returnToPortfolio("chair")} /></Suspense>}
         <div className="obrii-top">
           {!home && <><LabsBackButtonInline className="obrii-back" />
           <div className="obrii-id">
@@ -290,6 +293,9 @@ function Obrii({ home }: { home?: HomeControls }) {
             ) : playing && <span className="obrii-mode"><i />{atDesk ? t("portfolio.tour.terminal") : t("portfolio.tour.free")}</span>}
           </div>
         </div>
+        {playing && !warmed && <div className="obrii-loading" role="status">
+          <div className="obrii-arrival"><span>{t("portfolio.landing.loading")}</span><i /></div>
+        </div>}
         {!loaded && <DeckLoading mounted={warmed && stations.length === chapters.length} onDone={reveal} />}
         {inspection && (
           <div className="obrii-inspection">
@@ -311,7 +317,7 @@ function Obrii({ home }: { home?: HomeControls }) {
         {ready && (playing ? (
           <div className="obrii-play" hidden={atDesk || !!crossing}>
             <DeckButton onClick={() => returnToPortfolio("restart")} className="obrii-replay"><RotateCcw size={14} /> {t("portfolio.tour.restart")}</DeckButton>
-            <PlayMenu memory={memory} open={menuOpen} setOpen={setMenuOpen} look={look} />
+            <Suspense fallback={null}><PlayMenu memory={memory} open={menuOpen} setOpen={setMenuOpen} look={look} /></Suspense>
           </div>
         ) : (
           <>

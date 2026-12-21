@@ -1,4 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
+import { models } from "../experimental/three-scenes/demo-scenes/obrii/deck/stream-paths";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Menu, X } from "lucide-react";
@@ -84,7 +86,13 @@ export default function PortfolioHome() {
   const wantsShip = slug ? returning === "tour" : view === "3d" || (view !== "lite" && !lightDefault);
   const [supported, setSupported] = useState<boolean>();
   useEffect(() => {
-    if (wantsShip && supported === undefined) setSupported(canRenderShip());
+    if (!wantsShip || supported !== undefined) return;
+    const available = canRenderShip();
+    // Let the browser fetch the models alongside Three, only for an actual tour.
+    if (available) {
+      for (const url of models) preload(url, { as: "fetch", crossOrigin: "anonymous" });
+    }
+    setSupported(available);
   }, [wantsShip, supported]);
   const lite = !wantsShip || failed || supported === false;
   useEffect(() => {

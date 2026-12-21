@@ -1,5 +1,4 @@
 import AuthGuard from "@/components/auth/auth-guard";
-import NodeWriterPage from "@/components/page-partials/pages/node-writer/NodeWriter";
 import { THREE_GAME_DEMO_ROUTES } from "@/config/experimental/three-game-demos.registry";
 import { ExperimentalTypes } from "@/config/experimental/experimental-types";
 import { lazyPage } from "@/config/lazy-page";
@@ -15,9 +14,9 @@ export { ExperimentalTypes } from "@/config/experimental/experimental-types";
  * Редагування й синк — лише для адміна після входу.
  * Один стабільний елемент маршруту, щоб не скидався стан `Main` при навігації.
  */
-function NodeWriterRoute() {
-  return <NodeWriterPage />;
-}
+const NodeWriterRoute = lazyPage(
+  () => import("@/components/page-partials/pages/node-writer/NodeWriter"),
+);
 
 const PortfolioHome = lazyPage(
   () => import("../components/page-partials/pages/portfolio/PortfolioHome"),

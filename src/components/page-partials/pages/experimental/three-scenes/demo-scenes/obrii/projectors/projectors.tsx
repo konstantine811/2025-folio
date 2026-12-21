@@ -7,11 +7,9 @@ import {
   CanvasTexture, Group, InstancedMesh, LinearFilter, MathUtils,
   Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
 } from "three";
-import { CylinderCollider, RigidBody } from "@react-three/rapier";
-import { starterHubCollision } from "../../../games/starter-hub/starter-hub-collision";
 import { isSkillStationNearby } from "../../sci-fi/holograms/skill-stations.config";
 import { projectionAmount, SYMBOL_HEIGHT, type Journey, type Station } from "../tour/journey";
-import { PAD_HEIGHT, PAD_RADIUS, projectorGeometry, projectorMaterial } from "./projector-base";
+import { PAD_HEIGHT, projectorGeometry, projectorMaterial } from "./projector-base";
 import { projectionLight } from "./projection-light";
 import { skillVolume } from "./skill-volume";
 
@@ -172,13 +170,6 @@ export function Projectors({ stations, trip, actor, playing, inspecting }: {
         <Projection key={station.module.id} trip={trip} station={station} index={index} t={t}
           actor={actor} playing={playing} inspecting={inspecting} />
       ))}
-      {playing && (
-        <RigidBody type="fixed" colliders={false} collisionGroups={starterHubCollision.world}>
-          {stations.map(({ x, distance, module }) => (
-            <CylinderCollider key={module.id} args={[PAD_HEIGHT / 2, PAD_RADIUS]} position={[x, PAD_HEIGHT / 2, -distance]} />
-          ))}
-        </RigidBody>
-      )}
     </group>
   );
 }

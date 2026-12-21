@@ -200,7 +200,7 @@ export function fitCollection(deck: Group, collection: Group) {
   const art = collection.clone(true);
   const atlas = (art.children[0] as Mesh<BufferGeometry, MeshBasicMaterial>).material.map!;
   atlas.anisotropy = 4;
-  const album: Album = { image: atlas.image, notes: collection.userData.notes };
+  const album: Album = { get image() { return atlas.image; }, notes: collection.userData.notes };
   return { art, album, dispose: () => changed.forEach(geometry => geometry.dispose()) };
 }
 

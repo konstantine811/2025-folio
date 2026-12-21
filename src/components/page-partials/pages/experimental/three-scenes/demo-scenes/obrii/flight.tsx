@@ -1,7 +1,10 @@
 import { PikRoute } from "./pik/pik-route";
-import { Suspense, useMemo, useRef, type Ref } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { Physics } from "@react-three/rapier";
+import { Suspense, useEffect, useMemo, useRef, type Ref } from "react";
+import { Canvas, useFrame, useLoader } from "@react-three/fiber";
+import { useGLTF } from "@react-three/drei";
+import { TextureLoader } from "three";
+import { PlayWorld } from "./deck/game-parts";
+import { useFullTextures } from "./deck/stream";
 import type { Camera } from "three";
 import { getDprCap, isMobileDevice } from "@/utils/device-capabilities";
 import { SceneReadyReporter } from "../scene-loading";
@@ -37,7 +40,14 @@ export function ProjectSpeech({ link }: { link: PikLink }) {
 }
 
 /** Once the ship has loaded, behind the loading screen: see warmUp. */
-function WarmUp() {
+function WarmUp({ ready, playing }: { ready: boolean; playing: boolean }) {
+  // Fetch both assets alongside the lazy physics chunk, before it can suspend.
+  useEffect(() => {
+    if (!ready) return;
+    useGLTF.preload("/3d-models/obrii/pik.glb");
+    useLoader.preload(TextureLoader, "/3d-models/obrii/reader.webp");
+  }, [ready]);
+  useFullTextures(ready, playing);
   const done = useRef(false);
   useFrame(({ gl, scene, camera }) => {
     if (done.current) return;
@@ -47,7 +57,8 @@ function WarmUp() {
   return null;
 }
 
-export function Flight({ aiDebug, helmetStyle, canvasRef, trip, playing, inspection, load, update, onReady, systems }: {
+export function Flight({ ready, aiDebug, helmetStyle, canvasRef, trip, playing, inspection, load, update, onReady, systems }: {
+  ready: boolean;
   aiDebug: boolean;
   canvasRef: Ref<HTMLCanvasElement>;
   systems: Systems;
@@ -59,6 +70,13 @@ export function Flight({ aiDebug, helmetStyle, canvasRef, trip, playing, inspect
   // The pilot solves the same obstacles the companion poses each frame.
   const shut = systems.expedition.door !== "open";
   const cableWorld = useMemo(() => createDeckCableWorld(shut), [shut]);
+  const actors = <>
+    <Deck ready={ready} trip={trip} cableWorld={cableWorld} playing={playing} inspecting={!!inspection} onLoad={load} systems={systems} />
+    <Pilot helmetStyle={helmetStyle} trip={trip} playing={playing} inspection={inspection} cableWorld={cableWorld} systems={systems} />
+    {aiDebug && <PikRoute link={systems.link} />}
+    <ProjectSpeech link={systems.link} />
+    {!inspection && !playing && <Progress trip={trip} update={update} />}
+  </>;
   return (
     <Canvas
       ref={canvasRef}
@@ -69,16 +87,10 @@ export function Flight({ aiDebug, helmetStyle, canvasRef, trip, playing, inspect
       fallback={<div className="obrii-message">Для перегляду потрібна підтримка WebGL 2.</div>}
     >
       <Suspense fallback={null}>
-        <EarthWindow inspecting={!!inspection} />
-        <Physics paused={!playing || !!systems.crossing} interpolate updatePriority={-.25} gravity={[0, -9.81, 0]} numSolverIterations={8}>
-          <Deck trip={trip} cableWorld={cableWorld} playing={playing} inspecting={!!inspection} onLoad={load} systems={systems} />
-          <Pilot helmetStyle={helmetStyle} trip={trip} playing={playing} inspection={inspection} cableWorld={cableWorld} systems={systems} />
-          {aiDebug && <PikRoute link={systems.link} />}
-          <ProjectSpeech link={systems.link} />
-          {!inspection && !playing && <Progress trip={trip} update={update} />}
-        </Physics>
-        <WarmUp />
-        <SceneReadyReporter onReady={onReady} />
+        <Suspense fallback={null}><EarthWindow inspecting={!!inspection} /></Suspense>
+        {playing ? <PlayWorld paused={!!systems.crossing}>{actors}</PlayWorld> : actors}
+        <WarmUp ready={ready} playing={playing} />
+        <SceneReadyReporter key={String(playing)} onReady={onReady} />
       </Suspense>
     </Canvas>
   );

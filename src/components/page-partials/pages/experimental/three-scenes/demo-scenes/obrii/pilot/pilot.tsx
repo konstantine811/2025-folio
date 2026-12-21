@@ -1,4 +1,4 @@
-import { useGLTF } from "@react-three/drei";
+import { useShipModels } from "../deck/stream";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Color, Group, MathUtils, PerspectiveCamera, type Mesh, type PointLight } from "three";
@@ -21,7 +21,7 @@ import { CableCrown } from "../cables/cable-crown";
 import { CAMERA_DISTANCE, LIFT, SEAT, advance, tourFraming, pose, type Journey } from "../tour/journey";
 import { ActorLights } from "./actor-lights";
 import { Model } from "./pilot-model";
-import { FreePilot } from "./free-pilot";
+import { FreePilot } from "../deck/game-parts";
 
 const stable = [sciFiCharacterConfig.animations.walk, "Walk", "Run", "Idle"];
 const origin: [number, number, number] = [0, 0, 0];
@@ -40,7 +40,7 @@ function PilotRig({ helmetStyle, trip, inspection, cableWorld, playing, systems 
   const effect = useRef<ReturnType<typeof pilotDissolve> | null>(null);
   const scene = useThree(state => state.scene);
   const camera = useThree(state => state.camera);
-  const source = useGLTF("/3d-models/obrii/pilot.glb");
+  const [, , source] = useShipModels();
   const model = useMemo(() => {
     const pilot = clone(source.scene);
     pilot.traverse(o => { if ((o as Mesh).isMesh) o.frustumCulled = false; });
