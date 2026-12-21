@@ -11,6 +11,7 @@ import { isSkillStationNearby } from "../../sci-fi/holograms/skill-stations.conf
 import { projectionAmount, SYMBOL_HEIGHT, type Journey, type Station } from "../tour/journey";
 import { PAD_HEIGHT, projectorGeometry, projectorMaterial } from "./projector-base";
 import { projectionLight } from "./projection-light";
+import { ice } from "../deck/palette";
 import { skillVolume } from "./skill-volume";
 
 const excluded = { camExcludeCollision: true };
@@ -36,7 +37,7 @@ function skillLabel({ module }: Station, t: TFunction) {
   ctx.font = "500 74px Oswald, 'Arial Narrow', sans-serif";
   ctx.fillText(module.id + "  /  " + title.toUpperCase(), 384, 80, 718);
   ctx.font = "500 42px 'JetBrains Mono', monospace";
-  ctx.fillStyle = "#86efac";
+  ctx.fillStyle = ice;
   skills.forEach((skill, i) => ctx.fillText(skill, 384, 157 + i * 66, 718));
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;

@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { CircleAlert, LoaderCircle, Volume2, VolumeX } from "lucide-react";
+import { AudioLines, CircleAlert, LoaderCircle, VolumeX } from "lucide-react";
 import { DeckButton } from "../hud/deck-button";
 import type { SoundStatus } from "./use-deck-sound";
 
-const icons = { off: VolumeX, loading: LoaderCircle, on: Volume2, error: CircleAlert };
+const icons = { off: VolumeX, loading: LoaderCircle, on: AudioLines, error: CircleAlert };
 
 export function SoundButton({ status, toggle }: { status: SoundStatus; toggle: () => void }) {
   const { t } = useTranslation();
@@ -12,7 +12,7 @@ export function SoundButton({ status, toggle }: { status: SoundStatus; toggle: (
   return (
     <DeckButton className="obrii-audio" aria-label={label} title={label}
       aria-pressed={status === "on"} aria-busy={status === "loading"} onClick={toggle}>
-      <Icon size={15} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" />
     </DeckButton>
   );
 }

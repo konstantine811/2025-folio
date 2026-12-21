@@ -1,10 +1,11 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { QuadCorners } from "@/components/ui-abc/shapes/quad-corners";
+import { ThemePalette } from "@/config/theme-colors.config";
 import { preload } from "react-dom";
 import { models } from "../experimental/three-scenes/demo-scenes/obrii/deck/stream-paths";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Gamepad2, Menu, X } from "lucide-react";
-import { DeckButton, DeckLink } from "../experimental/three-scenes/demo-scenes/obrii/hud/deck-button";
+import { ArrowUpRight, Gamepad2 } from "lucide-react";
 import { DeckLanguage } from "../experimental/three-scenes/demo-scenes/obrii/hud/deck-language";
 import DialogContact from "./DialogContact/DialogContact";
 import { getProjectsData } from "./Experience/constant";
@@ -130,38 +131,54 @@ export default function PortfolioHome() {
   </Link>;
   const loading = <div className="folio-loading" role="status">{t("portfolio.landing.loading")}</div>;
   return (
-    <div className="folio-shell">
+    <div className="folio-shell" style={{
+      "--ob-accent": ThemePalette.dark.primary,
+      "--panel": ThemePalette.dark.background,
+      "--folio-card": ThemePalette.dark.card,
+      "--folio-label": ThemePalette.dark.foreground,
+    } as CSSProperties}>
       <header className="folio-bar">
         <Link className="folio-logo" to="/" aria-label={t("pages.home")} onClick={() => setMenu(false)}>
-          <svg viewBox="0 0 48 36" aria-hidden="true"><path d={horizon} fill="currentColor" /><path d={beacon} fill="#8beaff" /></svg>
+          <svg viewBox="0 0 48 36" aria-hidden="true">
+            <path d={horizon} fill="currentColor" />
+            <path className="folio-beacon" d={beacon} />
+          </svg>
           <span>{i18n.language === "ua" ? "ОБРІЙ" : "OBRII"}</span><b>03</b>
         </Link>
-        <nav className="folio-nav">
-          <DeckLink to={lite && supported === false ? { search: location.search, hash: "#projects" } : switchView}
-            onClick={() => { if (lite && supported === false) document.getElementById("projects")?.scrollIntoView(); }}>
-            {t(lite && supported !== false ? "portfolio.landing.scene" : "portfolio.landing.work")}
-          </DeckLink>
-          <DeckLink to="/game"><Gamepad2 size={15} aria-hidden />{t("pages.game")}</DeckLink>
-          <DeckLink to="/labs">Labs</DeckLink>
-          <DeckLink to="/blog">{t("pages.blog")}</DeckLink>
+        <nav className="folio-nav" aria-label={t("portfolio.landing.menu")}>
+          <Link to={lite && supported === false ? { search: location.search, hash: "#projects" } : switchView}
+            onClick={() => {
+              if (lite && supported === false) document.getElementById("projects")?.scrollIntoView();
+              else setFailed(false);
+            }}>
+            <span>{t(lite && supported !== false ? "portfolio.landing.scene" : "portfolio.landing.work")}</span>
+          </Link>
+          <Link to="/game"><Gamepad2 size={16} aria-hidden /><span>{t("pages.game")}</span></Link>
+          <Link to="/labs"><span>Labs</span></Link>
+          <Link to="/blog"><span>{t("pages.blog")}</span></Link>
         </nav>
-        <DeckLanguage />
-        <DialogContact open={contact} onOpenChange={setContact} trigger={
-          <DeckButton selected className="folio-contact" aria-label={t("portfolio.landing.discuss")}>
-            <span>{t("portfolio.landing.discuss")}</span><b>{t("portfolio.landing.contact")}</b>
-            <ArrowUpRight size={15} aria-hidden />
-          </DeckButton>
-        } />
-        <div className="folio-navigation" ref={menuRoot}>
-          <DeckButton className="folio-menu-button" ref={menuButton} aria-label={t("portfolio.landing.menu")} aria-expanded={menu}
-            onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={18} />}</DeckButton>
-          {menu && <nav onClick={() => setMenu(false)}>
-            {supported !== false && liteLink}
-            <Link to="/portfolio">{t("pages.portfolio")}</Link>
-            <Link to="/game">{t("pages.game")}</Link>
-            <Link to="/labs">Labs</Link>
-            <Link to="/blog">{t("pages.blog")}</Link>
-          </nav>}
+        <div className="folio-actions">
+          <DeckLanguage />
+          <DialogContact open={contact} onOpenChange={setContact} trigger={
+            <button type="button" className="folio-contact" aria-label={t("portfolio.landing.discuss")}>
+              <span>{t("portfolio.landing.discuss")}</span><b>{t("portfolio.landing.contact")}</b>
+              <ArrowUpRight size={17} aria-hidden />
+            </button>
+          } />
+          <div className="folio-navigation" ref={menuRoot}>
+            <button type="button" className="folio-menu-button" ref={menuButton}
+              aria-label={menu ? t("game.close") : t("portfolio.landing.menu")}
+              aria-expanded={menu} aria-controls="folio-menu" onClick={() => setMenu(!menu)}>
+              <span aria-hidden="true" />
+            </button>
+            <nav id="folio-menu" inert={!menu} aria-label={t("portfolio.landing.menu")} onClick={() => setMenu(false)}>
+              {supported !== false && liteLink}
+              <Link to="/portfolio">{t("pages.portfolio")}</Link>
+              <Link to="/game">{t("pages.game")}</Link>
+              <Link to="/labs">Labs</Link>
+              <Link to="/blog">{t("pages.blog")}</Link>
+            </nav>
+          </div>
         </div>
       </header>
       <main className="folio-stage" ref={stage}>
@@ -173,14 +190,15 @@ export default function PortfolioHome() {
               <p>{t("portfolio.tour.intro")}</p>
               {(failed || supported === false) && <p role="status">{t("portfolio.landing.fallback")}</p>}
               {slug && !project && <p role="alert">{t("portfolio.landing.missing")}</p>}
-              <Link to="/portfolio">{t("pages.portfolio")} ↗</Link>
+              <Link to="/portfolio">{t("pages.portfolio")} <ArrowUpRight size={16} aria-hidden /></Link>
             </section>
             <nav id="projects" aria-label={t("portfolio.landing.all")}>
               {workLinks.map(([, id], index) => (
                 <Link key={id} to={projectPath(id)} state={{ portfolioSource:"lite" }}>
                   <small>{String(index+1).padStart(2,"0")}</small>
                   <span>{projects[id].title}<small>{projects[id].subtitle}</small></span>
-                  <ArrowUpRight aria-hidden />
+                  <ArrowUpRight size={19} aria-hidden />
+                  <i aria-hidden className="folio-corners"><QuadCorners /></i>
                 </Link>
               ))}
             </nav>

@@ -45,53 +45,118 @@
   .obrii-button, .obrii-corners { transition: none; }
 }
 
-/* A shared height, outline and keyboard state across both scenes. */
-:is(.folio-bar, .arah-bar, .arah-intro, .obrii-tools) .obrii-button {
+/* One restrained strip for the scene controls, with a shared focus colour. */
+.obrii-tools, .arah-bar, .arah-intro, .deck-language { --signal: var(--ob-accent, #4a80e8); }
+.obrii .obrii-tools {
+  gap: 0;
+  padding-inline: 4px;
+  background: linear-gradient(105deg, #070b0dc2, #080d10e6);
+  border-block: 1px solid #ffffff26;
+}
+:is(.obrii-tools, .arah-bar, .arah-intro) .obrii-button {
+  --primary: var(--signal);
   min-height: 38px;
   padding-inline: 13px;
-  font: 600 11px/1 var(--font-mono, monospace);
-  letter-spacing: .08em;
-  border: 1px solid #e3f4ff30;
-  background: #090d12ed;
-  color: #dde6ef;
-  border-radius: 6px;
+  font: 500 11px/1 var(--font-mono, monospace);
+  letter-spacing: .12em;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #e2e6e9;
+  scale: 1;
 }
-:is(.folio-bar, .arah-bar, .arah-intro, .obrii-tools) .obrii-button:is(:hover,:focus-visible,[aria-expanded=true]) {
-  background: #18222c;
-  color: white;
-  border-color: #caefff70;
+.obrii-tools > :not(:first-child) { position: relative; }
+.obrii-tools > :not(:first-child)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 14px;
+  width: 1px;
+  background: #ffffff38;
 }
-:is(.folio-bar, .arah-bar, .arah-intro, .obrii-tools) .obrii-button[data-filled=true] {
-  background: var(--ob-ice, #a5eef6);
-  color: #071215;
+.obrii-tools .obrii-mode { padding-inline: 12px; }
+.arah-intro .obrii-button { background: #080d10eb; border-block: 1px solid #ffffff30; }
+:is(.obrii-tools, .arah-bar, .arah-intro) .obrii-button:is(:hover,:focus-visible,[aria-expanded=true],[aria-pressed=true]) {
+  color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 6%, transparent);
 }
-:is(.folio-bar, .arah-bar, .arah-intro, .obrii-tools) .obrii-button[data-filled=true]:hover {
-  background: #e0fbff;
-}
+:is(.obrii-tools, .arah-bar, .arah-intro) .obrii-corners { inset: 2px; }
+:is(.obrii-tools, .arah-bar, .arah-intro) .obrii-corners > span { width: 6px; height: 6px; border-radius: 0; }
+
+/* The indicator travels between two equal-width language targets. */
 .deck-language {
   display: inline-flex;
   flex: none;
-  padding: 3px;
-  background: #090d12ed;
-  border: 1px solid #e3f4ff30;
-  border-radius: 6px;
+  position: relative;
+  align-items: center;
   pointer-events: auto;
 }
+.deck-language::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  height: 11px;
+  transform: rotate(18deg);
+  background: #ffffff45;
+}
+.deck-language::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  height: 1px;
+  width: 50%;
+  background: var(--signal);
+  scale: .5 1;
+  pointer-events: none;
+}
+.deck-language:has([lang=en][aria-pressed=true])::after { translate: 100% 0; }
 .deck-language button {
-  min-width: 33px;
-  min-height: 30px;
-  position: relative;
-  font: 600 11px/1 var(--font-mono, monospace);
-  letter-spacing: .06em;
-  border-radius: 3px;
-  color: #adb9c5;
+  width: 38px;
+  min-height: 38px;
+  font: 500 11px/1 var(--font-mono, monospace);
+  letter-spacing: .09em;
+  color: #9da5ae;
   cursor: pointer;
 }
-.deck-language button:hover { color: #fff; background: #ffffff10; }
-.deck-language button[aria-pressed=true] { color: #b5f4ff; background: #a5eef622; }
-.deck-language button:focus-visible { outline: 2px solid #a5eef6; }
+.deck-language button:hover { color: #fff; }
+.deck-language button[aria-pressed=true] { color: var(--signal); }
+.deck-language button:focus-visible { outline: 2px solid var(--signal); }
+.arah-intro .deck-language { background: #080d10eb; }
+@media (max-width: 600px) {
+  .deck-language button { width: 34px; }
+}
 @media (pointer: coarse) {
-  :is(.folio-bar,.arah-bar,.arah-intro,.obrii-tools) .obrii-button { min-height: 44px; }
-  .deck-language button { min-width: 36px; min-height: 36px; }
-  .obrii-top .deck-language button { min-height: 36px; }
+  :is(.arah-bar,.arah-intro,.obrii-tools) .obrii-button,
+  .deck-language button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deck-language::after { transition: translate .32s cubic-bezier(.22,.8,.24,1); }
+  .deck-language button { transition: color .24s; }
+  @keyframes obrii-tools-in {
+    from { opacity: 0; transform: translateX(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  :is(.obrii-tools,.arah-bar) .obrii-button { animation: obrii-tools-in .4s ease-out backwards; }
+  .obrii-tools .obrii-portrait { animation-delay: .08s; }
+  :is(.obrii-tools,.arah-bar,.arah-intro) .obrii-corners {
+    transform: scale(.8);
+    transition: transform .28s ease-out, opacity .22s;
+  }
+  :is(.obrii-tools,.arah-bar,.arah-intro) .obrii-button:is(:hover,:focus-visible) .obrii-corners {
+    transform: none;
+  }
+  @keyframes obrii-level {
+    0%, 100% { scale: 1 1; }
+    50% { scale: 1 .35; }
+  }
+  .obrii-audio[aria-pressed=true] svg path {
+    transform-origin: center;
+    animation: obrii-level .55s ease-in-out 3;
+  }
+  .obrii-audio svg path:nth-child(even) { animation-delay: .18s; }
+  .obrii-audio svg path:nth-child(3n) { animation-delay: .32s; }
+  .obrii-portrait svg { transition: transform .28s ease-out; }
+  .obrii-portrait:is(:hover,:focus-visible) svg { transform: scale(1.17); }
 }

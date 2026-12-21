@@ -312,7 +312,7 @@ function Obrii({ home }: { home?: HomeControls }) {
         {ready && !inspection && !playing && (
           <div className="obrii-story" aria-live={active ? "polite" : "off"} aria-atomic="true">
             <div className="sci-fi-scanline" aria-hidden />
-            {stage < 0 && <PortfolioIntro />}
+            {stage < 0 && <PortfolioIntro plots={!!home} />}
             {active && <PortfolioCaption key={active.module.id} station={active} open={openDetail} contactOpen={detail === "contact"} />}
           </div>
         )}

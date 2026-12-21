@@ -97,10 +97,19 @@
   column-gap: 32px;
   align-items: start;
 }
+.obrii-story .sci-fi-matrix-type {
+  color: #dce0e6;
+  text-shadow: 0 1px 5px #000;
+  border-color: var(--ob-accent);
+}
+.obrii-story .sci-fi-matrix-cursor {
+  color: var(--ob-accent);
+  text-shadow: none;
+}
 .obrii-intro-info .sci-fi-matrix-type {
   max-width: 28em;
   padding-left: clamp(12px, 2cqw, 34px);
-  border-left: 1px solid #ffffff40;
+  border-left: 1px solid var(--ob-accent);
   font-size: clamp(12px, 1.02cqw, 15px);
   min-height: 3.6em;
   line-height: 1.8;
@@ -126,13 +135,58 @@
 .obrii-intro-info dl div:nth-child(3) { --start: .84; }
 .obrii-intro-info dt {
   margin-top: 5px;
-  color: #a5f3fc;
+  color: #bcc2cb;
   font-size: clamp(9px, .7cqw, 11px);
   letter-spacing: .16em;
-  text-shadow: 0 0 9px #67e8f990;
+  text-shadow: 0 1px 4px #000;
 }
-.obrii-intro-info dl div:nth-child(2) dt { color: #86efac; text-shadow: 0 0 9px #6ee7b790; }
 .obrii-intro-info dd { font: 400 clamp(21px, 2cqw, 32px)/1.1 var(--font-display), sans-serif; }
+
+.terminal-plot { display: none; }
+@container (min-height: 615px) and (min-width: 950px) and (aspect-ratio > 6/5) {
+  .obrii-intro-info:has(.terminal-plot) { align-items: end; }
+  .obrii-intro-info dl div:has(.terminal-plot) {
+    background: linear-gradient(#080a0cb0, #080a0cea);
+    border: 1px solid #ffffff1c;
+    border-radius: 4px;
+    padding: 5px 10px 10px;
+    min-width: 0;
+  }
+  .terminal-plot {
+    position: relative;
+    display: block;
+    white-space: pre;
+    text-align: center;
+    margin-bottom: 6px;
+    padding-block: 5px;
+    font: 500 clamp(4.3px,.41cqw,7px)/1 monospace;
+    color: #bfc3ca;
+  }
+  .terminal-plot span {
+    position: absolute;
+    inset: 0;
+    padding-block: inherit;
+    pointer-events: none;
+    background: #080a0c;
+    color: var(--ob-accent);
+    text-shadow: 0 0 4px var(--ob-accent);
+    clip-path: inset(0 100% 0 0);
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .terminal-plot { pointer-events: auto; }
+    .terminal-plot:hover span:first-child {
+      clip-path: none;
+      mask-image: radial-gradient(circle at var(--spot, center), #000 12px, transparent 44px);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes obrii-decode {
+      from { clip-path: inset(0); }
+      to { clip-path: inset(0 0 0 100%); }
+    }
+    .terminal-plot span:last-child { animation: obrii-decode .9s ease-in-out .2s backwards; }
+  }
+}
 
 .obrii-chapter {
   --copy-width: min(42cqw, 72cqh, 640px);
@@ -149,7 +203,7 @@
   align-items: center;
   gap: 1.3em;
   margin-bottom: 1.4cqh;
-  color: #b3edf3;
+  color: #c9cfd8;
   font-size: clamp(10px, .85cqw, 13px);
   letter-spacing: .3em;
 }
@@ -180,9 +234,9 @@
   height: .38em;
   margin: .15em 0 0 .15em;
   stroke-width: 1.4;
-  color: #b3edf3;
+  color: var(--ob-accent);
 }
-.obrii-chapter h2 button:is(:hover,:focus-visible) { color: #a5f3fc; }
+.obrii-chapter h2 button:is(:hover,:focus-visible) { color: var(--ob-ice); }
 .obrii-discuss {
   margin-top: min(2.25cqh, 22px);
   min-height: 37px;
@@ -199,7 +253,6 @@
   line-height: 1.8;
   letter-spacing: .13em;
   text-wrap: balance;
-  text-shadow: 0 1px 5px black, 0 0 10px #4ade8070;
 }
 @keyframes obrii-signature {
   from { clip-path: inset(-10px 100% -10px 0); }

@@ -28,6 +28,9 @@ function sharpen({ scene }: GLTF) {
     if (!map || !/^(deck|pilot|cabin)-\d+\.(jpeg|png|webp)$/.test(map.name) || upgrading.has(map)) return;
     upgrading.add(map);
     new ImageLoader().load(folder + map.name, image => {
+      // WebGL2 allocates immutable storage for the preview dimensions.
+      // Keep the shared Texture, but let Three allocate its larger GPU image.
+      if (image.width !== map.image.width || image.height !== map.image.height) map.dispose();
       map.image = image;
       map.needsUpdate = true;
     }, undefined, () => upgrading.delete(map));

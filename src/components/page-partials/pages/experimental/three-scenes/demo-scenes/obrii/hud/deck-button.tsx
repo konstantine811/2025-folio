@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import "./deck-button.css";
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { labsButtonStyle } from "@/components/ui-abc/buttons/labs-button-style";
@@ -20,12 +19,3 @@ export const DeckButton = forwardRef<HTMLButtonElement, Props>(function DeckButt
     </button>
   );
 });
-
-export function DeckLink({ children, className, ...props }: ComponentPropsWithoutRef<typeof Link>) {
-  return (
-    <Link {...props} className={labsButtonStyle(false, "obrii-button " + (className ?? ""))} data-filled="false">
-      {children}
-      <i aria-hidden="true" className="obrii-corners"><QuadCorners /></i>
-    </Link>
-  );
-}

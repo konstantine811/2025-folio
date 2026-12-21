@@ -41,12 +41,12 @@
   padding: 6px;
   background: #080b10df;
   border: 1px solid #ffffff26;
-  border-radius: 10px;
+  border-radius: 2px;
   backdrop-filter: blur(10px);
   font: 600 11px/1 var(--font-mono, monospace);
 }
-.arah-bar > span { margin: 0 9px; color: #c5ecf1; }
-.arah-bar > span > span { background: #9ef3f9; }
+.arah-bar > span { margin: 0 9px; color: #e2e6e9; }
+.arah-bar > span > span { background: var(--signal); }
 .arah-bar kbd {
   border: 1px solid #ffffff38;
   border-radius: 3px;

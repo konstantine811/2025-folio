@@ -1,13 +1,15 @@
 .folio-shell {
   --rail: clamp(18px, 3.2vw, 60px);
-  --accent: #a5eef6;
+  --accent: var(--ob-accent);
+  --signal: var(--ob-accent);
+  --rule: #ffffff24;
   position: fixed;
   inset: 0;
   isolation: isolate;
   display: grid;
   grid-template-rows: auto minmax(0,1fr);
   color: #f2f6f8;
-  background: #080b10;
+  background: var(--panel);
   font: 12px/1.4 var(--font-mono,monospace);
 }
 .folio-stage { position: relative; min-width: 0; }
@@ -22,54 +24,224 @@
 .folio-stage .obrii-byline { margin-bottom: 3cqh; }
 .folio-stage .obrii-intro h1 { font-size: min(8.25cqw, 16.5cqh); }
 .folio-stage .obrii-intro-info { margin-top: 3cqh; width: min(100%, 1240px); }
+/* The navigation shares the chapter rail's white type and diamond cursor. */
 .folio-bar {
+  --ease: cubic-bezier(.2,.74,.2,1);
+  --step: clamp(86px, 6.45vw, 115px);
+  position: relative;
   z-index: 5;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
   padding: max(10px, env(safe-area-inset-top)) var(--rail) 10px;
-  border-bottom: 1px solid #ffffff20;
-  background: #06090d;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+  font: 500 clamp(12px,.78vw,13px)/1 var(--font-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: .13em;
 }
-.folio-bar .folio-logo, .folio-navigation nav a, .folio-lite a {
+.folio-bar a, .folio-bar button {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  justify-content: center;
+  min-height: 44px;
+  white-space: nowrap;
   cursor: pointer;
-  gap: .7em;
-  text-transform: uppercase;
-  letter-spacing: .09em;
-  font-weight: 500;
-  font-size: 11px;
-  transition: color .16s, background-color .16s;
 }
-.folio-bar :is(button,a):focus-visible, .folio-lite a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.folio-bar .folio-logo {
-  margin-right: auto;
-  font: 500 20px/1 var(--font-display,sans-serif);
-  letter-spacing: .21em;
+.folio-bar button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.folio-bar :is(button,a):focus-visible {
+  outline: 2px solid var(--signal, var(--accent));
+  outline-offset: 2px;
 }
-.folio-logo svg { width: 33px; }
-.folio-logo b { color: var(--accent); font: 12px var(--font-mono,monospace); letter-spacing: .09em; }
-.folio-nav { display: flex; gap: 8px; margin-right: 6px; }
-.folio-navigation nav a:hover, .folio-lite section a:hover { color: var(--accent); }
-.folio-contact b { display: none; }
+.folio-logo {
+  gap: 12px;
+  justify-self: start;
+  color: #f1f2f2;
+  font: 500 21px/1 var(--font-display,sans-serif);
+  letter-spacing: .22em;
+}
+.folio-logo svg { width: 36px; overflow: visible; }
+.folio-beacon { fill: var(--signal); }
+.folio-logo b {
+  align-self: flex-start;
+  margin: 10px 0 0 -7px;
+  color: var(--signal);
+  font: 500 10px/1 var(--font-mono,monospace);
+  letter-spacing: .08em;
+}
+.folio-nav {
+  --index: 0;
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--step);
+}
+.folio-nav a { gap: 8px; color: #d2d5d9; overflow: hidden; }
+.folio-nav a:focus-visible, .folio-nav a:hover { color: var(--signal); }
+.folio-nav:has(a:nth-child(2):is(:hover,:focus-visible)) { --index: 1; }
+.folio-nav:has(a:nth-child(3):is(:hover,:focus-visible)) { --index: 2; }
+.folio-nav:has(a:nth-child(4):is(:hover,:focus-visible)) { --index: 3; }
+.folio-nav::before, .folio-nav::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: -11px;
+  left: calc(var(--step) / 2);
+  translate: calc(var(--index) * var(--step) - 50%) 50%;
+  opacity: 0;
+  background: var(--signal);
+}
+.folio-nav::before { width: var(--step); height: 1px; scale: .1 1; }
+.folio-nav::after { width: 6px; height: 6px; rotate: 45deg; box-shadow: 0 0 12px color-mix(in srgb, var(--signal) 52%, transparent); }
+.folio-nav:has(a:is(:hover,:focus-visible))::before,
+.folio-nav:has(a:is(:hover,:focus-visible))::after { opacity: 1; scale: 1; }
+.folio-actions { display: flex; align-items: center; justify-self: end; gap: clamp(12px,1.45vw,32px); }
+
+.folio-contact {
+  --notch: polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px));
+  position: relative;
+  isolation: isolate;
+  gap: 16px;
+  padding: 0 18px;
+  color: #f0f3f2;
+}
+.folio-contact::before, .folio-contact::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  clip-path: var(--notch);
+}
+.folio-contact::before { inset: 2px 0; background: #ffffff47; }
+.folio-contact::after { inset: 3px 1px; background: var(--folio-card); }
+.folio-contact b { display: none; font-weight: inherit; }
+.folio-contact svg { color: var(--signal); }
+.folio-contact:is(:hover,:focus-visible,[data-state=open])::before { background: var(--signal); }
+.folio-contact:is(:hover,:focus-visible,[data-state=open])::after { background: color-mix(in srgb, var(--signal) 13%, #0b0e12); }
+.folio-contact:is(:hover,:focus-visible,[data-state=open]) { color: #fff; }
+
 .folio-navigation { position: relative; }
-.folio-bar .folio-menu-button { width: 38px; padding: 0; }
-.folio-bar, .arah-bar { --primary: var(--accent, #a5eef6); }
+.folio-menu-button { width: 44px; margin-right: -9px; color: #e2e5e7; }
+.folio-menu-button span { width: 25px; display: grid; justify-items: end; gap: 6px; }
+.folio-menu-button span::before, .folio-menu-button span::after {
+  content: "";
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+}
+.folio-menu-button span::after { width: 68%; }
+.folio-menu-button:is(:hover,:focus-visible,[aria-expanded=true]) { color: var(--signal); }
+.folio-menu-button:is(:hover,:focus-visible,[aria-expanded=true]) span::after { width: 100%; }
+.folio-menu-button[aria-expanded=true] span::before { transform: translateY(4px) rotate(45deg); }
+.folio-menu-button[aria-expanded=true] span::after { transform: translateY(-4px) rotate(-45deg); }
 .folio-navigation nav {
   position: absolute;
   right: 0;
-  top: calc(100% + 10px);
-  width: min(278px, 86vw);
+  top: calc(100% + 11px);
+  width: min(310px, 90vw);
+  max-height: calc(100dvh - 84px);
+  overflow-y: auto;
   display: grid;
-  padding: 10px;
-  background: #090f16;
-  border: 1px solid #d7f3ff38;
-  box-shadow: 0 20px 52px #0009;
+  padding: 8px 18px;
+  background: var(--panel);
+  border: 1px solid #e4edf22b;
+  border-top-color: var(--signal);
+  box-shadow: 0 24px 48px #0006;
+  counter-reset: entry;
 }
-.folio-navigation nav a { padding-inline: 14px; min-height: 44px; }
-.folio-navigation nav a:hover { background: #ffffff09; }
+.folio-navigation nav[inert] { visibility: hidden; opacity: 0; pointer-events: none; }
+.folio-navigation nav a {
+  justify-content: start;
+  gap: 14px;
+  min-height: 50px;
+  counter-increment: entry;
+}
+.folio-navigation nav a + a { border-top: 1px solid #ffffff17; }
+.folio-navigation nav a::before { content: counter(entry,decimal-leading-zero); color: #919ba3; font-size: 10px; }
+.folio-navigation nav a::after { content: "↗"; margin-left: auto; font-size: 16px; }
+.folio-navigation nav a:is(:hover,:focus-visible) { color: var(--signal); }
+/* Short one-shot transitions keep the scene idle once the header settles. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes folio-rise {
+    from { opacity: 0; transform: translateY(9px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes folio-sweep {
+    from { transform: translateX(-105%); opacity: 0; }
+    22% { opacity: .85; }
+    to { transform: translateX(0); opacity: 0; }
+  }
+  .folio-bar::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent 76%, var(--signal));
+    animation: folio-sweep 1.05s ease-out both;
+  }
+  @keyframes folio-orbit {
+    from { transform: rotate(-75deg) scale(.65); }
+    to { transform: rotate(0) scale(1); }
+  }
+  @keyframes folio-launch {
+    42% { transform: translate(65%,-65%); opacity: 0; }
+    43% { transform: translate(-65%,65%); opacity: 0; }
+    100% { transform: none; opacity: 1; }
+  }
+  .folio-logo, .folio-nav a, .folio-actions > * {
+    animation: folio-rise .49s var(--ease) backwards;
+  }
+  .folio-logo svg { animation: folio-orbit .75s var(--ease) backwards; transition: transform .5s var(--ease); }
+  .folio-logo:is(:hover,:focus-visible) svg { transform: rotate(22deg); }
+  .folio-nav a:nth-child(1) { animation-delay: .05s; }
+  .folio-nav a:nth-child(2) { animation-delay: .10s; }
+  .folio-nav a:nth-child(3) { animation-delay: .15s; }
+  .folio-nav a:nth-child(4) { animation-delay: .20s; }
+  .folio-actions > .deck-language { animation-delay: .24s; }
+  .folio-actions > .folio-contact { animation-delay: .28s; }
+  .folio-actions > .folio-navigation { animation-delay: .32s; }
+  .folio-nav::before, .folio-nav::after {
+    transition: translate .34s var(--ease), scale .32s var(--ease), opacity .2s;
+  }
+  @keyframes folio-decode {
+    0% { content: "+#01/=" / ""; clip-path: inset(0); }
+    35% { content: "#/01*+" / ""; }
+    70% { content: "0*./21" / ""; }
+    100% { clip-path: inset(0 0 0 100%); }
+  }
+  .folio-nav a span {
+    position: relative;
+    overflow: hidden;
+    padding-block: 3px;
+  }
+  .folio-nav a:is(:hover,:focus-visible) span::after {
+    content: "/#01*+" / "";
+    position: absolute;
+    inset: 0;
+    padding-block: 3px;
+    color: var(--signal);
+    background: var(--panel);
+    animation: folio-decode .38s steps(6) both;
+  }
+  .folio-nav a svg { transition: transform .36s var(--ease); }
+  .folio-nav a:is(:hover,:focus-visible) svg { transform: rotate(-12deg); }
+  .folio-contact, .folio-contact::before, .folio-contact::after { transition: background-color .28s, color .28s, transform .22s var(--ease); }
+  .folio-contact:is(:hover,:focus-visible) svg { animation: folio-launch .43s var(--ease); }
+  .folio-menu-button span::before, .folio-menu-button span::after {
+    transition: transform .36s var(--ease), width .32s var(--ease), background-color .2s;
+  }
+  .folio-bar button:active { transform: scale(.96); }
+  .folio-navigation nav { transition: opacity .23s, transform .32s var(--ease), visibility .23s; }
+  .folio-navigation nav[inert] { transform: translateY(-10px); }
+  .folio-navigation nav a { transition: color .2s, translate .25s var(--ease); }
+  .folio-navigation nav a:is(:hover,:focus-visible) { translate: 4px 0; }
+  .folio-navigation nav:not([inert]) a { animation: folio-rise .36s var(--ease) backwards; }
+  .folio-navigation nav a:nth-child(2) { animation-delay: .04s; }
+  .folio-navigation nav a:nth-child(3) { animation-delay: .08s; }
+  .folio-navigation nav a:nth-child(4) { animation-delay: .12s; }
+  .folio-navigation nav a:nth-child(5) { animation-delay: .16s; }
+}
 .folio-loading {
   display: grid;
   height: 100%;
@@ -77,79 +249,153 @@
   color: var(--accent);
   letter-spacing: .14em;
 }
+/* Keep the static index on the same black surface as the site menu. */
 .folio-lite {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 7vw;
-  padding: clamp(40px,9vh,130px) 7vw;
-  background: linear-gradient(105deg, #04090de6, #061018de), url('/images/three-views-scene/page_images/obrii.jpg') center/cover;
+  padding: clamp(40px,8vh,120px) 7vw;
+  background: var(--panel);
+  color: var(--folio-label);
+  scrollbar-color: #444 var(--panel);
+  scrollbar-width: thin;
+  scroll-padding-block: 20px;
 }
 .folio-lite section { position: sticky; top: 0; }
 .folio-lite h1 {
-  font: 400 clamp(54px,6.2vw,115px)/.99 var(--font-display,sans-serif);
+  font: 400 clamp(52px,min(6.2vw,12vh),115px)/1.1 var(--font-display,sans-serif);
   text-transform: uppercase;
-  margin-block: 3vh;
+  color: #f5f5f5;
+  margin-block: clamp(20px,3vh,42px);
   text-wrap: balance;
 }
-.folio-lite p { color: #bbcbd5; line-height: 1.8; font-size: clamp(13px,1vw,16px); max-width: 39em; }
-.folio-lite .folio-kicker { font-size: 12px; color: var(--accent); letter-spacing: .22em; text-transform: uppercase; }
-.folio-lite section a { margin-top: 22px; border-bottom: 1px solid #ffffff69; }
-.folio-lite nav { border-top: 1px solid #ecfeff38; }
-.folio-lite nav a {
-  display: grid;
-  grid-template-columns: 34px 1fr 26px;
-  padding: 18px 5px;
-  border-bottom: 1px solid #ecfeff38;
-  color: #e4ecef;
+.folio-lite p { color: #ababab; line-height: 1.8; font-size: clamp(13px,1vw,16px); max-width: 39em; }
+.folio-lite .folio-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--folio-label);
+  letter-spacing: .2em;
+  text-transform: uppercase;
 }
-.folio-lite nav a:hover { color: var(--accent); background: #8beaff0b; }
-.folio-lite nav span { font: 400 clamp(25px,2.5vw,46px)/1.1 var(--font-display,sans-serif); }
-.folio-lite small { display: block; font: 10px/1.7 var(--font-mono,monospace); letter-spacing: .13em; color: #a3b5be; }
-.folio-lite nav svg { width: 20px; color: var(--accent); }
+.folio-kicker::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #888; }
+.folio-lite section a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 24px;
+  border-bottom: 1px solid #ffffff52;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  font-weight: 500;
+  font-size: 11px;
+}
+.folio-lite section a:is(:hover,:focus-visible) { color: #fff; border-color: currentColor; }
+.folio-lite section a:focus-visible { outline: 1px solid currentColor; outline-offset: 4px; }
+.folio-lite nav { border-top: 1px solid var(--rule); }
+.folio-lite nav a {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: clamp(15px,1.9vh,26px) 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.folio-lite nav a > span {
+  font: 400 clamp(24px,2.2vw,40px)/1.15 var(--font-display,sans-serif);
+}
+.folio-lite small {
+  display: block;
+  font: 10px/1.6 var(--font-mono,monospace);
+  letter-spacing: .12em;
+  color: #999;
+}
+.folio-lite nav span small { margin-top: 5px; }
+.folio-lite nav svg { color: #888; }
+.folio-corners {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --primary: currentColor;
+  opacity: 0;
+}
+.folio-lite nav a:is(:hover,:focus-visible) { color: #fff; background: var(--folio-card); }
+.folio-lite nav a:is(:hover,:focus-visible) :is(svg,small) { color: var(--folio-label); }
+.folio-lite nav a:focus-visible { outline: 2px solid transparent; outline-offset: -2px; }
+.folio-lite nav a:focus-visible .folio-corners { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .folio-lite a, .folio-lite svg, .folio-lite nav a > span {
+    transition: background-color .2s, color .2s, translate .28s cubic-bezier(.2,.74,.2,1);
+  }
+  .folio-lite nav a:is(:hover,:focus-visible) > span { translate: 5px 0; }
+  .folio-lite a:is(:hover,:focus-visible) svg { translate: 3px -3px; }
+}
 @container (max-aspect-ratio: 6/5) {
   .folio-stage .obrii-intro { inset: max(56px,8cqh) 7% auto; }
   .folio-stage .obrii-intro h1 { font-size: min(15.4cqw,9cqh); }
   .folio-stage .obrii-intro-info, .folio-stage .obrii-byline { margin-block: 1.5cqh; }
   .folio-stage .obrii-intro-info p.sci-fi-matrix-type { text-shadow: 0 2px 6px black; }
 }
+@media (max-width: 1140px) {
+  .folio-bar { display: flex; --step: 80px; font-size: 11px; }
+  .folio-logo { margin-right: auto; }
+}
 @media (max-width: 920px) {
-  .folio-nav a:not(:first-child) { display: none; }
-  .folio-lite { grid-template-columns: 1fr; gap: 36px; }
+  .folio-nav a:nth-child(n+3) { display: none; }
+  .folio-lite { grid-template-columns: minmax(0,1fr); gap: 36px; }
   .folio-lite section { position: static; }
   .folio-lite h1 { font-size: clamp(44px,11vw,77px); }
 }
-@media (max-width: 620px) {
-  .folio-bar { gap: 6px; padding-inline: 12px; padding-block: max(7px,env(safe-area-inset-top)) 7px; }
-  .folio-bar a.folio-logo { font-size: 16px; gap: .5em; }
-  .folio-bar .folio-logo svg { width: 25px; }
+@media (max-width: 740px) {
   .folio-logo b, .folio-contact span { display: none; }
   .folio-contact b { display: inline; }
-  .folio-bar .folio-contact { padding-inline: 10px; }
-  .folio-bar .obrii-button { font-size: 10px; padding-inline: 9px; }
-  .folio-nav { margin-right: 0; }
-  .folio-bar .folio-contact { gap: 4px; }
-  .folio-bar .folio-menu-button { padding: 0; }
+  .folio-contact { padding: 0 12px; gap: 7px; }
+  .folio-bar { gap: 8px; }
+}
+@media (max-width: 600px) {
+  .folio-bar {
+    --step: 66px;
+    padding-inline: 14px;
+    padding-block: max(6px,env(safe-area-inset-top)) 6px;
+    font-size: 10px;
+    letter-spacing: .08em;
+    gap: 4px;
+  }
+  .folio-logo { font-size: 16px; gap: 7px; }
+  .folio-lite nav a { grid-template-columns: 24px minmax(0,1fr) auto; padding-inline: 8px; }
+  .folio-lite .folio-kicker { font-size: 10px; letter-spacing: .14em; }
+  .folio-logo svg { width: 26px; }
+  .folio-nav a:nth-child(2) { display: none; }
+  .folio-nav::before, .folio-nav::after { bottom: -7px; }
+  .folio-actions { gap: 6px; }
+  .folio-menu-button span { width: 21px; }
+  .folio-navigation nav { top: calc(100% + 7px); }
   .folio-stage .obrii-top { padding-top: 6px; }
 }
 @media (max-width: 440px) {
-  .folio-contact > svg { display: none; }
-  .folio-bar .obrii-button { padding-inline: 6px; }
+  .folio-contact svg { display: none; }
+  .folio-contact { padding: 0 10px; }
+  .folio-contact::before { inset-block: 5px; }
+  .folio-contact::after { inset-block: 6px; }
 }
-@media (max-width: 379px) {
+@media (max-width: 399px) {
+  .folio-bar { padding-inline: 10px; --step: 60px; }
+}
+@media (max-width: 371px) {
+  .folio-bar { padding-inline: 10px; --step: 58px; }
   .folio-logo span { display: none; }
-}
-@media (max-width: 349px) {
-  .folio-bar { padding-inline: 7px; gap: 4px; }
-  .folio-bar .folio-contact b { display: none; }
-  .folio-contact > svg { display: block; }
-  .folio-bar .folio-contact { width: 38px; }
+  .folio-actions { gap: 4px; }
 }
 @media (max-height: 500px) {
   .folio-bar { padding-block: 3px; }
+  .folio-nav::before, .folio-nav::after { bottom: -4px; }
   .folio-stage .obrii-intro { top: 9%; bottom: 19%; }
   .folio-stage .obrii-intro h1 { font-size: min(9cqw,14cqh); }
   .folio-stage .obrii-byline { margin-block: 0 1cqh; }
