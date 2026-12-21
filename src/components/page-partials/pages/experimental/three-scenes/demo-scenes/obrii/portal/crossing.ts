@@ -24,9 +24,8 @@ export class Crossing {
   }
 
   load() {
-    // EntryModel always streams during the dissolve. Cubic Worlds also
-    // preloads the whole prop library at module scope, so keep that burst
-    // of GLTF decodes off the animation's main thread until the cut.
+    // The entry model streams during the dissolve. Defer a heavy world
+    // module until the animation is complete.
     return this.module ??= this.zone.importOnArrival
       ? this.crossed.then(() => this.zone.load())
       : this.zone.load();

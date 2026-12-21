@@ -241,7 +241,7 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
     <div className="arah-intro" data-landing={landing} style={{ top: headerSize }}>
       {game && <DeckLanguage />}
       <div role="status" data-level-loading={!landing || undefined}>
-        <span>{t("ship")} / 04</span>
+        <span>{t("ship")} / 01</span>
         <strong>{t("arah")}</strong>
         <p>{t("valley")} / {t(landing ? "landing" : "loading")}</p>
         {!landing && <LoaderCircle className="mt-4 size-4 animate-spin" />}

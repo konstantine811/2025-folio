@@ -101,7 +101,7 @@ export function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, cha
   texture.needsUpdate = true;
 }
 
-// The eight stations on the dial. Redraw only on a change of destination.
+// Redraw the dial only on a change of destination.
 export function routeView({ texture, c }: ReturnType<typeof panel>, route: number) {
   const tint = mint;
   frame(c);

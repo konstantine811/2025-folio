@@ -22,28 +22,9 @@ export type Destination = {
   importOnArrival?: boolean;
 };
 
-// Temporary stops. Import the same modules as the router and use the same
-// useGLTF cache keys as the arriving scene. Browsing never calls load().
+// Only released worlds belong here. The console, route picker and gate
+// all use this list, including the numeric channel in the ship terminal.
 export const destinations: readonly Destination[] = [
-  {
-    title: "Кубічний світ", path: "/three-cubic-worlds-game", cue: "cubes",
-    image: previews + "obrii-robot.jpg",
-    load: () => import("../../../cubic-worlds-game/init"),
-    entryModel: "/3d-models/characters/constantine_character.glb",
-    importOnArrival: true,
-  },
-  {
-    title: "Світ магії", path: "/three-wizard-game", cue: "magic",
-    image: previews + "obrii-arches.jpg",
-    load: () => import("../../../wizard-game/init"),
-    entryModel: "/3d-models/wizard-model/Animated Wizard.glb",
-  },
-  {
-    title: "Codeworlds", path: "/three-codeworlds", cue: "code",
-    image: previews + "obrii-origin.jpg",
-    load: () => import("../../../games/codeworlds/init"),
-    entryModel: "/3d-models/codeworlds/walk_man.glb",
-  },
   {
     title: "Арах", path: "/game", cue: "arah",
     image: previews + "obrii-arah.jpg",

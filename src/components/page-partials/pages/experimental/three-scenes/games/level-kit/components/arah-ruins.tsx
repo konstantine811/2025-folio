@@ -1,15 +1,23 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useLoader } from "@react-three/fiber";
+import { SRGBColorSpace, TextureLoader } from "three";
 import { RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { arahRuins } from "../landscape/arah-ruins";
 import { SCENERY_GROUPS } from "../physics-layers";
 
+const textures = ["/3d-models/arah/plate.webp", "/3d-models/arah/relief.webp"];
+
 export function ArahRuins() {
-  const geometry = useMemo(arahRuins, []);
+  const [plate, relief] = useLoader(TextureLoader, textures);
+  const { geometry, vertices, indices } = useMemo(arahRuins, []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  plate.colorSpace = SRGBColorSpace;
+  plate.anisotropy = relief.anisotropy = 4;
   return <RigidBody type="fixed" colliders={false}>
     <mesh geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors roughness={.87} metalness={.24} />
+      <meshStandardMaterial vertexColors map={plate} normalMap={relief} roughness={.79} metalness={.19} />
     </mesh>
-    <TrimeshCollider args={[geometry.attributes.position.array, geometry.index!.array]}
+    <TrimeshCollider args={[vertices, indices]}
       collisionGroups={SCENERY_GROUPS} />
   </RigidBody>;
 }

@@ -26,7 +26,7 @@ export type Reply = { lines: string[]; error?: boolean; clear?: boolean; exit?: 
 export const help = [
   "pik.wake() · pik.sleep() · pik.dance()",
   "door.open()",
-  'rift.open("Світ магії") · rift.open(2) · rift.close()',
+  'rift.open("Арах") · rift.open(1) · rift.close()',
   "lights.on() · lights.off() · lights.flicker()",
   "radio.tune(94.0) · radio.next()",
   "pressure.status() · pressure.reset()",
@@ -45,7 +45,7 @@ function argument(raw: string) {
 
 // In an alarm, help leads with the command that clears it.
 function helpReply(ctx: TerminalContext): Reply {
-  const commands = ctx.english ? help.map(line => line.replace("Світ магії", "World of Magic")) : help;
+  const commands = ctx.english ? help.map(line => line.replace("Арах", "Arah")) : help;
   return { lines: ctx.alarming
     ? [ctx.english ? "! Pressure drop in line 3 → pressure.reset()" : "! Тривога: падіння тиску в магістралі 3 → pressure.reset()", ...commands]
     : commands };

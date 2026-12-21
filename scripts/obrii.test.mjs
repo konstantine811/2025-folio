@@ -386,11 +386,14 @@ const guide = { ...expedition, ...trail };
       update: fn => { ctx.state = fn(ctx.state); }, ignite() {},
     };
     const example = runCommand("help()", ctx).lines.find(line => line.startsWith("rift.open"));
-    assert.ok(example.includes(language.magic));
+    assert.ok(example.includes(language.arah));
     assert.ok(!runCommand(example.split(" · ")[0], ctx).error);
-    assert.equal(guide.destinations[ctx.state.portal].cue, "magic");
-    assert.ok(runCommand("ship.status()", ctx).lines[0].includes(language.magic));
-    assert.equal(runCommand("rift.open(99)", ctx).error, true);
+    assert.equal(guide.destinations[ctx.state.portal].cue, "arah");
+    assert.ok(runCommand("ship.status()", ctx).lines[0].includes(language.arah));
+    for (const arg of ["2", "3", "4", "99", '"Codeworlds"', '"Світ магії"', '"Cubic Worlds"']) {
+      assert.equal(runCommand(`rift.open(${arg})`, ctx).error, true);
+      assert.equal(ctx.state.portal, 0);
+    }
   }
   console.log("PASS: Ukrainian and English game labels, interpolation and localized portal commands");
 }
@@ -559,7 +562,8 @@ const { learning, utility, PikBrain } = (() => {
   const u = field.material.uniforms;
   field.update(1, undefined, 0, 0);
   assert.ok(!loaded.length && !field.sparks.visible);
-  const [a, b] = guide.destinations;
+  const [a] = guide.destinations;
+  const b = { image: "synthetic-preview.jpg" }; // Exercise crossfade independently of published routes.
   field.update(1, a.image, 0, 0);
   assert.ok(field.sparks.visible && u.opening.value === 1);
   assert.equal(u.landscape.value.colorSpace, SRGBColorSpace);
@@ -693,18 +697,24 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
     [awake, "door", "door"], [awake, "reader", "reader"], [opening, "reader", "unlock"],
     [past, "cabins", "passage"], [past, "bay", "bay"], [past, "console", "power"],
     [selecting, "console", "choose"], [selecting, "gate", "back"],
-    ...["cubes", "magic", "code"].map((cue,i) => [interact(selecting,"console",i), "console", cue]),
+    [interact(selecting,"console",0), "console", "arah"],
     [interact(selecting,"console",0), "gate", "enter"],
   ];
   let bytes = 0;
   const stories = pikTopics.flatMap(topic => topic.stories);
   assert.equal(pikTopics.length, 2);
   assert.equal(new Set(stories).size, 4);
-  assert.equal(Object.keys(pikLines).length, route.length + stories.length);
+  const archived = ["cubes", "magic", "code"];
+  assert.equal(Object.keys(pikLines).length, route.length - 1 + archived.length + stories.length);
   for (const [state, area, expected] of route) {
     assert.equal(guidance({ ...state, online: false }, area), undefined, "Offline PIK must stay silent at " + area);
     const cue = guidance(state,area);
     assert.equal(cue, expected);
+    if (cue === "arah") {
+      assert.ok(pikRemarks.pikRemarks[cue].length, "Arah uses subtitles only");
+      continue;
+    }
+    assert.ok(!archived.includes(cue));
     assert.ok(pikLines[cue].length);
     const clip = read("public/sound/obrii/pik/" + cue + ".m4a");
     assert.equal(clip.toString("ascii",4,8), "ftyp");
@@ -939,14 +949,14 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
 {
   const { actionAt, areaAt, CompanionTrail, dock, interact, targetsAt, canTargetPik } = guide;
   const pik = new CompanionTrail();
-  const online = { online: true, door: "open", portal: 1 };
+  const online = { online: true, door: "open", portal: 0 };
   for (let k = 0; k < 140; k++) pik.follow(dock.x, dock.z + k / 28, 1/60, k/60);
   assert.ok(pik.speed > 0 && pik.phase > 0);
   const { x, z, yaw } = pik;
   const parked = interact(online, "pik");
   pik.park();
   assert.deepEqual([pik.x, pik.z, pik.yaw, pik.speed, pik.phase], [x, z, yaw, 0, 0]);
-  assert.deepEqual([parked.online, parked.door, parked.portal], [false, "open", 1]);
+  assert.deepEqual([parked.online, parked.door, parked.portal], [false, "open", 0]);
   assert.equal(guidance(parked, "gate"), undefined);
   const actions = (state, x, z, facing = Math.atan2(pik.x - x, pik.z - z)) => {
     const targets = targetsAt(state, { area: areaAt(x, z), pikInFocus: canTargetPik({ x, z }, facing, pik) });
@@ -1032,8 +1042,9 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
   assert.equal(interact(selecting, "bay", 1), selecting);
   assert.equal(interact(selecting, consoleArea, 99), selecting);
   const routes = read("src/config/router-config.tsx") + read("src/config/experimental/three-game-demos.registry.ts");
-  assert.equal(destinations[3].path, "/game");
-  assert.equal(guidance(interact(selecting, consoleArea, 3), "console"), "arah");
+  assert.deepEqual(Array.from(destinations, d => d.path), ["/game"]);
+  for (const old of [1, 2, 3]) assert.equal(interact(selecting, consoleArea, old), selecting);
+  assert.equal(guidance(interact(selecting, consoleArea, 0), "console"), "arah");
   for (const [i, destination] of destinations.entries()) {
     assert.ok([destination.path, destination.path.slice(1)].some(path => routes.includes('"' + path + '"')));
     const image = read("public" + destination.image);
@@ -1092,7 +1103,7 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
   for (const bone of ["Frame","Visor","ArmL","ArmR","HipL","HipR","KneeL","KneeR","FootL","FootR"]) {
     assert.ok(pik.skeleton.getBoneByName(bone));
   }
-  console.log("PASS: PIK rig, full route at 30/60/120 Hz, reader, portal interlocks and four world routes");
+  console.log("PASS: PIK rig, full route at 30/60/120 Hz, reader, portal interlocks and Arah as the only route");
 }
 
 const { earthMaps, earthMaterial, updateEarthMotion } = loadTS("obrii/deck/earth-material.ts");
@@ -1743,20 +1754,20 @@ let stops;
   const { Crossing } = loadTS("obrii/portal/crossing.ts", { "../deck/deck-layout": layout });
   {
     let imports = 0;
-    const cubic = new Crossing({ ...guide.destinations[0], load: async () => { imports++; } });
-    const pending = cubic.load();
-    assert.ok(cubic.zone.entryModel, "The entry model is still available to preload during the crossing");
-    for (let i = 0; i < 160; i++) cubic.advance(1/60);
+    const arah = new Crossing({ ...guide.destinations[0], load: async () => { imports++; } });
+    const pending = arah.load();
+    assert.ok(arah.zone.entryModel, "The entry model is still available to preload during the crossing");
+    for (let i = 0; i < 160; i++) arah.advance(1/60);
     await Promise.resolve();
-    assert.equal(imports, 0, "Cubic Worlds must not decode its scenery during the particle animation");
-    assert.equal(cubic.load(), pending);
-    for (let i = 0; i < 20; i++) cubic.advance(1/60);
+    assert.equal(imports, 0, "Arah must not decode its scenery during the particle animation");
+    assert.equal(arah.load(), pending);
+    for (let i = 0; i < 20; i++) arah.advance(1/60);
     await pending;
     assert.equal(imports, 1);
   }
   for (const [fps, aspect] of [[30, 390/787], [60, 16/9], [120, 844/333]]) {
     let imports = 0, complete = false;
-    const crossing = new Crossing({ ...guide.destinations[1], load: async () => { imports++; } });
+    const crossing = new Crossing({ ...guide.destinations[0], importOnArrival: false, load: async () => { imports++; } });
     const camera = new PerspectiveCamera(48,aspect,.15,100);
     camera.position.set(.18,3.2,14.22);
     crossing.startAt(camera);
@@ -1784,7 +1795,7 @@ let stops;
   // Exercise the corners of the angled workstation against the ship mesh.
   for (const [x,z,aspect] of [[0,-1.53,16/9],[-1.24,.12,390/787],[.68,.83,844/333]]) {
     const start = new Vector3(x,0,z).applyQuaternion(terminal.turn).add(terminal.desk);
-    const portal = x < 0 ? 2 : "off";
+    const portal = x < 0 ? 0 : "off";
     let state = guide.interact({ ...guide.initialExpedition, door: "open", portal }, "console");
     const events = [];
     const motion = new terminal.ConsoleMotion(event => {

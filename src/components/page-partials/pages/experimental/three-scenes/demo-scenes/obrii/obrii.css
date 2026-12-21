@@ -525,7 +525,7 @@
   cursor: default;
 }
 .obrii-worlds[open] { display: grid; align-items: end; justify-items: center; }
-.obrii-targets { position: relative; width: min(1080px, 100%, 150vh); }
+.obrii-targets { position: relative; width: min(410px, 100%, 65vh); }
 .obrii-targets h2, .obrii-destination {
   display: flex;
   align-items: center;
@@ -539,12 +539,12 @@
 .obrii-targets h2 svg { color: var(--ob-ice); }
 .obrii-cancel { position: absolute; top: -2px; right: 0; min-height: 38px; padding: 5px 10px; }
 .obrii-cancel kbd { font-size: 11px; background: #060b0ddb; border: 1px solid #ffffff60; width: 35px; }
-.obrii-views { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: clamp(9px,1.4vw,18px); }
+.obrii-views { display: grid; grid-template-columns: minmax(0,1fr); }
 .obrii-views button {
   --edge: #ffffff34;
   border-radius: var(--radius);
   position: relative;
-  aspect-ratio: 1.82;
+  aspect-ratio: 2.2;
   isolation: isolate;
   border: 1px solid var(--edge);
   overflow: hidden;
@@ -589,18 +589,13 @@
   @keyframes obrii-targets-in { from { opacity: 0; translate: 0 16px; } }
 }
 @media (max-width: 680px) and (orientation: portrait) {
-  .obrii-views { grid-template-columns: 1fr; gap: 7px; }
-  .obrii-views button { aspect-ratio: auto; height: clamp(56px, 9vh, 86px); }
-  .obrii-views img { width: 42%; }
-  .obrii-views button::after { background: linear-gradient(90deg,transparent 10%, #0b100f 46%); }
-  .obrii-destination { inset: 0 4% 0 41%; font-size: clamp(11px,3vw,15px); letter-spacing: .04em; }
-  .obrii-views kbd { inset: 10% auto auto 2%; width: 20px; height: 20px; font-size: 12px; }
+  .obrii-destination { font-size: clamp(11px,3vw,15px); letter-spacing: .04em; }
   .obrii-targets h2 { margin-bottom: 5px; }
 }
 @media (max-height: 490px) {
   .obrii-worlds { padding-bottom: 10px; }
-  .obrii-targets { width: min(100%, 145vh); }
-  .obrii-views button { aspect-ratio: 2; }
+  .obrii-targets { width: min(100%, 360px, 88vh); }
+  .obrii-views button { aspect-ratio: 2.65; }
   .obrii-destination { font-size: 10px; letter-spacing: .03em; gap: 0; }
   .obrii-views kbd { width: 19px; height: 19px; font-size: 11px; }
   .obrii-targets h2 { margin-bottom: 6px; }

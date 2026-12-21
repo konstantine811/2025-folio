@@ -72,7 +72,7 @@ export function WorldPicker({ canvas, state, update, choose, trip }: {
               onClick={e => finish(i, (e.nativeEvent as PointerEvent).pointerType || "mouse")}>
               <img src={item.image} alt="" draggable={false} />
               <kbd>{i + 1}</kbd>
-              <span className="obrii-destination">{item.cue ? t(item.cue) : item.title}<ArrowUpRight size={19} aria-hidden /></span>
+              <span className="obrii-destination">{item.cue ? t(item.cue) : item.title}{item.cue === "arah" && ` · ${t("valley")}`}<ArrowUpRight size={19} aria-hidden /></span>
               <i aria-hidden="true" className="obrii-corners"><QuadCorners /></i>
             </button>
           ))}

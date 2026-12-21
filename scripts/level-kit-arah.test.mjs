@@ -1,5 +1,6 @@
 // node_modules/.bin/esbuild scripts/level-kit-arah.test.mjs --bundle --platform=node --format=esm | node --input-type=module
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "three";
 import { levelDemo } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-demos.ts";
 import { rockGeometry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/rock-geometry.ts";
@@ -23,7 +24,22 @@ assert.equal(start.position[1], ground(0,start.position[2]));
 const rocks = objects.filter(o=>o.type==="rocks");
 assert.equal(new Set(objects.map(o=>o.rotation)).size, objects.length, "Placement must not rotate other objects");
 assert.equal(new Set(rocks.map(o=>o.rock.shape)).size,6);
-const ruins = arahRuins();
+const { geometry: ruins, vertices, indices } = arahRuins();
+assert.equal(ruins.groups.length, 0, "One material for all towers and arches");
+assert.equal(ruins.attributes.uv.count, ruins.attributes.position.count);
+assert.ok(ruins.attributes.uv.array.every(v => v > 0 && v < 1));
+assert.ok(ruins.attributes.position.array.every(Number.isFinite));
+assert.ok(ruins.attributes.normal.array.every(Number.isFinite));
+assert.ok(indices.every(i => i < vertices.length/3));
+assert.ok(indices.length / 3 < 3312, "Fewer physics triangles than the original block mesh");
+let textureBytes = 0;
+for (const name of ["plate","relief"]) {
+  const buffer = readFileSync("public/3d-models/arah/" + name + ".webp");
+  assert.equal(buffer.toString("ascii",8,12), "WEBP");
+  textureBytes += buffer.length;
+}
+assert.ok(textureBytes < 450 * 1024, "Keep the shared atlas pair small");
+console.log("PASS ruins:", ruins.index.count/3, "render triangles,",indices.length/3, "physics triangles,",textureBytes, "texture bytes");
 let triangles = ruins.index.count / 3;
 const point = new Vector3(), up = new Vector3(0,1,0);
 function check(geometry, count, yaw, offset) {
@@ -35,6 +51,9 @@ function check(geometry, count, yaw, offset) {
   }
 }
 check(ruins, ruins.attributes.position.count, 0, new Vector3());
+for (let i=0; i<vertices.length; i+=3) {
+  if (vertices[i+2] < 0 && vertices[i+2] > start.position[2]-6) assert.ok(Math.abs(vertices[i])>2.3);
+}
 for (const o of rocks) {
   const { geometry, solidVertexCount } = rockGeometry(o.rock);
   check(geometry, solidVertexCount, o.rotation[1], new Vector3(...o.position));
