@@ -20,7 +20,7 @@ const contacts = {
 
 function snapshot() {
   const { encounter } = useEnemyRoster.getState();
-  const living = encounter ? [...encounter.living, ...encounter.stalkers] : [];
+  const living = encounter ? [...encounter.guards, ...encounter.hunters] : [];
   const player = usePlayerPositionStore.getState().position;
   const nearest = living.map(brain => ({
     brain, distance: player ? brain.position.distanceTo(player) : 0,
@@ -28,7 +28,8 @@ function snapshot() {
   const rows = nearest.map(({ brain, distance }) => {
     if ("motion" in brain) {
       const { label, motion, contact } = brain;
-      const action = brain.waitingForLanding ? "Чекає місця" :
+      const action = brain.waitingForLanding ? "Чекає місця" : brain.pivot ? "Розвертається" :
+        brain.patrolling && !contact ? "Патрулює" :
         !contact && motion === "SandWalk" ? "Повертається" : hunts[motion];
       return { label, action, detail: contact ? contacts[contact] : "Без контакту", distance: Math.round(distance) };
     }
@@ -43,7 +44,7 @@ function snapshot() {
       brain.reload >= 0 ? "перезаряджає" : tactics.underFire ? "під вогнем" : habit].filter(Boolean).join(" · ");
     return { label, action, detail, distance: Math.round(distance) };
   });
-  const style = encounter?.living.size ? encounter.experience : undefined;
+  const style = encounter?.guards.size ? encounter.experience : undefined;
   const learned = style && [
     style.bursts > 0.4 && "стрільба чергами",
     style.hides > 0.4 && "відхід за укриття",

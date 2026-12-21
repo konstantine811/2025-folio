@@ -1,4 +1,7 @@
+import type { RobotWeapon } from "../../character-controller/rifle/weapons";
+import type { EnemyKind } from "./enemies/enemy-kinds";
 import type { PoseLibrary } from "../../character-controller/character-animation/pose-corrections";
+import type { RockSettings } from "./landscape/rocks";
 import type { DesertSettings } from "./landscape/desert";
 import type { LevelEnvironment } from "./level-environment";
 
@@ -11,7 +14,10 @@ export type LevelObjectType =
   | "pointLight"
   | "glb"
   | "desert"
+  | "rocks"
   | "deformable"
+  | "foundry"
+  | "banner"
   | "enemy"
   | "playerStart";
 
@@ -37,14 +43,21 @@ export type LevelObject = {
   hidden?: boolean;
   /** Desert uses scale for width, dune height and depth in metres. */
   desert?: DesertSettings;
+  rock?: RockSettings;
   /** deformable: what the layer is made of (scale Y = layer depth) */
   surface?: DeformableSurfaceKind;
   /** glb: served path, e.g. /3d-models/foo.glb */
   asset?: string;
   /** glb: an item the player can pick up in Play (E) instead of scenery */
   pickup?: "flashlight";
+  /** Default is claws for robots, a holstered AK for the player. */
+  weapon?: RobotWeapon;
   /** Missing in older saves and on the default rifle guard. */
-  enemyKind?: "guard" | "stalker";
+  enemyKind?: EnemyKind;
+  /** Foundry controls. Spawned units belong to Play only. */
+  waveSeconds?: number;
+  robotLimit?: number;
+  banners?: boolean;
   /** stairs: number of steps */
   steps?: number;
   /** pointLight */

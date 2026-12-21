@@ -1,0 +1,193 @@
+import { useGLTF } from "@react-three/drei";
+import { useFrame, useLoader } from "@react-three/fiber";
+import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { AdditiveBlending, MathUtils, Vector3, type Group, type Mesh } from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import { URLS } from "../../../character-controller/rifle/rifle-animation";
+import { RIFLE_MODEL, RIFLE_POINTS } from "../../../character-controller/rifle/rifle-config";
+import { registerTarget, targetOf } from "../../../character-controller/rifle/rifle-targets";
+import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
+import { ENEMY_BODY, ENEMY_SHOT } from "../physics-layers";
+import { EnemyLife, isPlayerBody, simulating, type EnemyActorProps } from "./enemy-actor";
+import { createEnemyRig, enemyClips } from "./enemy-animation";
+import { EnemyBrain } from "./enemy-brain";
+import { EnemyFall } from "./enemy-fall";
+import { ENEMY_KINDS } from "./enemy-kinds";
+import { RADIUS } from "./enemy-navigation";
+import { EnemyInjury } from "./enemy-injury";
+import { INJURY_URLS } from "./injured-motion";
+import { dropWeapon } from "./weapon-loot";
+import { enemyPhase } from "./enemy-tactics";
+
+const FORWARD = new Vector3(0, 0, 1);
+const { capsule } = ENEMY_KINDS.guard;
+
+// Retarget the shared Mixamo clips once for every guard in the level.
+const clipCache = new WeakMap<Group, ReturnType<typeof enemyClips>>();
+function useGuardAssets() {
+  const hub = useGLTF(sampleHubConfig.modelPath);
+  const rifle = useGLTF(RIFLE_MODEL);
+  const sources = useLoader(FBXLoader, URLS) as Group[];
+  let clips = clipCache.get(hub.scene);
+  if (!clips) clipCache.set(hub.scene, clips = enemyClips(hub.scene, sources));
+  return { source: hub.scene, rifle: rifle.scene, clips };
+}
+
+/** The rifleman: patrols, takes cover, flanks and fires short bursts. */
+export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, audio, encounter, blood }: EnemyActorProps) {
+  const { source, rifle, clips } = useGuardAssets();
+  const { world, rapier } = useRapier();
+  const injuries = useLoader(FBXLoader, INJURY_URLS) as Group[];
+  const body = useRef<RapierRigidBody>(null);
+  const flash = useRef<Mesh>(null);
+  const tracer = useRef<Mesh>(null);
+  const data = useMemo(() => ({ target: object.id }), [object.id]);
+  const actor = useMemo(() => {
+    const phase = enemyPhase(object.id);
+    const label = `${index} · ${object.name || ENEMY_KINDS.guard.name}`;
+    const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase, label, encounter.experience);
+    const rig = createEnemyRig(source, rifle, clips, phase);
+    rig.root.rotation.y = brain.yaw;
+    return {
+      torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
+      injury: new EnemyInjury({ world, rapier }, rig.root, rig.surface, injuries),
+      brain, rig, life: new EnemyLife(encounter),
+      flash: 0, fired: false,
+      ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
+    };
+  }, [object, index, source, rifle, clips, rapier, encounter, world, injuries]);
+  const { brain, rig, life, injury } = actor;
+
+  useLayoutEffect(() => {
+    const crowd = encounter.guards;
+    crowd.add(brain);
+    const release = registerTarget(object.id, ({ point, dir, normal, damage, saw, contact }) => {
+      if (life.fall) return;
+      // the visible body, not the wider capsule
+      const met = contact ?? rig.surface.locate(point, dir);
+      const headshot = met ? /head|neck/i.test(met.bone.name) : point.y > rig.head.getWorldPosition(actor.dir).y - 0.13;
+      const wound = { point: met?.point ?? point, normal: met?.normal ?? normal, bone: met?.bone, headshot };
+      const armed = !injury.missing.size;
+      const fatal = life.hit(brain, "guard", injury, brain.velocity, audio.current, {
+        dir, point: wound.point, normal, damage, saw, contact: met ?? undefined,
+      });
+      if (armed && injury.missing.size) {
+        rig.holder.visible = false;
+        dropWeapon(object.id, "ak", brain.position, brain.yaw, terrain);
+      }
+      if (!fatal) return wound;
+      crowd.delete(brain);
+      const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
+        model: rig.root, kind: "guard", missing: injury.missing, rifle: injury.missing.size ? undefined : rig.releaseRifle(),
+        point: wound.point, dir, velocity: injury.missing.size ? injury.velocity : brain.velocity, bias: MathUtils.randFloatSpread(2),
+      }));
+      // the pool spreads under the chest once the body is down
+      return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
+    }, { surface: rig.surface, feet: brain.position, alive: () => !life.fall,
+      proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
+      kick: dir => {
+        life.reaction.reset();
+        injury.kick(brain, dir);
+        audio.current.sfx?.pain(brain, "guard", "hit", brain.position);
+        audio.current.sfx?.stalker(brain.position, "hit");
+      } });
+    return () => {
+      release();
+      injury.dispose();
+      life.dispose();
+      crowd.delete(brain);
+    };
+  }, [object.id, actor, brain, rig, life, world, rapier, encounter, terrain, injury, audio]);
+
+  function fire() {
+    const { muzzle } = rig;
+    const { ray, dir } = actor;
+    // A guard can see over cover with the muzzle still behind it.
+    if (!terrain.clear(brain.eye, muzzle)) return brain.blocked();
+    ray.origin = muzzle;
+    ray.dir = dir.subVectors(brain.lastKnown, muzzle).normalize();
+    const ahead = world.castRay(ray, muzzle.distanceTo(brain.lastKnown), true, undefined, ENEMY_SHOT, undefined, body.current!);
+    if (ahead && !isPlayerBody(ahead.collider.parent())) return brain.blocked();
+    dir.x += MathUtils.randFloatSpread(0.145);
+    dir.y += MathUtils.randFloatSpread(0.105);
+    dir.z += MathUtils.randFloatSpread(0.145);
+    dir.normalize();
+    const hit = world.castRay(ray, 52, true, undefined, ENEMY_SHOT, undefined, body.current!);
+    const other = hit?.collider.parent();
+    if (targetOf(other?.userData)) return brain.blocked();
+    brain.fired();
+    actor.fired = true;
+    actor.flash = 0.055;
+    audio.current.sfx?.enemyShot(muzzle);
+    if (hit && other && isPlayerBody(other) && encounter.hit(other, undefined, undefined, dir)) {
+      blood.current?.playerHit(muzzle.clone().addScaledVector(dir, hit.timeOfImpact), dir);
+    }
+    if (flash.current) {
+      flash.current.position.copy(muzzle);
+      flash.current.visible = true;
+    }
+    if (tracer.current) {
+      const length = Math.min(2.6, hit?.timeOfImpact ?? 2.6);
+      tracer.current.position.copy(muzzle).addScaledVector(dir, length / 2);
+      tracer.current.quaternion.setFromUnitVectors(FORWARD, dir);
+      tracer.current.scale.z = length;
+      tracer.current.visible = true;
+    }
+  }
+
+  useFrame(({ camera }, frameDelta) => {
+    const dt = Math.min(frameDelta, 0.1);
+    if (simulating()) injury.update(dt);
+    const { fall } = life;
+    if (fall && !encounter.fallen.has(fall)) return;
+    rig.updateDetail(camera.position.distanceToSquared(brain.position));
+    if (actor.flash > 0 && (actor.flash -= dt) <= 0) {
+      if (flash.current) flash.current.visible = false;
+      if (tracer.current) tracer.current.visible = false;
+    }
+    if (fall) return fall.update(dt, brain.position);
+    if (!life.settle(brain, terrain, body.current)) return;
+    const player = usePlayerPositionStore.getState().position;
+    if (!player || !simulating()) return;
+    life.reaction.restore();
+    if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
+      actor.fired = false;
+      if (flash.current) flash.current.visible = false;
+      return;
+    }
+    if (injury.missing.size && body.current) {
+      const victim = injury.pursue(dt, brain, terrain, player, body.current);
+      life.reaction.apply(rig.root, dt, injury.crawling ? 0.24 : 0.65);
+      if (victim) encounter.melee(victim, brain.position, false, 0, 10);
+      return;
+    }
+    const canFire = brain.update(dt, player, terrain, encounter.guards, encounter.sight.upperBody);
+    body.current?.setNextKinematicTranslation(brain.position);
+    rig.root.rotation.y = brain.yaw;
+    rig.animate(dt, brain.velocity, brain.aiming ? brain.lastKnown : null, actor.fired, brain.reload, terrain.ground);
+    life.reaction.apply(rig.root, dt);
+    if (canFire) rig.holder.localToWorld(rig.muzzle.copy(RIFLE_POINTS.muzzle));
+    actor.fired = false;
+    if (canFire) fire();
+  });
+
+  return (
+    <>
+      <primitive object={injury.group} dispose={null} />
+      <RigidBody ref={body} type="kinematicPosition" colliders={false} position={object.position} userData={data}>
+        <CapsuleCollider args={[capsule.half, RADIUS]} position={[0, capsule.centre, 0]} collisionGroups={ENEMY_BODY} />
+        <primitive object={rig.root} name={"enemy-" + object.id} dispose={null} />
+      </RigidBody>
+      <mesh ref={flash} visible={false}>
+        <octahedronGeometry args={[0.115]} />
+        <meshBasicMaterial color="#ffcd78" toneMapped={false} transparent blending={AdditiveBlending} depthWrite={false} />
+      </mesh>
+      <mesh ref={tracer} visible={false}>
+        <boxGeometry args={[0.012, 0.012, 1]} />
+        <meshBasicMaterial color="#ffaf59" toneMapped={false} transparent opacity={0.77} blending={AdditiveBlending} depthWrite={false} />
+      </mesh>
+    </>
+  );
+});

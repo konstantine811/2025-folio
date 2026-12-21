@@ -19,12 +19,16 @@ import {
   SRGBColorSpace,
   Vector3,
 } from "three";
+import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
+import { crowdKick, sawContact } from "./saw-contact";
+import { WEAPONS } from "./weapons";
 import { LOOSE_ITEM_GROUP } from "../carry/carry-store";
+import { useAimZoom } from "./aim-zoom";
 import { CameraRecoil } from "./camera-recoil";
 import { BloodFx } from "./rifle-blood";
 import { createCasings, type CasingContact } from "./rifle-casings";
 import { RIFLE, RIFLE_POINTS } from "./rifle-config";
-import { rifleRuntime, useRifle } from "./rifle-store";
+import { resistSawCut, rifleRuntime, useRifle } from "./rifle-store";
 import { hitTarget, TARGET_GROUP, targetOf } from "./rifle-targets";
 
 /**
@@ -52,7 +56,7 @@ const SPARKS = 96;
 const HOLES = 160;
 
 export type Surface = "sand" | "floor" | "wall";
-type Impact = { at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
+type Impact = { saw?: boolean; damage: number; at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
 type Tracer = { mesh: Mesh; from: Vector3; dir: Vector3; length: number; start: number };
 type Puff = { mesh: Mesh; material: MeshStandardMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number };
 type Particle = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; color: Color; gravity: number };
@@ -127,12 +131,14 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onPrepared, onShot, onCasing, onImpact, bloodRef }: {
+export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, bloodRef, cameraRecoil }: {
+  cameraRecoil?: CameraRecoil;
   bloodRef?: Ref<BloodFx>;
   /** Set once the play camera, lights and rifle are ready. */
   onPrepared?: () => void;
   onShot?: (muzzle: Vector3, end: Vector3) => void;
   onCasing?: CasingContact;
+  onSawHit?: (point: Vector3, metal: boolean) => void;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
   onImpact?: (surface: Surface, point: Vector3, moved: boolean) => void;
 } = {}) {
@@ -240,10 +246,11 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, bloodRef }:
     };
   }, [blood, fx, scene, onPrepared]);
 
-  const state = useRef({ shots: rifleRuntime.shots, time: 0, holder: null as Object3D | null });
-  const recoil = useMemo(() => new CameraRecoil(), []);
+  const state = useRef({ shots: rifleRuntime.shots, clashes: rifleRuntime.clashes, time: 0, holder: null as Object3D | null });
+  const recoil = useMemo(() => cameraRecoil ?? new CameraRecoil(), [cameraRecoil]);
   // before the follow camera (priority 0): take back last frame's push
   useFrame(({ camera }) => recoil.undo(camera), -1);
+  useAimZoom();
 
   function spawnPuff(point: Vector3, normal: Vector3, color: Color, size: number, life: number, speed: number, alpha: number) {
     const p = fx.puffs[fx.next.puff++ % PUFFS];
@@ -283,9 +290,18 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, bloodRef }:
   function impact(hit: Impact) {
     const { point, normal, surface } = hit;
     if (hit.target) {
-      // a living body: the target says where the round met it (see rifle-blood)
       const wound = hitTarget(hit.target, hit);
-      if (wound) blood.hit({ ...wound, dir: hit.dir });
+      if (!wound) return;
+      if (hit.saw) {
+        resistSawCut();
+        onSawHit?.(wound.point, "metal" in wound);
+      }
+      if ("metal" in wound) {
+        spawnParticles(fx.sparks, "spark", hit.saw ? 32 : 21, wound.point, wound.normal, SPARK,
+          { speed: 9, spread: 1.25, life: 0.24, size: 0.019, gravity: 6 });
+      } else if (hit.saw) {
+        blood.cut(wound, hit.dir);
+      } else blood.hit({ ...wound, dir: hit.dir });
       return;
     }
     onImpact?.(surface, point, !hit.decal);
@@ -340,7 +356,7 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, bloodRef }:
     if (dynamic) body!.applyImpulseAtPoint(v2.copy(dir).multiplyScalar(PUSH), target, true);
     const surface: Surface = hit.collider.shapeType() === HEIGHTFIELD ? "sand" : normal.y > 0.7 ? "floor" : "wall";
     const victim = targetOf(body?.userData) ?? undefined;
-    fx.impacts.push({ at: state.current.time + length / TRACER_SPEED, point: target, normal, dir: dir.clone(), surface, decal: !dynamic && !victim, target: victim });
+    fx.impacts.push({ damage: WEAPONS[useRifle.getState().weapon].damage, at: state.current.time + length / TRACER_SPEED, point: target, normal, dir: dir.clone(), surface, decal: !dynamic && !victim, target: victim });
   }
 
   useFrame(({ camera }, frameDelta) => {
@@ -349,6 +365,26 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, bloodRef }:
     const st = state.current;
     st.time += delta;
     const now = st.time;
+    if (st.clashes !== rifleRuntime.clashes) {
+      st.clashes = rifleRuntime.clashes;
+      const bar = scene.getObjectByName("rifle-holder");
+      if (bar?.visible) {
+        const point = bar.localToWorld(v1.set(0, 0.035, 0.59));
+        spawnParticles(fx.sparks, "spark", 17, point, rifleRuntime.forward, SPARK,
+          { speed: 4.4, spread: 1.45, life: 0.16, size: 0.012, gravity: 7 });
+      }
+    }
+    if (rifleRuntime.cut) {
+      rifleRuntime.cut = false;
+      const player = usePlayerPositionStore.getState().position;
+      if (player && rifleRuntime.kick) {
+        crowdKick(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1), rifleRuntime.kick)?.push();
+      } else if (player) {
+        const hit = sawContact(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1), camera.getWorldPosition(v2),
+          rifleRuntime.attack, rifleRuntime.groundCut?.target);
+        if (hit) impact({ ...hit, at: now, surface: "wall", decal: false });
+      }
+    }
     // a long frame can hold more than one round
     while (st.shots < rifleRuntime.shots) {
       st.shots++;

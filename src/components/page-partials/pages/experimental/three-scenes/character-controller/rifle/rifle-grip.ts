@@ -108,7 +108,7 @@ function armGrip(bones: Map<string, Object3D>, side: "right" | "left") {
     const prefix = side + (name.startsWith("finger") ? name : "hand" + name);
     for (let i = 0; i < chain.length; i++) {
       const bone = bones.get(prefix + (i + 1));
-      if (bone) fingers.push({ bone, rotation: angles(chain[i]) });
+      if (bone) fingers.push({ bone, rotation: angles(chain[i]), name, joint: i });
     }
   }
   const upper = arm.getWorldPosition(new Vector3()).distanceTo(fore.getWorldPosition(new Vector3()));
@@ -116,7 +116,58 @@ function armGrip(bones: Map<string, Object3D>, side: "right" | "left") {
   return { shoulder: bones.get(side + "shoulder"), arm, fore, hand, upper, lower, wrist, rotation, fingers };
 }
 
-export function buildRifleGrip(bones: Map<string, Object3D>) {
+// Chainsword coordinates in metres. The knuckle guard is on +Y, the
+// blade is +Z. Both hands close around the shaft inside the same guard.
+const sawFrame = angles([90, 180, 0]);
+const sawRight = sawFrame.clone().multiply(angles([0, 40, 0])).multiply(angles([-16, 0, 0]));
+const sawLeft = sawFrame.clone().multiply(angles([0, -40, 0])).multiply(angles([0, 90, 0])).multiply(angles([-90, 0, 0]));
+const SAW_SCALE = 0.86;
+
+// The trigger finger also wraps the shaft. First and second hinge angles
+// in degrees, retaining each rig's finger spread and thumb opposition.
+const sawCurl: Record<string, Record<string, [number, number]>> = {
+  robotRight: { index: [-6, 80], middle: [24, 52], ring: [29, 44], pinky: [28, 34] },
+  robotLeft: { index: [47, 77], middle: [32, 65], ring: [32, 61], pinky: [30, 26] },
+  pilotRight: { index: [18, 20], middle: [36, 22], ring: [9, 39], pinky: [-8, 34] },
+  pilotLeft: { index: [7, 27], middle: [40, 15], ring: [36, 26], pinky: [14, 21] },
+  hubRight: { index: [18, 55] },
+  hubLeft: { index: [23, 28] },
+};
+
+function sawSocket(arm: NonNullable<ReturnType<typeof armGrip>>, right: boolean, robot: boolean) {
+  const frame = right ? sawRight : sawLeft;
+  const rotation = frame.clone().multiply(arm.rotation);
+  // Measure across the knuckles in the hand's own space. The robot's
+  // claws and the pilot's gloves have very different palm lengths.
+  const knuckles = arm.fingers.filter(f => /hand(index|middle|ring|pinky)1$/i.test(f.bone.name));
+  const centre = new Vector3();
+  for (const { bone } of knuckles) centre.add(arm.hand.worldToLocal(bone.getWorldPosition(new Vector3())));
+  const handScale = arm.hand.getWorldScale(new Vector3()).x;
+  const modelScale = SAW_SCALE * (arm.upper + arm.lower) / RIFLE.referenceArmLength;
+  centre.multiplyScalar(handScale / (modelScale * Math.max(1, knuckles.length))).applyQuaternion(rotation);
+  const side = right ? 1 : -1;
+  const wrist = knuckles.length > 1
+    ? new Vector3(0.038 * side, 0.016, 0.06 * side)
+    : new Vector3(0.05 * side, 0.008, 0.06 * side);
+  const rig = robot ? "robot" : knuckles.length > 1 ? "pilot" : "hub";
+  const curl = sawCurl[rig + (right ? "Right" : "Left")];
+  const fingers = arm.fingers.map(f => {
+    const bend = curl[f.name]?.[f.joint];
+    if (bend === undefined) return f;
+    const pose = new Euler().setFromQuaternion(f.rotation);
+    pose.x = deg(bend);
+    return { bone: f.bone, rotation: new Quaternion().setFromEuler(pose) };
+  });
+  return { wrist: wrist.sub(centre), rotation, fingers };
+}
+
+function handMount(wrist: Vector3, rotation: Quaternion, scale: number) {
+  const inverse = rotation.clone().invert();
+  return new Matrix4().compose(wrist.clone().applyQuaternion(inverse).multiplyScalar(-scale),
+    inverse, new Vector3().setScalar(scale));
+}
+
+export function buildRifleGrip(bones: Map<string, Object3D>, rig: "player" | "robot" = "player") {
   const right = armGrip(bones, "right"), left = armGrip(bones, "left");
   if (!right || !left) return null;
   // The FBXs can finish loading mid-stride. A moving pelvis would change
@@ -125,12 +176,12 @@ export function buildRifleGrip(bones: Map<string, Object3D>) {
   const localScale = scale / right.hand.getWorldScale(new Vector3()).x;
   // Invert the wrist socket once. The gun, flash and light remain children
   // of the right hand even while the left hand is free during a reload.
-  const inverse = right.rotation.clone().invert();
-  const holder = new Matrix4().compose(
-    right.wrist.clone().applyQuaternion(inverse).multiplyScalar(-localScale),
-    inverse,
-    new Vector3().setScalar(localScale),
-  );
+  const holder = handMount(right.wrist, right.rotation, localScale);
+  const front = sawSocket(right, true, rig === "robot");
+  const saw = {
+    right: front, left: sawSocket(left, false, rig === "robot"), scale: scale * SAW_SCALE,
+    holder: handMount(front.wrist, front.rotation, localScale * SAW_SCALE),
+  };
   const magazine = {
     wrist: left.wrist.clone().sub(RIFLE_POINTS.handguard).applyQuaternion(TO_MAGAZINE)
       .add(new Vector3(0.005, 0.032, -0.018)),
@@ -140,7 +191,7 @@ export function buildRifleGrip(bones: Map<string, Object3D>) {
     thumb: bones.has("lefthandmiddle1") ? angles([60, -22, 27])
       : bones.has("leftfingerindex1") ? angles([-103, 0, -13]) : undefined,
   };
-  return { right, left, scale, holder, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
+  return { right, left, scale, holder, saw, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
 }
 
 export type RifleGrip = NonNullable<ReturnType<typeof buildRifleGrip>>;

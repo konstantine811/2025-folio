@@ -58,7 +58,7 @@ export const editorRuntime = {
   /** Content Browser item being dragged over the viewport */
   dragContentKey: null as string | null,
   /** where that item would land (drawn as a ghost by the scene) */
-  preview: null as { key: string; position: Vector3 } | null,
+  preview: null as { key: string; position: Vector3; object: LevelObject } | null,
   /** vertex the selection is snapped to right now (marker) */
   snapMarker: null as Vector3 | null,
 };
@@ -183,7 +183,7 @@ function placementFor(partial: Pick<LevelObject, "type" | "scale">, clientX: num
   const position = new Vector3(0, 0, 0);
   if (surface) {
     const { point, normal } = surface;
-    if (partial.type === "desert") return position.set(snapValue(point.x), point.y, snapValue(point.z));
+    if (partial.type === "desert" || partial.type === "rocks") return position.set(snapValue(point.x), point.y, snapValue(point.z));
     const [sx, , sz] = partial.scale;
     const extent =
       Math.abs(normal.x) * (sx / 2) +
@@ -199,20 +199,24 @@ function placementFor(partial: Pick<LevelObject, "type" | "scale">, clientX: num
 /** Content Browser → viewport. Drops on the surface under the point. */
 export function placeContentAt(key: string, clientX: number, clientY: number) {
   const item = contentItemByKey(key);
+  const preview = editorRuntime.preview;
   editorRuntime.preview = null;
   if (!item) return;
-  const partial = item.make();
-  const position = placementFor(partial, clientX, clientY);
-  useLevelEditorStore.getState().addObject(createObject(partial, position.toArray() as Vec3));
+  const object = preview?.key === key ? preview.object : createObject(item.make(), [0, 0, 0]);
+  const position = placementFor(object, clientX, clientY);
+  useLevelEditorStore.getState().addObject({ ...object, position: position.toArray() as Vec3 });
 }
 
 /** Content Browser drag over the viewport → ghost where it would land. */
 export function previewContentAt(key: string, clientX: number, clientY: number) {
   const item = contentItemByKey(key);
   if (!item) return;
-  const position = placementFor(item.make(), clientX, clientY);
-  if (editorRuntime.preview?.key === key) editorRuntime.preview.position.copy(position);
-  else editorRuntime.preview = { key, position };
+  // Generate a variant once per drag. The final drop keeps the same seed.
+  if (editorRuntime.preview?.key !== key) {
+    editorRuntime.preview = { key, position: new Vector3(), object: createObject(item.make(), [0, 0, 0]) };
+  }
+  const preview = editorRuntime.preview;
+  preview.position.copy(placementFor(preview.object, clientX, clientY));
 }
 
 /** Content Browser click → place where the camera looks (viewport center). */
@@ -300,7 +304,9 @@ export function dropSelectionToFloor() {
     node.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(node);
     if (box.isEmpty()) return;
-    const center = object.type === "playerStart" || object.type === "enemy" ? new Vector3(...object.position) : box.getCenter(new Vector3());
+    // Outcrops extend underground. Align their local ground plane to the surface.
+    if (object.type === "rocks") box.min.y = object.position[1];
+    const center = object.type === "playerStart" || object.type === "enemy" || object.type === "rocks" ? new Vector3(...object.position) : box.getCenter(new Vector3());
     raycaster.set(new Vector3(center.x, box.min.y + 0.02, center.z), new Vector3(0, -1, 0));
     const hit = firstMeshHit(selectedIds);
     let dy = 0;
@@ -439,6 +445,7 @@ export function beginSurfaceMove(clientX: number, clientY: number): boolean {
   const objects = level.objects.filter((o) => selectedIds.includes(o.id) && !o.hidden);
   const box = selectionBounds(objects.map((o) => o.id));
   if (!objects.length || !box || !setRayFromClient(clientX, clientY)) return false;
+  if (objects.every(o => o.type === "rocks")) box.min.y = Math.min(...objects.map(o => o.position[1]));
   const anchor = new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
   const grabHit = firstMeshHit();
   const grabPoint = grabHit?.point ?? anchor.clone();

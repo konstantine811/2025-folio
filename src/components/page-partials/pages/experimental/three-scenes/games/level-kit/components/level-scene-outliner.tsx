@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { focusSelection } from "../editor-runtime";
+import { ENEMY_KINDS, enemyKindOf } from "../enemies/enemy-kinds";
 import { TYPE_ICON } from "../level-objects";
 import { selectedGroup } from "../level-groups";
 import type { LevelGroup, LevelObject, LevelObjectType } from "../level.types";
@@ -16,7 +17,10 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   stairs: "StaticMesh",
   pointLight: "PointLight",
   glb: "Model",
+  foundry: "Foundry",
+  banner: "Flag",
   desert: "Landscape",
+  rocks: "Скелі",
   deformable: "Surface",
   enemy: "Enemy",
   playerStart: "PlayerStart",
@@ -81,7 +85,9 @@ function ObjectRow({
           {label}
         </span>
       )}
-      <span className="text-[9.5px] text-muted-foreground/80">{object.enemyKind === "stalker" ? "Stalker" : TYPE_LABEL[object.type]}</span>
+      <span className="text-[9.5px] text-muted-foreground/80">
+        {object.type === "enemy" ? ENEMY_KINDS[enemyKindOf(object)].tag : TYPE_LABEL[object.type]}
+      </span>
       <button
         type="button"
         title={object.hidden ? "Показати" : "Сховати (H)"}

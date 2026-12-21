@@ -1,0 +1,118 @@
+import type { RapierRigidBody } from "@react-three/rapier";
+import type { Vector3 } from "three";
+import type { EnemyKind } from "./enemy-kinds";
+import type { EnemyInjury } from "./enemy-injury";
+import { WEAPONS } from "../../../character-controller/rifle/weapons";
+import type { TargetHit } from "../../../character-controller/rifle/rifle-targets";
+import type { RefObject } from "react";
+import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
+import type { PlayAudio } from "../audio/level-play-sounds";
+import type { StalkerTracks } from "../landscape/stalker-tracks";
+import type { LevelObject } from "../level.types";
+import { useLevelEditorStore } from "../use-level-editor-store";
+import { HitReaction } from "./hit-reaction";
+import type { EnemyBrain } from "./enemy-brain";
+import type { Deployment } from "./foundry-line";
+import type { EnemyFall } from "./enemy-fall";
+import type { Terrain } from "./enemy-navigation";
+import { hpAfterHit, useHitMarker, type Encounter } from "./level-combat";
+import type { StalkerBrain } from "./stalker-brain";
+
+/** Any brain the Play scene drives. */
+export type EnemyAgent = EnemyBrain | StalkerBrain;
+
+/** What Play gives each enemy component (see `ENEMY_ACTORS` in level-enemies.tsx). */
+export type EnemyActorProps = {
+  object: LevelObject;
+  deployment?: Deployment;
+  /** 1-based position among the level's enemies, shown in the F8 overlay. */
+  index: number;
+  terrain: Terrain;
+  encounter: Encounter;
+  audio: RefObject<PlayAudio>;
+  blood: RefObject<BloodFx | null>;
+  /** Shared claw prints, when the level has Desert or Sand and an enemy that leaves them. */
+  tracks?: StalkerTracks;
+};
+
+/** Enemies think only while Play is ready and the game menu is closed. */
+export function simulating() {
+  const { playStatus, playMenu } = useLevelEditorStore.getState();
+  return playStatus === "ready" && !playMenu;
+}
+
+/** A shot or strike reached the player's capsule. */
+export function isPlayerBody(body: { userData?: unknown } | null | undefined) {
+  return (body?.userData as { type?: string } | undefined)?.type === "player";
+}
+
+/**
+ * What every enemy keeps besides its brain and rig, for one Play session:
+ * health, the ragdoll after a fatal hit and the snap to the ground below its
+ * marker. Each kind still decides how a wound looks and how it falls.
+ */
+export class EnemyLife {
+  readonly reaction = new HitReaction();
+  hp: number;
+  fall: EnemyFall | null = null;
+  private placed = false;
+
+  constructor(private readonly encounter: Encounter) {
+    this.hp = encounter.enemyHealth;
+  }
+
+  /** Take a round and turn towards the player. True when it was fatal. */
+  hit(brain: EnemyAgent, kind: EnemyKind, injury: EnemyInjury, velocity: Vector3,
+    audio: PlayAudio, hit: TargetHit) {
+    const { dir, point, damage, saw, contact } = hit;
+    if (this.hp <= 0) return true;
+    const missing = injury.missing.size;
+    const amount = saw ? injury.cut(contact?.bone, dir, damage ?? WEAPONS.saw.damage) : damage;
+    if (amount !== undefined && (!Number.isFinite(amount) || amount <= 0)) return false;
+    this.hp = hpAfterHit(this.hp, amount);
+    const player = usePlayerPositionStore.getState().position;
+    if (player) brain.alert(player, true);
+    const head = /head|neck/i.test(contact?.bone.name ?? "");
+    const heavy = !!saw || head;
+    const kindOfHit = !this.hp ? "kill" : head ? "head" : "body";
+    useHitMarker.setState(s => ({ count: s.count + 1, kind: kindOfHit }));
+    audio.sfx?.pain(brain, kind, !this.hp ? "death" : heavy ? "heavy" : "hit", point);
+    if (!this.hp) return true;
+    // A severed limb already starts a full-body stagger or collapse.
+    if (injury.missing.size !== missing) this.reaction.reset();
+    else {
+      const v = missing ? injury.velocity : velocity;
+      this.reaction.start(dir, Math.hypot(v.x, v.z) > 0.65, heavy, kind === "stalker", contact?.bone.name);
+    }
+    return false;
+  }
+
+  /** Hand the body to its ragdoll. The capsule stops blocking the player and rounds. */
+  die(body: RapierRigidBody | null, fall: EnemyFall) {
+    body?.collider(0)?.setEnabled(false);
+    this.fall = fall;
+    this.encounter.fallen.add(fall);
+    return fall;
+  }
+
+  /** Stand on the ground under the marker once its collider exists. False until then. */
+  settle(brain: EnemyAgent, terrain: Terrain, body: RapierRigidBody | null) {
+    if (this.placed) return true;
+    const p = brain.position;
+    const floor = terrain.ground(p.x, p.z, p.y + 0.38, 1000);
+    if (!floor || !body) return false;
+    p.y = floor.y;
+    terrain.place(brain);
+    brain.home.copy(p);
+    body.setTranslation(p, true);
+    return (this.placed = true);
+  }
+
+  dispose() {
+    this.reaction.reset();
+    if (!this.fall) return;
+    this.encounter.fallen.delete(this.fall);
+    this.fall.dispose();
+  }
+}

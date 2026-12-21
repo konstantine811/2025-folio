@@ -1,10 +1,13 @@
 import { create } from "zustand";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { Vector3, type Object3D } from "three";
+import { CameraRecoil } from "../../../character-controller/rifle/camera-recoil";
+import { blockMelee } from "../../../character-controller/rifle/rifle-store";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import type { StalkerBrain } from "./stalker-brain";
 import type { EnemyBrain } from "./enemy-brain";
-import { MeleeReaction } from "./melee-reaction";
+import { HitReaction } from "./hit-reaction";
+import type { EnemyFall } from "./enemy-fall";
 import { EnemyExperience } from "./enemy-learning";
 
 export const MAX_HP = 100;
@@ -22,7 +25,8 @@ export function hpAfterHit(hp: number, damage = HIT_DAMAGE) {
 }
 
 export type MeleeSplash = { heavy: boolean; side: number };
-const INITIAL = { hp: MAX_HP, hit: 0, protected: false, splash: null as MeleeSplash | null };
+export const useHitMarker = create(() => ({ count: 0, kind: "body" as "body" | "head" | "kill" }));
+const INITIAL = { hp: MAX_HP, hit: 0, bearing: null as number | null, protected: false, splash: null as MeleeSplash | null };
 export const useVitals = create(() => INITIAL);
 // Only publish the session reference. The optional HUD samples it at 4 Hz.
 export const useEnemyRoster = create<{ encounter: Encounter | null }>(() => ({ encounter: null }));
@@ -59,10 +63,16 @@ export class PlayerSight {
 /** Lifetime is a single Play session. Never write damage into the level. */
 export class Encounter {
   readonly sight = new PlayerSight();
-  readonly reaction = new MeleeReaction();
+  readonly reaction = new HitReaction();
+  readonly recoil = new CameraRecoil();
+  readonly view = new Vector3(0, 0, -1);
+  reduceMotion = false;
   readonly enemyHealth: number;
-  readonly living = new Set<EnemyBrain>();
-  readonly stalkers = new Set<StalkerBrain>();
+  /** Living riflemen (EnemyBrain). */
+  readonly guards = new Set<EnemyBrain>();
+  /** Living melee hunters (StalkerBrain): Stalkers and robots. */
+  readonly hunters = new Set<StalkerBrain>();
+  readonly fallen = new Set<EnemyFall>();
   readonly experience: EnemyExperience;
   private elapsed = 0;
   private countdown = 0;
@@ -76,9 +86,9 @@ export class Encounter {
   }
 
   playerShot(muzzle: Vector3, end: Vector3) {
-    for (const stalker of this.stalkers) stalker.alert(muzzle);
+    for (const hunter of this.hunters) hunter.alert(muzzle);
     let witnessed = false;
-    for (const agent of this.living) {
+    for (const agent of this.guards) {
       witnessed ||= agent.visible;
       agent.playerShot(muzzle, end);
     }
@@ -90,17 +100,31 @@ export class Encounter {
   }
 
   reset() {
+    for (const fall of this.fallen) fall.dispose();
+    this.fallen.clear();
     this.reaction.reset();
+    this.recoil.reset();
+    useHitMarker.setState(useHitMarker.getInitialState());
     useVitals.setState(INITIAL);
     this.player = null;
     this.countdown = this.grace = 0;
   }
 
-  hit(body: RapierRigidBody, damage = HIT_DAMAGE, splash?: MeleeSplash) {
-    if (this.grace > 0 || this.player) return false;
+  hit(body: RapierRigidBody, damage = HIT_DAMAGE, splash?: MeleeSplash, direction?: Vector3) {
+    if (this.grace > 0 || this.player || !Number.isFinite(damage) || damage <= 0) return false;
     const state = useVitals.getState();
     const hp = hpAfterHit(state.hp, damage);
-    useVitals.setState({ hp, hit: state.hit + 1, splash: splash ?? state.splash });
+    // Clockwise from the top of the HUD, pointing toward the source.
+    // Project onto the horizontal camera basis so looking down doesn't flip it.
+    let bearing: number | null = null;
+    if (direction) {
+      const { x, z } = direction;
+      if (x || z) bearing = Math.atan2(x * this.view.z - z * this.view.x, -x * this.view.x - z * this.view.z);
+      const v = body.linvel();
+      this.reaction.start(direction, Math.hypot(v.x, v.z) > 0.65, damage >= 20 || !hp);
+    }
+    if (!this.reduceMotion) this.recoil.hurt(bearing, state.hp - hp);
+    useVitals.setState({ hp, bearing, hit: state.hit + 1, splash: splash ?? state.splash });
     if (!hp) {
       this.player = body;
       this.countdown = 0.85;
@@ -108,9 +132,11 @@ export class Encounter {
     return true;
   }
 
-  melee(body: RapierRigidBody, source: Vector3, pounce: boolean, side = 0) {
-    if (!this.hit(body, pounce ? 30 : 20, { heavy: pounce, side })) return false;
-    this.reaction.start(body, source, pounce);
+  melee(body: RapierRigidBody, source: Vector3, pounce: boolean, side = 0, damage = pounce ? 30 : 20) {
+    if (this.grace > 0 || this.player || blockMelee(body.translation(), source)) return false;
+    const push = new Vector3().subVectors(body.translation(), source).setY(0).normalize();
+    if (!this.hit(body, damage, { heavy: pounce, side }, push)) return false;
+    body.applyImpulse(push.multiplyScalar(body.mass() * (pounce ? 4.3 : 2.8)), true);
     return true;
   }
 

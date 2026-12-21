@@ -3,7 +3,7 @@ import StickyCursor from "@components/mouse/sticky-cursor";
 import { subscribeToHoverSound } from "@services/subscribeHoverAudio";
 // import MouseTrail from "@components/mouse/mouse-trail";
 import { Suspense, useEffect, useLayoutEffect, useState } from "react";
-import { Routes, Route } from "react-router";
+import { matchPath, Routes, Route } from "react-router";
 import { router, RoutPath } from "@config/router-config";
 import TransitionPage from "@components/page-partials/page-setting/transition-page";
 import RouteWrapper from "@components/page-partials/pages/RouteWrapper";
@@ -31,7 +31,10 @@ function App() {
   useEffect(() => {
     setIsTouch(isTouchDevice);
   }, []);
+  const portfolio = location.pathname === RoutPath.HOME || !!matchPath(RoutPath.WORK, location.pathname);
+  const game = !!matchPath(RoutPath.GAME, location.pathname);
   const hideFooter =
+    portfolio || game ||
     location.pathname === `/${RoutPath.EXPERIMENTAL_ANIMATION_STUDIO}` ||
     location.pathname.startsWith("/three-") ||
     location.pathname.startsWith(RoutPath.NODE_WRITER);
@@ -103,7 +106,7 @@ function App() {
             : "flex min-h-screen w-full flex-1 flex-col justify-between"
         }
       >
-        <Header />
+        {!portfolio && !game && <Header />}
         <LabsBackButton />
         <div
           className={
@@ -120,7 +123,7 @@ function App() {
                   : "flex w-full min-w-0 flex-1 flex-col"
               }
             >
-              <RouteWrapper>
+              <RouteWrapper silent={portfolio}>
                 <Routes>{renderRoutes(router)}</Routes>
               </RouteWrapper>
             </div>

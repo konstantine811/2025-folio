@@ -26,9 +26,19 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globIgnores: ["**/index.html"],
+        // Keep the lightweight portfolio from downloading every game and lab on install.
+        globPatterns: ["logo.svg"],
         navigateFallback: null,
         runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /^\/assets\/.+-[\w-]{8,}\.(js|css)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "folio-bundles",
+              expiration: { maxEntries: 180, maxAgeSeconds: 30 * 24 * 60 * 60 },
+            },
+          },
           {
             urlPattern: ({ request }) => request.mode === "navigate",
             handler: "NetworkOnly",
@@ -39,13 +49,12 @@ export default defineConfig({
         mode: "development",
       },
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg", "favicon.ico", "robots.txt"],
       manifest: {
-        name: "AbcFolio",
-        short_name: "AbcFolio",
-        description: "Abramov Constantin Abc Folio",
-        theme_color: "#ffffff",
-        background_color: "#ffffff",
+        name: "Костянтин Абрамкін · Обрій",
+        short_name: "Обрій",
+        description: "Інтерактивні карти та 3D-сайти Костянтина Абрамкіна",
+        theme_color: "#080b10",
+        background_color: "#080b10",
         display: "browser",
         scope: "/",
         start_url: "/?source=pwa",

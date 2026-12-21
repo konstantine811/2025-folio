@@ -1,9 +1,9 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { MathUtils } from "three";
-import { desk, holdAt, keyDepth, runAt, sequence, yaw, type ConsoleMotion } from "../pilot/console-motion";
+import { desk, keyDepth, runAt, sequence, yaw, type ConsoleMotion } from "../pilot/console-motion";
 import type { Journey } from "../tour/journey";
-import { programs, sources, type Mode } from "./console-program";
+import { sources, type Mode } from "./console-program";
 import { panel, SCALE, editor, routeView } from "./console-screen";
 import { keyboard } from "./console-keyboard";
 
@@ -34,12 +34,6 @@ export function PortalConsole({ motion, route, trip }: {
       last.mode = route === "off" ? "power" : "retune";
       last.ran = false;
       last.typed = -1;
-      if (motion) {
-        const { code, file } = programs[last.mode];
-        motion.code = code;
-        motion.command = code[code.length - 1];
-        motion.file = file;
-      }
     }
     const typed = motion?.typed ?? 0;
     const next = sequence[typed];
@@ -56,19 +50,16 @@ export function PortalConsole({ motion, route, trip }: {
     if (motion && (!motion.opened || route === "off")) {
       const t = motion.time;
       const progress = MathUtils.clamp((t - firstStroke + .06) / (lastLetter - firstStroke + .06), 0, 1);
-      const { pilot, total } = sources[last.mode];
-      // Once released, the visitor's line lands in the editor just before ENTER.
-      const chars = Math.round(progress * pilot) + Math.round(MathUtils.clamp((t - holdAt) / .2, 0, 1) * (total - pilot));
-      const waiting = motion.held && t <= holdAt;
+      const chars = Math.round(progress * sources[last.mode].total);
       const shown = t < runAt + .12 ? 0 : t < runAt + .5 ? 1 : 2;
       if (shown && !last.ran) {
         last.ran = true;
         if (last.mode === "power") trip.audio?.ignite();
       }
-      // Solid while keys are moving, blinking while it waits or runs.
+      // Blink the cursor after the automatic key sequence.
       const cursor = (t > firstStroke - .1 && t < lastLetter + .2) || Math.floor(t * 2.6) % 2 === 0;
-      view = `${last.mode}|${chars}|${shown}|${cursor}|${waiting}`;
-      if (view !== last.view) editor(screen, last.mode, chars, shown, cursor, waiting);
+      view = `${last.mode}|${chars}|${shown}|${cursor}`;
+      if (view !== last.view) editor(screen, last.mode, chars, shown, cursor);
     } else {
       view = String(route);
       if (view !== last.view && route !== "off") routeView(screen, route);

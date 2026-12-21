@@ -5,9 +5,12 @@ import { Group, Quaternion, Vector3 } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { adaptMixamoClip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/character-animation/adapt-mixamo-clip.ts";
+import { CUT_TIME, SAW_ATTACKS, SAW_PERIOD } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
+import { buildRig, NAMES, sampleRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
+import { buildSawMotion, SAW_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/saw-motion.ts";
 import { RIFLE, RIFLE_CLIPS, RIFLE_POINTS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
 import { buildRifleGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-grip.ts";
-import { solveRifleGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-ik.ts";
+import { solveRifleGrip, solveSawGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-ik.ts";
 import { rifleRuntime, startReload, stepRifle, toggleRifle, useRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
 import { sampleHubConfig } from "../src/components/page-partials/pages/experimental/three-scenes/games/starter-hub/sample-hub.config.ts";
 import { obriiPilotRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/obrii-pilot-rig.ts";
@@ -23,6 +26,7 @@ const loader = new GLTFLoader();
 loader.setDRACOLoader({ preload() {} });
 loader.register(() => ({ name: "skip-mesh", loadMesh: () => Promise.resolve(new Group()) }));
 const sources = Object.entries(RIFLE_CLIPS).map(([name, url]) => [name, new FBXLoader().parse(bytes(url), "")]);
+const greatSword = SAW_URLS.map(url => new FBXLoader().parse(bytes(url), ""));
 const position = bone => bone.getWorldPosition(new Vector3());
 
 for (const [path, scale, joints] of [
@@ -87,8 +91,125 @@ for (const [path, scale, joints] of [
         assert.equal(arm.fingers.length, joints);
         for (const finger of arm.fingers) assert.ok(finger.bone.quaternion.angleTo(finger.rotation) < 1e-5, context);
       }
+      if (!reload && name !== "fire") {
+        holder.matrix.copy(grip.saw.holder);
+        solveSawGrip(root, grip, (frame / 24) * SAW_PERIOD, 1);
+        for (const side of ["right", "left"]) {
+          const socket = grip.saw[side];
+          assert.ok(local(side + "hand").distanceTo(socket.wrist) < 0.001, "Saw drift: " + context);
+          const q = holder.getWorldQuaternion(new Quaternion()).multiply(socket.rotation);
+          assert.ok(q.normalize().angleTo(grip[side].hand.getWorldQuaternion(new Quaternion()).normalize()) < 1e-4, context);
+        }
+        holder.matrix.copy(grip.holder);
+      }
     }
   }
+  const rig = buildRig(root, sources.map(([, source]) => source));
+  const motion = buildSawMotion(root, greatSword);
+  holder.matrix.copy(rig.grip.saw.holder);
+  const idle = { weights: NAMES.map(n => Number(n === "idle")), times: NAMES.map(() => 0),
+    armed: 1, fire: 0, reload: 0, reloadTime: 0 };
+  sampleRifle(rig, idle, 0);
+  const feet = ["leftfoot", "rightfoot"].map(name => bones.get(name));
+  const planted = feet.map(position);
+  const start = position(hips);
+  for (let i = 0; i <= SAW_PERIOD * 100; i++) {
+    sampleRifle(rig, idle, 0);
+    const swing = i / 100;
+    const blend = motion(0.01, swing, 1, 0, 0, true);
+    solveSawGrip(root, rig.grip, swing, 1, blend, 1);
+    if (swing === CUT_TIME) {
+      const tip = holder.localToWorld(new Vector3(0, 0, 1.04)).sub(root.position);
+      assert.ok(tip.y > 0 && tip.y < 1, "low cut reaches the leg " + tip.y);
+    }
+    if (i === 62) assert.ok(start.y - position(hips).y > 0.08, "brace with bent knees");
+    feet.forEach((foot, j) => assert.ok(position(foot).distanceTo(planted[j]) < 0.01, "planted foot " + i));
+    for (const side of ["left", "right"]) {
+      assert.ok(local(side + "hand").distanceTo(rig.grip.saw[side].wrist) < 0.001, "standing wrist drift " + i);
+    }
+  }
+  for (const [attack, { kind }] of SAW_ATTACKS.entries()) {
+    const samples = [];
+    for (let i = 0; i <= 145; i++) {
+      sampleRifle(rig, idle, 0);
+      const swing = i > 112 ? Infinity : i / 100;
+      const guard = Math.max(0, Math.min(1, (i - 112) / 20));
+      const action = { attack, guard, deflect: i > 138 ? 1 : 0 };
+      const blend = motion(0.01, swing, 1, 0, 0, true, action);
+      solveSawGrip(root, rig.grip, swing, 1, blend, 0, action);
+      for (const side of ["left", "right"]) {
+        assert.ok(local(side + "hand").distanceTo(rig.grip.saw[side].wrist) < 0.001, kind + " wrist drift " + i);
+      }
+      const tip = holder.localToWorld(new Vector3(0, 0, 1.04)).sub(root.position).applyQuaternion(root.quaternion.clone().invert());
+      assert.ok(tip.y > 0, kind + " below floor " + i);
+      samples.push(tip);
+    }
+    const [wind, cut, through] = [samples[28], samples[46], samples[64]];
+    assert.ok(cut.z > 1.4 && Math.abs(cut.x) < 0.45, kind + " centre contact " + cut.toArray());
+    if (kind === "diagonal" || kind === "spin") {
+      assert.ok(samples[40].x < -0.45 && through.x > 0.6, "crosses the centre from high right");
+      assert.ok(samples[40].y > cut.y + 0.4 && samples[56].y < cut.y - 0.35, "descending blade");
+    }
+    if (kind === "reverse") {
+      assert.ok(samples[36].x > 0.8 && samples[56].x < -0.6);
+      assert.ok(samples[36].y < cut.y && samples[56].y > cut.y, "rising return cut");
+    }
+    if (kind === "thrust") assert.ok(cut.z > wind.z + 0.38);
+    if (kind === "overhead") assert.ok(wind.y > cut.y + 1 && through.y < cut.y - 0.6);
+    assert.ok(samples[135].x > 0.35 && samples[135].z < cut.z, "bar crosses torso during guard");
+  }
+  const kick = { attack: 0, guard: 0, deflect: 0, kick: "front" };
+  let support;
+  for (let i = 0; i <= 112; i++) {
+    sampleRifle(rig, idle, 0);
+    const swing = i / 100;
+    const blend = motion(0.01, swing, 1, 0, 0, true, kick);
+    solveSawGrip(root, rig.grip, swing, 1, blend, 0, kick);
+    for (const side of ["left", "right"]) {
+      assert.ok(local(side + "hand").distanceTo(rig.grip.saw[side].wrist) < 0.001, "kick wrist " + i);
+    }
+    if (i === 30) support = position(feet[1]);
+    if (i >= 30 && i < 65) assert.ok(position(feet[1]).distanceTo(support) < 0.01, "support slides during kick " + i);
+    if (swing === CUT_TIME) {
+      const boot = position(feet[0]).sub(root.position).applyQuaternion(root.quaternion.clone().invert());
+      assert.ok(boot.z > 1.05 && boot.y > 0.95, "kick reaches torso " + boot.toArray());
+      const tip = holder.localToWorld(new Vector3(0, 0, 1.04)).sub(root.position).applyQuaternion(root.quaternion.clone().invert());
+      assert.ok(tip.z < 0 && tip.y > 0, "saw is held behind the kick");
+    }
+  }
+  for (const distance of [0.7, 0.95, 1.2]) {
+    const point = new Vector3(0, 0.25, distance).applyQuaternion(root.quaternion).add(root.position);
+    const action = { attack: 0, guard: 0, deflect: 0, groundCut: { target: "crawl", point } };
+    for (let i = 0; i <= 112; i++) {
+      sampleRifle(rig, idle, 0);
+      const swing = i / 100;
+      const blend = motion(0.01, swing, 1, 0, 0, true, action);
+      solveSawGrip(root, rig.grip, swing, 1, blend, 0, action);
+      for (const side of ["left", "right"]) {
+        assert.ok(local(side + "hand").distanceTo(rig.grip.saw[side].wrist) < 0.001, "ground cut wrist " + i);
+      }
+      assert.ok(holder.localToWorld(new Vector3(0, 0, 1.04)).y > root.position.y + 0.05, "tip clears floor " + i);
+      if (i >= 46 && i <= 66) {
+        const gap = holder.localToWorld(new Vector3(0, 0, 0.95)).distanceTo(point);
+        assert.ok(gap < 0.1, "ground contact " + distance + " frame " + i + " gap " + gap);
+      }
+    }
+  }
+  const tips = [];
+  for (let i = -30; i <= SAW_PERIOD * 100; i++) {
+    const swing = i < 0 ? Infinity : i / 100;
+    const blend = motion(0.01, swing, 1, i < 0 ? 0 : 3, (i + 30) / (31 + SAW_PERIOD * 100));
+    solveSawGrip(root, rig.grip, swing, 1, blend);
+    for (const side of ["left", "right"]) {
+      assert.ok(local(side + "hand").distanceTo(rig.grip.saw[side].wrist) < 0.001, "pack wrist drift " + i);
+    }
+    if ([0.32, CUT_TIME, 0.63].includes(swing)) {
+      const tip = holder.localToWorld(new Vector3(0, 0, 1.06)).sub(root.position).applyQuaternion(root.quaternion.clone().invert());
+      tips.push(tip);
+    }
+  }
+  assert.ok(tips[0].x < tips[1].x && tips[1].x < tips[2].x && tips[1].z > 1, "great sword swing crosses the target");
+  console.log("PASS: Great Sword Pack and moving two-handed saw grip on " + path);
   console.log("PASS: rifle grip, aim, recoil and reload on " + path);
 }
 

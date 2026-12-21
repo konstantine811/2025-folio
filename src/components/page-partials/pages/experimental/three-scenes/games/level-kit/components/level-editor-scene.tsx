@@ -4,7 +4,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Box3, Box3Helper, Color, Euler, Group, MathUtils, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { TransformControls as TransformControlsImpl } from "three-stdlib";
 import { boundsOf, collectVertices, editorRuntime, nearestVertex, otherIds } from "../editor-runtime";
-import { contentItemByKey, createObject } from "../level-objects";
+import { RockGroundContext } from "../landscape/use-rock-ground";
+import { RockMesh } from "../landscape/rock-mesh";
 import { selectedGroup } from "../level-groups";
 import type { LevelObject, Vec3 } from "../level.types";
 import { useLevelEditorStore, type ObjectTransform } from "../use-level-editor-store";
@@ -21,9 +22,11 @@ import {
   SELECTION_COLOR,
   ShapeMesh,
 } from "./level-object-view";
+import { foundryYaw } from "../foundry-shape";
+import { Foundry, Banner } from "./foundry";
 import { EnemyMarker } from "../enemies/enemy-marker";
 
-const UNSCALABLE = new Set(["pointLight", "playerStart", "enemy"]);
+const UNSCALABLE = new Set(["pointLight", "playerStart", "foundry", "enemy"]);
 
 const EditorObject = memo(function EditorObject({
   object,
@@ -48,7 +51,7 @@ const EditorObject = memo(function EditorObject({
       userData={{ levelId: object.id }}
       position={object.position}
       // deformable layers are axis aligned (their depth camera is)
-      rotation={object.type === "deformable" ? NO_ROTATION : object.rotation}
+      rotation={object.type === "deformable" ? NO_ROTATION : object.type === "foundry" ? [0, foundryYaw(object.rotation), 0] : object.rotation}
       scale={object.scale}
       visible={!object.hidden}
     >
@@ -58,9 +61,12 @@ const EditorObject = memo(function EditorObject({
           <DeformableBounds selected={selected && !gameView} />
         </>
       )}
+      {object.type === "rocks" && <RockMesh object={object} selected={selected && !gameView} />}
       {object.type === "desert" && <EditorDesert object={object} selected={selected && !gameView} />}
       {isShape(object) && <ShapeMesh object={object} selected={selected && !gameView} />}
-      {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} />}
+      {object.type === "foundry" && <Foundry object={object} selected={selected && !gameView} />}
+      {object.type === "banner" && <Banner />}
+      {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} ground={!object.pickup && object.physics !== "dynamic"} />}
       {object.type === "pointLight" && (
         <>
           <LevelPointLight object={object} />
@@ -68,7 +74,7 @@ const EditorObject = memo(function EditorObject({
         </>
       )}
       {object.type === "playerStart" && !gameView && <PlayerStartMarker selected={selected} />}
-      {object.type === "enemy" && !gameView && <EnemyMarker stalker={object.enemyKind === "stalker"} selected={selected} selectionColor={SELECTION_COLOR} />}
+      {object.type === "enemy" && !gameView && <EnemyMarker object={object} selected={selected} selectionColor={SELECTION_COLOR} />}
     </group>
   );
 });
@@ -112,7 +118,7 @@ function SelectionGizmo() {
   );
   const group = useMemo(() => selectedGroup(level, selectedIds), [level, selectedIds]);
   const onlyMarkers = selected.length > 0 && selected.every((o) => UNSCALABLE.has(o.type));
-  const onlyPlayerStart = selected.length === 1 && selected[0].type === "playerStart";
+  const yawOnly = selected.some(o => o.type === "foundry") || (selected.length === 1 && selected[0].type === "playerStart");
 
   /* place the pivot on the selection whenever it changes (not mid-drag) */
   useLayoutEffect(() => {
@@ -342,7 +348,7 @@ function SelectionGizmo() {
   };
 
   const effectiveMode = onlyMarkers && mode === "scale" ? "translate" : mode;
-  const yOnly = onlyPlayerStart && effectiveMode === "rotate";
+  const yOnly = yawOnly && effectiveMode === "rotate";
 
   return (
     <>
@@ -418,26 +424,28 @@ function VertexSnapMarker() {
 
 /** Content Browser drag: ghost of the item where it would land. */
 function ContentPreview() {
-  const [key, setKey] = useState<string | null>(null);
+  const [object, setObject] = useState<LevelObject | null>(null);
   const ref = useRef<Group>(null);
   useFrame(() => {
     const preview = editorRuntime.preview;
-    const next = preview?.key ?? null;
-    if (next !== key) setKey(next);
+    const next = preview?.object ?? null;
+    if (next !== object) setObject(next);
     if (preview && ref.current) ref.current.position.copy(preview.position);
-  });
-  const object = useMemo(() => {
-    const item = key ? contentItemByKey(key) : null;
-    return item ? createObject(item.make(), [0, 0, 0]) : null;
-  }, [key]);
+  }, -0.5);
   if (!object) return null;
   return (
     <group ref={ref} rotation={object.rotation} scale={object.scale}>
-      {object.type === "desert" && <EditorDesert object={object} selected />}
-      {isShape(object) && <ShapeMesh object={object} selected />}
-      {object.type === "glb" && <GlbModel asset={object.asset} selected />}
-      {object.type === "pointLight" && <LightMarker object={object} selected />}
-      {object.type === "deformable" && <DeformableBounds selected />}
+      {object.type === "rocks" && <RockMesh object={object} selected />}
+      {/* A surface being previewed must not lift existing debris. */}
+      <RockGroundContext.Provider value={null}>
+        {object.type === "desert" && <EditorDesert object={object} selected />}
+        {isShape(object) && <ShapeMesh object={object} selected />}
+        {object.type === "foundry" && <Foundry object={object} selected />}
+        {object.type === "banner" && <Banner />}
+        {object.type === "glb" && <GlbModel asset={object.asset} selected />}
+        {object.type === "pointLight" && <LightMarker object={object} selected />}
+        {object.type === "deformable" && <DeformableBounds selected />}
+      </RockGroundContext.Provider>
     </group>
   );
 }

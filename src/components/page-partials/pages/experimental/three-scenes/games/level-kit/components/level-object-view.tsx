@@ -17,6 +17,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { Line2NodeMaterial } from "three/webgpu";
+import { useGroundMesh, useGroundModel } from "../landscape/use-rock-ground";
 import { gridMaterial } from "../grid-material";
 import type { LevelObject } from "../level.types";
 
@@ -119,8 +120,9 @@ export function isShape(object: LevelObject) {
 
 /** A primitive shape in unit space; parent applies the scale. */
 export function ShapeMesh({ object, selected = false }: { object: LevelObject; selected?: boolean }) {
+  const ground = useGroundMesh(object.physics !== "dynamic" && (object.steps || object.type));
   return (
-    <mesh castShadow receiveShadow>
+    <mesh ref={ground} castShadow receiveShadow>
       <ShapeGeometry object={object} />
       {object.gridTexture === false ? (
         <meshStandardMaterial color={object.color ?? "#a5b4fc"} roughness={0.8} metalness={0.05} />
@@ -162,7 +164,7 @@ function litMaterial(material: Material): Material {
   return lit;
 }
 
-function GlbModelInner({ asset, selected }: { asset: string; selected: boolean }) {
+function GlbModelInner({ asset, selected, ground }: { asset: string; selected: boolean; ground: boolean }) {
   const { scene } = useGLTF(asset);
   const { model, size } = useMemo(() => {
     const clone = scene.clone(true);
@@ -182,6 +184,7 @@ function GlbModelInner({ asset, selected }: { asset: string; selected: boolean }
     clone.position.set(-c.x, -box.min.y, -c.z);
     return { model: clone, size: s };
   }, [scene]);
+  useGroundModel(ground ? model : null);
 
   return (
     <>
@@ -197,7 +200,7 @@ function GlbModelInner({ asset, selected }: { asset: string; selected: boolean }
   );
 }
 
-export function GlbModel({ asset, selected = false }: { asset?: string; selected?: boolean }) {
+export function GlbModel({ asset, selected = false, ground = false }: { asset?: string; selected?: boolean; ground?: boolean }) {
   if (!asset) return null;
   return (
     <Suspense
@@ -208,7 +211,7 @@ export function GlbModel({ asset, selected = false }: { asset?: string; selected
         </mesh>
       }
     >
-      <GlbModelInner asset={asset} selected={selected} />
+      <GlbModelInner asset={asset} selected={selected} ground={ground} />
     </Suspense>
   );
 }

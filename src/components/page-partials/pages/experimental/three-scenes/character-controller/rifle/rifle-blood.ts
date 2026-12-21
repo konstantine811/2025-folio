@@ -41,13 +41,13 @@ export type BloodHit = {
   /** the wound follows this bone */
   bone?: Object3D;
   headshot?: boolean;
-  /** the body falls: a pool spreads under `torso` after `settle` seconds */
-  killed?: { torso: Object3D; settle: number };
+  /** the body falls: a pool spreads under `torso` once it settles */
+  killed?: { torso: Object3D; settled: () => boolean };
 };
 
 const WORLD = interactionGroups(0, [1]);
 const HEIGHTFIELD = 7;
-const MISTS = 96;
+const MISTS = 192;
 // Over 1000 on purpose. Below that, three (r177) keeps every instance matrix
 // in one uniform block. That is fine on WebGPU (64 KB), but the WebGL2
 // fallback often allows 16 KB, and a bigger batch then draws nothing at all.
@@ -58,10 +58,10 @@ const SPRAYS = 64;
 const WOUNDS = 48;
 const POOLS = 8;
 
-const MIST = new Color("#a3171a");
+const MIST = new Color("#bd1018");
 // Kept fairly bright and saturated: ACES tone mapping and the sky reflection
 // at a low view angle turn darker reds into brown that reads as shadow.
-const DROP = new Color("#7a0a0a");
+const DROP = new Color("#a0070c");
 const STAIN = new Color("#8a0c0c");
 const SOAKED = new Color("#700a0a");
 const WOUND = new Color("#6e0b0b");
@@ -77,6 +77,7 @@ const q1 = new Quaternion();
 const m1 = new Matrix4();
 const s1 = new Vector3();
 const tint = new Color();
+const lateral = new Vector3(), lift = new Vector3(), jet = new Vector3();
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 /** a random direction in a cone around `axis` */
@@ -232,7 +233,7 @@ function poolTexture() {
 type Mist = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number; spin: number };
 type Drop = { pos: Vector3; vel: Vector3; age: number; life: number; size: number };
 type Wound = { mesh: Mesh; bleed: number; next: number };
-type Pool = { mesh: Mesh; wait: number; torso: Object3D | null; age: number; size: number; stretch: number };
+type Pool = { mesh: Mesh; settled: (() => boolean) | null; torso: Object3D | null; age: number; size: number; stretch: number };
 type Splash = { at: number; from: Vector3; dir: Vector3; size: number };
 
 function decals(texture: CanvasTexture, count: number, roughness: number, offset: number) {
@@ -326,7 +327,7 @@ export class BloodFx {
       mesh.receiveShadow = true;
       mesh.renderOrder = 3;
       this.group.add(mesh);
-      return { mesh, wait: -1, torso: null, age: 0, size: 0, stretch: 1 };
+      return { mesh, settled: null, torso: null, age: 0, size: 0, stretch: 1 };
     });
     this.group.add(this.mistMesh, this.dropMesh, this.stains, this.sprays);
   }
@@ -340,9 +341,35 @@ export class BloodFx {
     })];
   }
 
+  /** Streams break into beads with a common launch direction and different
+   * speeds. Spread across the shot line so the target can't hide the spray. */
+  private fan(point: Vector3, dir: Vector3, streams: number, power: number) {
+    lateral.crossVectors(dir, UP);
+    if (lateral.lengthSq() < 1e-5) lateral.set(1, 0, 0);
+    lateral.normalize();
+    lift.crossVectors(lateral, dir).normalize();
+    for (let i = 0; i < streams; i++) {
+      const angle = random(-0.48, 1.32);
+      jet.copy(lateral).multiplyScalar((i % 2 ? -1 : 1) * Math.cos(angle))
+        .addScaledVector(lift, Math.sin(angle)).addScaledVector(dir, random(-0.55, 0.85)).normalize();
+      const speed = random(3.6, 7.6) * power;
+      this.mist(point, jet, speed, 0.27 * power, 0.36, 0.82);
+      for (let j = 0; j < 7; j++) {
+        const size = (j < 2 ? random(0.016, 0.027) : random(0.006, 0.015)) * power;
+        this.drop(point, cone(jet, 0.055 + j * 0.025, v1).multiplyScalar(speed * (1 - j * 0.11)), size);
+      }
+    }
+  }
+
+  /** Keep the near-camera spray short enough to see the next shot. */
+  playerHit(point: Vector3, dir: Vector3) {
+    this.fan(point, dir, 10, 0.78);
+  }
+
   /** A rake throws blood across the torso. A two-handed landing throws
    * two fans down and out. Reuse the rifle batches and floor contacts. */
   slash(point: Vector3, direction: Vector3, heavy: boolean) {
+    this.fan(point, direction, heavy ? 16 : 10, heavy ? 1.1 : 0.95);
     const across = v2.set(direction.z, 0, -direction.x).normalize();
     for (let side = heavy ? -1 : 1; side <= 1; side += 2) {
       const sweep = v3.copy(direction).multiplyScalar(0.6).addScaledVector(across, side)
@@ -359,36 +386,56 @@ export class BloodFx {
     }
   }
 
+  burst(point: Vector3) {
+    // The torso may already be on the ground. Fan out and up so the
+    // existing droplet collision pass can paint the surrounding surfaces.
+    for (let i = 0; i < 14; i++) this.mist(point, cone(UP, 1.4, v1), random(2, 5), 0.4, 0.55, 0.85);
+    for (let i = 0; i < 54; i++) {
+      this.drop(point, cone(UP, 1.65, v1).multiplyScalar(random(1, 4)), random(0.009, 0.023));
+    }
+  }
+
+  cut({ point, killed }: Omit<BloodHit, "dir">, dir: Vector3) {
+    this.slash(point, dir, false);
+    if (killed) {
+      this.burst(point);
+      this.pool(killed, false);
+    }
+  }
+
   hit({ point, normal, dir, bone, headshot = false, killed }: BloodHit) {
-    const scale = headshot ? 1.5 : 1;
+    const scale = headshot ? 1.5 : killed ? 1.25 : 1;
+    this.fan(point, dir, headshot ? 22 : killed ? 18 : 14, headshot || killed ? 1.15 : 1);
     // a burst back toward the shooter, and the bulk out of the far side
-    for (let i = 0; i < 8; i++) this.mist(point, cone(normal, 0.9, v1), random(0.8, 2), 0.22 * scale, 0.42, 0.85);
+    for (let i = 0; i < 8; i++) this.mist(point, cone(normal, 0.9, v1), random(1.4, 3.4), 0.32 * scale, 0.42, 0.92);
     for (let i = 0; i < (headshot ? 12 : 8); i++) {
-      this.mist(v2.copy(point).addScaledVector(dir, 0.12), cone(dir, 0.7, v1), random(2, 5) * scale, 0.34 * scale, 0.6, 0.8);
+      this.mist(v2.copy(point).addScaledVector(dir, 0.12), cone(dir, 0.95, v1), random(3, 6.5) * scale, 0.45 * scale, 0.56, 0.86);
     }
     // what is left hangs in the air as a thin red haze and settles
     for (let i = 0; i < 3; i++) this.mist(point, cone(UP, 1.2, v1), random(0.2, 0.5), 0.4 * scale, 1.1, 0.3);
     // a fast, thin jet along the round, heavier drops that arc down, and spatter back at the shooter
     for (let i = 0; i < 24 * scale; i++) this.drop(point, cone(dir, 0.2, v1).multiplyScalar(random(7, 11)), random(0.007, 0.013));
-    for (let i = 0; i < 42 * scale; i++) this.drop(point, cone(dir, 0.6, v1).multiplyScalar(random(2, 6.5)), random(0.01, 0.024));
-    for (let i = 0; i < 22; i++) this.drop(point, cone(normal, 0.9, v1).multiplyScalar(random(1, 3.5)), random(0.008, 0.016));
+    for (let i = 0; i < 42 * scale; i++) this.drop(point, cone(dir, 0.84, v1).multiplyScalar(random(2, 7.5)), random(0.011, 0.029));
+    for (let i = 0; i < 22; i++) this.drop(point, cone(normal, 1.1, v1).multiplyScalar(random(1.4, 4.8)), random(0.009, 0.02));
 
     // the spray lands on whatever is just behind: the wall, or the ground at an angle
-    for (let i = 0; i < (headshot ? 3 : 2); i++) {
-      const spread = cone(dir, 0.16, new Vector3()).addScaledVector(UP, -0.1).normalize();
-      this.splashes.push({ at: this.time, from: point.clone().addScaledVector(dir, 0.05), dir: spread, size: random(0.32, 0.5) * scale });
+    for (let i = 0; i < (headshot ? 5 : 3); i++) {
+      const spread = cone(dir, 0.28, new Vector3()).addScaledVector(UP, -0.1).normalize();
+      this.splashes.push({ at: this.time, from: point.clone().addScaledVector(dir, 0.05), dir: spread, size: random(0.46, 0.75) * scale });
     }
 
     if (bone) this.wound(point, normal, bone, killed ? 9 : 4, headshot ? 0.075 : 0.065);
-    if (killed) {
-      const pool = this.pools[this.next.pool++ % POOLS];
-      pool.mesh.visible = false;
-      pool.torso = killed.torso;
-      pool.wait = killed.settle;
-      pool.age = 0;
-      pool.size = random(0.62, 0.85) * (headshot ? 0.85 : 1);
-      pool.stretch = random(1, 1.3);
-    }
+    if (killed) this.pool(killed, headshot);
+  }
+
+  private pool(killed: NonNullable<BloodHit["killed"]>, headshot: boolean) {
+    const pool = this.pools[this.next.pool++ % POOLS];
+    pool.mesh.visible = false;
+    pool.torso = killed.torso;
+    pool.settled = killed.settled;
+    pool.age = 0;
+    pool.size = random(0.62, 0.85) * (headshot ? 0.85 : 1);
+    pool.stretch = random(1, 1.3);
   }
 
   private mist(at: Vector3, dir: Vector3, speed: number, size: number, life: number, alpha: number) {
@@ -477,6 +524,8 @@ export class BloodFx {
       if (d.age >= d.life) return;
       live = true;
       d.age += delta;
+      // Air slows the fine spray faster than the heavier centre of a jet.
+      d.vel.multiplyScalar(1 / (1 + delta * 0.019 / d.size));
       d.vel.y -= 9.8 * delta;
       const speed = d.vel.length();
       const step = speed * delta;
@@ -486,7 +535,7 @@ export class BloodFx {
           // a faster, flatter drop smears further
           const point = d.pos.clone().addScaledVector(v1, hit.toi);
           const slide = 1 - Math.abs(v1.dot(hit.normal));
-          this.stain(point, hit.normal, d.vel, d.size * random(3, 5), 1 + slide * Math.min(2.5, speed * 0.3), hit.sand);
+          this.stain(point, hit.normal, d.vel, d.size * random(4, 6), 1 + slide * Math.min(2.5, speed * 0.3), hit.sand);
         }
         d.age = d.life;
         this.dropMesh.setMatrixAt(i, ZERO);
@@ -494,13 +543,14 @@ export class BloodFx {
       }
       d.pos.addScaledVector(d.vel, delta);
       q1.setFromUnitVectors(Z, v1.copy(d.vel).divideScalar(speed || 1));
-      this.dropMesh.setMatrixAt(i, m1.compose(d.pos, q1, s1.set(d.size, d.size, d.size * Math.min(5, 1 + speed * 0.45))));
+      const stretch = 1 + Math.min(4, speed * 0.52) / (1 + 9 * d.age * d.age);
+      this.dropMesh.setMatrixAt(i, m1.compose(d.pos, q1, s1.set(d.size, d.size, d.size * stretch)));
     });
     if (live) this.dropMesh.instanceMatrix.needsUpdate = true;
 
     for (let i = this.splashes.length - 1; i >= 0; i--) {
       const s = this.splashes[i];
-      const hit = this.cast(s.from, s.dir, 2.6);
+      const hit = this.cast(s.from, s.dir, 3.5);
       // the spray takes a moment to get there
       if (hit && this.time - s.at < hit.toi / 9) continue;
       this.splashes.splice(i, 1);
@@ -523,14 +573,20 @@ export class BloodFx {
       w.bleed -= delta;
       if ((w.next -= delta) > 0) continue;
       w.next = random(0.25, 0.6);
+      // An invisible ancestor means the body has broken apart.
+      w.mesh.traverseAncestors(node => { if (!node.visible) w.bleed = 0; });
+      if (w.bleed <= 0) {
+        w.mesh.removeFromParent();
+        continue;
+      }
       w.mesh.getWorldPosition(v2);
       this.drop(v2, v1.set(random(-0.15, 0.15), random(-0.3, 0), random(-0.15, 0.15)), random(0.004, 0.007));
     }
 
     for (const p of this.pools) {
-      if (p.wait >= 0) {
-        if ((p.wait -= delta) >= 0 || !p.torso) continue;
-        p.wait = -1;
+      if (p.settled) {
+        if (!p.settled() || !p.torso) continue;
+        p.settled = null;
         p.torso.getWorldPosition(v2);
         const hit = this.cast(v2.setY(v2.y + 0.6), v3.set(0, -1, 0), 3);
         if (!hit) continue;

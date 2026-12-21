@@ -67,9 +67,8 @@ function highlight(line: string) {
   return runs;
 }
 
-// The pilot types up to the last line; the visitor runs that call from the terminal.
+// Decorative code on the physical monitor only.
 export const sources = Object.fromEntries(Object.entries(programs).map(([mode, { code }]) => [mode, {
   lines: code.map(highlight),
   total: code.reduce((sum, line) => sum + line.length + 1, 0),
-  pilot: code.slice(0, -1).reduce((sum, line) => sum + line.length + 1, 0),
-}])) as Record<Mode, { lines: ReturnType<typeof highlight>[]; total: number; pilot: number }>;
+}])) as Record<Mode, { lines: ReturnType<typeof highlight>[]; total: number }>;

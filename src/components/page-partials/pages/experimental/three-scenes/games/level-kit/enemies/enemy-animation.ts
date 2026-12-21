@@ -1,6 +1,5 @@
-import { AnimationMixer, Color, Group, LoopOnce, MathUtils, Mesh, Vector3, type Material, type Object3D } from "three";
+import { Color, Group, MathUtils, Mesh, Vector3, type Material, type Object3D } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { adaptMixamoClip } from "../../../character-controller/character-animation/adapt-mixamo-clip";
 import { FootIKSolver, type GroundQuery } from "../../../character-controller/character-animation/foot-ik-core";
 import { adaptRifleClips, AIM_WALK, BASE, buildRig, NAMES, sampleRifle } from "../../../character-controller/rifle/rifle-animation";
 import { RIFLE_POINTS } from "../../../character-controller/rifle/rifle-config";
@@ -8,12 +7,10 @@ import { BodySurface } from "../../../character-controller/rifle/body-surface";
 import { solveRifleGrip } from "../../../character-controller/rifle/rifle-ik";
 import { createRifleModel } from "../../../character-controller/rifle/rifle-model";
 import { poseMagazine } from "../../../character-controller/rifle/rifle-reload";
-import { hubHandClip, installHubFingers } from "../../starter-hub/hub-fingers";
+import { installHubFingers } from "../../starter-hub/hub-fingers";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { prepareEnemyMesh } from "./enemy-mesh";
 
-const falls = ["death from the front", "death from the back", "death from front headshot", "death from back headshot"];
-export const FALL_URLS = falls.map(file => encodeURI("/3d-models/animations-pack/rifle/Pro Rifle Pack/" + file + ".fbx"));
 const directions = AIM_WALK.map(name => NAMES.indexOf(name));
 const base = BASE.map(name => NAMES.indexOf(name));
 const idle = NAMES.indexOf("idle"), walk = NAMES.indexOf("walk"), run = NAMES.indexOf("run");
@@ -32,15 +29,9 @@ function enemySkin(material: Material) {
   return skin;
 }
 
-export function enemyClips(source: Object3D, rifle: Group[], deaths: Group[]) {
+export function enemyClips(source: Object3D, rifle: Group[]) {
   const hips = source.getObjectByName("mixamorigHips")!;
-  return {
-    clips: adaptRifleClips(source, hips, rifle, true),
-    deaths: deaths.map((fbx, i) => hubHandClip(adaptMixamoClip({
-      source: fbx, target: source, name: falls[i], skipMissingBones: true,
-      translationScale: hips.position.length() / fbx.getObjectByName("mixamorigHips")!.position.length(),
-    }))),
-  };
+  return { clips: adaptRifleClips(source, hips, rifle, true) };
 }
 
 /** Drive the live pose from movement each frame. No mixer actions are
@@ -85,23 +76,20 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
   };
   let stride = phase, aim = 0, sinceShot = Infinity;
   const desired = NAMES.map(() => 0);
-  const death = new AnimationMixer(root);
-  function fall(front: boolean, headshot: boolean) {
-    const clip = clips.deaths[(headshot ? 2 : 0) + (front ? 0 : 1)];
-    const action = death.clipAction(clip);
-    action.setLoop(LoopOnce, 1);
-    action.clampWhenFinished = true;
-    action.fadeIn(0.14).play();
-    return clip.duration;
-  }
-
-  function falling(dt: number) {
-    death.update(dt);
-    if (gun.kit) poseMagazine(gun.kit, grip, root, -1);
+  function releaseRifle() {
+    // Keep the pouch on the belt even when the round interrupts a reload.
+    if (gun.kit) {
+      poseMagazine(gun.kit, grip, root, -1);
+      model.getObjectByName("mixamorigHips")!.attach(gun.kit.pocket);
+    }
+    holder.matrix.decompose(holder.position, holder.quaternion, holder.scale);
+    holder.matrixAutoUpdate = true;
+    root.attach(holder);
+    return holder;
   }
 
   const animate = (dt: number, velocity: Vector3, target: Vector3 | null, shot: boolean, reloadPhase: number,
-    flinch: number, ground: GroundQuery) => {
+    ground: GroundQuery) => {
     const speed = Math.hypot(velocity.x, velocity.z);
     const moving = speed > 0.12;
     const aiming = target !== null && reloadPhase < 0;
@@ -133,7 +121,6 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
     if (frame.reload < 0.001) frame.reload = 0;
     if (reloadPhase >= 0) frame.reloadTime = clips.clips[reload].duration * reloadPhase;
     sampleRifle(rig, frame, Math.min(sinceShot, 0.2) * clips.clips[fire].duration / 0.2);
-    if (flinch > 0) grip.chest?.rotateX(-0.32 * flinch);
     feet.update(root, dt, true, ground, !moving);
     if (aiming) focus.copy(target);
     aim = MathUtils.damp(aim, +aiming, 14, dt);
@@ -143,6 +130,6 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
     holder.localToWorld(muzzle.copy(RIFLE_POINTS.muzzle));
   };
   // A floor or the player may still be loading when the mesh first appears.
-  animate(0, new Vector3(), null, false, -1, 0, () => null);
-  return { root, head, holder, muzzle, animate, fall, falling, updateDetail, surface };
+  animate(0, new Vector3(), null, false, -1, () => null);
+  return { root, head, holder, muzzle, animate, releaseRifle, updateDetail, surface };
 }

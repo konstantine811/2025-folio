@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uk">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
@@ -11,14 +11,32 @@
       rel="stylesheet"
     />
 
-    <title>AbC-folio</title>
+    <title>Костянтин Абрамкін — інтерактивні карти та 3D-сайти</title>
+    <meta name="description" content="Портфоліо Костянтина Абрамкіна. Інтерактивні карти DREAM і Kernel, вебзастосунки та тривимірні світи у браузері." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Костянтин Абрамкін — інтерактивні карти та 3D-сайти" />
+    <meta property="og:description" content="Дослідіть портфоліо на борту «Обрію» або одразу перейдіть до вибраних робіт." />
+    <meta property="og:image" content="/images/three-views-scene/page_images/obrii.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- Для iOS -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="apple-touch-icon" href="/logo.svg" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="position:fixed;inset:0;box-sizing:border-box;overflow:auto;background:#070b10;color:#ebf6ff;padding:9vw;font-family:monospace;min-height:100vh">
+        <h1>Костянтин Абрамкін</h1>
+        <p>Створюю інтерактивні карти й тривимірні світи у браузері.</p>
+        <nav style="display:flex;gap:1rem;flex-wrap:wrap">
+          <a style="color:#a5f3fc" href="/work/dream">DREAM</a>
+          <a style="color:#a5f3fc" href="/work/kernel">Kernel</a>
+          <a style="color:#a5f3fc" href="/work/ixlayer">ixlayer</a>
+          <a style="color:#a5f3fc" href="/?view=lite">Усі роботи</a>
+        </nav>
+        <noscript>Для перегляду проєктів увімкніть JavaScript.</noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

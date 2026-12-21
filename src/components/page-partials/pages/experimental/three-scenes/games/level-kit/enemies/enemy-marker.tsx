@@ -1,6 +1,9 @@
 import { useGLTF } from "@react-three/drei";
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo, type ComponentType } from "react";
 import { stalkerRig, STALKER_URL } from "./stalker-rig";
+import { RobotPreview } from "./robot-model";
+import type { LevelObject } from "../level.types";
+import { ENEMY_KINDS, enemyKindOf, type EnemyKind } from "./enemy-kinds";
 
 function StalkerPreview() {
   const { scene, animations } = useGLTF(STALKER_URL);
@@ -9,19 +12,35 @@ function StalkerPreview() {
   return <primitive object={rig.model} dispose={null} />;
 }
 
+type PreviewProps = { weapon?: LevelObject["weapon"] };
+
+/** The posed model the editor shows for each kind. Null keeps the translucent capsule. */
+const PREVIEWS: Record<EnemyKind, ComponentType<PreviewProps> | null> = {
+  guard: null,
+  stalker: StalkerPreview,
+  robot: RobotPreview,
+};
+
+type Props = { object: Pick<LevelObject, "enemyKind" | "weapon">; selected: boolean; selectionColor: string };
+
 /** Editor stand-in for an enemy: where it starts and which way it faces (+Z). */
-export function EnemyMarker({ selected, selectionColor, stalker }: { selected: boolean; selectionColor: string; stalker: boolean }) {
-  const color = selected ? selectionColor : stalker ? "#f59e0b" : "#ef4444";
+export function EnemyMarker({ object, selected, selectionColor }: Props) {
+  const kind = enemyKindOf(object);
+  const { marker } = ENEMY_KINDS[kind];
+  const color = selected ? selectionColor : marker.color;
   const capsule = (
     <mesh position={[0, 0.9, 0]}>
       <capsuleGeometry args={[0.35, 1.1, 4, 12]} />
       <meshBasicMaterial color={color} transparent opacity={0.4} depthWrite={false} />
     </mesh>
   );
+  const Preview = PREVIEWS[kind];
   return (
     <group>
-      {stalker ? <Suspense fallback={capsule}><StalkerPreview /></Suspense> : capsule}
-      <mesh position={[0, 0.9, stalker ? 0.78 : 0.55]} rotation={[Math.PI / 2, 0, 0]}>
+      <Suspense fallback={capsule}>
+        {Preview ? <Preview weapon={object.weapon} /> : capsule}
+      </Suspense>
+      <mesh position={[0, 0.9, marker.arrow]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[0.16, 0.35, 12]} />
         <meshBasicMaterial color={color} />
       </mesh>

@@ -1,8 +1,10 @@
 import React, { useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Share2 } from "lucide-react";
+import { Link2, X, Share2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Project } from "./Experience/constant";
+import { projectPath } from "./work-links";
+import { toast } from "sonner";
 import { useModalScrollLock } from "@/hooks/useModalScrollLock";
 
 interface ProjectSlideOverProps {
@@ -51,6 +53,17 @@ const ProjectSlideOver: React.FC<ProjectSlideOverProps> = ({
                   {t("portfolio.project_slideover.project_details")}
                 </span>
               </div>
+              <button type="button" className="ml-auto mr-2 rounded p-2 hover:bg-foreground/10"
+                aria-label={t("portfolio.landing.link")} title={t("portfolio.landing.link")}
+                onClick={async () => {
+                  const url = new URL(projectPath(project.id), window.location.origin).href;
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    toast.success(t("copied"));
+                  } catch { window.prompt(t("portfolio.landing.link"), url); }
+                }}>
+                <Link2 size={18} aria-hidden />
+              </button>
               <button
                 onClick={onClose}
                 aria-label={t("portfolio.contact_modal.close")}

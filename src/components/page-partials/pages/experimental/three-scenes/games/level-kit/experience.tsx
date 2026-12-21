@@ -1,4 +1,7 @@
-import { Component, Suspense, useEffect, type ReactNode } from "react";
+import { useFrame } from "@react-three/fiber";
+import { RockGround } from "./landscape/rock-ground";
+import { RockGroundContext } from "./landscape/use-rock-ground";
+import { Component, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useLevelEditorStore } from "./use-level-editor-store";
 import { LevelEditorScene } from "./components/level-editor-scene";
@@ -27,6 +30,8 @@ class PlayBoundary extends Component<{ children: ReactNode }, { failed: boolean 
 export default function LevelKitExperience() {
   const mode = useLevelEditorStore((s) => s.mode);
   const character = useLevelEditorStore((s) => s.character);
+  const ground = useMemo(() => new RockGround(), []);
+  useFrame(() => ground.update(mode === "edit"));
   // Start the selected model in parallel with the editor, before the spawn ray.
   useEffect(() => {
     useGLTF.preload(models[character]);
@@ -37,7 +42,9 @@ export default function LevelKitExperience() {
           Detaching it twice leaves WebGPU reading undefined on every frame. */}
       <LevelLighting mode={mode === "edit" ? "editor" : "play"} />
       <Suspense fallback={null}>
-        {mode === "edit" ? <LevelEditorScene /> : <PlayBoundary><LevelPlayScene /></PlayBoundary>}
+        <RockGroundContext.Provider value={ground}>
+          {mode === "edit" ? <LevelEditorScene /> : <PlayBoundary><LevelPlayScene /></PlayBoundary>}
+        </RockGroundContext.Provider>
       </Suspense>
     </>
   );

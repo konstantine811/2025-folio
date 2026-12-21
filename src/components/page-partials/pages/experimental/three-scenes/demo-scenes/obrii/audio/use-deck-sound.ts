@@ -11,7 +11,7 @@ function stopAudio(trip: Journey) {
 }
 
 export function useDeckSound(trip: Journey, loaded: boolean) {
-  const [status, setStatus] = useState<SoundStatus | "prompt">("prompt");
+  const [status, setStatus] = useState<SoundStatus>("off");
   const setSceneSound = useSoundEnabledStore(state => state.setSceneSound);
 
   const choose = useCallback(async (enabled: boolean) => {
@@ -41,7 +41,7 @@ export function useDeckSound(trip: Journey, loaded: boolean) {
   }, [choose, loaded, trip]);
   const reset = useCallback(() => {
     stopAudio(trip);
-    setStatus("prompt");
+    setStatus("off");
   }, [trip]);
 
   const enabled = status === "loading" || status === "on";

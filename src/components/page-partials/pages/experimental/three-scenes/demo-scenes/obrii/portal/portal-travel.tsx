@@ -1,4 +1,5 @@
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { useGLTF } from "@react-three/drei";
 import useTransitionRouteTo from "@/hooks/useRouteTransitionTo";
 import { DeckButton } from "../hud/deck-button";
@@ -22,6 +23,7 @@ class AssetBoundary extends Component<{ children: ReactNode; fail: () => void },
 export function PortalTravel({ crossing, stay }: { crossing: Crossing; stay: () => void }) {
   const { zone } = crossing;
   const navigate = useTransitionRouteTo();
+  const { pathname } = useLocation();
   const sent = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [modelReady, setModelReady] = useState(!zone.entryModel);
@@ -40,8 +42,8 @@ export function PortalTravel({ crossing, stay }: { crossing: Crossing; stay: () 
   useEffect(() => {
     if (!ready || sent.current) return;
     sent.current = true;
-    navigate(zone.path, { state: { labsReturnPath: "/three-obrii" } });
-  }, [navigate, ready, zone]);
+    navigate(zone.path, { state: { labsReturnPath: zone.path === "/game" && pathname === "/" ? "/" : "/three-obrii" } });
+  }, [navigate, ready, zone, pathname]);
 
   return <div className="obrii-crossing" data-arriving={crossed} role="status">
     {!failed && <AssetBoundary fail={() => {

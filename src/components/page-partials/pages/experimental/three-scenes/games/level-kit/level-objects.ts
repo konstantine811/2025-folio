@@ -1,12 +1,13 @@
 import { readPoses } from "../../character-controller/character-animation/pose-corrections";
 import { FLASHLIGHT_HEAD_RADIUS, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "../../character-controller/character-attachment/flashlight-model";
+import { isRobotWeapon } from "../../character-controller/rifle/weapons";
+import { ENEMY_KIND_LIST, ENEMY_KINDS } from "./enemies/enemy-kinds";
+import { newRockSeed, rockSettings, rockShapeKeys, rockShapes } from "./landscape/rocks";
 import { desertDefaults, desertScale, sandColor } from "./landscape/desert";
 import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
 
 /** Capsule center sits this far above the PlayerStart marker (feet). */
 export const SPAWN_CAPSULE_LIFT = 1.3;
-
-export const STALKER_NAME = "Піщаний Сталкер";
 
 export const PLAYER_START_TYPE: LevelObjectType = "playerStart";
 
@@ -24,7 +25,10 @@ export const TYPE_ICON: Record<LevelObjectType, string> = {
   pointLight: "✦",
   glb: "▲",
   desert: "◒",
+  rocks: "⛰",
   deformable: "❄",
+  foundry: "◉",
+  banner: "⚐",
   enemy: "☠",
   playerStart: "⚑",
 };
@@ -34,6 +38,7 @@ export type ContentItem = {
   label: string;
   category: "Shapes" | "Building" | "Landscape" | "Surfaces" | "Lights" | "Models" | "Items";
   icon: string;
+  thumbnail?: string;
   make: () => Omit<LevelObject, "id" | "position">;
 };
 
@@ -48,6 +53,10 @@ export const CONTENT_ITEMS: ContentItem[] = [
   { key: "sphere", label: "Sphere", category: "Shapes", icon: "●", make: () => ({ ...base, type: "sphere", name: "Sphere", scale: [1, 1, 1], color: "#fde68a" }) },
   { key: "ramp", label: "Ramp", category: "Shapes", icon: "◢", make: () => ({ ...base, type: "ramp", name: "Ramp", scale: [2, 1, 3], color: "#86efac" }) },
 
+  { key: "foundry", label: "Фабрика роботів", category: "Building", icon: "◉",
+    make: () => ({ ...base, type: "foundry", name: "Фабрика роботів", scale: [1, 1, 1], banners: true, robotLimit: 12, waveSeconds: 4 }) },
+  { key: "banner", label: "Прапор", category: "Building", icon: "⚐",
+    make: () => ({ ...base, type: "banner", name: "Прапор", scale: [1, 1, 1], physics: "none" }) },
   { key: "floor", label: "Floor 4×4", category: "Building", icon: "▭", make: () => ({ ...base, type: "box", name: "Floor", scale: [4, 0.2, 4], color: "#d4d4d8" }) },
   { key: "wall", label: "Wall 4×3", category: "Building", icon: "▯", make: () => ({ ...base, type: "box", name: "Wall", scale: [4, 3, 0.2], color: "#e5e7eb" }) },
   { key: "pillar", label: "Pillar", category: "Building", icon: "▮", make: () => ({ ...base, type: "box", name: "Pillar", scale: [0.5, 3, 0.5], color: "#cbd5e1" }) },
@@ -60,14 +69,27 @@ export const CONTENT_ITEMS: ContentItem[] = [
     make: () => ({ ...base, type: "desert", name: "Desert", scale: [...desertScale], color: sandColor, desert: { ...desertDefaults } }),
   },
 
+  ...rockShapeKeys.map((shape): ContentItem => ({
+    key: "rocks-" + shape, label: rockShapes[shape], category: "Landscape",
+    thumbnail: "/textures/rocks/" + shape + ".png",
+    icon: { boulder: "⬟", slabs: "▰", pillar: "▟", ridge: "◢", arch: "∩", cluster: "⛰" }[shape],
+    make: () => ({ ...base, type: "rocks", name: rockShapes[shape], scale: [1, 1, 1],
+      rock: rockSettings({ shape, seed: newRockSeed() }) }),
+  })),
+
   // origin at the bottom of the layer; scale X/Z = area, Y = layer depth
   { key: "snow", label: "Snow field", category: "Surfaces", icon: "❄", make: () => ({ ...base, type: "deformable", name: "Snow", surface: "snow", scale: [12, 0.3, 12], color: "#f4f7fb", physics: "none" }) },
   { key: "sand", label: "Sand field", category: "Surfaces", icon: "≋", make: () => ({ ...base, type: "deformable", name: "Sand", surface: "sand", scale: [12, 0.15, 12], color: "#dcbb84", physics: "none" }) },
 
+  // One tile per enemy kind. The rifleman keeps no `enemyKind`, as in older saves.
+  ...ENEMY_KIND_LIST.map((kind): ContentItem => {
+    const { name, content } = ENEMY_KINDS[kind];
+    return {
+      key: content.key, label: name, category: "Items", icon: content.icon,
+      make: () => ({ ...base, type: "enemy", ...(kind !== "guard" && { enemyKind: kind }), name, scale: [1, 1, 1], physics: "none" }),
+    };
+  }),
   // Props: a table and the flashlight the player picks up from it (E).
-  // a rifleman: closes in on the player in Play, takes rounds, dies
-  { key: "enemy", label: "Enemy", category: "Items", icon: "☠", make: () => ({ ...base, type: "enemy", name: "Enemy", scale: [1, 1, 1], physics: "none" }) },
-  { key: "stalker", label: STALKER_NAME, category: "Items", icon: "♆", make: () => ({ ...base, type: "enemy", enemyKind: "stalker", name: STALKER_NAME, scale: [1, 1, 1], physics: "none" }) },
   { key: "scifi-table", label: "Sci-fi table", category: "Items", icon: "▭", make: () => ({ ...base, type: "glb", name: "Table", scale: [1, 1, 1], asset: "/3d-models/props/scifi-table.glb" }) },
   { key: "flashlight-pickup", label: "Flashlight", category: "Items", icon: "🔦", make: () => ({ ...base, type: "glb", name: "Flashlight", scale: [FLASHLIGHT_SCALE, FLASHLIGHT_SCALE, FLASHLIGHT_SCALE], asset: FLASHLIGHT_ASSET, pickup: "flashlight", physics: "none" }) },
 
@@ -108,7 +130,10 @@ export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "picku
   // the flashlight lies on its side: its origin is on the barrel axis
   if (object.pickup === "flashlight") return FLASHLIGHT_REST * object.scale[1];
   switch (object.type) {
+    case "foundry":
+    case "banner":
     case "glb":
+    case "rocks":
     case "desert":
     case "deformable":
     case "enemy":
@@ -125,7 +150,9 @@ export function createObject(
   partial: Omit<LevelObject, "id" | "position">,
   position: Vec3,
 ): LevelObject {
-  return { ...partial, id: crypto.randomUUID(), position };
+  // Content templates share a default rotation. Each placement owns its transform.
+  return { ...partial, id: crypto.randomUUID(), position: [...position],
+    rotation: [...partial.rotation], scale: [...partial.scale] };
 }
 
 export function cloneObject(source: LevelObject, offset: Vec3 = [0, 0, 0]): LevelObject {
@@ -154,6 +181,11 @@ export function spawnFromLevel(level: LevelDocument): Vec3 {
 
 /** Old drafts had no PlayerStart object — create one from `spawn`. */
 export function migrateLevel(level: LevelDocument): LevelDocument {
+  // Drop weapons this build no longer knows.
+  if (level.objects.some(o => o.weapon !== undefined && !isRobotWeapon(o.weapon))) {
+    level = { ...level, objects: level.objects.map(o =>
+      o.weapon === undefined || isRobotWeapon(o.weapon) ? o : { ...o, weapon: undefined }) };
+  }
   if (level.poses) level = { ...level, poses: readPoses(level.poses) };
   if (level.objects.some(isPlayerStart)) return level;
   const [x, y, z] = level.spawn ?? [0, 1.3, 0];

@@ -67,6 +67,14 @@ export const RIFLE = {
   aimMoveSpeed: 2.9,
   /** camera over the right shoulder while armed (m) */
   shoulderOffset: 0.6,
+  /** how many times aiming magnifies the view; the look slows as much */
+  aimZoom: 1.5,
+  /** how fast the zoom follows the aim (1/s): about 0.2 s in, like raising the sights */
+  aimZoomRate: 14,
+  /** A right click shorter than this (ms) keeps the aim on until the next one.
+   *  A touchpad cannot hold the right button and click the left one, and a
+   *  two-finger press on one is often slower than a mouse click. */
+  aimTapMs: 400,
   /** Distance down the view ray when the crosshair is over empty space. */
   aimRange: 100,
 };

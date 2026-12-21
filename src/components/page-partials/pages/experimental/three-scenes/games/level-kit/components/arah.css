@@ -1,0 +1,33 @@
+.arah-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  background: linear-gradient(0deg, #120a09ee, #120b0720 60%), #1a1111;
+  color: #fff2da;
+  padding: 0 6vw 10vh;
+  font: 500 clamp(10px,1vw,14px)/1.5 var(--font-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: .15em;
+}
+.arah-intro[data-landing=false]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(0deg,#110b0adc,#24150d38),url('/images/sci-fi-portals/obrii-arah.jpg') center/cover;
+}
+.arah-intro[data-landing=true] {
+  background: linear-gradient(#13080555,transparent 23%,transparent 55%, #100b0ac9);
+  border-block: 4vh solid #100d0c;
+  padding-bottom: 6vh;
+}
+.arah-intro span { color: #ffd69b; }
+.arah-intro strong { display: block; margin-block: .1em; font: 500 min(17vw,16vh)/1 var(--font-display,sans-serif); letter-spacing: .06em; }
+.arah-intro button { text-transform: uppercase; padding: 12px 15px; background: #100d0c60; cursor: pointer; border: 1px solid #fff5; white-space: nowrap; }
+.arah-intro button:hover, .arah-intro button:focus-visible { background: #fff2da; color: #120a09; }
+@media(max-width:520px){ .arah-intro{flex-direction:column;justify-content:flex-end;align-items:start} }

@@ -58,7 +58,9 @@ export function LevelContentBrowser() {
               onClick={() => placeContentAtViewCenter(item.key)}
               className="group flex aspect-square flex-col items-center justify-center gap-1 rounded-md border border-border/20 bg-foreground/5 p-1 text-foreground/90 hover:border-primary/60 hover:bg-primary/10 active:cursor-grabbing"
             >
-              <span className="text-2xl leading-none">{item.icon}</span>
+              {item.thumbnail
+                ? <img className="h-10 w-full object-contain" draggable={false} src={item.thumbnail} alt="" />
+                : <span className="text-2xl leading-none">{item.icon}</span>}
               <span className="w-full line-clamp-2 text-center text-[10.5px] leading-tight">{item.label}</span>
               <span className="text-[9px] text-muted-foreground/80">{item.category}</span>
             </button>

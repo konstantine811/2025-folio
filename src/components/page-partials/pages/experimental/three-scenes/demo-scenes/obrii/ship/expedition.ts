@@ -44,6 +44,13 @@ export const destinations: readonly Destination[] = [
     load: () => import("../../../games/codeworlds/init"),
     entryModel: "/3d-models/codeworlds/walk_man.glb",
   },
+  {
+    title: "Арах", path: "/game", cue: "arah",
+    image: previews + "obrii-arah.jpg",
+    load: () => import("../../../games/level-kit/init"),
+    entryModel: "/3d-models/foundry/foundry.glb",
+    importOnArrival: true,
+  },
 ];
 
 export type Expedition = {
@@ -141,7 +148,7 @@ export function consoleEvent(state: Expedition, event: "ready" | "cancel" | "don
   if (event === "cancel" && state.terminal === "choose") {
     return { ...state, terminal: "leave", preview: undefined };
   }
-  // Closing the terminal while the pilot types: step back, the portal stays as it was.
+  // Escape during startup keeps the previously selected route.
   if (event === "cancel" && state.terminal === "approach") {
     return { ...state, terminal: "leave" };
   }

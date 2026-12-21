@@ -3,7 +3,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { useFrame } from "@react-three/fiber";
 import { useAnimations, useFBX, useGLTF } from "@react-three/drei";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { type AnimationAction, type AnimationClip, Group, MathUtils, Mesh, type Object3D } from "three";
+import { type AnimationAction, type AnimationClip, type Bone, Group, MathUtils, Mesh, type Object3D, Vector3 } from "three";
 import { adaptMixamoClip, spreadArms } from "../../character-controller/character-animation/adapt-mixamo-clip";
 import { createTurnClip, type TurnInPlaceDriver } from "../../character-controller/character-animation/turn-in-place";
 import { type TurnClipSet, useTurnInPlace } from "../../character-controller/character-animation/use-turn-in-place";
@@ -34,6 +34,19 @@ const PACK_IDLE = "PACK_IDLE";
  */
 const PACK_ARM_SPREAD = MathUtils.degToRad(8);
 const packUrl = (file: string) => encodeURI(`${sampleHubConfig.locomotionPack.dir}/${file}`);
+
+/**
+ * The outline is a black shell a little larger than the body. A wall can push
+ * the follow camera this close to a bone (m), often the raised right arm while
+ * aiming over that shoulder. From inside the shell the view turns black. Up
+ * close the outline is not needed, so it hides.
+ */
+const OUTLINE_HIDE = 0.4;
+const OUTLINE_SHOW = 0.5;
+/** fingers and toes sit inside the hands and feet: the limb bones are enough */
+const SMALL_BONE = /thumb|index|middle|ring|pinky|toe|_end$|end$/i;
+const camAt = new Vector3();
+const boneAt = new Vector3();
 
 /** Loads the Locomotion Pack FBX files and adapts them to this character. */
 function LocomotionPackLoader({ target, onLoad }: { target: Object3D; onLoad: (clips: PackClips) => void }) {
@@ -97,6 +110,27 @@ export function SampleHubCharacterModel({
       }
     });
   }, [scene]);
+
+  // by material: some body parts carry "outline" in their mesh name
+  const outline = useMemo(() => {
+    const meshes: Mesh[] = [];
+    const bones: Object3D[] = [];
+    scene.traverse((o) => {
+      if (o instanceof Mesh && !Array.isArray(o.material) && o.material.name.startsWith("outline")) meshes.push(o);
+      if ((o as Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o);
+    });
+    return { meshes, bones, shown: true };
+  }, [scene]);
+  useFrame(({ camera }) => {
+    if (!outline.bones.length || !outline.meshes.length) return;
+    camera.getWorldPosition(camAt);
+    let nearest = Infinity;
+    for (const bone of outline.bones) nearest = Math.min(nearest, camAt.distanceToSquared(bone.getWorldPosition(boneAt)));
+    const show = Math.sqrt(nearest) > (outline.shown ? OUTLINE_HIDE : OUTLINE_SHOW);
+    if (show === outline.shown) return;
+    outline.shown = show;
+    for (const mesh of outline.meshes) mesh.visible = show;
+  });
 
   useEffect(() => {
     let targetAnimation: string = packIdle ? PACK_IDLE : sampleHubConfig.animationNames.idle;

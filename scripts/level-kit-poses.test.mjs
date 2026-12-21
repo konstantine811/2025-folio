@@ -1,4 +1,5 @@
 // node_modules/.bin/esbuild scripts/level-kit-poses.test.mjs --bundle --platform=node --format=esm | node --input-type=module
+import { checkEnemyFall } from "./level-kit-fall-check.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -12,7 +13,7 @@ import { RELOAD, RIFLE, RIFLE_MODEL, RIFLE_POINTS } from "../src/components/page
 import { URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
 import { sampleHubConfig } from "../src/components/page-partials/pages/experimental/three-scenes/games/starter-hub/sample-hub.config.ts";
 import { obriiPilotRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/obrii-pilot-rig.ts";
-import { createEnemyRig, enemyClips, FALL_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-animation.ts";
+import { createEnemyRig, enemyClips } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-animation.ts";
 
 function bytes(path) {
   const data = readFileSync("public" + decodeURI(path));
@@ -23,6 +24,8 @@ const rifles = URLS.map(loadFbx);
 const pack = sampleHubConfig.locomotionPack;
 const idle = [loadFbx(pack.dir + "/" + pack.files.idle)];
 globalThis.self = globalThis;
+const rapier = createRequire(import.meta.url)("@dimforge/rapier3d-compat");
+await rapier.init();
 // Use the real mannequin mesh. The hand controls depend on its mechanical
 // parts and on the connected components of its combined outline.
 const draco = await createRequire(import.meta.url)("draco3d").createDecoderModule();
@@ -334,7 +337,7 @@ function checkFingers(character, scene, animations) {
 }
 
 function checkEnemies(scene) {
-  const clips = enemyClips(scene, rifles, FALL_URLS.map(loadFbx));
+  const clips = enemyClips(scene, rifles);
   const guard = createEnemyRig(scene, rifle, clips, 0.15);
   const other = createEnemyRig(scene, rifle, clips, 0.15);
   assert.equal(guard.root.userData.camExcludeCollision, true, "exclude enemy meshes before the camera collects obstacles");
@@ -373,7 +376,7 @@ function checkEnemies(scene) {
   const velocity = new Vector3(0, 0, 4.7);
   const thigh = rig => rig.root.getObjectByName("mixamorigLeftUpLeg").quaternion;
   const still = thigh(other).clone();
-  const advance = target => guard.animate(1 / 60, velocity, target, false, -1, 0, ground);
+  const advance = target => guard.animate(1 / 60, velocity, target, false, -1, ground);
   for (let i = 0; i < 25; i++) advance(null);
   const before = thigh(guard).clone();
   for (let i = 0; i < 26; i++) advance(null);
@@ -392,11 +395,10 @@ function checkEnemies(scene) {
   const chest = pos(guard.root.getObjectByName("mixamorigSpine1"));
   const torsoHit = guard.surface.locate(chest, new Vector3(0, 0, -1));
   assert.match(torsoHit?.bone.name, /Spine/, "chest hit uses the torso wound effect");
-  guard.fall(true, false);
-  for (let i = 0; i < 180; i++) guard.falling(1 / 60);
-  assert.ok(pos(guard.head).y < 0.6, "fall plays to the ground");
-  assert.equal(guard.root.userData.camExcludeCollision, true, "the fallen body stays out of camera raycasts");
-  assert.ok(bounds.containsPoint(pos(guard.head)), "fall remains in the culling bounds");
+  checkEnemyFall(rapier, "guard", () => {
+    const rig = createEnemyRig(scene, rifle, clips, 0.15);
+    return { model: rig.root, releaseRifle: rig.releaseRifle };
+  });
   assert.ok(thigh(other).equals(still) && pos(other.head).y > 1.5, "independent enemy skeletons");
   console.log("PASS Enemy run, sprint, strafe, aim, fall and independent playback");
 }

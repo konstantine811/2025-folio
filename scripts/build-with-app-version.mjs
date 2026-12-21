@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { readdirSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { resolveAppVersion } from "./app-version.mjs";
 
 const run = (command, args, options = {}) => {
@@ -24,3 +26,13 @@ run("vite", ["build"], {
     VITE_APP_VERSION: appVersion,
   },
 });
+
+// Vite copies public/ verbatim. Keep source archives and OS metadata local.
+let removed = 0;
+for (const entry of readdirSync("dist", { recursive: true, withFileTypes: true })) {
+  if (entry.isFile() && /(?:\.zip$|^\.DS_Store$|^\._|^Thumbs\.db$)/i.test(entry.name)) {
+    unlinkSync(join(entry.parentPath, entry.name));
+    removed++;
+  }
+}
+console.info(`Excluded ${removed} archives and metadata files from dist`);

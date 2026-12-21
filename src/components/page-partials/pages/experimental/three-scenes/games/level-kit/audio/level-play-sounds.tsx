@@ -1,8 +1,11 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { interactionGroups, useRapier } from "@react-three/rapier";
+import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Vector3 } from "three";
 import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
+import { useLevelEditorStore } from "../use-level-editor-store";
+import { useVitals } from "../enemies/level-combat";
+import { SCENERY_QUERY } from "../physics-layers";
 import { FootfallSounds } from "./footfall-sounds";
 import type { LevelSfx, Reflection, SfxSurface } from "./level-sfx";
 import { useLevelSfx } from "./use-level-sfx";
@@ -23,10 +26,15 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
         if (!sfx.muted) sfx.shot(useRifle.getState().aiming, probe.reflections(muzzle));
       },
     };
+    const stopPain = useVitals.subscribe((state, prev) => {
+      if (state.hp >= prev.hp) return;
+      sfx.pain(audio, "player", !state.hp ? "death" : prev.hp - state.hp >= 20 ? "heavy" : "hit");
+    });
     const unsubscribe = useRifle.subscribe((s, prev) => {
-      if (s.armed !== prev.armed) sfx.equip(s.armed);
+      if (s.armed !== prev.armed || s.weapon !== prev.weapon) sfx.equip(s.armed);
     });
     return () => {
+      stopPain();
       unsubscribe();
       audio.current = {};
     };
@@ -37,10 +45,20 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
   }, [sound, desert]);
 
   const previous = useRef(-1);
+  const clashes = useRef(rifleRuntime.clashes);
   useFrame(({ camera }) => {
     const sfx = sound.current;
     if (!sfx) return;
     sfx.listen(camera);
+    const { armed, weapon } = useRifle.getState();
+    const { playStatus, playMenu } = useLevelEditorStore.getState();
+    if (playMenu || playStatus !== "ready") sfx.stopSaws();
+    else if (armed && weapon === "saw") sfx.saw(rifleRuntime, rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot);
+    else sfx.stopSaw(rifleRuntime);
+    if (clashes.current !== rifleRuntime.clashes) {
+      clashes.current = rifleRuntime.clashes;
+      if (!playMenu && armed && weapon === "saw") sfx.sawBlock();
+    }
     const phase = rifleRuntime.reload;
     if (phase >= 0) sfx.reload(previous.current, phase);
     previous.current = phase;
@@ -54,7 +72,7 @@ function useSoundProbe() {
   const camera = useThree(s => s.camera);
   return useMemo(() => {
     const ray = new rapier.Ray(new Vector3(), new Vector3());
-    const filter = interactionGroups(0, [1]);
+    const filter = SCENERY_QUERY;
     const direction = new Vector3();
     const hard = (n: number) => n !== rapier.ShapeType.HeightField;
     function surfaceAt(p: Vector3): SfxSurface {

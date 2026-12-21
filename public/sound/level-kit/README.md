@@ -12,6 +12,40 @@ The Freesound sources below use [CC0 1.0](https://creativecommons.org/publicdoma
 | `contacts.flac` | 8 × 0.64 | Three [metal drops by serøutōnin--deprivəd](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/677157/) stand in for the magazine striking the ground. Three [sand impacts by Elements-Library](https://freesound.org/people/Elements-Library/sounds/683788/) and two stone impacts by Sheyvan ([1](https://freesound.org/people/Sheyvan/sounds/569497/), [5](https://freesound.org/people/Sheyvan/sounds/569501/)) provide surface foley. |
 | `dry-wind.m4a` | 28 s stereo AAC | [fran_marenco, desert wind](https://freesound.org/people/fran_marenco/sounds/796194/). Crossfaded stereo loop at 48 kHz. |
 
+## Hit reactions
+
+`pain.wav` contains four banks of edited CC0 vocal recordings at 24 kHz mono. Each 10.8 s bank holds four short reactions (0.6 s each), three strong reactions (1.2 s) and two death cries (2.4 s). Player and guard have separate short voices. The Stalker layers detuned throat registers, and robot voices use ring modulation and short resonant delays. The game varies playback speed slightly, plays enemies in 3D and lets a stronger reaction interrupt a weaker one.
+
+- [MrFossy, Voice – Male Grunts and Screams](https://freesound.org/people/MrFossy/packs/30826/) (547201, 547203, 547206, 547208, 547209)
+- [micahlg, Hurt Sounds](https://freesound.org/people/micahlg/packs/23282/) (413180, 413181, 413183, 413185)
+- [JD_Brick_Productions, Male Screams Grunts](https://freesound.org/people/JD_Brick_Productions/sounds/745726/)
+- [elynch0901, Male Grunting In Pain](https://freesound.org/people/elynch0901/sounds/464486/)
+- Blankened, [Male Death Sound](https://freesound.org/people/Blankened/sounds/554443/) and [MaleDeathSound12](https://freesound.org/people/Blankened/sounds/577033/)
+
+To rebuild, decode the high-quality MP3 previews to mono 24 kHz PCM16 named by Freesound ID, then run `node scripts/level-kit-pain.mjs <directory>`. The Web Audio preview in `outputs/level-kit/hit-reactions.wav` plays player, guard, Stalker and robot in order, 4.5 seconds apart.
+
+## Chainsword
+
+The motor comes from the supplied `chainsaw-01.mp3` (48 kHz stereo, 37.67 seconds). The original stays in `src/assets/level-kit-audio/` outside the public web root. The two dry impact layers are edits of the CC0 recordings [nebulasnails, Wet Splat 1](https://freesound.org/people/nebulasnails/sounds/495118/) and [qubodup, Short Rusty Metal Scrape](https://freesound.org/people/qubodup/sounds/743259/).
+
+| Game file | Source times in seconds | Playback |
+|---|---|---|
+| `saw-idle.wav` | 1.94–3.17 and 13.67–14.78 | Crossfaded idle loop |
+| `saw-drive.wav` | 3.69–4.97 and 15.40–17.72 | Crossfaded high-speed loop |
+| `saw-revs.wav` | 3.18, 14.88, 30.10, 5.16, 19.18 and 32.44 | Six 0.56 s slots, three accelerations followed by three releases |
+| `saw-bite.wav` and `saw-metal.wav` | 21.01–21.40 under the wet or steel impact | Brief resistance at blade contact |
+
+Each equipped saw has an independent motor. Player and enemy swings use the same throttle envelope as the visible chain. A kick leaves the saw idling. Each new swing picks a different acceleration and release from the previous swing. At contact the engine slows briefly and returns to speed.
+
+To rebuild the five 24 kHz mono WAVs from the original on macOS, run the following from the repository root.
+
+```sh
+afconvert -f WAVE -d LEI16 src/assets/level-kit-audio/chainsaw-01.mp3 /tmp/chainsaw-01.wav
+node scripts/level-kit-chainsaw.mjs /tmp/chainsaw-01.wav
+```
+
+The separate `scripts/level-kit-saw-sfx.mjs` script generates alternate ElevenLabs takes and overwrites four of these files. It is optional and uses paid generations for uncached takes.
+
 ## Existing assets
 
 Footsteps reuse `/sound/obrii/steps.flac`. The following files came from the Sonniss GDC Game Audio Bundle. Its license permits use in projects and prohibits redistribution of the raw sounds as a sound library.

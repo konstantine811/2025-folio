@@ -5,7 +5,7 @@ import type { Encounter } from "./level-combat";
 
 type Actor = EnemyBrain | StalkerBrain;
 type Step = (p: Vector3, dx: number, dz: number, out: Vector3) => boolean;
-type Roster = Pick<Encounter, "living" | "stalkers">;
+type Roster = Pick<Encounter, "guards" | "hunters">;
 
 // Shoulder clearance is wider than the rifle hit capsules. Keep the latter
 // independent so shots through the gap between two hunters still miss.
@@ -30,7 +30,7 @@ function side(a: Vector3, b: Vector3, p: Vector3) {
  * entire requested step against live positions before moving either rig.
  * A committed jump reserves its remaining corridor, including the skid. */
 export function enemySpacing(step: Step, roster?: Roster) {
-  const groups: ReadonlySet<Actor>[] = roster ? [roster.living, roster.stalkers] : [];
+  const groups: ReadonlySet<Actor>[] = roster ? [roster.guards, roster.hunters] : [];
   const diff = new Vector3(), target = new Vector3();
 
   function blocker(actor: Actor, from: Vector3, to: Vector3) {
@@ -112,7 +112,7 @@ export function enemySpacing(step: Step, roster?: Roster) {
   function packSight(actor: StalkerBrain) {
     if (!roster) return;
     let nearest = 15 * 15, report: Vector3 | undefined;
-    for (const other of roster.stalkers) {
+    for (const other of roster.hunters) {
       if (other === actor || !other.visible || other.contact !== "sight") continue;
       const d = actor.position.distanceToSquared(other.position);
       if (d < nearest) {

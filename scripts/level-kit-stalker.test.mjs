@@ -1,4 +1,5 @@
 // node_modules/.bin/esbuild scripts/level-kit-stalker.test.mjs --bundle --platform=node --format=esm --external:@dimforge/rapier3d-compat | node --input-type=module
+import { checkEnemyFall, checkGunBurst } from "./level-kit-fall-check.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import RAPIER from "@dimforge/rapier3d-compat";
@@ -70,6 +71,7 @@ b.dispose();
 console.log("PASS Stalker level round-trip, five GLB actions and independent skeletons");
 
 await RAPIER.init();
+checkEnemyFall(RAPIER, "stalker", () => stalkerRig(scene, animations));
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 const terrain = enemyTerrain({ world, rapier: RAPIER }, 0xffffffff);
 const dunes = demo.objects.find(o => o.type === "desert");
@@ -235,7 +237,7 @@ world.step();
 const player = new Vector3(0, 1.2, 4);
 const agent = new StalkerBrain(new Vector3(0, 0, -4), 0);
 const encounter = new Encounter([0, 1.3, 4], 40);
-encounter.stalkers.add(agent);
+encounter.hunters.add(agent);
 for (let i = 0; i < 120; ++i) assert.equal(agent.update(1 / 60, player, terrain), false);
 assert.equal(agent.contact, null, "solid wall hides player");
 encounter.playerShot(player, new Vector3());
@@ -409,6 +411,8 @@ for (const [url, scale, height, yaw] of [
   testRig.model.position.setScalar(0);
   testRig.model.rotation.y = 0;
 
+  model.rotation.y = yaw;
+  checkGunBurst(model, url, 0.11);
   model.rotation.y = yaw + Math.PI / 2;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, height, 1.5));
   world.createCollider(RAPIER.ColliderDesc.capsule(height * 0.6, height * 0.3), body);
@@ -429,6 +433,18 @@ for (const [url, scale, height, yaw] of [
   simulation.reaction.restore();
   assert.ok(head.getWorldPosition(vertex).distanceTo(rest) < 1e-6, "pose restored");
   simulation.reset();
+  body.setLinvel({ x: 2, y: 0, z: 0 }, true);
+  const bullet = new Vector3(0, 0, -1);
+  simulation.hit(body, 7, undefined, bullet);
+  simulation.reaction.apply(model, 0.092);
+  assert.ok(head.getWorldPosition(vertex).z < rest.z - 0.03, "machine gun recoil while moving");
+  assert.equal(body.linvel().x, 2, "gunfire preserves player movement");
+  simulation.reaction.restore();
+  simulation.reaction.apply(model, 0.1);
+  const travel = head.getWorldPosition(vertex).sub(rest);
+  assert.ok(Math.hypot(travel.x, travel.y) > 0.07, url + " visible from behind at 10 fps");
+  simulation.reset();
+  assert.ok(head.getWorldPosition(vertex).distanceTo(rest) < 1e-6);
   assert.equal(useVitals.getState().splash, null);
   world.removeRigidBody(body);
 }

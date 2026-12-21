@@ -1,7 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { createPortal, useFrame, useLoader, useThree, type RenderCallback, type RootState } from "@react-three/fiber";
 import { CuboidCollider, interactionGroups, RigidBody, useRapier } from "@react-three/rapier";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   AdditiveBlending,
   DoubleSide,
@@ -16,9 +16,15 @@ import {
 } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import type { PoseLayer } from "../character-animation/pose-corrections";
-import { LOOSE_ITEM_GROUPS } from "../carry/carry-store";
+import { LOOSE_ITEM_GROUP, LOOSE_ITEM_GROUPS } from "../carry/carry-store";
 import { AIM_WALK, BASE, buildRig, NAMES, URLS, restoreRifle, sampleRifle, type Rig } from "./rifle-animation";
-import { solveRifleGrip } from "./rifle-ik";
+import { buildSawMotion, SAW_URLS } from "./saw-motion";
+import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
+import { TARGET_GROUP } from "./rifle-targets";
+import { crowdKick, groundSawTarget } from "./saw-contact";
+import { CUT_TIME, WEAPONS } from "./weapons";
+import { WeaponModel } from "./weapon-model";
+import { solveRifleGrip, solveSawGrip } from "./rifle-ik";
 import { RELOAD, RIFLE, RIFLE_MODEL, RIFLE_POINTS, type RifleClipName } from "./rifle-config";
 import { createRifleModel } from "./rifle-model";
 import { poseMagazine, releaseMagazine, type MagazineDrop } from "./rifle-reload";
@@ -32,6 +38,7 @@ import { rifleRuntime, stepRifle, useRifle } from "./rifle-store";
  * pelvis correction on slopes cannot move the barrel off the crosshair.
  */
 
+const SAW_FILTER = interactionGroups(0, [1, LOOSE_ITEM_GROUP, TARGET_GROUP]);
 const AIM_FILTER = interactionGroups(0, [1]);
 const vA = new Vector3();
 const vB = new Vector3();
@@ -105,6 +112,15 @@ function PoseStep({ update }: { update: RenderCallback }) {
   return null;
 }
 
+function SawClips({ sources }: { sources: RefObject<Group[] | null> }) {
+  const clips = useLoader(FBXLoader, SAW_URLS) as Group[];
+  useEffect(() => {
+    sources.current = clips;
+    return () => { sources.current = null; };
+  }, [clips, sources]);
+  return null;
+}
+
 type Props = {
   children?: ReactNode;
   onPrepared?: () => void;
@@ -119,6 +135,8 @@ type Props = {
 
 export function RiflePose({ children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, animTimeScale = 1 }: Props) {
   const sources = useLoader(FBXLoader, URLS) as Group[];
+  const weapon = useRifle(s => s.weapon);
+  const { melee, heavy } = WEAPONS[weapon];
   const { scene } = useGLTF(RIFLE_MODEL);
   const worldScene = useThree(s => s.scene);
   const get = useThree(s => s.get);
@@ -127,6 +145,8 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const aimPoint = useMemo(() => new Vector3(), []);
   const anchor = useRef<Group>(null);
   const rig = useRef<Rig | null>(null);
+  const swordClips = useRef<Group[] | null>(null);
+  const sword = useRef<ReturnType<typeof buildSawMotion> | null>(null);
   const flash = useRef<Group>(null);
   const light = useRef<PointLight>(null);
   const previousPhase = useRef(-1);
@@ -135,7 +155,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const [drops, setDrops] = useState<(MagazineDrop & { id: number })[]>([]);
 
   // the rifle under its own holder: the holder takes the calibrated hand offset
-  const { holder, kit } = useMemo(() => {
+  const { holder, kit, model } = useMemo(() => {
     const group = new Group();
     group.name = "rifle-holder";
     group.matrixAutoUpdate = false;
@@ -148,7 +168,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       }
     });
     group.add(model);
-    return { holder: group, kit };
+    return { holder: group, kit, model };
   }, [scene]);
 
   useEffect(() => {
@@ -182,6 +202,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   }, [get, holder, onPrepared]);
 
   const blend = useRef({
+    sawBlend: 0,
     armed: 0,
     aim: 0,
     weights: NAMES.map(() => 0),
@@ -203,27 +224,38 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
 
   useEffect(() => () => { holder.removeFromParent(); }, [holder]);
 
-  const animate: RenderCallback = (_, delta) => {
-    stepRifle(delta);
+  const animate: RenderCallback = ({ camera }, delta) => {
+    stepRifle(delta, () => {
+      const player = usePlayerPositionStore.getState().position;
+      if (!player || !isGrounded || !swordClips.current) return;
+      const facing = camera.getWorldDirection(vA);
+      if (groundSawTarget(world, ray, SAW_FILTER, player, facing)) return;
+      return crowdKick(world, ray, SAW_FILTER, player, facing)?.target;
+    });
     const root = anchor.current?.parent;
     if (!root) return;
-    if (rig.current?.root !== root) rig.current = buildRig(root, sources);
+    if (rig.current?.root !== root) {
+      rig.current = buildRig(root, sources);
+      sword.current = null;
+    }
     const r = rig.current;
     if (!r) return;
     // (re)attach: a remount's cleanup takes the holder off the hand
+    holder.matrix.copy(melee ? r.grip.saw.holder : r.grip.holder);
     if (holder.parent !== r.grip.right.hand) {
-      holder.matrix.copy(r.grip.holder);
       r.grip.right.hand.add(holder);
     }
 
     restoreRifle(r);
     const p = r.pelvis;
 
-    const { armed, aiming, firing } = useRifle.getState();
+    const { armed, aiming, blocking, firing: attacking } = useRifle.getState();
+    const firing = attacking && !melee;
+    model.visible = weapon === "ak";
     const b = blend.current;
     const ease = (rate: number) => 1 - Math.exp(-rate * delta);
     b.armed += ((armed ? 1 : 0) - b.armed) * ease(armed ? 14 : 10);
-    if (firing || b.armed > 0.999) b.armed = 1;
+    if (attacking || b.armed > 0.999) b.armed = 1;
     holder.visible = armed;
     if (b.armed < 0.002) {
       b.armed = b.aim = 0;
@@ -244,7 +276,9 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
 
     // which full-body clips
     const run = rifleRuntime.reload >= 0 ? false : isSprinting;
-    const facing = aiming || firing;
+    // Keep the resting stance under a planted cut. Switching to rifle aim
+    // on trigger-down would move both feet before the weight transfer.
+    const facing = aiming || ((attacking || blocking) && (!melee || isMoving));
     const targets = NAMES.map(() => 0);
     let base: RifleClipName;
     if (!isGrounded) base = "air";
@@ -293,19 +327,32 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     // upper-body layers: one fire clip per round, the reload over its own time
     const fireIndex = NAMES.indexOf("fire");
     const reloadIndex = NAMES.indexOf("reload");
-    const period = 1 / RIFLE.fireRate;
+    const period = 1 / WEAPONS[weapon].fireRate;
     b.fire += ((firing ? 1 : 0) - b.fire) * ease(firing ? 30 : 8);
     const fireTime = (Math.min(rifleRuntime.sinceShot, period) / period) * r.clips[fireIndex].duration * 0.999;
     const reloading = rifleRuntime.reload >= 0;
     if (reloading) b.reloadTime = rifleRuntime.reload * r.clips[reloadIndex].duration;
     b.reload += ((reloading ? 1 : 0) - b.reload) * ease(reloading ? 10 : 6);
-    if (firing || b.reload < 0.001) b.reload = 0;
+    if (attacking || melee || b.reload < 0.001) b.reload = 0;
     else if (b.reload > 0.999) b.reload = 1;
 
     b.clip = reloading ? "reload" : firing ? "fire" : base;
     const index = NAMES.indexOf(b.clip);
     b.phase = (reloading ? b.reloadTime : firing ? fireTime : b.times[index]) / r.clips[index].duration;
     sampleRifle(r, b, fireTime);
+    b.sawBlend = 0;
+    if (melee && attacking && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
+      const player = usePlayerPositionStore.getState().position;
+      const locked = rifleRuntime.groundCut;
+      if (player && (locked || rifleRuntime.sinceShot <= 0.15)) {
+        const target = groundSawTarget(world, ray, SAW_FILTER, player, camera.getWorldDirection(vA), locked?.target);
+        if (target) rifleRuntime.groundCut = { target: target.target, point: target.point };
+      }
+    }
+    if (weapon === "saw" && swordClips.current) {
+      sword.current ??= buildSawMotion(root, swordClips.current);
+      b.sawBlend = sword.current(delta, rifleRuntime.sinceShot, b.armed, isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime);
+    }
     for (const c of r.channels) if (!c.upper) c.written.copy(c.bone.quaternion);
     p?.written.copy(p.bone.position);
 
@@ -313,7 +360,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     b.aim = firing ? 1 : MathUtils.clamp(b.aim + (aiming ? delta : -delta) / 0.18, 0, 1);
 
     // muzzle flash: one frame-ish burst per round
-    const shown = armed && rifleRuntime.sinceShot < 0.05;
+    const shown = armed && !melee && rifleRuntime.sinceShot < 0.05;
     if (flash.current) {
       if (shown && b.shots !== rifleRuntime.shots) {
         b.shots = rifleRuntime.shots;
@@ -344,11 +391,20 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       aimPoint.copy(origin).addScaledVector(dir, distance);
     }
     const phase = holder.visible ? rifleRuntime.reload : -1;
-    solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed, b.reload, phase >= 0 ? phase : 1);
+    if (melee) {
+      const origin = camera.getWorldPosition(vA);
+      const dir = camera.getWorldDirection(vB);
+      const feet = r.root.getWorldPosition(aimPoint);
+      const depth = (feet.x - origin.x) * dir.x + (feet.z - origin.z) * dir.z;
+      const height = origin.y - feet.y + dir.y * (depth + 1.4) / Math.max(0.15, 1 - dir.y * dir.y);
+      const low = 1 - MathUtils.smoothstep(height, 0.42, 1.4);
+      r.root.getWorldDirection(rifleRuntime.forward).setY(0).normalize();
+      solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, holder.visible ? 1 : b.armed, b.sawBlend, low, rifleRuntime);
+    } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed, b.reload, phase >= 0 ? phase : 1, heavy);
 
     for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);
-    if (holder.visible) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
-    if (kit && holder.visible) {
+    if (holder.visible && !melee) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
+    if (kit && holder.visible && weapon === "ak") {
       if (previousPhase.current < RELOAD.drop && phase >= RELOAD.drop) {
         poseMagazine(kit, r.grip, r.root, RELOAD.drop);
         const next = { ...releaseMagazine(kit.magazine, r.root), id: ++serial.current };
@@ -388,7 +444,12 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
             material={kit.magazine.material} castShadow receiveShadow dispose={null} />
         </RigidBody>
       )), worldScene)}
+      {weapon === "saw" && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
       <group ref={anchor}>
+        {weapon !== "ak" && createPortal(
+          <Suspense fallback={null}>
+            <WeaponModel weapon={weapon} swingTime={() => holder.visible ? (rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot) : null} />
+          </Suspense>, holder)}
         {createPortal(<MuzzleFlash flash={flash} />, holder)}
         {/* Keep the light outside the hidden holder. Changing the light set
             recompiles every lit WebGPU material when drawing the rifle. */}

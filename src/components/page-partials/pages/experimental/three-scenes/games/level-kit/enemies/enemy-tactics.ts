@@ -48,7 +48,7 @@ export class EnemyTactics {
   readonly habits: PlayerHabits;
   readonly destination = new Vector3();
   readonly scores: Record<Combat, number> = { advance: 0, engage: 0, retreat: 0, cover: 0, flank: 0, evade: 0 };
-  private readonly memory = new ActionMemory<Combat | "hit" | "blocked" | "burst">();
+  private readonly memory = new ActionMemory<Combat | "hit" | "blocked" | "burst" | "stuck">();
   private readonly probe = new Vector3();
   private readonly eye = new Vector3();
   private now = 0;
@@ -89,6 +89,12 @@ export class EnemyTactics {
       this.memory.elapsed("evade", this.now) < 2.35 - style.dodges * 0.9) return;
     this.dodgeSide = side;
     this.reactAt = this.now + 0.22 + this.initiative * 0.12 - 0.12 * style.bursts;
+  }
+
+  /** The way to the player is blocked. Fight from here for a while. */
+  stuck() {
+    this.memory.start("stuck", this.now);
+    this.nextThink = 0;
   }
 
   interrupt(event: "hit" | "blocked") {
@@ -146,7 +152,7 @@ export class EnemyTactics {
     const advanceAt = (agent.mode === "advance" ? 13 : 17) - 1.8 * this.habits.rush - 9 * this.habits.fleeing;
     const scores = this.scores;
     scores.engage = 6;
-    scores.advance = d > advanceAt && !this.reloading ? 9 : 0;
+    scores.advance = d > advanceAt && !this.reloading && this.memory.elapsed("stuck", this.now) > 8 ? 9 : 0;
     scores.retreat = d < retreatAt || ((hurt || this.reloading) && d < 11) ? 12 : 0;
     scores.cover = seekCover && this.memory.elapsed("cover", this.now) > 4 - style.hides
       ? 16 + 3 * style.hides + 2 * style.bursts + (hurt || this.reloading ? 4 : 0) : 0;

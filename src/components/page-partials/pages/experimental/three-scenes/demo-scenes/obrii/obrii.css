@@ -155,61 +155,6 @@
 .obrii-id b { font: 600 12px/1 var(--font-mono, monospace); color: var(--ob-label); letter-spacing: .1em; padding-left: 12px; border-left: 1px solid #fff5; }
 .obrii-mode { justify-self: end; text-transform: uppercase; font-size: 10px; letter-spacing: .13em; }
 .obrii-mode i { width: 6px; height: 6px; border-radius: 50%; background: var(--ob-ice); box-shadow: 0 0 10px var(--ob-accent); }
-.obrii-sound-choice {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#020406c9, #020406aa 33%, #02040636 67%, #020406bf);
-  text-align: center;
-  text-transform: uppercase;
-}
-.obrii-sound-choice .sci-fi-scanline { position: absolute; inset: 0; opacity: .25; }
-.obrii-sound-menu {
-  position: absolute;
-  inset-inline: var(--ob-margin);
-  top: 30%;
-  transform: translateY(-50%);
-  display: grid;
-  justify-items: center;
-  gap: clamp(16px, 3cqh, 32px);
-}
-.obrii-sound-menu h2 {
-  outline: none;
-  font: 400 clamp(32px, min(9.5cqw, 9cqh), 84px)/1 var(--font-display, sans-serif);
-  letter-spacing: .025em;
-}
-.obrii-sound-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(8px, 1cqw, 14px);
-  width: min(100%, 384px);
-}
-.obrii-sound-options button { min-height: 44px; font-size: 12px; }
-.obrii-sound-menu p {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: #edf2fd;
-  font-size: 11px;
-  letter-spacing: .13em;
-  text-shadow: 0 1px 5px #000;
-}
-.obrii-sound-menu p svg { color: var(--ob-ice); }
-@media (prefers-reduced-motion: no-preference) {
-  .obrii-sound-choice { animation: obrii-choice-in .3s ease-out; }
-  @keyframes obrii-choice-in { from { opacity: 0; } }
-}
-@container (max-width: 500px) {
-  .obrii-sound-options button { font-size: 11px; padding-inline: 8px; gap: 6px; }
-  .obrii-sound-menu p { font-size: 10px; letter-spacing: .08em; }
-}
-@container (max-height: 550px) {
-  .obrii-sound-menu { top: max(120px, 33%); gap: 12px; }
-  .obrii-sound-options button { min-height: 40px; }
-}
-@container (max-height: 380px) {
-  .obrii-sound-menu p { display: none; }
-  .obrii-sound-menu { top: max(99px, 33%); gap: 10px; }
-}
 .obrii-bottom {
   bottom: 0;
   padding-bottom: max(12px, env(safe-area-inset-bottom));
@@ -621,7 +566,7 @@
   cursor: default;
 }
 .obrii-worlds[open] { display: grid; align-items: end; justify-items: center; }
-.obrii-targets { position: relative; width: min(880px, 100%, 117vh); }
+.obrii-targets { position: relative; width: min(1080px, 100%, 150vh); }
 .obrii-targets h2, .obrii-destination {
   display: flex;
   align-items: center;
@@ -635,7 +580,7 @@
 .obrii-targets h2 svg { color: var(--ob-ice); }
 .obrii-cancel { position: absolute; top: -2px; right: 0; min-height: 38px; padding: 5px 10px; }
 .obrii-cancel kbd { font-size: 11px; background: #060b0ddb; border: 1px solid #ffffff60; width: 35px; }
-.obrii-views { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: clamp(9px,1.4vw,18px); }
+.obrii-views { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: clamp(9px,1.4vw,18px); }
 .obrii-views button {
   --edge: #ffffff34;
   border-radius: var(--radius);
@@ -662,7 +607,7 @@
 .obrii-destination {
   position: absolute;
   inset: auto 5% 9%;
-  font-size: clamp(12px,1.18vw,16px);
+  font-size: clamp(10px,1.14vw,15px);
   letter-spacing: .075em;
   justify-content: space-between;
 }
@@ -831,15 +776,6 @@
 }
 .obrii-console-close { margin-left: auto; padding: 4px 8px; min-height: 0; }
 .obrii-console-log { flex: 1; overflow-y: auto; padding: 10px 14px; }
-/* Launching the pilot's component: a slim bar below the portal screen, not over it. */
-.obrii-console[data-launch=true] {
-  top: auto;
-  bottom: max(96px, calc(env(safe-area-inset-bottom) + 84px));
-  translate: -50% 0;
-  height: auto;
-  max-height: 40cqh;
-}
-.obrii-console[data-launch=true] .obrii-console-log { flex: 1 1 auto; min-height: 0; }
 .obrii-console-log p { margin: 0; white-space: pre-wrap; }
 .obrii-console-log p[data-kind=in] { color: #e8fff0; }
 .obrii-console-log p[data-kind=error] { color: #ff8f7a; }
@@ -848,11 +784,6 @@
 .obrii-console input { flex: 1; background: none; border: 0; outline: 0; color: #e8fff0; font: inherit; caret-color: #7dffb4; }
 .obrii-console input::placeholder { color: #7dffb455; }
 .obrii-console form { align-items: center; }
-.obrii-console-code {
-  margin: 4px 0; padding: 6px 10px; border-left: 2px solid #7dffb44d; background: #7dffb40a;
-  font: inherit; font-size: 11.5px; line-height: 1.45; color: #cfe9da; white-space: pre-wrap;
-}
-.obrii-console-code:empty { display: none; }
 .obrii-globe-border { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .obrii-globe-border line { stroke: var(--ob-accent); stroke-width: 1.1; opacity: .55; }
 .obrii-globe-border path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
@@ -968,7 +899,6 @@
 /* On-screen keyboard up (keyboard-inset.ts): the terminal or chat fills the
    strip still visible above the keys, and the rest of the HUD stands down. */
 .obrii[data-keyboard] .obrii-console,
-.obrii[data-keyboard] .obrii-console[data-launch=true],
 .obrii[data-keyboard] .obrii-actions.obrii-chat {
   position: absolute;
   top: calc(var(--ob-visible-top, 0px) + 6px);

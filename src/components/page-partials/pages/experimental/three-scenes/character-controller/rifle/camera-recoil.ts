@@ -59,6 +59,8 @@ export class CameraRecoil {
   readonly pitch: Spring = { x: 0, v: 0 };
   readonly yaw: Spring = { x: 0, v: 0 };
   readonly push: Spring = { x: 0, v: 0 };
+  private readonly dip: Spring = { x: 0, v: 0 };
+  private readonly roll: Spring = { x: 0, v: 0 };
   trauma = 0;
   private time = 0;
   private applied = new Vector3();
@@ -76,6 +78,15 @@ export class CameraRecoil {
     this.trauma = Math.min(t.max, this.trauma + (aimed ? t.aimed : t.hip));
   }
 
+  /** Incoming hits have a separate downward kick and bank away from
+   * the attacker. Never feed them into the weapon's upward spring. */
+  hurt(bearing: number | null, damage: number) {
+    const side = bearing === null ? 0 : Math.sin(bearing);
+    const impulse = Math.min(1.8, 0.74 + damage * 0.034) * 2 * Math.PI * RECOIL.spring * Math.E;
+    this.dip.v += 0.022 * impulse;
+    this.roll.v += 0.036 * side * impulse;
+  }
+
   update(delta: number) {
     const dt = Math.min(delta, 0.05);
     this.time += dt;
@@ -86,12 +97,15 @@ export class CameraRecoil {
       stepSpring(this.pitch, omega, dt / steps);
       stepSpring(this.yaw, omega, dt / steps);
       stepSpring(this.push, omega, dt / steps);
+      stepSpring(this.dip, omega, dt / steps);
+      stepSpring(this.roll, omega, dt / steps);
     }
     this.trauma = Math.max(0, this.trauma - RECOIL.trauma.fallPerSecond * dt);
   }
 
   get active() {
-    return this.trauma > 0 || Math.abs(this.pitch.x) + Math.abs(this.yaw.x) + Math.abs(this.push.x) > 1e-6
+    return this.trauma > 0 || Math.abs(this.dip.x) + Math.abs(this.roll.x) > 1e-6
+      || Math.abs(this.pitch.x) + Math.abs(this.yaw.x) + Math.abs(this.push.x) > 1e-6
       || Math.abs(this.pitch.v) + Math.abs(this.push.v) > 1e-5;
   }
 
@@ -100,9 +114,9 @@ export class CameraRecoil {
     const shake = this.trauma * this.trauma;
     const t = this.time * RECOIL.shake.frequency;
     return {
-      pitch: this.pitch.x + noise(1, t) * shake * RECOIL.shake.pitch,
+      pitch: this.pitch.x - Math.min(0.037, this.dip.x) + noise(1, t) * shake * RECOIL.shake.pitch,
       yaw: this.yaw.x + noise(2, t) * shake * RECOIL.shake.yaw,
-      roll: noise(3, t) * shake * RECOIL.shake.roll,
+      roll: Math.max(-0.055, Math.min(0.055, this.roll.x)) + noise(3, t) * shake * RECOIL.shake.roll,
       push: this.push.x,
     };
   }
@@ -127,6 +141,7 @@ export class CameraRecoil {
 
   reset() {
     this.pitch.x = this.pitch.v = this.yaw.x = this.yaw.v = this.push.x = this.push.v = 0;
+    this.dip.x = this.dip.v = this.roll.x = this.roll.v = 0;
     this.trauma = 0;
     this.applied.set(0, 0, 0);
   }

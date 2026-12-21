@@ -1,11 +1,13 @@
 import { MathUtils, Vector3, type Vector3Like } from "three";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
-import { detour, RADIUS, type Terrain } from "./enemy-navigation";
+import { RADIUS, type Terrain } from "./enemy-navigation";
 import { EnemyTactics, type EnemyMode } from "./enemy-tactics";
 import type { EnemyExperience } from "./enemy-learning";
 import type { PlayerSight } from "./level-combat";
 
 const SIGHT = 32, HEARING = 55, MEMORY = 8;
+// Seconds a walk may go without getting anywhere before it is abandoned.
+const STUCK = 5;
 const WALK = 2.1, RUN = 4.7, SPRINT = 7.6;
 const offset = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const distance = (a: Vector3Like, b: Vector3Like) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -29,6 +31,9 @@ export class EnemyBrain {
   private readonly patrol: Vector3;
   private route: Vector3[] = [];
   private replan = 0;
+  private readonly anchor: Vector3;
+  private stuck = 0;
+  private legs = 0;
   private memory = 0;
   private elapsed = 0;
   private strafe = 0;
@@ -42,7 +47,6 @@ export class EnemyBrain {
   mode: EnemyMode = "guard";
   contact: "sight" | "sound" | "ally" | "hit" | "memory" | null = null;
   reload = -1;
-  flinch = 0;
   visible = false;
   aiming = false;
 
@@ -52,6 +56,7 @@ export class EnemyBrain {
     this.home = start.clone();
     this.position = start.clone();
     this.homeYaw = this.yaw = yaw;
+    this.anchor = start.clone();
     this.side = phase < 0.5 ? -1 : 1;
     this.patrol = start.clone().addScaledVector(new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3 + 2 * phase);
   }
@@ -73,7 +78,6 @@ export class EnemyBrain {
     this.contact = this.visible ? "sight" : hit ? "hit" : "sound";
     if (hit) {
       this.tactics.interrupt("hit");
-      this.flinch = 1;
       this.cooldown = Math.max(this.cooldown, 0.42);
     }
     if (!this.visible && this.mode !== "cover") this.change("investigate");
@@ -158,9 +162,28 @@ export class EnemyBrain {
     if (terrain.step(p, this.velocity.x * probe, this.velocity.z * probe, this.candidate)) return;
     this.velocity.setScalar(0);
     if (this.replan > 0) return;
-    this.route = detour(p, target, terrain);
+    const { route, incomplete } = terrain.path(p, target, { self: this, budget: 400 });
+    this.route = route;
     this.routeGoal.copy(target);
-    this.replan = 0.75 + this.phase * 0.4;
+    this.replan = incomplete ? 0.15 : 0.75 + this.phase * 0.4;
+  }
+
+  /** A walk that got nowhere. In a fight, hold ground and choose another
+   * tactic for a while. Otherwise drop the errand and patrol from here. */
+  private giveUp(terrain: Terrain) {
+    this.stuck = 0;
+    this.anchor.copy(this.position);
+    this.route.length = 0;
+    if (this.mode === "advance" || this.mode === "flank" || this.mode === "cover") return this.tactics.stuck();
+    if (this.mode === "return") this.home.copy(this.position);
+    this.memory = 0;
+    this.contact = null;
+    const route = terrain.wander(this.position, this.position, (this.phase + 0.618 * this.legs++) % 1, this.patrol, { self: this });
+    if (!route) this.patrol.copy(this.position);
+    this.change("patrol");
+    this.elapsed = 0;
+    this.route = route ?? [];
+    this.routeGoal.copy(this.patrol);
   }
 
   private engage(dt: number, terrain: Terrain) {
@@ -194,7 +217,6 @@ export class EnemyBrain {
     this.replan -= dt;
     this.sprintTimer -= dt;
     this.cooldown -= dt;
-    this.flinch *= Math.exp(-10 * dt);
     if (this.reload >= 0) {
       this.reload += dt / RIFLE.reloadSeconds;
       if (this.reload >= 1) {
@@ -263,6 +285,13 @@ export class EnemyBrain {
         this.engage(dt, terrain);
         break;
     }
+    const errand = this.mode === "patrol" || this.mode === "return" || this.mode === "advance" ||
+      this.mode === "investigate" || ((this.mode === "flank" || this.mode === "cover") &&
+        distance(p, this.tactics.destination) > 0.25);
+    if (!errand || p.distanceToSquared(this.anchor) > 1) {
+      this.anchor.copy(p);
+      this.stuck = 0;
+    } else if ((this.stuck += dt) > STUCK) this.giveUp(terrain);
     const fighting = this.mode === "engage" || this.mode === "flank" || this.mode === "retreat";
     const facing = fighting || this.mode === "cover" || this.mode === "evade";
     if (facing) heading = Math.atan2(this.lastKnown.x - p.x, this.lastKnown.z - p.z);

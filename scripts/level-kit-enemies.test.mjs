@@ -337,13 +337,13 @@ const spawn = [0, 1.3, 4];
 const squad = new Encounter(spawn);
 const shooter = new Vector3(12, 1.3, 12);
 const rayEnd = new Vector3(12, 1.3, -2);
-for (const x of [10, 12, 14]) squad.living.add(new EnemyBrain(new Vector3(x, 0, 2), 0, 0.2, "guard", squad.experience));
+for (const x of [10, 12, 14]) squad.guards.add(new EnemyBrain(new Vector3(x, 0, 2), 0, 0.2, "guard", squad.experience));
 squad.playerShot(shooter, rayEnd);
 assert.ok(!squad.experience.hasData, "a sound alone does not teach the squad a firing pattern");
-for (const member of squad.living) member.update(1 / 60, shooter, terrain, squad.living);
+for (const member of squad.guards) member.update(1 / 60, shooter, terrain, squad.guards);
 squad.playerShot(shooter, rayEnd);
 assert.equal(squad.experience.bursts, 0, "one shot seen by three guards remains one shot");
-assert.equal([...squad.living].filter(m => m.tactics.underFire).length, 1, "only the guard on the path takes evasive action");
+assert.equal([...squad.guards].filter(m => m.tactics.underFire).length, 1, "only the guard on the path takes evasive action");
 for (let i = 0; i < 6; i++) {
   squad.update(0.13);
   squad.playerShot(shooter, rayEnd);

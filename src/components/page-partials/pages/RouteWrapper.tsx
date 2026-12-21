@@ -6,7 +6,7 @@ import { useTransitionStore } from "@storage/transitionRoutePath";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 
-const RouteWrapper = ({ children }: { children: React.ReactNode }) => {
+const RouteWrapper = ({ children, silent }: { children: React.ReactNode; silent?: boolean }) => {
   const location = useLocation();
   const onTransition = useTransitionStore((state) => state.onIsTransition);
   const setHover = useHoverStore((s) => s.setHover);
@@ -26,7 +26,7 @@ const RouteWrapper = ({ children }: { children: React.ReactNode }) => {
     // duration (300ms) + delayPerPixel (0.9) * maxDistance (~500-600ms) = ~800-900ms
     timeoutRef.current = setTimeout(() => {
       const { isSoundEnabled, sceneSound } = useSoundEnabledStore.getState();
-      if (isSoundEnabled && !sceneSound) {
+      if (!silent && isSoundEnabled && !sceneSound) {
         riserSound.play("first");
       }
       onTransition(false);
@@ -37,7 +37,7 @@ const RouteWrapper = ({ children }: { children: React.ReactNode }) => {
         clearTimeout(timeoutRef.current);
       }
     };
-  }, [location.pathname, onTransition]);
+  }, [location.pathname, onTransition, silent]);
 
   return <>{children}</>;
 };

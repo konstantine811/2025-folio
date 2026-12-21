@@ -117,6 +117,7 @@ function SceneReflections({ env }: { env: LevelEnvironment }) {
  */
 export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" }) {
   const env = levelEnvironment(useLevelEditorStore((s) => activeLevel(s).environment));
+  const arah = useLevelEditorStore(s => activeLevel(s).id === "arah");
   const [dx, dy, dz] = sunDirection(env);
   const fogDensity = env.fogDensity * (mode === "play" ? 1 : EDITOR_FOG_SCALE);
   const p = env.particles;
@@ -125,7 +126,7 @@ export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" })
     <>
       <color attach="background" args={[env.skyColor]} />
       {fogDensity > 0 && <fogExp2 attach="fog" args={[env.skyColor, fogDensity]} />}
-      {env.preset === "desert" && <DesertSky env={env} />}
+      {env.preset === "desert" && <DesertSky env={env} arah={arah} />}
       <Exposure value={env.exposure} />
       {p.enabled && (
         <AmbientParticles

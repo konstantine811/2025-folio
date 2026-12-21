@@ -6,6 +6,7 @@ import {
   getCameraCollisionMeshes,
   subscribeCameraCollisionMeshes,
 } from "./camera-collision-registry";
+import { cameraLook } from "./camera-look";
 
 export type camListenerTargetType = "document" | "domElement";
 
@@ -110,8 +111,9 @@ const useFollowCamera = ({
       if (document.pointerLockElement && (performance.now() - lockedAt < LOCK_SETTLE_MS
         || Math.abs(e.movementX) > MAX_LOOK_STEP_PX || Math.abs(e.movementY) > MAX_LOOK_STEP_PX)) return false;
       if (document.pointerLockElement || isMouseDown) {
-        pivot.rotation.y -= e.movementX * 0.002 * camMoveSpeed;
-        const vy = followCam.rotation.x + e.movementY * 0.002 * camMoveSpeed;
+        const speed = 0.002 * camMoveSpeed * cameraLook.scale;
+        pivot.rotation.y -= e.movementX * speed;
+        const vy = followCam.rotation.x + e.movementY * speed;
 
         cameraDistance.current = followCam.position.length();
 
@@ -167,9 +169,9 @@ const useFollowCamera = ({
         const touch1MovementX = touch1.pageX - previousTouch1.current.pageX;
         const touch1MovementY = touch1.pageY - previousTouch1.current.pageY;
 
-        pivot.rotation.y -= touch1MovementX * 0.005 * camMoveSpeed;
+        pivot.rotation.y -= touch1MovementX * 0.005 * camMoveSpeed * cameraLook.scale;
         const vy =
-          followCam.rotation.x + touch1MovementY * 0.005 * camMoveSpeed;
+          followCam.rotation.x + touch1MovementY * 0.005 * camMoveSpeed * cameraLook.scale;
 
         cameraDistance.current = followCam.position.length();
 

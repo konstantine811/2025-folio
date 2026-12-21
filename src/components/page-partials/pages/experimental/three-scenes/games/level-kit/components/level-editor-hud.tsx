@@ -2,13 +2,11 @@ import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { Divider, EditorTab, EditorToolbar, Kbd, Splitter, ToolButton } from "./editor-ui";
 import {
   Box,
-  Clapperboard,
   FilePlus2,
   FolderOpen,
   Gamepad2,
   Globe,
   Grid3x3,
-  LoaderCircle,
   Magnet,
   MoveHorizontal,
   MoveRight,
@@ -18,149 +16,19 @@ import {
   RotateCw,
   Save,
   Scaling,
-  Square,
   Undo2,
   Video,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
-import { activeLevel, useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
-import { DebugToggle } from "./frame-meter";
+import { useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
 import { WorldSettingsPanel } from "./world-settings-panel";
 import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
 import { useLevelEditorHotkeys } from "./level-editor-hotkeys";
 import { LevelSceneOutliner } from "./level-scene-outliner";
-import { useCarry } from "../../../character-controller/carry/carry-store";
-import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/flashlight-controls";
-import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
-import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
-import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
-import { RIFLE } from "../../../character-controller/rifle/rifle-config";
-import { useRifle } from "../../../character-controller/rifle/rifle-store";
-import { MAX_HP, useVitals } from "../enemies/level-combat";
-import { EnemyDebug } from "../enemies/enemy-debug";
-import { BloodOnScreen } from "./melee-splash";
-
-const PICKUP_LABELS: Record<string, string> = { flashlight: "Взяти ліхтарик" };
-
-/** Play: what E does at the pick-up the player stands by. */
-function PickupPrompt() {
-  const focus = useCarry((s) => s.focus);
-  const pickup = useLevelEditorStore((s) => (focus ? activeLevel(s).objects.find((o) => o.id === focus)?.pickup : undefined));
-  if (!pickup) return null;
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
-      <div className="flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
-        <kbd className="grid size-6 place-items-center rounded-full bg-foreground text-[11px] font-bold text-background">E</kbd>
-        {PICKUP_LABELS[pickup] ?? "Взяти"}
-      </div>
-    </div>
-  );
-}
-
-const PLAY_KEYS: MenuKey[] = [
-  ...MOVE_KEYS,
-  { keys: ["E"], label: "взяти річ" },
-  { keys: ["G"], label: "кинути річ з руки" },
-  { keys: ["F"], label: "ліхтарик (миша — прицілитись)" },
-  { keys: ["1"], label: "дістати / сховати гвинтівку" },
-  { keys: ["ПКМ"], label: "гвинтівка: цілитись" },
-  { keys: ["ЛКМ"], label: "гвинтівка: стріляти" },
-  { keys: ["R"], label: "перезарядити" },
-  { keys: ["M"], label: "звук вкл / викл" },
-  { keys: ["Клік"], label: "захопити мишу" },
-  { keys: ["Esc"], label: "закрити меню · зупинити гру" },
-  { keys: ["Tab"], label: "меню" },
-];
-
-function flashDamage(node: HTMLDivElement | null) {
-  node?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 370, fill: "forwards" });
-}
-
-function PlayerHealth({ top }: { top: number }) {
-  const { hp, hit, protected: grace, splash } = useVitals();
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 overflow-hidden" style={{ top }}>
-      {splash && <BloodOnScreen splash={splash} />}
-      {hp === 0 ? (
-        <div className="grid h-full place-items-center bg-black/40 text-sm font-medium text-white" role="status">
-          Повернення на старт…
-        </div>
-      ) : hit > 0 && !grace && (
-        <div key={hit} ref={flashDamage} className="absolute inset-0 shadow-[inset_0_0_90px_10px_#b91c1c88]" />
-      )}
-      <div className="absolute bottom-6 left-4 flex h-9 items-center gap-2 rounded-full border border-border/20 bg-background/85 px-4 font-mono text-xs text-foreground backdrop-blur-md">
-        <span className={hp > 30 ? "text-emerald-500" : "text-red-500"}>✚</span>
-        <div role="meter" aria-label="Здоров’я" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={MAX_HP}
-          className="h-1.5 w-24 overflow-hidden rounded-full bg-foreground/20">
-          <div className={`h-full transition-all ${hp > 30 ? "bg-emerald-500" : "bg-red-500"}`} style={{ width: (hp / MAX_HP) * 100 + "%" }} />
-        </div>
-        <span>{hp}</span>
-        {grace && <span>Захист</span>}
-      </div>
-    </div>
-  );
-}
-
-/** Play: the rifle key while it is away; ammo and reload while it is out. */
-function RifleHud() {
-  const armed = useRifle((s) => s.armed);
-  const ammo = useRifle((s) => s.ammo);
-  const reloading = useRifle((s) => s.reloading);
-  const key = (k: string) => (
-    <kbd className="grid h-6 min-w-6 place-items-center rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background">{k}</kbd>
-  );
-  return (
-    <div className="pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
-      {armed ? (
-        <>
-          {key("R")}
-          <span className={ammo === 0 ? "text-destructive" : undefined}>
-            AK · {reloading ? "перезарядка…" : `${ammo} / ${RIFLE.magazine}`}
-          </span>
-        </>
-      ) : (
-        <>
-          {key("1")}
-          Гвинтівка
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Play: what the player carries — the level's pick-ups, or the torch a level without them starts with. */
-function usePlayItems(): MenuItem[] {
-  const objects = useLevelEditorStore((s) => activeLevel(s).objects);
-  const pickups = useMemo(() => objects.filter((o) => o.pickup === "flashlight"), [objects]);
-  const test = useLevelEditorStore(s => s.testPose);
-  const light = useLevelEditorStore((s) => s.flashlightOn);
-  const held = useCarry((s) => s.held);
-  const busy = useCarry((s) => s.busy);
-  const toggle = useLevelEditorStore.getState().toggleFlashlight;
-  if (test && /^(torch|lit)\./.test(test) || !test && !pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
-  // only what is in hand: an item left lying in the level is not listed
-  return pickups.filter((o) => held.includes(o.id)).map((o) => flashlightItem({ id: o.id, light, busy, toggle }));
-}
-
-/** Play: Tab opens the game menu; the character stops while it is open. */
-function PlayMenu() {
-  const [open, setOpen] = useGameMenu(true);
-  const items = usePlayItems();
-  useEffect(() => {
-    useLevelEditorStore.setState({ playMenu: open });
-    if (open) useControlStore.getState().resetControls();
-    return () => useLevelEditorStore.setState({ playMenu: false });
-  }, [open]);
-  return (
-    <>
-      <GameMenuButton onClick={() => setOpen(!open)} />
-      <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={PLAY_KEYS} />
-    </>
-  );
-}
+import { PlayHud } from "./play-hud";
 
 function SnapControl({
   label,
@@ -205,33 +73,16 @@ function SnapControl({
   );
 }
 
-/** Play crosshair (flashlight aim): centered on the canvas, which starts below the header. */
-function Crosshair({ top }: { top: number }) {
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-center" style={{ top }}>
-      <div className="relative h-6 w-6">
-        <div className="absolute top-1/2 left-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/90 shadow-[0_0_3px_rgba(0,0,0,0.9)]" />
-        <div className="absolute inset-0 rounded-full border border-white/50 shadow-[0_0_3px_rgba(0,0,0,0.6)]" />
-      </div>
-    </div>
-  );
-}
-
 export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
   useLevelEditorHotkeys();
   const headerSize = useHeaderSizeStore((s) => s.size);
 
   const mode = useLevelEditorStore((s) => s.mode);
-  const playStatus = useLevelEditorStore((s) => s.playStatus);
-  const hasEnemies = useLevelEditorStore(s => activeLevel(s).objects.some(o => o.type === "enemy"));
-  const testPose = useLevelEditorStore(s => s.testPose);
   const transformMode = useLevelEditorStore((s) => s.transformMode);
   const space = useLevelEditorStore((s) => s.space);
   const snap = useLevelEditorStore((s) => s.snap);
   const flySpeed = useLevelEditorStore((s) => s.flySpeed);
   const gameView = useLevelEditorStore((s) => s.gameView);
-  const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
-  const armed = useRifle((s) => s.armed);
   const duplicateOffset = useLevelEditorStore((s) => s.duplicateOffset);
   const scaleOneSided = useLevelEditorStore((s) => s.scaleOneSided);
   const canUndo = useLevelEditorStore((s) => s.past.length > 0);
@@ -244,56 +95,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
   const dragStart = useRef(0);
   const setSnap = (patch: Partial<SnapSettings>) => store().setSnap(patch);
 
-  if (mode === "play") {
-    return (
-      <>
-        {playStatus === "ready" ? <>
-          {(flashlightOn || armed) && <Crosshair top={headerSize} />}
-          <PickupPrompt />
-          {hasEnemies && <PlayerHealth top={headerSize} />}
-          <RifleHud />
-        </> : (
-          <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>
-            {playStatus === "error" ? (
-              <div role="alert" className="flex max-w-sm flex-col gap-3 rounded-xl border border-border/20 bg-background p-4 text-sm text-foreground">
-                Не вдалося запустити рівень. Поверніться до редактора та повторіть запуск.
-                <button className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={() => store().setMode("edit")}>
-                  До редактора
-                </button>
-              </div>
-            ) : (
-              <div role="status" data-level-loading className="flex items-center gap-2 rounded-full border border-border/20 bg-background/90 px-4 py-2 font-mono text-xs text-foreground">
-                <LoaderCircle className="size-4 animate-spin text-[#65e396]" /> Запускаю рівень…
-              </div>
-            )}
-          </div>
-        )}
-        <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" style={{ top: headerSize + 12 }}>
-          <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md">
-            <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
-              <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
-              Play
-            </span>
-            {playStatus === "ready" && <PlayMenu />}
-            <DebugToggle />
-            {hasEnemies && playStatus === "ready" && <EnemyDebug top={headerSize + 64} />}
-            {testPose && <button className="inline-flex items-center gap-1" onClick={() => {
-              if (document.pointerLockElement) document.exitPointerLock();
-              store().setMode("edit");
-              openStudio();
-            }}><Clapperboard className="size-3.5" /> До пози</button>}
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"
-              onClick={() => store().setMode("edit")}
-            >
-              <Square className="size-3 fill-current" /> Stop · Esc
-            </button>
-          </div>
-        </div>
-      </>
-    );
-  }
+  if (mode === "play") return <PlayHud openStudio={openStudio} />;
 
   return (
     <div

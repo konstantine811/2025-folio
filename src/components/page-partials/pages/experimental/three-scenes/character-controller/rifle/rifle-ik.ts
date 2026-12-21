@@ -1,5 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from "three";
 import { placeElbow, rotateBoneWorld, setBoneWorldQuaternion, shoulderSwing } from "../character-animation/ik-utils";
+import { CUT_TIME, READY_SAW, swordWeight, type SawPose } from "./weapons";
+import { groundPressure, sawStroke } from "./saw-swing";
 import { RELOAD, RIFLE_POINTS } from "./rifle-config";
 import { reloadWrist } from "./rifle-reload";
 import { HAND_TO_BARREL, type RifleGrip } from "./rifle-grip";
@@ -51,13 +53,13 @@ function clearRifle(point: Vector3, grip: RifleGrip, weight: number) {
 /** Swing the animated bend plane with the new reach, then solve the elbow
  * and wrist positions independently. Neither joint changes bone length.
  * A reload can follow a prescribed path while the clip turns the wrist. */
-function placeArm(arm: Arm, goal: Vector3, weight: number, orientation?: Quaternion, rotationWeight = weight) {
+function placeArm(arm: Arm, goal: Vector3, weight: number, orientation?: Quaternion, rotationWeight = weight, pole?: Vector3) {
   if (weight <= 0) return;
   arm.hand.getWorldPosition(hand);
   reach.lerpVectors(hand, goal, weight);
   arm.hand.getWorldQuaternion(rotation).slerp(orientation ?? turn.copy(barrel).multiply(arm.rotation), rotationWeight);
 
-  placeElbow(arm.arm, arm.fore, arm.hand, arm.upper, arm.lower, reach);
+  placeElbow(arm.arm, arm.fore, arm.hand, arm.upper, arm.lower, reach, pole, weight);
   arm.fore.getWorldPosition(elbow);
   to.subVectors(reach, elbow).normalize();
   // A palm-up pose can contain almost half a turn of roll at the wrist
@@ -74,11 +76,152 @@ function placeArm(arm: Arm, goal: Vector3, weight: number, orientation?: Quatern
   setBoneWorldQuaternion(arm.hand, rotation);
 }
 
+const X = new Vector3(1, 0, 0);
+
+const sawRotation = new Quaternion();
+// Local basis of the Mixamo sword grip. Preserve the authored wrist roll,
+// including when the bar points directly behind the shoulder.
+const gripAxis = new Vector3(0.957, 0.280, -0.077).normalize();
+const edge = new Vector3(-0.48, 0.16, -0.86).projectOnPlane(gripAxis).normalize();
+const gripFrame = new Quaternion().setFromRotationMatrix(
+  new Matrix4().makeBasis(new Vector3().crossVectors(edge, gripAxis), edge, gripAxis));
+const teethDown = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI);
+const rightShoulder = new Vector3(), leftShoulder = new Vector3();
+const pole = new Vector3();
+
+// Limit the shared handle to the intersection of the two arms' reach.
+// Clamping each wrist separately lets one hand slip during the wind-up.
+function gripLimit(delta: Vector3, offset: Vector3, length: number) {
+  if (to.addVectors(delta, offset).lengthSq() <= length * length) return 1;
+  const a = delta.lengthSq(), b = delta.dot(offset);
+  const c = offset.lengthSq() - length * length;
+  return MathUtils.clamp((Math.sqrt(Math.max(0, b * b - a * c)) - b) / Math.max(a, 1e-8), 0, 1);
+}
+
+// On the follow-through the rear grip can fold into the inside shoulder.
+// Slide the shared handle sideways along the other arm's reach sphere.
+function clearShoulder(inside: Vector3, offset: Vector3, outside: Vector3, otherOffset: Vector3, length: number) {
+  from.addVectors(pivot, offset).sub(inside);
+  const clearance = 0.35 * length;
+  if (from.lengthSq() >= clearance * clearance) return;
+  to.addVectors(pivot, otherOffset).sub(outside);
+  const radius = to.length();
+  local.copy(from).projectOnPlane(to);
+  if (local.lengthSq() < 1e-8) local.subVectors(outside, inside).projectOnPlane(to);
+  local.normalize();
+  const along = local.dot(from);
+  const gap = Math.sqrt(along * along + clearance * clearance - from.lengthSq()) - along;
+  pivot.copy(to.addScaledVector(local, gap).setLength(radius)).add(outside).sub(otherOffset);
+}
+
+/** Carry across the torso, lift to the right and cut through centre at CUT_TIME. */
+export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weight: number, authored = 0, low = 0, action: SawPose = READY_SAW) {
+  const { right, left, saw } = grip;
+  const stroke = sawStroke(time, action);
+  const recorded = authored * swordWeight(time, action);
+  const { guard, deflect } = action;
+  if (guard) {
+    // Brace the motor by the right shoulder with the bar crossing the face.
+    stroke.yaw = MathUtils.lerp(stroke.yaw, 1.28 + deflect * 0.13, guard);
+    stroke.pitch = MathUtils.lerp(stroke.pitch, -0.46 - 0.16 * deflect, guard);
+    stroke.roll = MathUtils.lerp(stroke.roll, -1.42, guard);
+    stroke.shoulder = MathUtils.lerp(stroke.shoulder, -0.49 - 0.15 * deflect, guard);
+    stroke.side = MathUtils.lerp(stroke.side, -0.47, guard);
+    stroke.height = MathUtils.lerp(stroke.height, -0.23 + 0.06 * deflect, guard);
+    stroke.reach = MathUtils.lerp(stroke.reach, 0.71 - 0.14 * deflect, guard);
+  }
+  // Drop both the handle and tip for a low target. Rejoin the ordinary
+  // follow-through before the bar would run into the ground.
+  const pressure = action.groundCut ? groundPressure(time) : 0;
+  const dip = action.groundCut || action.kick ? 0 : low * (1 - MathUtils.smoothstep(Math.abs(time - CUT_TIME), 0, 0.16));
+  stroke.pitch += 0.52 * dip;
+  stroke.height -= 0.38 * dip;
+  root.getWorldQuaternion(body);
+
+  // Unbrace the rifle clips' forward shoulder and let the torso follow
+  // the cut. Otherwise the rear wrist folds into the shoulder on the way down.
+  if (grip.chest) {
+    from.subVectors(left.arm.getWorldPosition(leftShoulder), right.arm.getWorldPosition(rightShoulder))
+      .applyQuaternion(swing.copy(body).invert());
+    const twist = Math.atan2(from.z, from.x) + stroke.shoulder;
+    rotateBoneWorld(grip.chest, turn.setFromAxisAngle(UP, MathUtils.clamp(twist, -0.85, 0.85) * weight * (1 - recorded)));
+    if (pressure) rotateBoneWorld(grip.chest, turn.setFromAxisAngle(local.copy(X).applyQuaternion(body), pressure * 0.34));
+  }
+  right.arm.getWorldPosition(rightShoulder);
+  left.arm.getWorldPosition(leftShoulder);
+  pivot.lerpVectors(rightShoulder, leftShoulder, 0.5);
+  forward.set(stroke.side, stroke.height, stroke.reach)
+    .multiplyScalar(right.upper + right.lower).applyQuaternion(body);
+  if (authored) {
+    // Blend the recorded two-hand arc into the shared handle. Preserve
+    // forward reach at impact even for the pilot's shorter forearms.
+    right.hand.getWorldPosition(rightWrist);
+    left.hand.getWorldPosition(leftWrist);
+    const path = rightWrist.lerp(leftWrist, 0.5).sub(pivot);
+    const impact = 1 - MathUtils.smoothstep(Math.abs(time - CUT_TIME), 0, 0.085);
+    forward.lerp(path, authored * (1 - 0.9 * guard) * (0.42 - 0.18 * stroke.weight - 0.18 * impact));
+  }
+  if (action.groundCut && pressure) {
+    // Aim from a tucked two-handed grip. Use the actual bar length of
+    // this rig so the pilot and the taller mannequin reach the same spot.
+    const goal = local.subVectors(action.groundCut.point, pivot).applyQuaternion(swing.copy(body).invert());
+    const axis = from.copy(goal);
+    const push = MathUtils.smoothstep(time, CUT_TIME, 0.64);
+    axis.z = Math.max(0.08, axis.z - 0.26 - 0.08 * push);
+    axis.y += 0.15;
+    const yaw = MathUtils.clamp(Math.atan2(axis.x, axis.z), -1.1, 1.1);
+    const pitch = Math.atan2(-axis.y, Math.max(0.08, Math.hypot(axis.x, axis.z)));
+    stroke.yaw = MathUtils.lerp(stroke.yaw, yaw, pressure);
+    stroke.pitch = MathUtils.lerp(stroke.pitch, pitch, pressure);
+    const depth = 0.985 - 0.05 * push;
+    goal.addScaledVector(axis.normalize(), -depth * saw.scale);
+    forward.lerp(goal.applyQuaternion(body), pressure);
+  }
+  sawRotation.copy(body).multiply(turn.setFromAxisAngle(UP, stroke.yaw))
+    .multiply(turn.setFromAxisAngle(X, stroke.pitch)).multiply(teethDown)
+    .multiply(turn.setFromAxisAngle(from.set(0, 0, 1), stroke.roll));
+  if (recorded) {
+    // The downloaded rig's grip runs from pinky to index knuckle.
+    // Take that axis before wrist IK. The right hand leads the cut,
+    // while the midpoint of both wrists defines the moving handle.
+    const wrist = right.hand.getWorldQuaternion(rotation);
+    const blade = from.copy(gripAxis).applyQuaternion(wrist);
+    wrist.multiply(gripFrame);
+    const path = right.hand.getWorldPosition(rightWrist).lerp(left.hand.getWorldPosition(leftWrist), 0.5).sub(pivot);
+    const impact = action.kick ? 0 : 1 - MathUtils.smoothstep(Math.abs(time - CUT_TIME), 0, 0.09);
+    // Bring the cutting edge through the reticle on both player rigs.
+    if (impact) {
+      const centre = local.set(0, -0.26 - 0.34 * dip, 1.1).applyQuaternion(body).sub(path);
+      turn.setFromUnitVectors(blade, centre.normalize());
+      wrist.premultiply(swing.identity().slerp(turn, 0.83 * impact));
+      path.lerp(local.set(0, -0.27 - 0.35 * dip, 0.94).multiplyScalar(right.upper + right.lower)
+        .applyQuaternion(body), 0.64 * impact);
+    }
+    forward.lerp(path, recorded);
+    sawRotation.slerp(wrist, recorded);
+  }
+  rightWrist.copy(saw.right.wrist).multiplyScalar(saw.scale).applyQuaternion(sawRotation);
+  leftWrist.copy(saw.left.wrist).multiplyScalar(saw.scale).applyQuaternion(sawRotation);
+  const limit = Math.min(
+    gripLimit(forward, from.subVectors(pivot, rightShoulder).add(rightWrist), (right.upper + right.lower) * 0.97),
+    gripLimit(forward, from.subVectors(pivot, leftShoulder).add(leftWrist), (left.upper + left.lower) * 0.97),
+  );
+  pivot.addScaledVector(forward, limit);
+  clearShoulder(leftShoulder, leftWrist, rightShoulder, rightWrist, left.upper + left.lower);
+  clearShoulder(rightShoulder, rightWrist, leftShoulder, leftWrist, right.upper + right.lower);
+  placeArm(right, rightWrist.add(pivot), weight, turn.copy(sawRotation).multiply(saw.right.rotation),
+    weight, pole.set(-0.85, -1, -0.25).applyQuaternion(body));
+  placeArm(left, leftWrist.add(pivot), weight, turn.copy(sawRotation).multiply(saw.left.rotation),
+    weight, pole.set(0.85, -1, -0.25).applyQuaternion(body));
+  for (const finger of saw.right.fingers) finger.bone.quaternion.slerp(finger.rotation, weight);
+  for (const finger of saw.left.fingers) finger.bone.quaternion.slerp(finger.rotation, weight);
+}
+
 /** The left hand can release the weapon during reload. The right stays
  * seated, and both poses are expressed in the same moving rifle frame. */
 export function solveRifleGrip(
   root: Object3D, grip: RifleGrip, target: Vector3 | null, aim: number, armed: number, reload: number,
-  reloadPhase?: number,
+  reloadPhase?: number, heavy = false,
 ) {
   const { right, left, scale, chest } = grip;
   const exchange = reloadPhase !== undefined && grip.hips && reload > 0;
@@ -109,14 +252,22 @@ export function solveRifleGrip(
     right.arm.getWorldPosition(shoulder);
     aimRotation.setFromRotationMatrix(basis.lookAt(target, shoulder, UP));
     const depth = Math.min(0.30 * right.upper, 0.07 * scale);
-    pivot.set(-depth, 0.03 * scale, depth).applyQuaternion(aimRotation).add(shoulder);
+    // The machine gun has a broad rear housing. Brace it below the cheek
+    // and farther forward to leave room for the helmet.
+    pivot.set(-depth, (heavy ? -0.105 : 0.03) * scale, depth + (heavy ? 0.065 * scale : 0))
+      .applyQuaternion(aimRotation).add(shoulder);
     // Converge from the shifted bore, including on nearby targets.
     aimRotation.setFromRotationMatrix(basis.lookAt(target, pivot, UP));
     barrel.slerp(aimRotation, aim);
     to.subVectors(right.wrist, RIFLE_POINTS.stock).multiplyScalar(scale).applyQuaternion(aimRotation).add(pivot);
     rightWrist.lerp(to, aim);
   }
-  leftWrist.subVectors(left.wrist, right.wrist).multiplyScalar(scale).applyQuaternion(barrel).add(rightWrist);
+  leftWrist.subVectors(left.wrist, right.wrist);
+  if (heavy) {
+    leftWrist.y -= 0.055;
+    leftWrist.z -= 0.035;
+  }
+  leftWrist.multiplyScalar(scale).applyQuaternion(barrel).add(rightWrist);
 
   // Let the support shoulder follow the handguard when the elbow reaches
   // its limit. Pulling the rifle back here buries the butt in the other arm.

@@ -2,14 +2,16 @@ import { memo, useEffect, useLayoutEffect, useMemo, useState, type RefObject } f
 import { useFrame, useThree } from "@react-three/fiber";
 import { HeightfieldCollider, RigidBody } from "@react-three/rapier";
 import { BackSide, Vector3, type Group } from "three";
+import { useGroundMesh } from "./use-rock-ground";
 import { TERRAIN_SHADOW_MASK } from "./shadow-layers";
 import { createSandCompute } from "./desert-compute";
 import { MeshStandardNodeMaterial, type WebGPURenderer } from "three/webgpu";
-import { materialColor, positionLocal } from "three/tsl";
+import { materialColor, positionLocal, positionView, positionWorld, sin, smoothstep } from "three/tsl";
 import { renderGeometry, terrainRaycast, tileDetail, type Detail } from "./desert-lod";
 import { DesertTracks, type DesertTrail } from "./desert-tracks";
 import type { LevelObject } from "../level.types";
 import { requestField } from "./desert-loader";
+import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
 import { desertLayout, sandColor, type DesertField } from "./desert";
 
 // Keep standard lighting, fog, shadows and the pilot's real spot light.
@@ -17,20 +19,32 @@ import { desertLayout, sandColor, type DesertField } from "./desert";
 function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail; trail?: DesertTrail; object: LevelObject; field: DesertField; selected?: boolean }) {
   const geometry = useMemo(() => renderGeometry(field,detail),[field,detail]);
   const raycast = useMemo(() => terrainRaycast(field),[field]);
+  const ground = useGroundMesh(geometry);
   useEffect(() => () => {
     if (geometry!==field.geometry) geometry.dispose();
   },[geometry,field]);
   const renderer = useThree(state=>state.gl) as unknown as WebGPURenderer;
+  const windblown = useLevelEditorStore(s => activeLevel(s).id === "arah");
   const sand = useMemo(() => {
     const material = new MeshStandardNodeMaterial({ color: object.color ?? sandColor, roughness: .96 });
     // Only the lee side casts terrain shadows. Sampling the sun-facing
     // slope against its own depth produces stripes at grazing angles.
     material.shadowSide = BackSide;
     material.vertexColors = true;
-    material.colorNode = materialColor.rgb.mul(positionLocal.y.mul(.17).add(.89));
+    const tint = materialColor.rgb.mul(positionLocal.y.mul(.17).add(.89));
+    material.colorNode = tint;
+    if (windblown) {
+      // World-space wind ripples fade out before the crests become subpixel.
+      const x = positionWorld.x, z = positionWorld.z;
+      const drift = x.mul(.62).add(z.mul(.94)).add(sin(x.mul(.83).sub(z.mul(.27))).mul(.23));
+      const dune = sin(x.mul(1.3).add(z.mul(.87))).mul(sin(z.mul(1.47).sub(x.mul(.91))));
+      const near = smoothstep(4,18,positionView.z.negate()).oneMinus();
+      const ripple = sin(drift.mul(23).add(dune.mul(2))).mul(.5).add(.5).pow(3);
+      material.colorNode = tint.mul(ripple.mul(.1).mul(near).add(dune.mul(.034)).add(.962));
+    }
     if (selected) material.emissive.setRGB(.035, .018, 0);
     return material;
-  }, [object.color, selected]);
+  }, [object.color, selected, windblown]);
   const gpu = useMemo(()=>trail && (renderer.backend as {isWebGPUBackend?: boolean}).isWebGPUBackend
     ? createSandCompute(renderer,sand,object.scale,field.settings) : undefined,[renderer,sand,object,field,trail]);
   const tracks = useMemo(() => trail ? new DesertTracks(field,object,gpu) : undefined,[field,object,trail,gpu]);
@@ -45,7 +59,7 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     return () => { unregister(); tracks.clear(); };
   }, [tracks, trail, sand]);
   return (
-    <mesh geometry={geometry} raycast={raycast} material={sand} userData={{ snowSurface: true }} receiveShadow castShadow={!tracks}>
+    <mesh ref={ground} geometry={geometry} raycast={raycast} material={sand} userData={{ snowSurface: true }} receiveShadow castShadow={!tracks}>
       {shadowGeometry && <mesh geometry={shadowGeometry} material={sand}
         layers-mask={TERRAIN_SHADOW_MASK} castShadow userData={{ snowSurface: true }} />}
       {tracks && <primitive object={tracks.group} />}

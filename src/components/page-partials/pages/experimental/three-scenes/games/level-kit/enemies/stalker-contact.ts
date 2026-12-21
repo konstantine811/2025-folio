@@ -23,7 +23,7 @@ class Claw {
   private readonly saved: { bone: Object3D; pose: Quaternion }[];
   private adjusted = false;
 
-  constructor(model: Object3D, private readonly side: "Right" | "Left") {
+  constructor(model: Object3D, private readonly side: "Right" | "Left", private readonly leading: boolean) {
     const bone = (name: string) => model.getObjectByName("mixamorig" + side + name)!;
     this.upper = bone("Arm");
     this.fore = bone("ForeArm");
@@ -47,7 +47,7 @@ class Claw {
   fit(attack: Attack, weight: number, approach: number, chest: Vector3, radius: number, contact: Vector3) {
     const both = attack === "Pounce";
     const sign = this.side === "Right" ? -1 : 1;
-    const striking = both || sign < 0;
+    const striking = both || this.leading;
     const guide = striking ? weight : 0;
     this.upper.getWorldPosition(shoulder);
     this.fore.getWorldPosition(elbow);
@@ -62,7 +62,7 @@ class Claw {
     if (guide > 0) {
       from.setFromMatrixPosition(this.middle.matrixWorld).sub(wrist).normalize();
       const extension = smoothstep(chest.distanceTo(shoulder), 0.95, 1.45);
-      to.copy(forward).addScaledVector(across, both ? -sign * 0.42 : 1.25 - 0.78 * extension);
+      to.copy(forward).addScaledVector(across, both ? -sign * 0.42 : -sign * (1.25 - 0.78 * extension));
       to.y = -MathUtils.clamp(shoulder.y - chest.y + 0.08, 0.16, 0.64);
       rotation.setFromUnitVectors(from, to.normalize()).slerp(identity, 1 - guide);
       rotateBoneWorld(this.hand, rotation);
@@ -115,9 +115,9 @@ export class StalkerContact {
   private readonly left: Claw;
   private readonly contact = new Vector3();
 
-  constructor(private readonly model: Object3D) {
-    this.right = new Claw(model, "Right");
-    this.left = new Claw(model, "Left");
+  constructor(private readonly model: Object3D, lead: "Right" | "Left" = "Right") {
+    this.right = new Claw(model, "Right", lead === "Right");
+    this.left = new Claw(model, "Left", lead === "Left");
   }
 
   restore() {
@@ -125,13 +125,13 @@ export class StalkerContact {
     this.left.restore();
   }
 
-  fit(attack: Attack, frame: number, { chest, head }: Torso) {
+  fit(attack: Attack, frame: number, { chest, head }: Torso, impact = IMPACT_FRAME[attack]) {
     this.model.getWorldDirection(forward);
     across.set(forward.z, 0, -forward.x);
     delta.subVectors(chest, this.model.getWorldPosition(point));
     const depth = delta.dot(forward);
     if (depth < 0.35 || depth > 2.2 || Math.abs(delta.dot(across)) > 1.4) return null;
-    const offset = frame - IMPACT_FRAME[attack];
+    const offset = frame - impact;
     const weight = smoothstep(offset, -6, 0) * (1 - smoothstep(offset, 0, 7))
       * (1 - smoothstep(Math.abs(delta.dot(across)), 0.3, 0.65))
       * (1 - smoothstep(depth, 1.85, 2.15))

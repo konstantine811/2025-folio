@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { PoseLayer, type Motion } from "../../../character-controller/character-animation/pose-corrections";
-import { CuboidCollider, interactionGroups, Physics, RigidBody, useRapier, type RigidBodyAutoCollider } from "@react-three/rapier";
+import { CuboidCollider, Physics, RigidBody, useRapier, type RigidBodyAutoCollider } from "@react-three/rapier";
 import { CharacterController } from "../../../character-controller/controller/character-controller";
 import { FootIK } from "../../../character-controller/character-animation/foot-ik";
 import { gpuShell } from "../../../character-controller/carry/item-outline-gpu";
@@ -12,7 +12,7 @@ import { LevelPlaySounds, type PlayAudio } from "../audio/level-play-sounds";
 import { useGLTF } from "@react-three/drei";
 import { LiftPose } from "../../../character-controller/character-animation/lift-pose";
 import { PickupSequence } from "../../../character-controller/character-animation/pickup-sequence";
-import { LOOSE_ITEM_GROUP, resetCarry, useCarry } from "../../../character-controller/carry/carry-store";
+import { resetCarry, useCarry } from "../../../character-controller/carry/carry-store";
 import { LooseItem } from "../../../character-controller/carry/loose-item";
 import { CarryController } from "../../../character-controller/carry/carry-controller";
 import { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
@@ -21,9 +21,14 @@ import { useRifleControls } from "../../../character-controller/rifle/rifle-cont
 import { RiflePose } from "../../../character-controller/rifle/rifle-pose";
 import { RifleShots, type Surface } from "../../../character-controller/rifle/rifle-shots";
 import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
-import { useRifle } from "../../../character-controller/rifle/rifle-store";
+import { loaded, swordWeight } from "../../../character-controller/rifle/weapons";
+import { equipWeapon, rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
+import { FOUNDRY_URL } from "../foundry-model";
+import { FoundryLine } from "../enemies/foundry-line";
+import { OperatingFoundry, Banner } from "./foundry";
 import { LevelEnemies } from "../enemies/level-enemies";
+import { ENEMY_KINDS, enemyKindOf } from "../enemies/enemy-kinds";
 import { Encounter } from "../enemies/level-combat";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
@@ -34,8 +39,12 @@ import { type DesertField, liftSpawn, desertLayout } from "../landscape/desert";
 import { DesertTrail, trackFootfalls } from "../landscape/desert-tracks";
 import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shadow-layers";
+import { landingCamera } from "./arah-landing";
+import { ArahRuins } from "./arah-ruins";
+import { RockMesh } from "../landscape/rock-mesh";
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
+import { SCENERY_GROUPS, SCENERY_QUERY } from "../physics-layers";
 import type { LevelDocument, LevelObject } from "../level.types";
 import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
 import { DeformableSurface } from "./deformable-surface";
@@ -44,16 +53,16 @@ import { ObriiPilotCables, ObriiPilotCharacter, type ObriiPilotRig } from "./obr
 import { obriiPilotRig } from "./obrii-pilot-rig";
 
 /**
- * Level objects: group 1 (what the player's ground / IK / flashlight rays hit).
- * Unlike the starter hub's `world` (filter 0, 2) it also collides with group 1 —
- * otherwise Simulate bodies fall straight through the static floor.
- * Fixed–fixed pairs are skipped by Rapier anyway.
+ * Level objects are scenery (what the player's ground / IK / flashlight rays
+ * hit). Unlike the starter hub's `world` they also collide with scenery, or
+ * Simulate bodies fall through the static floor. Rapier skips fixed–fixed pairs.
  */
-const LEVEL_WORLD_GROUPS = interactionGroups(1, [0, 1, 2, LOOSE_ITEM_GROUP]);
+const LEVEL_WORLD_GROUPS = SCENERY_GROUPS;
 function startPlaying() {
-  if (useLevelEditorStore.getState().playStatus === "loading") {
-    useLevelEditorStore.setState({ playStatus: "ready" });
-  }
+  const state = useLevelEditorStore.getState();
+  if (state.playStatus !== "loading") return;
+  const intro = state.preview?.id === "arah" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useLevelEditorStore.setState({ playStatus: intro ? "landing" : "ready" });
 }
 
 function colliderFor(object: LevelObject): RigidBodyAutoCollider {
@@ -73,7 +82,11 @@ function colliderFor(object: LevelObject): RigidBodyAutoCollider {
 const PlayObject = memo(function PlayObject({ object }: { object: LevelObject }) {
   const { position, rotation, scale, physics } = object;
 
-  if (object.type === "playerStart" || object.type === "enemy") return null;
+  if (object.type === "playerStart" || object.type === "enemy" || object.type === "foundry") return null;
+  if (object.type === "rocks") {
+    return <group position={position} rotation={rotation}><RockMesh object={object} play /></group>;
+  }
+  if (object.type === "banner") return <group position={position} rotation={rotation} scale={scale}><Banner /></group>;
   if (object.pickup) {
     return (
       <Suspense fallback={null}>
@@ -111,7 +124,7 @@ const PlayObject = memo(function PlayObject({ object }: { object: LevelObject })
   const visual = (
     <group scale={scale}>
       {isShape(object) && <ShapeMesh object={object} />}
-      {object.type === "glb" && <GlbModel asset={object.asset} />}
+      {object.type === "glb" && <GlbModel asset={object.asset} ground={physics !== "dynamic"} />}
     </group>
   );
 
@@ -142,12 +155,12 @@ const FLASHLIGHT_BASE = 90;
 
 // Add impact after the player's IK and remove it before the next animation
 // sample, including before restoring saved Studio adjustments at priority -3.
-function PlayerFlinch({ encounter }: { encounter: Encounter }) {
+function PlayerFlinch({ encounter, grounded }: { encounter: Encounter; grounded: boolean }) {
   const anchor = useRef<Group>(null);
   const { reaction } = encounter;
   useFrame(() => reaction.restore(), -4);
   useLayoutEffect(() => () => reaction.reset(), [reaction]);
-  useFrame((_, dt) => reaction.apply(anchor.current?.parent, useLevelEditorStore.getState().playMenu ? 0 : dt));
+  useFrame((_, dt) => reaction.apply(anchor.current?.parent, useLevelEditorStore.getState().playMenu ? 0 : dt, 1, grounded));
   return <group ref={anchor} />;
 }
 
@@ -194,7 +207,7 @@ export function LevelPlayScene() {
   // auto colliders once, and a still-loading model would leave the wireframe
   // placeholder's 1 m cube as the floor (the player falls through the rest).
   const solid = useMemo(() => [...new Set(level.objects.flatMap(o =>
-    o.type === "glb" && o.asset && !o.pickup && o.physics !== "none" ? [o.asset] : []))], [level.objects]);
+    o.type === "foundry" ? [FOUNDRY_URL] : o.type === "glb" && o.asset && !o.pickup && o.physics !== "none" ? [o.asset] : []))], [level.objects]);
   if (hasDesert && ready?.level!==level) return null;
   const scene = <ReadyPlayScene level={level} fields={ready?.fields} />;
   return solid.length ? <Suspense fallback={null}><SolidAssets urls={solid}>{scene}</SolidAssets></Suspense> : scene;
@@ -211,7 +224,7 @@ function SpawnGate({ spawn, onReady }: { spawn: readonly number[]; onReady: (rea
   const { world, rapier } = useRapier();
   const gate = useMemo(() => ({
     ray: new rapier.Ray({ x: spawn[0], y: spawn[1] + 0.5, z: spawn[2] }, { x: 0, y: -1, z: 0 }),
-    filter: interactionGroups(0, [1]),
+    filter: SCENERY_QUERY,
     waited: 0,
     done: false,
   }), [rapier, spawn]);
@@ -235,6 +248,10 @@ function ReadyPlayScene({level,fields}: {
   level: LevelDocument;
   fields?: Map<string, Map<string, DesertField>>;
 }) {
+  const landing = useLevelEditorStore(s => s.playStatus === "landing");
+  const descend = useMemo(() => landingCamera(() => {
+    if (useLevelEditorStore.getState().playStatus === "landing") useLevelEditorStore.setState({ playStatus: "ready" });
+  }), []);
   const [cameraReady, setCameraReady] = useState(false);
   const [rifleReady, setRifleReady] = useState(false);
   const onRifleReady = useCallback(() => setRifleReady(true), []);
@@ -260,7 +277,7 @@ function ReadyPlayScene({level,fields}: {
       return {object, play:{initial,anchor,spawn:origin,groups:LEVEL_WORLD_GROUPS,trail}};
     });
     const fieldsOfSand = level.objects.filter(o => o.type === "deformable" && o.surface === "sand");
-    const tracks = (trails.length || fieldsOfSand.length) && level.objects.some(o => o.type === "enemy" && o.enemyKind === "stalker")
+    const tracks = (trails.length || fieldsOfSand.length) && level.objects.some(o => o.type === "enemy" && ENEMY_KINDS[enemyKindOf(o)].footprints)
       ? new StalkerTracks(trails, fieldsOfSand) : undefined;
     return { deserts, onPose: trails.length ? trackFootfalls(trails) : undefined, spawn, tracks };
   }, [level,fields]);
@@ -306,15 +323,19 @@ function ReadyPlayScene({level,fields}: {
   useRifleControls(true);
   useEffect(() => {
     if (testPose?.startsWith("rifle.")) useRifle.setState({ armed: true });
-  }, [testPose]);
+    else if (!testPose && start?.weapon) equipWeapon(loaded(start.weapon));
+  }, [testPose, start?.weapon]);
   const armed = useRifle((s) => s.armed);
   const aiming = useRifle((s) => s.aiming);
   const firing = useRifle((s) => s.firing);
+  const blocking = useRifle((s) => s.blocking);
   const torchOut = heldTorch && !armed;
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
   const blood = useRef<BloodFx>(null);
   const enemies = useMemo(() => level.objects.filter((o) => o.type === "enemy"), [level.objects]);
+  const lines = useMemo(() => level.objects.filter(o => o.type === "foundry").map(o => new FoundryLine(o)), [level.objects]);
+  const combat = enemies.length > 0 || lines.length > 0;
   const encounter = useMemo(() => new Encounter(spawn, level.enemyHealth, level.id), [spawn, level.enemyHealth, level.id]);
   // the player waits until the floor under the start has a collider
   const [grounded, setGrounded] = useState(false);
@@ -328,22 +349,25 @@ function ReadyPlayScene({level,fields}: {
         {/* snowDeformers: these meshes dig into snow / sand */}
         <group ref={worldRef} userData={{ snowDeformers: true }}>
           {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
+          {level.id === "arah" && <ArahRuins />}
+          {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {level.objects.map(object => object.type !== "desert" && <PlayObject key={object.id} object={object} />)}
         </group>
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
-        {grounded && enemies.length > 0 && <Suspense fallback={null}>
-          <LevelEnemies objects={enemies} encounter={encounter} audio={audio} blood={blood} playerAnchor={anchor} tracks={tracks} />
+        {grounded && combat && <Suspense fallback={null}>
+          <LevelEnemies lines={lines} objects={enemies} encounter={encounter} audio={audio} blood={blood} playerAnchor={anchor} tracks={tracks} />
         </Suspense>}
         {grounded && <Suspense fallback={null}><CharacterController
           // a different rig needs a fresh capsule
           key={character}
           startPosition={spawn}
           cameraStart={playCamera}
+          constrainCamera={landing ? descend : undefined}
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
           // facing the sights (aiming or firing) the legs strafe at the aimed walk's pace
-          moveSpeed={aiming || firing ? RIFLE.aimMoveSpeed : pilot ? obriiPilotRig.runSpeed : 8}
+          moveSpeed={aiming || firing || blocking ? RIFLE.aimMoveSpeed : pilot ? obriiPilotRig.runSpeed : 8}
           walkSpeedMultiplier={pilot ? obriiPilotRig.walkMultiplier : 0.85}
           maxStepHeight={0.32}
           floatHeight={0.4}
@@ -351,7 +375,7 @@ function ReadyPlayScene({level,fields}: {
           jumpHeight={pilot ? obriiPilotRig.jumpHeight : 2.2}
           {...(pilot && { capsuleHalfHeight: obriiPilotRig.capsuleHalfHeight, capsuleRadius: obriiPilotRig.capsuleRadius })}
           cameraShoulderOffset={armed ? RIFLE.shoulderOffset : torchOut && flashlightOn ? 0.6 : 0}
-          turnToCamera={armed ? (aiming || firing) && "always" : torchOut && flashlightOn}
+          turnToCamera={armed ? (aiming || firing || blocking) && "always" : torchOut && flashlightOn}
           turnDriver={turnDriver}
           guidedMovement={sequence.drive}
           capsuleCollisionGroups={starterHubCollision.player}
@@ -389,7 +413,8 @@ function ReadyPlayScene({level,fields}: {
                 >
                   <FootIK
                     rest={pilot ? obriiPilotRig.footRest : sampleHubConfig.footRest}
-                    isStanding={() => !controllerState.isMoving && !controllerState.isJumpPreparing && !turnDriver.active}
+                    isStanding={() => !controllerState.isMoving && !controllerState.isJumpPreparing && !turnDriver.active
+                      && (useRifle.getState().weapon !== "saw" || !swordWeight(rifleRuntime.sinceShot, rifleRuntime))}
                     onPose={(solver,grounded,query,delta) => {
                       if (!anchor.current) return;
                       const root = anchor.current.getWorldPosition(footOrigin);
@@ -422,7 +447,7 @@ function ReadyPlayScene({level,fields}: {
                   />
                 )}
                 {corrections && !armed && !torchOut && <FreePose corrections={corrections} motion={motion} />}
-                {enemies.length > 0 && <PlayerFlinch encounter={encounter} />}
+                {combat && <PlayerFlinch encounter={encounter} grounded={controllerState.isGrounded} />}
                 {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
                 {!pilot && <Cape />}
               </group>
@@ -432,9 +457,11 @@ function ReadyPlayScene({level,fields}: {
         {/* Wait for the player's lights before compiling the world-space effects. */}
         <group visible={cameraReady} userData={{ camExcludeCollision: true }}>
           <RifleShots
+            cameraRecoil={encounter.recoil}
             bloodRef={blood}
             onPrepared={rifleReady ? startPlaying : undefined}
             onImpact={onImpact}
+            onSawHit={(point, metal) => audio.current.sfx?.sawHit(rifleRuntime, point, metal)}
             onShot={(muzzle, end) => {
               encounter.playerShot(muzzle, end);
               audio.current.shot?.(muzzle);

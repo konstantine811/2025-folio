@@ -41,7 +41,7 @@ function scanlines(c: CanvasRenderingContext2D) {
 }
 
 /** Code editor: `chars` typed so far, `shown` output lines after ENTER. */
-export function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: number, shown: number, cursor: boolean, waiting = false) {
+export function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, chars: number, shown: number, cursor: boolean) {
   const { file, output } = programs[mode];
   const { lines, total } = sources[mode];
   const running = shown > 0, done = shown >= output.length;
@@ -53,7 +53,7 @@ export function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, cha
   c.fillStyle = mode === "power" ? amber : mint;
   c.fillRect(258,27,6,6);
   text(c,file,270,35,13,white,136);
-  text(c,done ? "ОНЛАЙН" : running ? "▶ RUN" : waiting ? "ЧЕКАЄ ↵" : "НАБІР",418,35,16,done || waiting ? mint : amber,80);
+  text(c,done ? "ОНЛАЙН" : running ? "▶ ПУСК" : "ЗВʼЯЗОК",418,35,16,done ? mint : amber,80);
   c.fillStyle = line;
   c.fillRect(22,53,468,1);
   c.fillRect(22,241,468,1);
@@ -85,12 +85,9 @@ export function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, cha
     c.fillRect(cx + 1, cy - 9.5, 6.5, 12);
   }
 
-  if (waiting) {
-    text(c,"ЗАПУСТИ З БОРТОВОГО ТЕРМІНАЛУ  ↵",22,262,13,mint,468);
-    text(c,"> " + programs[mode].code[programs[mode].code.length - 1],22,281,13,muted,468);
-  } else if (!running) {
+  if (!running) {
     const progress = Math.round(100 * chars / total);
-    text(c,"З’ЄДНАННЯ  /  НАБІР КОДУ  " + progress + "%",22,274,15,amber,300);
+    text(c,"ПІДГОТОВКА ПОРТАЛУ  " + progress + "%",22,274,15,amber,300);
     c.fillStyle = muted;
     for (let i=0;i<=30;i++) c.fillRect(308+i*6,261,1.5,i%5 ? 6 : 12);
     c.fillStyle = amber;

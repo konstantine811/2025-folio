@@ -1,7 +1,13 @@
 import { registerSW } from "virtual:pwa-register";
 
 if ("serviceWorker" in navigator) {
+  // A first install can claim the tab halfway through a tour or a contact form.
+  let controlled = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) {
+      controlled = true;
+      return;
+    }
     if (hasReloadedForServiceWorkerUpdate) return;
     hasReloadedForServiceWorkerUpdate = true;
     window.location.reload();

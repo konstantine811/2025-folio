@@ -19,6 +19,9 @@ function NodeWriterRoute() {
   return <NodeWriterPage />;
 }
 
+const PortfolioHome = lazyPage(
+  () => import("../components/page-partials/pages/portfolio/PortfolioHome"),
+);
 const HomePage = lazyPage(
   () => import("../components/page-partials/pages/Home"),
 );
@@ -274,6 +277,9 @@ const AnimationStudio = lazyPage(
 
 export enum RoutPath {
   HOME = "/",
+  PORTFOLIO = "/portfolio",
+  WORK = "/work/:slug",
+  GAME = "/game",
   EXPERIMENTAL = "/labs",
   BLOG = "/blog",
   ARTICLE = "/blog/:id",
@@ -768,13 +774,32 @@ export const EXPERIMENTAL_ROUTERS: AppRoute[] = [
 export const router: AppRoute[] = [
   {
     path: RoutPath.HOME,
-    Component: HomePage,
+    Component: PortfolioHome,
     isNav: true,
     id: "home",
     isDev: false, // Set to true for development purposes
     classes: {
       linkCircle: "bg-blue-500",
     },
+  },
+  {
+    path: RoutPath.WORK,
+    Component: PortfolioHome,
+    id: "work",
+  },
+  {
+    path: RoutPath.PORTFOLIO,
+    Component: HomePage,
+    isNav: true,
+    id: "portfolio",
+    classes: { linkCircle: "bg-cyan-500" },
+  },
+  {
+    path: RoutPath.GAME,
+    Component: ThreeLevelKit,
+    isNav: true,
+    id: "game",
+    classes: { linkCircle: "bg-orange-500" },
   },
   {
     path: RoutPath.EXPERIMENTAL,

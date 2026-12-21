@@ -52,7 +52,7 @@ const COALESCE_MS = 900;
 
 type LevelEditorState = {
   mode: HubMode;
-  playStatus?: "loading" | "ready" | "error";
+  playStatus?: "loading" | "landing" | "ready" | "error";
   level: LevelDocument;
   preview?: LevelDocument;
   selectedIds: string[];
@@ -112,7 +112,7 @@ type LevelEditorState = {
 
   addObject: (object: LevelObject) => void;
   patchObject: (id: string, patch: Partial<LevelObject>, coalesceKey?: string) => void;
-  patchSelected: (patch: Partial<LevelObject>, coalesceKey?: string) => void;
+  patchSelected: (patch: Partial<LevelObject> | ((o: LevelObject) => Partial<LevelObject>), coalesceKey?: string) => void;
   applyTransforms: (transforms: Record<string, ObjectTransform>, group?: GroupPivotUpdate) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
@@ -367,7 +367,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       commit(
         (level) => ({
           ...level,
-          objects: level.objects.map((o) => (ids.includes(o.id) ? { ...o, ...patch } : o)),
+          objects: level.objects.map(o => ids.includes(o.id) ? { ...o, ...(typeof patch === "function" ? patch(o) : patch) } : o),
         }),
         {},
         coalesceKey ?? null,

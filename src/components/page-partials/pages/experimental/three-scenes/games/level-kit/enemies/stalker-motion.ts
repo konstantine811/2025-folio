@@ -17,7 +17,7 @@ export const CLAW_IMPACT = 0.31;
 export const CLAW_END = 0.84;
 const POUNCE_PREP = 0.15, CONTACT_DELAY = 0.018;
 const pounceFlight = (length: number) => Math.max(0.332, length / 15.5);
-export const pounceImpact = (length: number) => POUNCE_PREP + pounceFlight(length) + CONTACT_DELAY;
+export const pounceImpact = (length: number, prep = POUNCE_PREP) => prep + pounceFlight(length) + CONTACT_DELAY;
 const GRAVITY = 9.81 * 3; // same gravity scale as the player
 const mix = MathUtils.lerp;
 
@@ -45,7 +45,7 @@ export class StalkerLeap {
   land = 0;
   end = 0;
 
-  constructor(private readonly to: Vector3) {}
+  constructor(private readonly to: Vector3, private readonly prep = POUNCE_PREP) {}
 
   get impact() {
     return this.pose === poses.Pounce ? this.land + CONTACT_DELAY : Infinity;
@@ -57,7 +57,7 @@ export class StalkerLeap {
     const length = Math.hypot(this.to.x - from.x, this.to.z - from.z);
     const rise = Math.abs(this.to.y - from.y);
     const close = kind === "Pounce";
-    this.take = close ? POUNCE_PREP : ledge ? 0.23 : 0.19;
+    this.take = close ? this.prep : ledge ? 0.23 : 0.19;
     // Solve the two halves of a ballistic arc over the higher surface.
     // A longer jump also needs enough airtime to carry the horizontal run.
     const clearance = ledge ? 0.72 : 0.68;

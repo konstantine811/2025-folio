@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { Group, Vector3 } from "three";
 import { createCasings } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-casings.ts";
+import { CUT_TIME, SAW_PERIOD } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
 import { LevelSfx } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/audio/level-sfx.ts";
 
 // Run collision queries against the same shape types used by the level.
@@ -89,3 +90,158 @@ sound.magazine("floor");
 sound.reload(0, 1);
 assert.equal(played.length, 0);
 console.log("PASS AK sound slices, reload timing, reflections, burst variation and mute");
+
+// The same paired loops should survive successive swings, then stop on
+// holster, mute, menu or death. Hit samples only play on contact.
+for (const name of ["idle", "drive", "revs", "bite", "metal"]) {
+  const data = readFileSync("public/sound/level-kit/saw-" + name + ".wav");
+  assert.equal(data.toString("ascii", 0, 4), "RIFF");
+  assert.equal(data.readUInt32LE(24), 24000);
+  const duration = data.readUInt32LE(40) / 48000;
+  assert.ok(duration > (["idle", "drive"].includes(name) ? 1 : 0.15));
+  const samples = new Int16Array(data.buffer, data.byteOffset + 44, data.readUInt32LE(40) / 2);
+  assert.ok(samples.some(v => Math.abs(v) > 10000));
+  if (["idle", "drive"].includes(name)) assert.ok(Math.abs(samples[0] - samples.at(-1)) < 1000, "loop seam");
+  if (name === "revs") {
+    const slot = 13440;
+    assert.equal(samples.length, 6 * slot);
+    for (let i = 0; i < 6; i++) {
+      const take = samples.slice(i * slot, (i + 1) * slot);
+      assert.equal(take[0], 0);
+      assert.equal(take.at(-1), 0);
+      assert.ok(take.some(x => Math.abs(x) > 10000));
+    }
+  }
+  clips.set("saw" + name[0].toUpperCase() + name.slice(1), { name, duration });
+}
+// The engine also works while the optional transition bank is loading.
+const revs = clips.get("sawRevs");
+clips.delete("sawRevs");
+const owner = {};
+const param = () => ({ setTargetAtTime(v) { this.value = v; } });
+let starts = 0, stops = 0;
+sound.motors = new Map();
+sound.muted = false;
+sound.ctx.createBufferSource = () => ({
+  playbackRate: param(), connect() { return this; }, start() { starts++; }, stop() { stops++; },
+});
+sound.ctx.createGain = () => ({ gain: param(), connect() {} });
+sound.saw(owner, Infinity);
+const { idle, drive } = sound.motors.get(owner);
+assert.ok(idle.level.gain.value > 0 && drive.level.gain.value === 0);
+for (let i = 0; i < 3; ++i) {
+  sound.saw(owner, CUT_TIME);
+  assert.ok(drive.level.gain.value > 0.5 && idle.level.gain.value > 0);
+  sound.saw(owner, SAW_PERIOD);
+  assert.equal(drive.level.gain.value, 0);
+}
+assert.equal(starts, 2);
+sound.play = buffer => played.push(buffer.name);
+sound.saw(owner, CUT_TIME);
+const free = drive.source.playbackRate.value;
+sound.sawHit(owner, new Vector3(), false);
+sound.saw(owner, CUT_TIME);
+assert.ok(drive.source.playbackRate.value < free * 0.8);
+sound.ctx.currentTime += 0.15;
+sound.saw(owner, CUT_TIME);
+assert.equal(drive.source.playbackRate.value, free);
+sound.sawHit(owner, new Vector3(), true);
+sound.stopSaws();
+assert.equal(stops, 2);
+assert.deepEqual(played, ["bite", "metal"]);
+sound.sawBlock();
+assert.deepEqual(played.slice(2), ["contacts", "metal"]);
+sound.muted = true;
+sound.sawBlock();
+assert.equal(played.length, 4);
+sound.saw(owner, CUT_TIME);
+assert.equal(starts, 2);
+console.log("PASS saw idle, rev, repeat swings, metal and organic hits, stop and mute");
+
+clips.set("sawRevs", revs);
+sound.muted = false;
+const transitions = [];
+sound.ctx.createBufferSource = () => ({
+  playbackRate: param(), connect() { return this; },
+  start(_, offset, duration) {
+    if (this.buffer !== revs) return;
+    assert.equal(duration, 0.56);
+    assert.ok(offset >= 0 && offset + duration <= revs.duration + 1e-6);
+    transitions.push(Math.round(offset / duration));
+  },
+  stop() { this.stopped = true; },
+});
+for (const fps of [10, 30, 60, 120]) {
+  transitions.length = 0;
+  sound.saw(owner, Infinity);
+  for (let i = 0; i < 4; i++) {
+    for (let frame = 0; frame <= SAW_PERIOD * fps; frame++) {
+      sound.ctx.currentTime += 1 / fps;
+      sound.saw(owner, frame / fps);
+    }
+    assert.equal(transitions.length, 2 * (i + 1), "one acceleration and release per swing");
+    assert.ok(transitions[2 * i] < 3 && transitions[2 * i + 1] >= 3);
+    if (i) {
+      assert.notEqual(transitions[2 * i], transitions[2 * i - 2]);
+      assert.notEqual(transitions[2 * i + 1], transitions[2 * i - 1]);
+    }
+  }
+  const motor = sound.motors.get(owner);
+  const tail = motor.rev.source;
+  sound.saw(owner, 0);
+  const pull = motor.rev.source;
+  assert.ok(tail.stopped);
+  tail.onended();
+  assert.equal(motor.rev.source, pull, "old tail cannot orphan the current rev");
+  sound.stopSaw(owner);
+  assert.ok(pull.stopped && motor.idle.source.stopped && motor.drive.source.stopped);
+}
+console.log("PASS chainsaw-01 transition timing, variation, interruption and cleanup at 10–120 fps");
+
+const pain = readFileSync("public/sound/level-kit/pain.wav");
+const rate = pain.readUInt32LE(24);
+const bank = new Int16Array(pain.buffer, pain.byteOffset + 44, (pain.length - 44) / 2);
+assert.equal(bank.length, Math.round(43.2 * rate));
+clips.set("pain", { duration: 43.2 });
+const events = [];
+const cries = Object.assign(Object.create(LevelSfx.prototype), {
+  clips, cries: new Map(), lastTake: new Map(), ctx: { currentTime: 1, state: "running" },
+  play(clip, options) {
+    assert.equal(clip, clips.get("pain"));
+    const source = new EventTarget();
+    source.stop = () => { source.stopped = true; };
+    events.push({ source, ...options });
+    return { source, level: { gain: { cancelScheduledValues() {}, setTargetAtTime() {} } } };
+  },
+});
+for (const [i, role] of ["player", "guard", "stalker", "robot"].entries()) {
+  const actor = {}, at = i === 0 ? undefined : new Vector3(2, 1, -3);
+  const offset = 10.8 * i;
+  for (const [cue, start, count, size] of [["hit", 0, 4, 0.6], ["heavy", 2.4, 3, 1.2], ["death", 6, 2, 2.4]]) {
+    for (let j = 0; j < count; j++) {
+      const p = Math.round((offset + start + j * size) * rate);
+      const samples = bank.subarray(p, p + Math.round(size * rate));
+      assert.ok(samples.some(x => x > 4000) && samples.every(x => Math.abs(x) < 31000));
+      assert.ok(!samples[0] && !samples[samples.length - 1], "silent boundaries");
+    }
+    const before = events.length;
+    cries.pain(actor, role, cue, at);
+    cries.pain(actor, role, cue, at);
+    assert.equal(events.length, before + 1, "no overlapping cries during a burst");
+    const event = events[before];
+    assert.equal(event.at, at);
+    assert.ok(event.offset >= offset + start && event.offset + event.duration <= offset + start + count * size + 1e-6);
+    if (cue !== "hit") {
+      const older = events[before - 1];
+      assert.ok(older.source.stopped, "escalation interrupts the shorter cry");
+      older.source.dispatchEvent(new Event("ended"));
+      assert.equal(cries.cries.get(actor).source, event.source);
+    }
+  }
+  events[events.length - 1].source.dispatchEvent(new Event("ended"));
+  assert.equal(cries.cries.size, 0);
+}
+cries.muted = true;
+cries.pain({}, "player", "death");
+assert.equal(events.length, 12);
+console.log("PASS 36 pain takes, spatial playback, burst priority, mute and cleanup");

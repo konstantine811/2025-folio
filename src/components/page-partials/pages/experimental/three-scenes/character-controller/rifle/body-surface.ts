@@ -74,6 +74,12 @@ const found = new Vector3();
 const edge = new Vector3();
 
 export class BodySurface {
+  private readonly removed = new Set<Object3D>();
+
+  exclude(root: Object3D) {
+    root.traverse(node => this.removed.add(node));
+  }
+
   private readonly parts: { part: Part; bone: Object3D }[] = [];
 
   constructor(model: Object3D) {
@@ -91,11 +97,12 @@ export class BodySurface {
 
   /** The first point of the body along a ray through `through` (the capsule
    * hit), or the nearest part's surface when the round only grazed the capsule. */
-  locate(through: Vector3, dir: Vector3): BodyHit | null {
+  locate(through: Vector3, dir: Vector3, exact = false): BodyHit | null {
     world.origin.copy(through).addScaledVector(dir, -0.8);
     world.direction.copy(dir).normalize();
     const candidates: { entry: number; part: Part; bone: Object3D; radius: number; miss: number }[] = [];
     for (const { part, bone } of this.parts) {
+      if (this.removed.has(bone)) continue;
       center.copy(part.sphere.center).applyMatrix4(bone.matrixWorld);
       const radius = part.sphere.radius * bone.matrixWorld.getMaxScaleOnAxis();
       const along = edge.subVectors(center, world.origin).dot(world.direction);
@@ -128,7 +135,7 @@ export class BodySurface {
         best = { point: found.clone(), normal, bone };
       }
     }
-    if (best) return best;
+    if (best || exact) return best;
 
     // Between an arm and the chest: put it on the closest part, facing the shooter.
     const near = candidates.reduce((p, q) => (q.miss / q.radius < p.miss / p.radius ? q : p));

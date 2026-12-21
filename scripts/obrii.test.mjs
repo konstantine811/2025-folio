@@ -987,7 +987,7 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
   assert.equal(interact(approach, consoleArea, 0), approach);
   assert.equal(guide.consoleEvent(approach, "done").terminal, undefined);
   const stepBack = guide.consoleEvent(approach, "cancel");
-  assert.equal(stepBack.terminal, "leave", "Closing the terminal mid-typing walks the pilot away");
+  assert.equal(stepBack.terminal, "leave", "Escape during startup walks the pilot away");
   assert.equal(stepBack.portal, approach.portal);
   assert.equal(guide.consoleEvent(start, "ready"), start);
   const selecting = guide.consoleEvent(approach, "ready");
@@ -996,8 +996,10 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
   assert.equal(interact(selecting, "bay", 1), selecting);
   assert.equal(interact(selecting, consoleArea, 99), selecting);
   const routes = read("src/config/router-config.tsx") + read("src/config/experimental/three-game-demos.registry.ts");
+  assert.equal(destinations[3].path, "/game");
+  assert.equal(guidance(interact(selecting, consoleArea, 3), "console"), "arah");
   for (const [i, destination] of destinations.entries()) {
-    assert.ok(routes.includes('"' + destination.path.slice(1) + '"'));
+    assert.ok([destination.path, destination.path.slice(1)].some(path => routes.includes('"' + path + '"')));
     const image = read("public" + destination.image);
     assert.ok(image.length < 65000 && image.readUInt16BE(0) === 0xffd8);
     assert.equal(typeof destination.load, "function");
@@ -1016,7 +1018,7 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
     const retune = guide.consoleEvent(interact(selected, consoleArea), "ready");
     assert.equal(guide.atPortal(retune, 0, 19.4), false);
     assert.equal(retune.preview, i);
-    const cancel = guide.consoleEvent({ ...retune, preview: (i+1)%3 }, "cancel");
+    const cancel = guide.consoleEvent({ ...retune, preview: (i+1)%destinations.length }, "cancel");
     assert.equal(cancel.portal, i, "Browsing does not change the committed route");
     assert.equal(cancel.preview, undefined);
   }
@@ -1054,7 +1056,7 @@ const { guidance, pikLines, pikTopics, PikLink } = loadTS("obrii/pik/pik-dialogu
   for (const bone of ["Frame","Visor","ArmL","ArmR","HipL","HipR","KneeL","KneeR","FootL","FootR"]) {
     assert.ok(pik.skeleton.getBoneByName(bone));
   }
-  console.log("PASS: PIK rig, full route at 30/60/120 Hz, reader, portal interlocks and three world routes");
+  console.log("PASS: PIK rig, full route at 30/60/120 Hz, reader, portal interlocks and four world routes");
 }
 
 const { earthMaps, earthMaterial, updateEarthMotion } = loadTS("obrii/deck/earth-material.ts");
@@ -1746,18 +1748,13 @@ let stops;
   // Exercise the corners of the angled workstation against the ship mesh.
   for (const [x,z,aspect] of [[0,-1.53,16/9],[-1.24,.12,390/787],[.68,.83,844/333]]) {
     const start = new Vector3(x,0,z).applyQuaternion(terminal.turn).add(terminal.desk);
-    let ready = false;
-    let held = false;
-    // The pilot stops before ENTER; the visitor's terminal releases it.
+    const portal = x < 0 ? 2 : "off";
+    let state = guide.interact({ ...guide.initialExpedition, door: "open", portal }, "console");
+    const events = [];
     const motion = new terminal.ConsoleMotion(event => {
-      if (event === "await") {
-        assert.equal(motion.typedText(), "import x;\nrender();\n", "The pilot types all but the visitor's line");
-        held = true;
-        motion.run();
-      }
-      else if (event !== "typing") ready = event === "ready";
+      events.push(event);
+      state = guide.consoleEvent(state, event);
     });
-    motion.code = ["import x;", "render();", "mount();"];
     for (let i=0;i<720;i++) {
       const move = motion.drive(start, terminal.yaw, true, 1/60);
       start.x += move.vx/60;
@@ -1765,7 +1762,10 @@ let stops;
       assert.ok(!overlap(start.x,start.z), "Console path intersects equipment at " + start.toArray());
       motion.update({ type() {} },1/60);
     }
-    assert.ok(held && ready);
+    assert.deepEqual(events, ["ready"], "A single interaction opens the picker without command input");
+    assert.equal(state.terminal, "choose");
+    assert.equal(state.preview, portal === "off" ? 0 : portal);
+    assert.equal(state.portal, portal, "A preview must not commit a route");
     const camera = new PerspectiveCamera(48,aspect,.15,100);
     const target = start.clone();
     target.y = 2.12;
@@ -2144,6 +2144,13 @@ for (const [i, stop] of stops.entries()) {
 }
 {
   const { getProjectsData, getExperienceList } = loadTS("../../../portfolio/Experience/constant.ts");
+  const { workLinks, projectPath } = loadTS("../../../portfolio/work-links.ts");
+  assert.equal(new Set(workLinks.map(([slug]) => slug)).size, workLinks.length);
+  for (const [slug, id] of workLinks) {
+    assert.match(slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    assert.equal(projectPath(id), "/work/" + slug);
+  }
+  assert.equal(projectPath("missing"), "/?view=lite");
   const offer = stops.at(-1).module;
   assert.equal(offer.offer, "gamification");
   assert.equal(offer.kind, "gamepad");
@@ -2155,6 +2162,11 @@ for (const [i, stop] of stops.entries()) {
     const locale = JSON.parse(read("src/locales/" + lang + "/translation.json"));
     const t = key => key.split(".").reduce((obj, part) => obj?.[part], locale);
     const projects = getProjectsData(t);
+    assert.equal(workLinks.length, Object.keys(projects).length);
+    for (const [, id] of workLinks) assert.equal(projects[id].id, id);
+    for (const key of ["title", "work", "discuss", "contact", "link", "lite", "scene", "fallback", "missing"]) {
+      assert.ok(t("portfolio.landing." + key), lang + " " + key);
+    }
     for (const key of ["playNow", "sound.title", "sound.with", "sound.without", "sound.headphones", "sound.on", "sound.off", "sound.loading", "sound.error"]) {
       assert.ok(t("portfolio.tour." + key), lang + " " + key);
     }
@@ -2977,8 +2989,7 @@ console.log("PASS: Elbows, wrists, knees and ankles keep outward-facing triangle
   const vertex = new Vector3(), toLocal = turn.clone().invert();
   for (const [fps,x,z] of [[30,0,-1.6],[60,-1.4,.12],[120,.36,1.04]]) {
     const events = [];
-    // The visitor's terminal ENTER releases the held last stroke at once.
-    const motion = new ConsoleMotion(event => event === "await" ? motion.run() : event !== "typing" && events.push(event));
+    const motion = new ConsoleMotion(event => events.push(event));
     const dt = 1 / fps;
     scene.position.set(x,.49,z).applyQuaternion(turn).add(desk);
     scene.rotation.y = Math.PI;
@@ -3023,6 +3034,14 @@ console.log("PASS: Elbows, wrists, knees and ankles keep outward-facing triangle
     blocked.update(hands,1/60);
   }
   assert.deepEqual(events,["done"], "A blocked approach releases movement without selecting a route");
+  const cancelled = [];
+  const startup = new ConsoleMotion(event => cancelled.push(event));
+  startup.drive(new Vector3(0,0,-.69).applyQuaternion(turn).add(desk), yaw, true, 1/60);
+  for (let i=0;i<180;i++) {
+    if (i === 110) startup.leaving = true;
+    startup.update({ type() {} }, 1/60);
+  }
+  assert.deepEqual(cancelled, ["done"], "Escape during startup cannot open the picker later");
   assert.equal(read("public/sound/obrii/keys.wav").toString("ascii",0,4), "RIFF");
   console.log("PASS: Physical console approach, left/right fingertip contacts, route selection and blocked recovery");
 }

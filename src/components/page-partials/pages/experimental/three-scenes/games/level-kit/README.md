@@ -47,6 +47,24 @@ Place **Items → Enemy** on a walkable surface. Rotate its arrow to set the ini
 
 Place **Items → Піщаний Сталкер** to add a melee hunter, or select a guard and change **Details → Тип ворога**. Open [the dunes encounter](/three-level-kit?demo=stalker) to try it in Play. **Esc** returns to your draft. The preview is separate from editor history, autosave and JSON export.
 
+Place **Items → Робот-скелет** or choose it under **Details → Тип ворога**. Try [the robot encounter](/three-level-kit?demo=robot) without altering your draft. The robot hears shots and shares sightings and movement space with Stalkers. Within 5.6 m it can pounce for 30 HP. After knockback it closes to 1.36 m for a left claw swipe worth 20 HP. Sidestep during the windup to dodge. Rifle hits throw sparks.
+
+**Robot foundry**. Place **Building → Фабрика роботів** with the pivot at the doorway on level ground. The round shell is about 45 m wide and extends 45 m behind the gate. Rotate around Y to aim its local +Z exit. Keep the approach clear. [Play the foundry demo](/three-level-kit?demo=foundry) to start with a machine gun. Under Details, adjust the wave interval (1–60 seconds), living population (1–24 per building) or mounted flags. **Building → Прапор** places a separate cloth panel.
+
+Three lanes release robots every four seconds until twelve are alive by default. The ring flashes on release. The six-unit sequence has three claw fighters, two saws and one machine gunner. Vacant slots refill on later waves. A retiring body also releases its generated actor and any unclaimed weapon. The level only stores the building and its controls. The GLB contains static geometry, the mother and separate emissive meshes. The cloth moves in a vertex shader. Rebuild with `node scripts/level-kit-foundry.mjs`. Run the command in `scripts/level-kit-foundry.test.mjs` to check rotated exits, collisions and replacement waves.
+
+**Robot weapons**. In Details choose **Зброя робота** for each robot or **Стартова зброя** on PlayerStart. Try [the weapons encounter](/three-level-kit?demo=weapons) with two robots at 40 HP each. Claws and a holstered AK remain the defaults. The optional `weapon` field stores `saw` or `machineGun` in the level.
+
+- **Ланцюгова пила** is held in both hands by the robot and both player characters. A player swing deals 45 HP to the torso or head and 18 HP when severing a limb. The GLB contains two instanced meshes, `chain` and `chainJoints`, with 46 copies each. `saw-chain.ts` moves them around the blade at idle and speeds them up for the swing. A dropped saw uses the stationary GLB pose. The saw robot closes to melee range and strikes for 35 HP.
+  The player and saw robots cycle through a diagonal cut, reverse rising slash, thrust, overhead chop and spinning slash. Great_Sword supplies the two slashes, spin, run and push kick. Great Sword Pack supplies the thrust, overhead chop, guard, walk and idle. The first player cut lands after about 0.53 s and recovers by 1.30 s on a miss. When two standing opponents are within 2.65 m, primary fire can first kick one within 1.65 m in front. The automatic kick has a 3.6 s cooldown, pushes up to 1.85 m without damage, then queues the next normal swing. Guarding cancels that follow-up. Crawlers in reach take priority for a downward cut. Thrusts and overhead cuts have a narrower hit arc. Contact slows the swing for 105 ms and pulls the motor pitch down. The robot follows its own attack clock. A hit sprays blood or metal sparks. Aim the reticle at a hand, arm, leg or foot to sever just that limb. Each cut removes its hit surface, skin and shadow. The enemy drops its weapon once and switches to the Not So Scary Zombie Pack reaction and walk. Losing either leg triggers a collapse, followed by a procedural crawl based on the prone frame of “zombie stand up (3)”. The lowered collider follows the body. The hands plant during each pull, with a slower crawl if only one arm remains. Injured enemies can still attack up close. Face a nearby crawler and hold primary fire to drive the saw down into its torso. No downward camera tilt is required. Each stroke checks reach and cover again at contact. Detached limbs tumble for four seconds and shrink away over the next second. On death the remaining body falls together and counts as one of the 50 most recent bodies. See [the sound sources](../../../../../../../../public/sound/level-kit/README.md) for engine loops and contact effects.
+- **Кулемет** fires 12 rounds/s from a 60-round magazine. The gunner stops within 18 m and fires four-round bursts.
+- Press **1** to draw or holster, click to capture the pointer, then hold **ЛКМ** to attack. A tap near the end of a swing queues the next attack. Hold **ПКМ** or toggle **Q** with the saw to guard. After finishing the current swing, it takes 0.15 s to raise the blade high enough to stop melee hits in the front 120°. Gunfire and blows from outside the arc still deal damage. **Q** or **ПКМ** aims firearms and **R** reloads them.
+- Approach a fallen robot’s marked weapon and press **E** to swap. The previous weapon stays there with its remaining ammo. Drops last for this Play session.
+
+BlenderKit sources for the game models are Chainsword by Grudgebearer iZerat (`0df5d4af-0100-4d67-ab56-92911511b4cd`) and Machine Gun by CG ASTONISHED (`c6cb8c87-8278-44a3-bc7e-342238bbed0f`). The grip, orientation and textures are adapted for the game. Run the command atop `scripts/level-kit-weapons.test.mjs` for the weapon tests.
+
+The robot uses `enemyKind: "robot"` and the level's shared starting HP. The editor and Play start with LOD1. Play streams LOD0 within 5 m of the camera and LOD2 beyond 24 m. Mesh changes keep the same skeleton, attack phase and damage state. Run the command at the top of `scripts/level-kit-robot.test.mjs` to test the compressed models, both player rigs, dodges and the follow-up after knockback.
+
 The Stalker detects an exposed player within 36 m and hears gunfire within 55 m. It accelerates to 10 m/s and can reach 12.85 m/s when chasing a fleeing player. The sprint covers 6.4 m in two steps. The feet follow the distance travelled, including during acceleration and braking. After losing contact the hunter follows the last known position, searches and walks home.
 
 In Play, Stalkers leave mirrored claw prints on Desert and Sand field surfaces. The pack shares 96 contacts within 15 m of the player. A single mesh draws the textured prints and a second batch draws up to 128 airborne grains and dust puffs. On Desert, up to four landing prints at a time also depress the terrain, reaching about 28 mm at the default depth. Extra landings use the textured prints. The flat Sand field uses the textured version for every contact.
@@ -64,6 +82,16 @@ Guards and Stalkers share movement clearance in Play. Stalkers steer around near
 Set **World Settings → Усі вороги рівня (Enemy) → Здоров’я** to change starting HP for all guards and Stalkers. Selecting an Enemy in **Details** exposes the same level-wide setting. It is saved as `enemyHealth` in the level JSON and defaults to 100 HP. Each enemy starts the next Play session with that amount and takes damage independently.
 
 Press **1** to draw the rifle. Guards approach, move sideways while aiming and fire short bursts. Players and enemies lose 10 HP per rifle hit, including headshots. The player always starts with 100 HP. At zero health the player returns to **PlayerStart** with 100 HP and three seconds of protection. Defeated enemies stay down until the next Play session. Combat state stays out of the saved level.
+
+In Play, a white cross at the reticle confirms damage. Gold marks a head or neck hit, and red takes priority on a kill. Incoming damage briefly shows the direction of the attacker relative to the camera. The same bearing controls camera roll. Reduced motion disables the incoming camera kick. Run the command in `scripts/level-kit-impact.test.mjs` to check damage feedback and voice cues.
+
+The four Mixamo clips in `Hit_Reaction` supply upper-body reactions for the player and enemies. Rebuild the shared angular curves with `node scripts/level-kit-hit-motion.mjs`. Chest and neck recoil follow the incoming direction. A shoulder dip and a delayed bend of the knees make the hit visible from behind. The pelvis shifts up to 12 cm down on a normal standing hit and 5.5 cm while moving. Each leg solves back to its animated ankle position and orientation. Airborne and dismembered actors skip this stance adjustment. The first round plays the full clip. Follow-up hits less than 240 ms apart add short, damped twists to the torso without restarting that clip. The side of the hit controls the twist, alternating for centre hits. Damage and death still resolve on each round. Hunters ease out of recoil near the attack contact frame so the striking hand still reaches the target. Rear hits, moving targets and the Stalker have distinct clips. A block or spawn protection suppresses both the reaction and the voice. A severed limb uses its existing collapse or stagger. See [voice sources and preview](../../../../../../../../public/sound/level-kit/README.md#hit-reactions).
+
+A fatal hit starts a short Rapier ragdoll on the current pose of a guard, Stalker or skeleton robot. Movement, the point of impact and the shot direction affect the fall. The guard drops the rifle. The AK must come to rest on a supporting surface before its physics stops. It stays where it lands and cannot be picked up.
+
+Walking into a falling or settled enemy pushes the body until it breaks apart. A separate low-friction collider reaches the player’s soles and only interacts with ragdolls, so a limb cannot block controls or interfere with ground checks and shots. Once motion subsides, Play saves the pose and removes the physics bodies, colliders and joints. Moving into a saved limb or torso restores the ragdoll at that pose without repeating the fatal impulse.
+
+Play keeps the 50 most recent bodies across all enemy kinds until the session ends. Each additional death dissolves the oldest body. Pushing a body does not change that order. Bodies lost over the edge free a slot. Off-camera removals skip the effect, and simultaneous removals use particles alone after the first detailed breakup. Guards and Stalkers spray blood, while robots shed metal and orange sparks. Fragments shrink into drifting particles over about two seconds. Ground stains and dropped weapons remain. The fragments are visual only and cannot intercept shots or block movement. Run the command at the top of `scripts/level-kit-remains.test.mjs` to check the limit and measure CPU time for 50 Stalkers without rendering.
 
 Press **F8** or toggle **AI · F8** during Play to see the four nearest living enemies, their actions and how they detected the player. To try the tactics, place three guards about 10 m in front of PlayerStart with a wall slightly to one side. Leave space at both ends of the wall.
 
@@ -98,7 +126,9 @@ Offsets are applied after the grip solver and restored before the next animation
 
 ## Files
 
-- `level.types.ts`, `level-objects.ts` — data model, catalog, migration
+- `level.types.ts`, `level-objects.ts` — data model, Content Browser catalog, migration
+- `level-demos.ts` — `?demo=` encounters, kept out of the draft
+- `physics-layers.ts` — every Rapier collision group used in Play
 - `use-level-editor-store.ts` — state, selection, snapping, undo/redo history
 - `editor-runtime.ts` — camera pose, raycast picking, placement, focus, drop-to-floor
 - `components/editor-viewport-controls.tsx` — Unreal camera navigation + click select
@@ -106,6 +136,20 @@ Offsets are applied after the grip solver and restored before the next animation
 - `components/level-play-scene.tsx` — rapier physics + CharacterController
 - `components/level-editor-hud.tsx`, `level-editor-hotkeys.ts`, `level-scene-outliner.tsx`,
   `level-details-panel.tsx`, `level-content-browser.tsx` — editor UI
+- `components/play-hud.tsx` — Play UI: health, weapon, prompts, game menu, Stop
+- `enemies/enemy-kinds.ts` — each enemy kind as data: names, marker, capsule, remains, footprints, weapons
+- `enemies/level-enemies.tsx` — mounts one actor per enemy and the systems they share
+- `enemies/enemy-actor.ts` — health, death ragdoll and ground snap shared by every actor
+- `enemies/guard-enemy.tsx` (`EnemyBrain`), `enemies/hunter-enemy.tsx` (`StalkerBrain`) — the actors
+- `enemies/burst-gun.ts` — bursts from a hunter's firearm
+- `../../character-controller/rifle/weapons.ts` — weapons the player and robots carry, with their traits
+
+### Adding content
+
+- **Enemy kind.** Add it to `EnemyKind` and `ENEMY_KINDS` in `enemies/enemy-kinds.ts`. TypeScript then requires an entry in `ENEMY_ACTORS` (`level-enemies.tsx`) and `PREVIEWS` (`enemy-marker.tsx`). The Content Browser, Details, Outliner, remains and claw prints follow the registry. A new behaviour reuses `EnemyLife` from `enemy-actor.ts` and joins `encounter.guards` or `encounter.hunters`, depending on its brain.
+- **Weapon.** Add it to `WEAPONS` in `weapons.ts`. Its `melee` and `heavy` traits choose the grip, aim, ammo, HUD and sounds. A robot weapon also needs an entry in `ENEMY_WEAPONS`. TypeScript reports a missing one. Only a new model-specific effect needs code, as the AK's magazine drop and the saw's chain do.
+- **Demo.** Add a function to `LEVEL_DEMOS` in `level-demos.ts`. Its key is the `?demo=` value.
+- **Physics.** Choose a free group in `physics-layers.ts` before a new body or query collides with anything.
 
 Hotkeys use `KeyboardEvent.code`, so they work on a Ukrainian layout too.
 

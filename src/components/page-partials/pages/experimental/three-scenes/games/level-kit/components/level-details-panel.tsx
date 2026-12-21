@@ -1,3 +1,4 @@
+import { ROBOT_WEAPONS, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { Folder, Lock, Ungroup, Unlock, Group as GroupIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Row, ScrubField, Section } from "./details-ui";
@@ -8,8 +9,11 @@ import { selectedGroup } from "../level-groups";
 import type { LevelGroup, LevelObject, LevelPhysics, Vec3 } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { isShape } from "./level-object-view";
+import { RockDetails, RockGroupDetails } from "../landscape/rock-details";
 import { DesertDetails } from "../landscape/desert-details";
-import { STALKER_NAME, TYPE_ICON } from "../level-objects";
+import { foundryYaw } from "../foundry-shape";
+import { TYPE_ICON } from "../level-objects";
+import { ENEMY_KIND_LIST, ENEMY_KINDS, ENEMY_WEAPONS, enemyKindOf, type EnemyKind } from "../enemies/enemy-kinds";
 
 const AXIS = [
   { key: "X", color: "bg-red-500" },
@@ -69,7 +73,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
     patchObject(object.id, { [field]: next }, key(field));
   };
 
-  const isMarker = object.type === "playerStart" || object.type === "pointLight" || object.type === "enemy";
+  const isMarker = object.type === "playerStart" || object.type === "pointLight" || object.type === "enemy" || object.type === "foundry" || object.type === "banner";
 
   return (
     <>
@@ -95,7 +99,10 @@ function SingleDetails({ object }: { object: LevelObject }) {
           onChange={(axis, v) => setAxis("position", axis, v)}
         />
         {/* deformable layers are axis aligned */}
-        {object.type !== "deformable" && (
+        {object.type === "foundry" ? <Row label="Поворот Y">
+          <ScrubField label="Y" labelClass="bg-green-700" value={Math.round(MathUtils.radToDeg(foundryYaw(object.rotation)))}
+            step={1} onChange={n => patchObject(object.id, { rotation: [0, MathUtils.degToRad(n), 0] }, key("rotation"))} />
+        </Row> : object.type !== "deformable" && (
           <Vec3Row
             label="Rotation"
             value={object.rotation}
@@ -105,7 +112,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
             onChange={(axis, v) => setAxis("rotation", axis, v)}
           />
         )}
-        {!isMarker && (
+        {(!isMarker || object.type === "banner") && (
           <Vec3Row
             label={object.type === "desert" ? "Розмір, м" : "Scale"}
             value={object.scale}
@@ -125,9 +132,19 @@ function SingleDetails({ object }: { object: LevelObject }) {
         )}
       </Section>
 
+      {object.type === "rocks" && <RockDetails object={object} />}
       {object.type === "desert" && <DesertDetails object={object} />}
 
-      {object.type !== "playerStart" && (
+      {object.type === "foundry" && <Section title="Фабрика роботів">
+        <Row label="Хвиля, с"><ScrubField label="с" labelClass="bg-amber-600" value={object.waveSeconds ?? 4} step={0.5}
+          onChange={n => patchObject(object.id, { waveSeconds: MathUtils.clamp(n, 1, 60) }, key("waveSeconds"))} /></Row>
+        <Row label="Ліміт живих"><ScrubField label="шт" labelClass="bg-red-700" value={object.robotLimit ?? 12} step={1}
+          onChange={n => patchObject(object.id, { robotLimit: MathUtils.clamp(Math.round(n), 1, 24) }, key("robotLimit"))} /></Row>
+        <Row label="Прапори"><input type="checkbox" checked={object.banners !== false}
+          onChange={e => patchObject(object.id, { banners: e.target.checked }, key("banners"))} /></Row>
+        <p className="text-xs text-muted-foreground">По 3 роботи за хвилю. Поворот Y задає напрямок виходу. Залиш вільний майданчик перед воротами.</p>
+      </Section>}
+      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "rocks" && (
         <Section title={object.type === "pointLight" ? "Light" : "Rendering"}>
           {object.type !== "glb" && (
             <Row label="Color">
@@ -223,7 +240,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
         </Section>
       )}
 
-      {!isMarker && object.type !== "deformable" && object.type !== "desert" && (
+      {!isMarker && object.type !== "deformable" && object.type !== "desert" && object.type !== "rocks" && (
         <Section title="Physics">
           <PhysicsPicker
             value={object.physics}
@@ -341,6 +358,54 @@ function PhysicsPicker({ value, onChange }: { value: LevelPhysics; onChange: (v:
   );
 }
 
+const NOTE = "mt-2 text-[11px] leading-relaxed text-muted-foreground";
+
+function EnemyKindDetails({ object }: { object: LevelObject }) {
+  const patchSelected = useLevelEditorStore((s) => s.patchSelected);
+  const info = ENEMY_KINDS[enemyKindOf(object)];
+  return (
+    <Section title="Тип ворога">
+      <select
+        aria-label="Тип ворога"
+        className="w-full rounded border border-border/30 bg-background p-1.5 text-xs"
+        value={enemyKindOf(object)}
+        onChange={e => {
+          const enemyKind = e.target.value as EnemyKind;
+          const { name } = object;
+          // Keep a name the author typed. Replace a default one.
+          const rename = !name || ENEMY_KIND_LIST.some(kind => ENEMY_KINDS[kind].name === name);
+          patchSelected({ enemyKind, weapon: undefined, name: rename ? ENEMY_KINDS[enemyKind].name : name });
+        }}
+      >
+        {ENEMY_KIND_LIST.map(kind => <option key={kind} value={kind}>{ENEMY_KINDS[kind].option}</option>)}
+      </select>
+      {info.hint && !(info.armed && object.weapon) && <p className={NOTE}>{info.hint}</p>}
+    </Section>
+  );
+}
+
+/** PlayerStart picks the starting weapon; an armed enemy picks what it carries. */
+function WeaponDetails({ object }: { object: LevelObject }) {
+  const patchSelected = useLevelEditorStore((s) => s.patchSelected);
+  const player = object.type === "playerStart";
+  return (
+    <Section title={player ? "Стартова зброя" : "Зброя робота"}>
+      <select aria-label="Озброєння" className="w-full rounded border border-border/30 bg-background p-1.5 text-xs"
+        value={object.weapon ?? ""}
+        onChange={e => patchSelected({ weapon: (e.target.value || undefined) as LevelObject["weapon"] })}>
+        <option value="">{player ? "AK" : "Кігті"}</option>
+        {ROBOT_WEAPONS.map(weapon => <option key={weapon} value={weapon}>{WEAPONS[weapon].name}</option>)}
+      </select>
+      {!player && object.weapon && (
+        <p className={NOTE}>
+          {ENEMY_WEAPONS[object.weapon].hint}
+          {" "}Після перемоги підійди й натисни E, щоб обміняти зброю.
+        </p>
+      )}
+    </Section>
+  );
+}
+
 export function LevelDetailsPanel() {
   const objects = useLevelEditorStore((s) => s.level.objects);
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
@@ -359,30 +424,11 @@ export function LevelDetailsPanel() {
             Перетягніть щось із Content Browser унизу, щоб додати.
           </p>
         )}
-        {selected.length === 1 && selected[0].type === "enemy" && (
-          <Section title="Тип ворога">
-            <select
-              aria-label="Тип ворога"
-              className="w-full rounded border border-border/30 bg-background p-1.5 text-xs"
-              value={selected[0].enemyKind ?? "guard"}
-              onChange={e => {
-                const enemyKind = e.target.value === "stalker" ? "stalker" : "guard";
-                const name = selected[0].name;
-                const rename = !name || name === "Enemy" || name === STALKER_NAME;
-                patchSelected({ enemyKind, name: rename ? (enemyKind === "stalker" ? STALKER_NAME : "Enemy") : name });
-              }}
-            >
-              <option value="guard">Стрілець · AK</option>
-              <option value="stalker">{STALKER_NAME}</option>
-            </select>
-            {selected[0].enemyKind === "stalker" && (
-              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                Чує постріли й переслідує гравця стрибками. Коли присідає перед атакою, ухиляйся вбік.
-              </p>
-            )}
-          </Section>
+        {selected.length === 1 && selected[0].type === "enemy" && <EnemyKindDetails object={selected[0]} />}
+        {selected.length === 1 && (selected[0].type === "playerStart" || selected[0].type === "enemy" && ENEMY_KINDS[enemyKindOf(selected[0])].armed) && (
+          <WeaponDetails object={selected[0]} />
         )}
-        {selected.length > 0 && selected.every((o) => o.type === "enemy") && <EnemyHealthSettings />}
+        {selected.length > 0 && selected.every((o) => o.type === "enemy" || o.type === "foundry") && <EnemyHealthSettings />}
         {selected.length === 1 && <SingleDetails key={selected[0].id} object={selected[0]} />}
         {selected.length > 1 && (
           <>
@@ -402,6 +448,7 @@ export function LevelDetailsPanel() {
                 </button>
               </Section>
             )}
+            {selected.every(o => o.type === "rocks") ? <RockGroupDetails selected={selected} /> : <>
             <Section title="Rendering">
               <Row label="Color">
                 <input
@@ -428,6 +475,7 @@ export function LevelDetailsPanel() {
             <Section title="Physics">
               <PhysicsPicker value={selected[0].physics} onChange={(physics) => patchSelected({ physics })} />
             </Section>
+            </>}
           </>
         )}
       </div>

@@ -18,7 +18,7 @@ import { PortalTravel } from "./portal/portal-travel";
 import { ConsoleMotion } from "./pilot/console-motion";
 import { GuideHud } from "./hud/guide-hud";
 import { PikLink } from "./pik/pik-dialogue";
-import { SoundButton, SoundChoice } from "./audio/sound-controls";
+import { SoundButton } from "./audio/sound-controls";
 import { useDeckSound } from "./audio/use-deck-sound";
 import type { HelmetStyle } from "./pilot/prism-helmet";
 import { PikDebug } from "./hud/pik-debug";
@@ -29,7 +29,8 @@ import type { Inspection } from "./tour/portrait-camera";
 import { LIFT, MAX_LEAD, TOTAL, TOUCH_PX_PER_METRE, WHEEL_PX_PER_METRE, captionAnchor, introFrame, projectionAmount, tourStage, scrollBy, stopAt, type Journey, type Station } from "./tour/journey";
 import { PAD_HEIGHT } from "./projectors/projector-base";
 import { chapters, chapterTitle } from "./tour/portfolio-route";
-import { PortfolioCaption, PortfolioDetail, PortfolioIntro, type PortfolioPanel } from "./tour/portfolio";
+import PortfolioDetail from "@/components/page-partials/pages/portfolio/PortfolioDetail";
+import { PortfolioCaption, PortfolioIntro, type PortfolioPanel } from "./tour/portfolio";
 import { resetShipLife, useShipLife } from "./ship/ship-life";
 import { useKeyboardInset } from "./hud/keyboard-inset";
 import "./obrii.css";
@@ -43,7 +44,9 @@ const hudColors = {
   "--ob-label": deckTheme.foreground,
 } as CSSProperties;
 
-function Obrii() {
+type HomeControls = { blocked: boolean; project: (id: string) => void; fail: () => void };
+
+function Obrii({ home }: { home?: HomeControls }) {
   const { t } = useTranslation();
   const [trip] = useState<Journey>(() => ({ target: 0, progress: 0, speed: 0, stations: [], arc: new Vector4(0,0,0,0) }));
   const [stations, setStations] = useState<Station[]>([]);
@@ -67,32 +70,11 @@ function Obrii() {
   useEffect(() => { if (!playing) resetShipLife(); }, [playing]);
   const terminal = useMemo(() => {
     if (!atDesk) return undefined;
-    const motion: ConsoleMotion = new ConsoleMotion(event => {
-      // The pilot has typed all but the last call: the visitor runs it from the bridge terminal.
-      // The terminal opens as the pilot starts typing and mirrors every keystroke.
-      if (event === "typing") {
-        useShipLife.setState({ console: true, launch: {
-          command: motion.command, file: motion.file, held: false,
-          typed: () => motion.typedText(), run: () => motion.run(),
-          cancel: () => setExpedition(prev => consoleEvent(prev, "cancel")),
-        } });
-        return;
-      }
-      if (event === "await") {
-        useShipLife.setState(s => s.launch ? { launch: { ...s.launch, held: true } } : s);
-        return;
-      }
+    return new ConsoleMotion(event => {
       setExpedition(prev => consoleEvent(prev, event));
       if (event === "ready") trip.audio?.respond("power");
     });
-    return motion;
   }, [atDesk, trip]);
-  // Leaving the desk withdraws the pending call and its terminal.
-  useEffect(() => {
-    if (terminal) return;
-    const { launch } = useShipLife.getState();
-    if (launch) useShipLife.setState({ launch: undefined, console: false });
-  }, [terminal]);
   useLayoutEffect(() => {
     if (terminal) terminal.leaving = expedition.terminal === "leave";
   }, [terminal, expedition.terminal]);
@@ -138,7 +120,14 @@ function Obrii() {
   const [warmed, setWarmed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const sound = useDeckSound(trip, loaded);
-  const ready = loaded && sound.status !== "prompt";
+  const ready = loaded;
+  const blocked = home?.blocked || !!detail;
+  const failed = home?.fail;
+  useEffect(() => {
+    if (ready || !failed) return;
+    const timeout = window.setTimeout(failed, 30000);
+    return () => window.clearTimeout(timeout);
+  }, [ready, failed]);
   const warm = useCallback(() => setWarmed(true), []);
   const reveal = useCallback(() => setLoaded(true), []);
   const active = stations[stage - 1];
@@ -181,7 +170,8 @@ function Obrii() {
   const openDetail = (panel?: PortfolioPanel) => {
     // Stop trackpad inertia before a project or the contact form takes focus.
     if (panel) seek(trip.progress);
-    setDetail(panel);
+    if (home && panel && panel !== "contact") home.project(panel.project);
+    else setDetail(panel);
   };
 
   const play = useCallback((pointerType?: string) => {
@@ -209,7 +199,7 @@ function Obrii() {
 
   useEffect(() => {
     const el = panel.current;
-    if (!el || !ready || detail) return;
+    if (!el || !ready || blocked) return;
     function wheel(event: WheelEvent) {
       if (playing || event.ctrlKey) return;
       event.preventDefault();
@@ -224,7 +214,10 @@ function Obrii() {
           event.preventDefault();
           setAiDebug(value => !value);
         }
-        if (event.code === "Escape") releasePointer(canvas.current);
+        if (event.code === "Escape") {
+          releasePointer(canvas.current);
+          setExpedition(prev => prev.terminal === "approach" ? consoleEvent(prev, "cancel") : prev);
+        }
         return;
       }
       if (event.code === "KeyP" && !event.repeat) {
@@ -254,15 +247,15 @@ function Obrii() {
       window.removeEventListener("keydown", key);
       if (playing) useControlStore.getState().resetControls();
     };
-  }, [playing, ready, play, seek, trip, inspection, detail]);
+  }, [playing, ready, play, seek, trip, inspection, blocked]);
 
   return (
-    <MainWrapperOffset isFullHeight>
+    <>
       <Leva hidden />
       <div className="obrii" style={hudColors} ref={panel} data-lenis-prevent data-playing={playing} data-inspecting={!!inspection}
         onTouchStart={e => { touch.current = e.touches[0].clientY; }}
         onTouchMove={e => {
-          if (!ready || detail || playing || inspection || e.touches.length !== 1 || (e.target as Element).closest("button,input")) return;
+          if (!ready || blocked || playing || inspection || e.touches.length !== 1 || (e.target as Element).closest("button,input")) return;
           const y = e.touches[0].clientY;
           scrollBy(trip, (touch.current - y) / TOUCH_PX_PER_METRE);
           touch.current = y;
@@ -276,36 +269,35 @@ function Obrii() {
         {playing && !crossing && <GuideHud trip={trip} link={link} nearby={nearby} state={expedition} update={setExpedition} onEnter={enter}
           canvas={canvas} onPortfolio={() => returnToPortfolio("chair")} />}
         <div className="obrii-top">
-          <LabsBackButtonInline className="obrii-back" />
+          {!home && <><LabsBackButtonInline className="obrii-back" />
           <div className="obrii-id">
             <svg viewBox="0 0 48 36" fill="currentColor" aria-hidden="true">
               <path d={horizon} /><path d={beacon} fill={deckTheme.primary} />
             </svg>
             ОБРІЙ <b>03</b>
-          </div>
+          </div></>}
           <div className="obrii-tools">
-            {loaded && sound.status !== "prompt" && <SoundButton status={sound.status} toggle={sound.toggle} />}
+            {loaded && <SoundButton status={sound.status} toggle={sound.toggle} />}
             {ready && !playing ? (
               <DeckButton
                 className="obrii-portrait" aria-pressed={!!inspection}
                 onClick={() => setInspection(inspection ? undefined : "helmet")}
-                title="Огляд пілота (P)"
+                title={t("portfolio.tour.inspect")}
               >
                 {inspection ? <X size={15} /> : <ScanFace size={15} />}
-                {inspection ? "До сцени" : "Пілот"}
+                {inspection ? t("portfolio.tour.back") : t("portfolio.tour.pilot")}
               </DeckButton>
-            ) : playing && <span className="obrii-mode"><i />{atDesk ? "Термінал" : "Вільний рух"}</span>}
+            ) : playing && <span className="obrii-mode"><i />{atDesk ? t("portfolio.tour.terminal") : t("portfolio.tour.free")}</span>}
           </div>
         </div>
         {!loaded && <DeckLoading mounted={warmed && stations.length === chapters.length} onDone={reveal} />}
-        {loaded && sound.status === "prompt" && <SoundChoice choose={sound.choose} />}
         {inspection && (
           <div className="obrii-inspection">
-            <span><MoveHorizontal size={15} /> Потягніть, щоб оглянути</span>
-            <div role="group" aria-label="Шолом пілота">
-              <DeckButton aria-pressed={inspection === "helmet" && helmetStyle === "prism"} onClick={() => chooseHelmet("prism")}>Призма</DeckButton>
-              <DeckButton aria-pressed={inspection === "helmet" && helmetStyle === "classic"} onClick={() => chooseHelmet("classic")}>Класика</DeckButton>
-              <DeckButton aria-pressed={inspection === "face"} onClick={() => setInspection("face")}>Без шолома</DeckButton>
+            <span><MoveHorizontal size={15} /> {t("portfolio.tour.drag")}</span>
+            <div role="group" aria-label={t("portfolio.tour.helmet")}>
+              <DeckButton aria-pressed={inspection === "helmet" && helmetStyle === "prism"} onClick={() => chooseHelmet("prism")}>{t("portfolio.tour.prism")}</DeckButton>
+              <DeckButton aria-pressed={inspection === "helmet" && helmetStyle === "classic"} onClick={() => chooseHelmet("classic")}>{t("portfolio.tour.classic")}</DeckButton>
+              <DeckButton aria-pressed={inspection === "face"} onClick={() => setInspection("face")}>{t("portfolio.tour.face")}</DeckButton>
             </div>
           </div>
         )}
@@ -318,7 +310,7 @@ function Obrii() {
         )}
         {ready && (playing ? (
           <div className="obrii-play" hidden={atDesk || !!crossing}>
-            <DeckButton onClick={() => returnToPortfolio("restart")} className="obrii-replay"><RotateCcw size={14} /> Спочатку</DeckButton>
+            <DeckButton onClick={() => returnToPortfolio("restart")} className="obrii-replay"><RotateCcw size={14} /> {t("portfolio.tour.restart")}</DeckButton>
             <PlayMenu memory={memory} open={menuOpen} setOpen={setMenuOpen} look={look} />
           </div>
         ) : (
@@ -359,10 +351,11 @@ function Obrii() {
         ))}
       </div>
       {detail && detail !== "contact" && <PortfolioDetail id={detail.project} close={() => setDetail(undefined)} />}
-    </MainWrapperOffset>
+    </>
   );
 }
 
-export default function ObriiInit() {
-  return <SceneError><Obrii /></SceneError>;
+export default function ObriiInit({ home }: { home?: HomeControls }) {
+  if (home) return <Obrii home={home} />;
+  return <SceneError><MainWrapperOffset isFullHeight><Obrii /></MainWrapperOffset></SceneError>;
 }

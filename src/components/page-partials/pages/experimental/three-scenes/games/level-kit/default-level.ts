@@ -1,5 +1,5 @@
 import { presetEnvironment } from "./level-environment";
-import { STALKER_NAME } from "./level-objects";
+import { ENEMY_KINDS } from "./enemies/enemy-kinds";
 import { desertDefaults, sandColor } from "./landscape/desert";
 import type { LevelDocument, LevelObject } from "./level.types";
 
@@ -25,11 +25,12 @@ export function createDefaultLevel(): LevelDocument {
 }
 
 /** A temporary Play session. Never enter the editor's history or draft. */
-export function createStalkerPreview(): LevelDocument {
+export function createStalkerPreview(kind: "stalker" | "robot" = "stalker"): LevelDocument {
+  const { name } = ENEMY_KINDS[kind];
   return {
     version: 1,
-    id: "sand-stalker-preview",
-    name: STALKER_NAME,
+    id: kind === "robot" ? "skeleton-robot-preview" : "sand-stalker-preview",
+    name,
     updatedAt: new Date().toISOString(),
     spawn: [3, 1.3, -6],
     environment: presetEnvironment("desert"),
@@ -37,7 +38,7 @@ export function createStalkerPreview(): LevelDocument {
       obj({ type: "desert", position: [0, 0, 0], scale: [180, 5, 180], color: sandColor,
         desert: { ...desertDefaults, resolution: 192 }, physics: "static" }),
       obj({ type: "playerStart", position: [3, 0, -6], scale: [1, 1, 1], physics: "none" }),
-      obj({ type: "enemy", enemyKind: "stalker", name: STALKER_NAME, position: [-1.5, 1, 7],
+      obj({ type: "enemy", enemyKind: kind, name, position: [-1.5, 1, 7],
         rotation: [0, Math.atan2(4.5, -13), 0], scale: [1, 1, 1], physics: "none" }),
     ],
   };

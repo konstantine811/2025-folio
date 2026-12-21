@@ -1,0 +1,1022 @@
+{
+  "version": 1,
+  "id": "rock-pass-preview",
+  "name": "Кам’яний перевал",
+  "updatedAt": "2026-12-21T11:20:30.604Z",
+  "spawn": [
+    0,
+    1.8089988036437146,
+    -12
+  ],
+  "environment": {
+    "preset": "desert",
+    "skyColor": "#eca478",
+    "fogDensity": 0.009,
+    "sunColor": "#ffd0a0",
+    "sunIntensity": 3.6,
+    "sunElevation": 22,
+    "sunAzimuth": 230,
+    "ambientSky": "#bcb6e1",
+    "ambientGround": "#945945",
+    "ambientIntensity": 0.54,
+    "envMap": "procedural",
+    "envIntensity": 0.4,
+    "exposure": 1,
+    "particles": {
+      "enabled": true,
+      "count": 700,
+      "color": "#ffda99",
+      "size": 34,
+      "opacity": 0.45,
+      "glow": false
+    }
+  },
+  "objects": [
+    {
+      "id": "5e2eb837-eb41-4c01-9d97-0cf009c710cd",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "type": "desert",
+      "position": [
+        0,
+        -0.16,
+        0
+      ],
+      "scale": [
+        180,
+        1.35,
+        180
+      ],
+      "color": "#e7ba89",
+      "desert": {
+        "seed": 2187,
+        "spacing": 47,
+        "wind": 18,
+        "crest": 70,
+        "warp": 35,
+        "roughness": 22,
+        "resolution": 192,
+        "infinite": 0,
+        "trackDelay": 8,
+        "trackDepth": 10,
+        "trackRim": 3,
+        "trackSize": 100,
+        "trackFade": 3
+      },
+      "physics": "static"
+    },
+    {
+      "id": "88be3645-e328-4879-8baf-8b185c380a1b",
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "type": "playerStart",
+      "position": [
+        0,
+        0.5089988036437144,
+        -12
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "physics": "none"
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Арка",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "arch",
+        "biome": "desert",
+        "size": "M",
+        "seed": 173,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "0e1cd240-e290-477d-84b7-b576a1acf898",
+      "position": [
+        0,
+        -0.07860762654610909,
+        2
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "M",
+        "seed": 341,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "07db4d04-ef4a-40ca-b145-ef9444fa0141",
+      "position": [
+        -4,
+        0.8154487172186284,
+        -8
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "M",
+        "seed": 923,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "ddfd08ee-e505-46c0-abae-45032fd0a8fd",
+      "position": [
+        5,
+        -0.02560776342533308,
+        -7
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Плити",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "slabs",
+        "biome": "desert",
+        "size": "M",
+        "seed": 127,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "6fe58cbb-0b24-4168-b8fd-bbdce087816c",
+      "position": [
+        -10,
+        0.9211412400055983,
+        -4
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "M",
+        "seed": 312,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "6bedfe8a-2d27-4537-bab6-f52cbfad782c",
+      "position": [
+        12,
+        0.39722788513890367,
+        -2
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "M",
+        "seed": 846,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "fc59d842-7eab-43ab-b5ab-220c310fc107",
+      "position": [
+        -14,
+        0.8887174864770415,
+        11
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "L",
+        "seed": 235,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "86177116-bb7d-4ec7-89e3-85b70e5ff47b",
+      "position": [
+        12,
+        0.5999234827917417,
+        18
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Плити",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "slabs",
+        "biome": "desert",
+        "size": "M",
+        "seed": 342,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "e11d4ce7-6b4b-4639-9cac-343967886707",
+      "position": [
+        7,
+        0.22838056012752445,
+        13
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "L",
+        "seed": 735,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "29c9dc58-9db7-4bfb-9e2f-81097469bf5c",
+      "position": [
+        -4,
+        -0.022928780691287537,
+        10
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "L",
+        "seed": 109,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "aa8ade31-3c76-4e88-a924-cbf09acdda70",
+      "position": [
+        -8,
+        -0.04629071974111573,
+        24
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "L",
+        "seed": 383,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "3ae5664b-6e84-44b1-840b-c64c15b7fbdf",
+      "position": [
+        -15,
+        0.05081986419471876,
+        32
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "L",
+        "seed": 285,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "da24d1ff-72cc-487d-b249-d9d6ab8ceec0",
+      "position": [
+        14,
+        0.9099195838017213,
+        39
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 0,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "3561d592-5f42-4e85-8994-0b01022dc3f8",
+      "position": [
+        -2.8,
+        0.7628058798880455,
+        -10
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 145,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "841cbb72-3bd4-410b-aa78-49c02fe1c403",
+      "position": [
+        3.8,
+        -0.03677241062302919,
+        -8.53
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 290,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "dece50ca-e743-4d86-a5e0-904e71d29caf",
+      "position": [
+        -4.8,
+        0.8637811776537707,
+        -7.0600000000000005
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 435,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "3cab47b3-3107-4f67-920b-a10347223fc9",
+      "position": [
+        5.8,
+        0.003366338897398319,
+        -5.59
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 580,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "bf144f1c-6683-4a72-b3b7-2a8649a609aa",
+      "position": [
+        -6.8,
+        0.9109484406699924,
+        -4.12
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 725,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "ecc095f1-7c18-4bed-a2ad-f05bfa72db7d",
+      "position": [
+        2.8,
+        -0.046162749542807385,
+        -2.6500000000000004
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 870,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "d70a8cd1-e1a0-42f6-9aab-571ee37de0c4",
+      "position": [
+        -3.8,
+        0.33500149002304974,
+        -1.1799999999999997
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1015,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "86f6c24d-0f97-449c-a993-93de4aa2d09a",
+      "position": [
+        4.8,
+        0.030201067758109518,
+        0.28999999999999915
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1160,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "03f58c11-1537-407c-aab1-96b51f348fb2",
+      "position": [
+        -5.8,
+        0.43454031709482105,
+        1.7599999999999998
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1305,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "d53eaf13-8e4d-40e2-8042-83ce129cddae",
+      "position": [
+        6.8,
+        0.16298224401316888,
+        3.2300000000000004
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1450,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "4d60a697-4357-4a0c-a173-fd9da6090e8b",
+      "position": [
+        -2.8,
+        -0.016240916012519147,
+        4.699999999999999
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1595,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "3d31d38d-898b-4426-a6fe-27ab89497210",
+      "position": [
+        3.8,
+        0.0323509172680809,
+        6.169999999999998
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1740,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "e1ab20e5-fcab-4d8c-8e5f-9a0dfbb97d57",
+      "position": [
+        -4.8,
+        0.08996516948358738,
+        7.640000000000001
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1885,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "37530921-9f3d-4a45-b3f2-b39d1cd49725",
+      "position": [
+        5.8,
+        0.14686027738798932,
+        9.11
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 2030,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "53936c9c-a509-44a6-ada6-cdbb9042b041",
+      "position": [
+        -6.8,
+        0.24873437718953934,
+        10.579999999999998
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 2175,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "24101c9d-cf3e-4aca-b06b-aa48c841401e",
+      "position": [
+        2.8,
+        -0.0008216202507408676,
+        12.05
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 2320,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "b8becf2c-6617-4474-b91a-55f42c84f311",
+      "position": [
+        -3.8,
+        -0.07357016138882427,
+        13.52
+      ]
+    },
+    {
+      "rotation": [
+        0,
+        40.8,
+        0
+      ],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 2465,
+        "erosion": 65,
+        "debris": 50,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "f7ffe2c7-5f15-4183-b4c4-5676b685ff5e",
+      "position": [
+        4.8,
+        0.09765442229224944,
+        14.989999999999998
+      ]
+    }
+  ]
+}

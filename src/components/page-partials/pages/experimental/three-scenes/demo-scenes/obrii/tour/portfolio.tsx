@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight } from "lucide-react";
 import DialogContact from "@/components/page-partials/pages/portfolio/DialogContact/DialogContact";
-import { getProjectsData } from "@/components/page-partials/pages/portfolio/Experience/constant";
-import ProjectSlideOver from "@/components/page-partials/pages/portfolio/ProjectSlideOver";
 import { SciFiHeroTitle } from "../../sci-fi/sci-fi-typography";
 import { DeckButton } from "../hud/deck-button";
 import type { Station } from "./journey";
@@ -90,23 +88,5 @@ export function PortfolioCaption({ station, open, contactOpen }: {
         />
       )}
     </section>
-  );
-}
-
-// Keep the site's full case studies and lazy galleries off the scroll path.
-// A modal dialog takes care of Escape, focus trapping and focus restoration.
-export function PortfolioDetail({ id, close }: { id: string; close: () => void }) {
-  const { t } = useTranslation();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const project = getProjectsData(t)[id];
-  useLayoutEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
-  }, []);
-  return (
-    <dialog className="obrii-detail" aria-label={project.title} ref={dialog} onCancel={close} data-lenis-prevent>
-      <ProjectSlideOver project={project} isOpen onClose={close} />
-    </dialog>
   );
 }

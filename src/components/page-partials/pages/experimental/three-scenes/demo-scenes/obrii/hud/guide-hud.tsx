@@ -18,7 +18,7 @@ const buttons = {
   sleep: { text: "Вимкнути Піка", Icon: Power },
   portfolio: { text: "Перейти в режим портфоліо", Icon: Mouse },
   unlock: { text: "Відкрити шлюз", Icon: Fingerprint },
-  power: { text: "Увімкнути портал", Icon: Power },
+  power: { text: "Пуск", Icon: Power },
   retune: { text: "Змінити світ", Icon: Waypoints },
   enter: { text: "Перейти", Icon: Orbit },
 };
@@ -51,9 +51,7 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   // A remark on life aboard holds the bubble for a few seconds, under any story.
   const latest = useShipLife(s => s.remark);
   const [aside, setAside] = useState<PikCue>();
-  // The pilot waits at the portal desk for the visitor's ENTER: Pik says so until it is pressed.
-  const launch = useShipLife(s => s.launch);
-  const launching = !!launch;
+  const launching = state.terminal === "approach";
   // An alarm keeps Pik on the job until the pressure is reset, while it is near enough to talk.
   const alarm = useShipLife(s => s.alarm) && !!nearby.pikNear;
   // Step by step: to a terminal, open it, type the reset.
@@ -152,8 +150,8 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   });
 
   return <>
-    {state.online && (!chat || alarm || launching) && (state.terminal !== "approach" || launching)
-      && <PikSpeech link={link} hold={launching || alarm} cue={launch ? (launch.command.startsWith("retune") ? "retune" : "launch") : alarm ? alarmStep : story ?? aside ?? hint} />}
+    {state.online && (!chat || alarm || launching)
+      && <PikSpeech link={link} hold={launching || alarm} cue={launching ? (state.portal === "off" ? "launch" : "retune") : alarm ? alarmStep : story ?? aside ?? hint} />}
     <ShipHud trip={trip} canvas={canvas} state={state} update={update}
       taken={targets.filter(t => actionAt(state, t) && actionAt(state, t) !== "choose").length}
       blocked={!!state.terminal || questions || torchOffered || (!targets.length && !!nearby.note && !!trip.album)} />

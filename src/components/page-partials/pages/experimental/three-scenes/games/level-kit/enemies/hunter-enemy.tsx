@@ -1,0 +1,241 @@
+import { useGLTF } from "@react-three/drei";
+import { useFrame, useLoader } from "@react-three/fiber";
+import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { EnemyInjury } from "./enemy-injury";
+import { INJURY_URLS } from "./injured-motion";
+import { MathUtils, Vector3, type Group, type Mesh, type Vector3Like } from "three";
+import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
+import { BodySurface } from "../../../character-controller/rifle/body-surface";
+import { WEAPONS } from "../../../character-controller/rifle/weapons";
+import { registerTarget } from "../../../character-controller/rifle/rifle-targets";
+import type { StalkerTracks } from "../landscape/stalker-tracks";
+import { ENEMY_BODY, ENEMY_SHOT } from "../physics-layers";
+import { BurstGun } from "./burst-gun";
+import { EnemyLife, isPlayerBody, simulating, type EnemyActorProps } from "./enemy-actor";
+import { EnemyFall } from "./enemy-fall";
+import { ENEMY_KINDS, ENEMY_WEAPONS } from "./enemy-kinds";
+import { RADIUS, type Terrain } from "./enemy-navigation";
+import { enemyPhase } from "./enemy-tactics";
+import { armedProfile } from "./robot-rig";
+import { RobotArmament, RobotDetail } from "./robot-model";
+import { StalkerBrain } from "./stalker-brain";
+import { stalkerRig, STALKER_URL } from "./stalker-rig";
+import { useRobotRig } from "./use-robot-rig";
+import { dropWeapon } from "./weapon-loot";
+
+export const SandStalker = memo(function SandStalker(props: EnemyActorProps) {
+  const { scene, animations } = useGLTF(STALKER_URL);
+  const rig = useMemo(() => stalkerRig(scene, animations), [scene, animations]);
+  return <HunterEnemy {...props} rig={rig} />;
+});
+
+export const SkeletonRobot = memo(function SkeletonRobot(props: EnemyActorProps) {
+  const rig = useRobotRig(props.object.weapon);
+  return <HunterEnemy {...props} rig={rig} />;
+});
+
+type StalkerRig = ReturnType<typeof stalkerRig>;
+type RobotRig = ReturnType<typeof useRobotRig>;
+type HunterRig = StalkerRig | RobotRig;
+
+const ankle = new Vector3(), toe = new Vector3();
+
+/** Claw prints for this frame's step, take-off or landing. */
+function leavePrints(tracks: StalkerTracks, feet: StalkerRig["feet"], brain: StalkerBrain, player: Vector3Like, ground: Terrain["ground"]) {
+  const { cue } = brain;
+  if (!cue || cue === "windup") return;
+  const root = cue === "takeoff" ? brain.pushOff : brain.position;
+  const kind = cue === "step" ? (brain.motion === "Sprint" ? "sprint" : "walk") : cue;
+  for (let i = 0; i < feet.length; i++) {
+    if (cue === "step" && i !== brain.plantedFoot) continue;
+    const side = i === 0 ? 1 : -1;
+    if (cue === "takeoff") {
+      // Both jump clips push through the toes 30 cm either side of the hips.
+      const x = Math.sin(brain.yaw), z = Math.cos(brain.yaw);
+      ankle.set(root.x + side*.3*z - .2*x, root.y, root.z - side*.3*x - .2*z);
+      toe.set(ankle.x + .18*x, root.y, ankle.z + .18*z);
+    } else {
+      feet[i].ankle.getWorldPosition(ankle);
+      feet[i].toe.getWorldPosition(toe);
+    }
+    tracks.contact(kind, ankle, toe, side, root.y, player, ground);
+  }
+}
+
+/** A melee hunter on the shared StalkerBrain: the Sand Stalker, or a robot with claws, a saw or a machine gun. */
+function HunterEnemy({ object, deployment, index, terrain, audio, blood, encounter, tracks, rig }: EnemyActorProps & { rig: HunterRig }) {
+  const { world, rapier } = useRapier();
+  const sources = useLoader(FBXLoader, INJURY_URLS) as Group[];
+  const robot = "detail" in rig ? rig : null;
+  const kind = robot ? "robot" : "stalker";
+  const { capsule } = ENEMY_KINDS[kind];
+  const weapon = robot?.mount?.weapon;
+  const body = useRef<RapierRigidBody>(null);
+  const actor = useMemo(() => {
+    const label = `${index} · ${object.name || ENEMY_KINDS[kind].name}`;
+    const brain = new StalkerBrain(new Vector3(...object.position), object.rotation[1], enemyPhase(object.id), label,
+      robot ? armedProfile(object.weapon) : undefined);
+    if (deployment) brain.departure = deployment.exit;
+    rig.model.userData.camExcludeCollision = true;
+    rig.model.rotation.set(0, brain.yaw, 0, "YXZ");
+    rig.pose("Idle", brain.time, 0);
+    const direction = new Vector3();
+    const surface = new BodySurface(rig.model);
+    return {
+      brain, direction, velocity: new Vector3(), ray: new rapier.Ray(brain.strikeFrom, direction),
+      offset: new Vector3(), chest: rig.model.getObjectByName("mixamorigSpine2")!,
+      data: { target: object.id }, life: new EnemyLife(encounter),
+      surface, injury: new EnemyInjury({ world, rapier }, rig.model, surface, sources),
+      torso: rig.model.getObjectByName("mixamorigSpine1")!,
+      gun: robot?.mount && !WEAPONS[robot.mount.weapon].melee ? new BurstGun(world, rapier, robot.mount.holder) : null,
+    };
+  }, [rig, robot, kind, encounter, object, deployment, index, world, rapier, sources]);
+  const { brain, life, gun, injury } = actor;
+  useEffect(() => {
+    const stop = () => audio.current.sfx?.stopSaw(brain);
+    return stop;
+  }, [audio, brain]);
+
+  useLayoutEffect(() => {
+    const crowd = encounter.hunters;
+    crowd.add(brain);
+    const release = registerTarget(object.id, ({ point, normal, dir, damage, saw, contact }) => {
+      if (life.fall) return;
+      const met = contact ?? actor.surface.locate(point, dir);
+      const surface = met ?? { point, normal };
+      const wound = ENEMY_KINDS[kind].remains === "metal"
+        ? { metal: true as const, point: surface.point, normal: surface.normal }
+        : { ...surface, headshot: /head|neck/i.test(met?.bone.name ?? "") };
+      const armed = !injury.missing.size;
+      const fatal = life.hit(brain, kind, injury, actor.velocity, audio.current, {
+        dir, point: wound.point, normal, damage, saw, contact: met ?? undefined,
+      });
+      if (armed && robot?.mount && (fatal || injury.missing.size)) {
+        robot.mount.holder.visible = false;
+        dropWeapon(object.id, robot.mount.weapon, brain.position, brain.yaw, terrain);
+      }
+      if (!fatal) return wound;
+      crowd.delete(brain);
+      const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
+        model: rig.model, kind, missing: injury.missing, point: wound.point, dir,
+        velocity: injury.missing.size ? injury.velocity : actor.velocity, bias: MathUtils.randFloatSpread(2),
+      }));
+      if (deployment) deployment.fall = fall;
+      if ("metal" in wound) return wound;
+      return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
+    }, { surface: actor.surface, feet: brain.position, alive: () => !life.fall,
+      proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
+      kick: dir => {
+        life.reaction.reset();
+        injury.kick(brain, dir);
+        audio.current.sfx?.pain(brain, kind, "hit", brain.position);
+        audio.current.sfx?.stalker(brain.position, "hit");
+      } });
+    return () => {
+      release();
+      injury.dispose();
+      life.dispose();
+      crowd.delete(brain);
+      rig.dispose();
+    };
+  }, [object.id, deployment, actor, brain, life, injury, rig, robot, kind, encounter, world, rapier, terrain, audio]);
+
+  const flash = useRef<Mesh>(null);
+
+  useFrame(({ camera }, frameDelta) => {
+    const dt = Math.min(frameDelta, 0.1);
+    if (simulating()) injury.update(dt);
+    if (life.fall) {
+      if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
+      if (flash.current) flash.current.visible = false;
+      return life.fall.update(dt, brain.position);
+    }
+    if (!life.settle(brain, terrain, body.current) || !simulating()) return;
+    const player = usePlayerPositionStore.getState().position;
+    if (!player) return;
+    const p = brain.position;
+    life.reaction.restore();
+    if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
+      if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
+      if (flash.current) flash.current.visible = false;
+      return;
+    }
+    if (injury.missing.size && body.current) {
+      if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
+      if (flash.current) flash.current.visible = false;
+      const victim = injury.pursue(dt, brain, terrain, player, body.current);
+      life.reaction.apply(rig.model, dt, injury.crawling ? 0.24 : 0.65);
+      if (victim && encounter.melee(victim, p, false, 0, 10)) audio.current.sfx?.stalker(p, "hit");
+      return;
+    }
+    const upper = encounter.sight.upperBody;
+    actor.velocity.copy(p);
+    const strike = brain.update(dt, player, terrain, upper);
+    actor.velocity.subVectors(p, actor.velocity).divideScalar(Math.max(dt, 0.001));
+    body.current?.setNextKinematicTranslation(p);
+    // The robot uses the simulated arc directly. Cancel the Stalker's baked lift.
+    rig.model.position.set(0, robot ? 0 : -brain.lift, 0);
+    if (rig.model.parent) {
+      // The interpolated body can lag the pose by a whole frame at sprint
+      // speed. Keep the animated hips and contact solve on the same arc.
+      rig.model.position.add(p).sub(rig.model.parent.position);
+    }
+    rig.model.rotation.y = brain.yaw;
+    const contact = robot ? robot.pose(brain.motion, brain.time, dt, upper, brain.pivot) : rig.pose(brain.motion, brain.time, dt, upper);
+    life.reaction.apply(rig.model, dt, brain.reactionWeight, brain.motion !== "Bound" && brain.motion !== "Pounce");
+    if (robot && body.current) {
+      // The torso leans well ahead of the feet during a sprint or lunge.
+      const offset = actor.chest.getWorldPosition(actor.offset).sub(p);
+      offset.y = MathUtils.clamp(offset.y * 0.75, 0.82, 1.08);
+      body.current.collider(0).setTranslationWrtParent(offset);
+    }
+    if (gun && body.current) {
+      if (gun.step(dt, brain, upper?.chest ?? brain.lastKnown, terrain, body.current, encounter, blood.current)) {
+        flash.current?.position.copy(gun.muzzle);
+        audio.current.sfx?.enemyShot(gun.muzzle);
+      }
+      if (flash.current) flash.current.visible = gun.flash > 0;
+    }
+    const cue = brain.cue;
+    if (robot?.mount?.weapon === "saw") audio.current.sfx?.saw(brain, robot.mount.swingTime, p);
+    else if (cue && cue !== "takeoff") audio.current.sfx?.stalker(p, cue);
+    if (tracks && "feet" in rig && ENEMY_KINDS[kind].footprints) leavePrints(tracks, rig.feet, brain, player, terrain.ground);
+    if (!strike || !contact) return;
+
+    // A moving obstacle or a different enemy can intercept the strike.
+    const { ray, direction } = actor;
+    const length = direction.copy(contact).sub(brain.strikeFrom).length();
+    direction.normalize();
+    const hit = world.castRay(ray, length + 0.12, true, undefined, ENEMY_SHOT, undefined, body.current!);
+    const other = hit?.collider.parent();
+    if (!other || !isPlayerBody(other)) return;
+    const heavy = brain.motion === "Pounce";
+    const view = camera.matrixWorld.elements;
+    const side = -(direction.x * view[0] + direction.z * view[2]);
+    const damage = weapon && WEAPONS[weapon].melee ? ENEMY_WEAPONS[weapon].damage : undefined;
+    if (encounter.melee(other, p, heavy, side, damage)) {
+      brain.connected();
+      blood.current?.slash(contact, direction, heavy);
+      if (weapon === "saw") audio.current.sfx?.sawHit(brain, contact, false);
+      else audio.current.sfx?.stalker(contact, "hit");
+    }
+  });
+
+  return (
+    <>
+      <primitive object={injury.group} dispose={null} />
+      {gun && <mesh ref={flash} visible={false}>
+        <octahedronGeometry args={[0.115]} />
+        <meshBasicMaterial color="#ffcc74" toneMapped={false} />
+      </mesh>}
+      <RigidBody ref={body} type="kinematicPosition" colliders={false} position={object.position} userData={actor.data}>
+        <CapsuleCollider args={[capsule.half, RADIUS]} position={[0, capsule.centre, 0]} collisionGroups={ENEMY_BODY} />
+        <primitive object={rig.model} name={kind + "-" + object.id} dispose={null} />
+        {robot && <RobotArmament rig={robot} />}
+        {robot && <RobotDetail rig={robot} position={brain.position} />}
+      </RigidBody>
+    </>
+  );
+}

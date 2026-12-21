@@ -1,3 +1,4 @@
+import { useGroundLayer } from "../landscape/use-rock-ground";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -526,6 +527,7 @@ const slab = new Box3();
 export function DeformableSurface({ object }: { object: LevelObject }) {
   const gl = useThree((s) => s.gl) as unknown as WebGPURenderer;
   const frameRef = useRef<Group>(null);
+  useGroundLayer(frameRef, EDGE_FADE);
   const kind: DeformableSurfaceKind = object.surface ?? "snow";
   const preset = PRESETS[kind];
   const canCompute = (gl as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend === true;

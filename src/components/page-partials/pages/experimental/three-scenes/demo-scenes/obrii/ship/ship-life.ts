@@ -14,8 +14,6 @@ type ShipLife = {
   viewing: boolean;
   /** The bridge terminal's command line is open. */
   console: boolean;
-  /** The pilot typed a component at the portal desk; the visitor runs its last call. */
-  launch?: { command: string; file: string; held: boolean; typed: () => string; run: () => void; cancel: () => void };
   station: number;
   extra?: Extra;
   remark?: { cue: PikCue; at: number };
@@ -80,7 +78,7 @@ export function resetShipLife() {
   shipPulse.red = 0;
   shipPulse.danceUntil = 0;
   useShipLife.setState({
-    alarm: false, lights: "on", viewing: false, console: false, extra: undefined, launch: undefined,
+    alarm: false, lights: "on", viewing: false, console: false, extra: undefined,
     remark: undefined, toast: undefined, announcement: undefined,
   });
 }

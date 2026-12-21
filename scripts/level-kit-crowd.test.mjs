@@ -18,15 +18,15 @@ const create = () => {
   const encounter = new Encounter([0, 1.2, 0]);
   const terrain = enemyTerrain({ world, rapier: RAPIER }, 0xffffffff, encounter);
   function hunter(x, z, y = 0, yaw = 0) {
-    const actor = new StalkerBrain(new Vector3(x, y, z), yaw, encounter.stalkers.size * 0.07);
-    encounter.stalkers.add(actor);
+    const actor = new StalkerBrain(new Vector3(x, y, z), yaw, encounter.hunters.size * 0.07);
+    encounter.hunters.add(actor);
     terrain.place(actor);
     actor.home.copy(actor.position);
     return actor;
   }
   function guard(x, z, y = 0) {
     const actor = new EnemyBrain(new Vector3(x, y, z), 0, 0.24);
-    encounter.living.add(actor);
+    encounter.guards.add(actor);
     terrain.place(actor);
     actor.home.copy(actor.position);
     return actor;
@@ -54,9 +54,12 @@ for (const fps of [10, 60, 120]) {
       assert.ok(a.position.z <= -0.35, "no sidestep into the platform");
     }
     checkSpacing(pack);
+    if (i === fps * 4.5) {
+      assert.ok(pack[1].position.z > -1, "the second hunter found a place beside the first");
+      assert.ok(pack.every(a => a.motion === "Idle"), "no alternating steps against the wall");
+    }
   }
-  assert.ok(pack[1].position.z > -1, "the second hunter found a place beside the first");
-  assert.ok(pack.every(a => a.motion === "Idle"), "no alternating steps against the wall");
+  assert.ok(pack.every(a => a.patrolling && !a.contact), "give up on an unreachable ledge and patrol");
 }
 
 {
@@ -71,7 +74,7 @@ for (const fps of [10, 60, 120]) {
   assert.equal(follower.visible, false);
   assert.equal(follower.contact, "ally");
   assert.ok(follower.lastKnown.equals(player));
-  encounter.stalkers.delete(spotter);
+  encounter.hunters.delete(spotter);
   player.x += 0.4;
   follower.update(0.1, player, terrain);
   assert.equal(follower.contact, "memory");
@@ -100,8 +103,8 @@ for (const fps of [10, 60, 120]) {
   }
   assert.ok(attackers.size >= 2, "land on different sides of the player and attack");
   assert.ok(pack.some(a => a.waitingForLanding), "wait for a safe opening");
-  for (const a of attackers) encounter.stalkers.delete(a);
-  const waiting = [...encounter.stalkers];
+  for (const a of attackers) encounter.hunters.delete(a);
+  const waiting = [...encounter.hunters];
   let replaced = false;
   for (let f = 0; f < fps * 2; f++) {
     for (const a of waiting) if (a.update(1 / fps, player, terrain)) replaced = true;
@@ -175,7 +178,7 @@ for (const fps of [10, 60, 120]) {
       if (a instanceof StalkerBrain) {
         if (a.update(1 / fps, player, terrain)) attacks++;
         actions.add(a.motion);
-      } else a.update(1 / fps, player, terrain, encounter.living);
+      } else a.update(1 / fps, player, terrain, encounter.guards);
     }
     checkSpacing(pack);
   }
@@ -197,7 +200,7 @@ for (const fps of [10, 60, 120]) {
   assert.ok(!terrain.leapClear(crossing, lead.jumpTarget), "landing already taken");
   terrain.advance(walker, 0, 0.45, step);
   assert.ok(step.z <= -1.01 + 1e-6, "guard gives way to the landing");
-  encounter.stalkers.delete(lead);
+  encounter.hunters.delete(lead);
   assert.ok(terrain.leapClear(crossing, goal), "death immediately frees the path");
   terrain.advance(walker, 0, 0.45, step);
   assert.ok(step.z > -0.7);

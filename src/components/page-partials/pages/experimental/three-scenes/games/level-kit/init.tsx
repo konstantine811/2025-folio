@@ -1,3 +1,4 @@
+import { useLocation, useMatch, useNavigate } from "react-router";
 import MainWrapperOffset from "@/components/ui-abc/main-wrapper-offset";
 import InitKeyboardController from "@/components/common/game-controller/init-keyboard";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
@@ -16,7 +17,7 @@ import { CONTENT_DRAG_MIME } from "./components/level-content-browser";
 import { editorRuntime, placeContentAt, previewContentAt } from "./editor-runtime";
 import { useLevelEditorStore } from "./use-level-editor-store";
 
-import { createStalkerPreview } from "./default-level";
+import { levelDemo } from "./level-demos";
 import { usePoseSync } from "./use-pose-sync";
 
 const LevelPoseStudio = lazy(() => import("../../../animation-studio/LevelPoseStudio"));
@@ -26,7 +27,8 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
   const mode = useLevelEditorStore((s) => s.mode);
   const ready = useLevelEditorStore((s) => s.playStatus === "ready");
   const playMenu = useLevelEditorStore((s) => s.playMenu);
-  const headerSize = useHeaderSizeStore((s) => s.size);
+  const game = !!useMatch("/game");
+  const headerSize = useHeaderSizeStore((s) => game ? 0 : s.size);
   const layout = useEditorLayout();
   const fps = useRef<HTMLSpanElement>(null);
   const editing = mode === "edit";
@@ -84,10 +86,10 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
         >
           <LevelKitExperience />
           <AdaptiveQuality mode={mode} />
-          {layout.debug && <FrameMeter target={fps} mode={mode} />}
+          {!game && layout.debug && <FrameMeter target={fps} mode={mode} />}
         </Canvas>
       </div>
-      {layout.debug && (
+      {!game && layout.debug && (
         <span
           ref={fps}
           data-level-fps
@@ -105,15 +107,22 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
 
 export default function LevelKitInit() {
   const [studio, setStudio] = useState(false);
+  const game = !!useMatch("/game");
+  const returnTo = useLocation().state?.labsReturnPath === "/three-obrii" ? "/three-obrii" : "/";
+  const navigate = useNavigate();
   useLayoutEffect(() => {
-    if (new URLSearchParams(window.location.search).get("demo") !== "stalker") return;
-    const preview = createStalkerPreview();
+    const preview = levelDemo(game ? "arah" : new URLSearchParams(window.location.search).get("demo"));
+    if (!preview) return;
     useLevelEditorStore.setState({ preview, mode: "play", playStatus: "loading", playMenu: false, testPose: undefined, flashlightOn: false });
+    const stop = game ? useLevelEditorStore.subscribe((next, prev) => {
+      if (prev.preview === preview && next.mode === "edit") navigate(returnTo, { replace: true });
+    }) : undefined;
     return () => {
+      stop?.();
       const state = useLevelEditorStore.getState();
       if (state.preview === preview) state.setMode("edit");
     };
-  }, []);
+  }, [game, navigate, returnTo]);
   if (studio) return <Suspense fallback={<ThreeLoader />}>
     <LevelPoseStudio onLevel={() => setStudio(false)} />
   </Suspense>;

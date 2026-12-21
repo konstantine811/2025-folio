@@ -1,4 +1,6 @@
 import { Vector3, type Camera } from "three";
+import { CUT_TIME, SAW_BITE } from "../../../character-controller/rifle/weapons";
+import { sawThrottle } from "../../../character-controller/rifle/saw-chain";
 import { RELOAD, RIFLE } from "../../../character-controller/rifle/rifle-config";
 
 /** Recorded takes, trimmed and levelled offline. See /sound/level-kit/README.md. */
@@ -7,6 +9,12 @@ type Point = Pick<Vector3, "x" | "y" | "z">;
 export type Reflection = { distance: number; pan: number };
 const BASE = "/sound/level-kit/";
 const FILES = {
+  pain: BASE + "pain.wav",
+  sawIdle: BASE + "saw-idle.wav",
+  sawDrive: BASE + "saw-drive.wav",
+  sawRevs: BASE + "saw-revs.wav",
+  sawBite: BASE + "saw-bite.wav",
+  sawMetal: BASE + "saw-metal.wav",
   reports: BASE + "ak-reports.flac",
   handling: BASE + "ak-handling.flac",
   casings: BASE + "casings.flac",
@@ -17,6 +25,15 @@ const FILES = {
   wind: BASE + "dry-wind.m4a",
 } as const;
 type Clip = keyof typeof FILES;
+type EngineVoice = { source: AudioBufferSourceNode; level: GainNode };
+const PAIN_BANK = { player: 0, guard: 1, stalker: 2, robot: 3 };
+const PAIN = {
+  hit: { offset: 0, size: 0.6, count: 4, gain: 0.76 },
+  heavy: { offset: 2.4, size: 1.2, count: 3, gain: 0.91 },
+  death: { offset: 6, size: 2.4, count: 2, gain: 0.97 },
+};
+const REV_SLOT = 0.56;
+const REV_TAKES = 3;
 type PlayOptions = {
   gain: number; rate?: number; delay?: number; offset?: number; duration?: number;
   pan?: number; at?: Point; lowpass?: number; highpass?: number; fadeIn?: number;
@@ -47,9 +64,20 @@ export class LevelSfx {
   private readonly master = this.ctx.createGain();
   private readonly clips = new Map<Clip, AudioBuffer>();
   private readonly lastTake = new Map<string, number>();
+  private readonly cries = new Map<object, { priority: number; source: AudioBufferSourceNode; level: GainNode }>();
   private readonly voices = new Set<AudioBufferSourceNode>();
   private readonly abort = new AbortController();
   private wind?: GainNode;
+  private readonly motors = new Map<object, {
+    idle: EngineVoice;
+    drive: EngineVoice;
+    rev?: EngineVoice;
+    previous: number;
+    spatial?: PannerNode;
+    throttle: number;
+    loadedUntil: number;
+    loaded: boolean;
+  }>();
   private windLevel = 0;
   private readonly listenerPosition = new Vector3();
   private lastShot = -Infinity;
@@ -66,7 +94,7 @@ export class LevelSfx {
     this.master.gain.value = VOLUME.master;
     this.master.connect(limiter).connect(this.ctx.destination);
     for (const clip of Object.keys(FILES) as Clip[]) {
-      if (preview && (clip === "wind" || clip === "steps" || clip === "grains")) continue;
+      if (preview && (clip.startsWith("saw") || clip === "pain" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
       void this.load(clip);
     }
   }
@@ -88,8 +116,10 @@ export class LevelSfx {
 
   stopEffects() {
     this.lastShot = -Infinity;
+    this.stopSaws();
     for (const source of this.voices) source.stop();
     this.voices.clear();
+    this.cries.clear();
   }
 
   dispose() {
@@ -140,6 +170,117 @@ export class LevelSfx {
   private slice(clip: Clip, size: number, take: number, options: PlayOptions) {
     const buffer = this.clips.get(clip);
     if (buffer) this.play(buffer, { offset: size * take, duration: size, ...options });
+  }
+
+  private engineLoop(buffer: AudioBuffer, output: AudioNode) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const level = this.ctx.createGain();
+    level.gain.value = 0;
+    source.connect(level).connect(output);
+    source.start(0, rand(0, buffer.duration));
+    return { source, level };
+  }
+
+  private fadeEngine({ level, source }: EngineVoice) {
+    const t = this.ctx.currentTime;
+    level.gain.setTargetAtTime(0, t, 0.012);
+    source.stop(t + 0.07);
+  }
+
+  /** Each motor owns its transition so a dropped weapon or a pause
+   * can silence a rev without cutting off another actor's engine. */
+  private rev(buffer: AudioBuffer, output: AudioNode, rising: boolean, volume: number) {
+    const source = this.ctx.createBufferSource();
+    const level = this.ctx.createGain();
+    const take = this.take(rising ? "revUp" : "revDown", REV_TAKES);
+    const offset = (take + (rising ? 0 : REV_TAKES)) * REV_SLOT;
+    source.buffer = buffer;
+    source.playbackRate.value = rising ? 0.97 : 0.92;
+    level.gain.value = volume * (rising ? 0.37 : 0.30);
+    source.connect(level).connect(output);
+    source.start(this.ctx.currentTime, offset, REV_SLOT);
+    return { source, level };
+  }
+
+  /** Keep the engine turning between swings. Only a throttle change
+   * plays a recorded transition, never an idle or held-contact frame. */
+  saw(owner: object, time: number, at?: Vector3) {
+    if (!this.ready() || (at && at.distanceToSquared(this.listenerPosition) > 24 ** 2)) {
+      this.stopSaw(owner);
+      return;
+    }
+    let motor = this.motors.get(owner);
+    if (!motor) {
+      const idle = this.clips.get("sawIdle"), drive = this.clips.get("sawDrive");
+      if (!idle || !drive) return;
+      const spatial = at && panner(this.ctx, at);
+      spatial?.connect(this.master);
+      motor = {
+        idle: this.engineLoop(idle, spatial ?? this.master),
+        drive: this.engineLoop(drive, spatial ?? this.master),
+        throttle: -1, previous: Infinity, spatial, loadedUntil: 0, loaded: false,
+      };
+      this.motors.set(owner, motor);
+    }
+    const { idle, drive, spatial } = motor;
+    if (at && spatial) spatial.setPosition(at.x, at.y, at.z);
+    const power = sawThrottle(time);
+    const t = this.ctx.currentTime;
+    const loaded = t < motor.loadedUntil;
+    const volume = at ? 0.55 : 1;
+    const release = CUT_TIME + 0.15;
+    const rising = time < 0.22 && motor.previous > time;
+    const falling = time >= release && time < release + 0.22 && motor.previous < release;
+    motor.previous = time;
+    const revs = this.clips.get("sawRevs");
+    if (revs && (rising || falling)) {
+      if (motor.rev) this.fadeEngine(motor.rev);
+      const rev = this.rev(revs, spatial ?? this.master, rising, volume);
+      motor.rev = rev;
+      rev.source.onended = () => {
+        if (motor.rev === rev) motor.rev = undefined;
+      };
+    }
+    if (motor.throttle === power && motor.loaded === loaded) return;
+    motor.throttle = power;
+    motor.loaded = loaded;
+    // Keep the low exhaust pulses behind the high-speed chain. Contact
+    // drags the motor down immediately, then the revs build back gradually.
+    idle.level.gain.setTargetAtTime(volume * (0.21 - 0.19 * power), t, 0.04);
+    const driveGain = (loaded ? 0.43 : 0.56) * (revs ? power ** 2 : power);
+    drive.level.gain.setTargetAtTime(volume * driveGain, t, 0.025);
+    idle.source.playbackRate.setTargetAtTime(0.94 + 0.10 * power, t, 0.055);
+    drive.source.playbackRate.setTargetAtTime(loaded ? 0.69 : 0.77 + 0.14 * power, t, loaded ? 0.014 : 0.055);
+  }
+
+  stopSaw(owner: object) {
+    const motor = this.motors.get(owner);
+    if (!motor) return;
+    this.fadeEngine(motor.idle);
+    this.fadeEngine(motor.drive);
+    if (motor.rev) this.fadeEngine(motor.rev);
+    this.motors.delete(owner);
+  }
+
+  stopSaws() {
+    for (const owner of this.motors.keys()) this.stopSaw(owner);
+  }
+
+  sawBlock() {
+    if (!this.ready()) return;
+    this.slice("contacts", CONTACT, this.take("drop", 3), { gain: 0.74, rate: rand(0.75, 0.86), lowpass: 4800 });
+    const chain = this.clips.get("sawMetal");
+    if (chain) this.play(chain, { gain: 0.52, rate: 0.9, delay: 0.012 });
+  }
+
+  sawHit(owner: object, at: Vector3, metal: boolean) {
+    if (!this.ready()) return;
+    const motor = this.motors.get(owner);
+    if (motor) motor.loadedUntil = this.ctx.currentTime + SAW_BITE;
+    const clip = this.clips.get(metal ? "sawMetal" : "sawBite");
+    if (clip) this.play(clip, { at, gain: 0.94, rate: rand(0.85, 0.94) });
   }
 
   shot(aimed: boolean, reflections: readonly Reflection[] = []) {
@@ -255,6 +396,32 @@ export class LevelSfx {
   }
 
   // ── body ──────────────────────────────────────────────────────────────
+
+  /** One voice per actor. A heavy wound can interrupt a grunt and a
+   * death cry can interrupt either, without stacking voices in a burst. */
+  pain(owner: object, role: keyof typeof PAIN_BANK, cue: keyof typeof PAIN, at?: Point) {
+    const clip = this.clips.get("pain");
+    if (!clip || !this.ready()) return;
+    const priority = cue === "death" ? 3 : cue === "heavy" ? 2 : 1;
+    const current = this.cries.get(owner);
+    if (current) {
+      if (current.priority >= priority) return;
+      const now = this.ctx.currentTime;
+      current.level.gain.cancelScheduledValues(now);
+      current.level.gain.setTargetAtTime(0, now, 0.008);
+      current.source.stop(now + 0.04);
+    } else if (at && this.cries.size >= 6 && cue === "hit") return;
+    const { offset, size, count, gain } = PAIN[cue];
+    const take = this.take(role + "-" + cue, count);
+    const voice = this.play(clip, {
+      offset: 10.8 * PAIN_BANK[role] + offset + take * size, duration: size,
+      gain: at ? gain : gain * 0.82, rate: rand(0.964, 1.035), delay: 0.035, at,
+    });
+    this.cries.set(owner, { priority, ...voice });
+    voice.source.addEventListener("ended", () => {
+      if (this.cries.get(owner)?.source === voice.source) this.cries.delete(owner);
+    });
+  }
 
   /** Positional footfalls and a short scrape as the hunter coils. */
   stalker(at: Vector3, cue: "step" | "land" | "windup" | "hit") {
@@ -384,6 +551,7 @@ export class LevelSfx {
     this.voices.add(source);
     source.onended = () => this.voices.delete(source);
     source.start(t, o.offset ?? 0, o.duration);
+    return { source, level: gain };
   }
 }
 

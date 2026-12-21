@@ -1,4 +1,5 @@
-import type { Vector3 } from "three";
+import type { Object3D, Vector3 } from "three";
+import type { BodyHit, BodySurface } from "./body-surface";
 import type { BloodHit } from "./rifle-blood";
 
 /**
@@ -7,22 +8,34 @@ import type { BloodHit } from "./rifle-blood";
  */
 export const TARGET_GROUP = 5;
 
-export type TargetHit = { point: Vector3; dir: Vector3; normal: Vector3 };
-/** Where the round met the body, for the blood. Nothing when it no longer bleeds. */
-export type TargetWound = Omit<BloodHit, "dir"> | void;
+export type TargetHit = { contact?: BodyHit; saw?: boolean; damage?: number; point: Vector3; dir: Vector3; normal: Vector3 };
+/** The surface chooses the hit effect. Defeated targets return nothing. */
+export type TargetWound = Omit<BloodHit, "dir"> | { metal: true; point: Vector3; normal: Vector3 } | void;
 
-const targets = new Map<string, (hit: TargetHit) => TargetWound>();
+type Aim = {
+  surface: BodySurface;
+  feet: Vector3;
+  alive: () => boolean;
+  kick?: (direction: Vector3) => void;
+  canKick?: () => boolean;
+  proneTorso?: () => { center: Object3D; ends: Object3D[] } | undefined;
+};
+const targets = new Map<string, { onHit: (hit: TargetHit) => TargetWound; aim?: Aim }>();
+
+export function livingTargets() {
+  return targets.entries();
+}
 
 /** A body takes rounds under the id in its RigidBody's `userData.target`. */
-export function registerTarget(id: string, onHit: (hit: TargetHit) => TargetWound) {
-  targets.set(id, onHit);
+export function registerTarget(id: string, onHit: (hit: TargetHit) => TargetWound, aim?: Aim) {
+  targets.set(id, { onHit, aim });
   return () => {
-    if (targets.get(id) === onHit) targets.delete(id);
+    if (targets.get(id)?.onHit === onHit) targets.delete(id);
   };
 }
 
 export function hitTarget(id: string, hit: TargetHit): TargetWound {
-  return targets.get(id)?.(hit);
+  return targets.get(id)?.onHit(hit);
 }
 
 export function targetOf(userData: unknown) {
