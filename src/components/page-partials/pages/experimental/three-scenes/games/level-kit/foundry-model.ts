@@ -102,9 +102,9 @@ export function buildFoundry(source: Group, flags: boolean) {
     return material;
   };
   const ring = lit("Pulse", 3);
-  lit("Glass", 1.15).depthWrite = false;
-  lit("Amber", 2.5);
-  lit("Eye", 7);
+  const glass = lit("Glass", 1.15);
+  glass.depthWrite = false;
+  const amber = lit("Amber", 2.5), eye = lit("Eye", 7);
   const central = new Group();
   central.add(model.getObjectByName("Mother")!, model.getObjectByName("Eye")!);
   model.add(central);
@@ -112,14 +112,18 @@ export function buildFoundry(source: Group, flags: boolean) {
   model.add(glow.mesh);
   if (cloth) model.add(cloth.mesh);
   const origin = new Vector3();
-  let clock = 0;
+  let clock = 0, power = 1;
   return {
     model,
-    update(dt: number, pulse: number, camera: Vector3) {
+    update(dt: number, pulse: number, camera: Vector3, offline = false) {
       clock += dt;
-      central.position.y = 0.19 * Math.sin(clock * 1.5);
-      ring.emissiveIntensity = 2.4 + 0.55 * Math.sin(clock * 2.4) + pulse * 8;
-      glow.mesh.material.opacity = 0.53 + pulse * 0.17;
+      power = offline ? Math.max(0, power - dt*1.2) : 1;
+      central.position.y = .19 * Math.sin(clock * 1.5) * power - (1-power)**2 * 3.5;
+      ring.emissiveIntensity = (2.4 + .55 * Math.sin(clock * 2.4) + pulse * 8) * power;
+      glass.emissiveIntensity = 1.15 * power;
+      amber.emissiveIntensity = 2.5 * power;
+      eye.emissiveIntensity = 7 * power;
+      glow.mesh.material.opacity = (.53 + pulse * .17) * power;
       const distance = model.getWorldPosition(origin).distanceToSquared(camera);
       glow.mesh.visible = distance < 80 ** 2;
       if (cloth) cloth.mesh.visible = distance < 120 ** 2;

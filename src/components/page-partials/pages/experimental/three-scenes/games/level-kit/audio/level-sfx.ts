@@ -65,7 +65,7 @@ export class LevelSfx {
   private readonly clips = new Map<Clip, AudioBuffer>();
   private readonly lastTake = new Map<string, number>();
   private readonly cries = new Map<object, { priority: number; source: AudioBufferSourceNode; level: GainNode }>();
-  private readonly voices = new Set<AudioBufferSourceNode>();
+  private readonly voices = new Set<AudioScheduledSourceNode>();
   private readonly abort = new AbortController();
   private wind?: GainNode;
   private readonly motors = new Map<object, {
@@ -154,6 +154,43 @@ export class LevelSfx {
       l.setPosition(x, y, z);
       l.setOrientation(f[0], f[1], f[2], u[0], u[1], u[2]);
     }
+  }
+
+  // Arah's battery reuses the low end of the range recordings. Send
+  // warnings through the same master bus and mute switch as the weapons.
+  blast(at: Point) {
+    if (!this.ready()) return;
+    this.slice("reports", REPORT, 0, { gain: 1.38, rate: .42, lowpass: 1100, at });
+    this.slice("reports", REPORT, 1, { gain: .78, rate: .28, lowpass: 380, delay: .092 });
+    this.slice("contacts", CONTACT, 3, { gain: .82, rate: .54, at, delay: .17 });
+  }
+
+  private tone(hz: number, end: number, duration: number, delay: number) {
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.exponentialRampToValueAtTime(end, t + duration);
+    const volume = this.ctx.createGain();
+    volume.gain.setValueAtTime(0, t);
+    volume.gain.linearRampToValueAtTime(.14, t + .025);
+    volume.gain.exponentialRampToValueAtTime(.001, t + duration);
+    osc.connect(volume).connect(this.master);
+    this.voices.add(osc);
+    osc.onended = () => this.voices.delete(osc);
+    osc.start(t);
+    osc.stop(t + duration);
+  }
+
+  siren() {
+    if (!this.ready()) return;
+    for (const delay of [0, .32, .64]) this.tone(250, 480, .38, delay);
+  }
+
+  radio(lost: boolean) {
+    if (!this.ready()) return;
+    this.tone(468, 392, .14, 0);
+    this.tone(lost ? 294 : 588, lost ? 98 : 784, .34, .1);
   }
 
   // ── weapon ────────────────────────────────────────────────────────────

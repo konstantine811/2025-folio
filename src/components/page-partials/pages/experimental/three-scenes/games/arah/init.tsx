@@ -9,6 +9,7 @@ import { PlayHud } from "../level-kit/components/play-hud";
 import { loadArah } from "./level";
 
 export default function ArahGame() {
+  const [attempt, setAttempt] = useState(0);
   const [source] = useState(() => ({ level: loadArah(), character: "obrii" as const }));
   const ready = usePlaySession(s => s.playStatus === "ready" && !s.playMenu);
   const navigate = useNavigate();
@@ -33,10 +34,10 @@ export default function ArahGame() {
   }, [exit]);
 
   return (
-    <LevelContext.Provider value={source}>
+    <LevelContext.Provider key={attempt} value={source}>
       <Leva hidden />
       {ready && <InitKeyboardController isIgnorePause />}
-      <PlayHud onExit={exit} />
+      <PlayHud onExit={exit} onRetry={() => setAttempt(n => n + 1)} />
       <div className="fixed inset-0 bg-black">
         <LevelCanvas />
       </div>

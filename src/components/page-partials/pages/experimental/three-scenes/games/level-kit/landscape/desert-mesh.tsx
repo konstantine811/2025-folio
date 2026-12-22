@@ -6,7 +6,7 @@ import { useGroundMesh } from "./use-rock-ground";
 import { TERRAIN_SHADOW_MASK } from "./shadow-layers";
 import { createSandCompute } from "./desert-compute";
 import { MeshStandardNodeMaterial, type WebGPURenderer } from "three/webgpu";
-import { materialColor, positionLocal, positionView, positionWorld, sin, smoothstep } from "three/tsl";
+import { materialColor, mx_noise_float, positionLocal, positionView, positionWorld, sin, smoothstep } from "three/tsl";
 import { renderGeometry, terrainRaycast, tileDetail, type Detail } from "./desert-lod";
 import { DesertTracks, type DesertTrail } from "./desert-tracks";
 import type { LevelObject } from "../level.types";
@@ -40,7 +40,10 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
       const dune = sin(x.mul(1.3).add(z.mul(.87))).mul(sin(z.mul(1.47).sub(x.mul(.91))));
       const near = smoothstep(4,18,positionView.z.negate()).oneMinus();
       const ripple = sin(drift.mul(23).add(dune.mul(2))).mul(.5).add(.5).pow(3);
-      material.colorNode = tint.mul(ripple.mul(.1).mul(near).add(dune.mul(.034)).add(.962));
+      const wind = mx_noise_float(positionWorld.xz.mul(.47));
+      const gravel = mx_noise_float(positionWorld.xz.mul(47)).mul(.16).mul(near);
+      const streaks = ripple.mul(wind.add(.47).clamp()).mul(.16).add(gravel).mul(near);
+      material.colorNode = tint.mul(streaks.add(wind.mul(.19)).add(dune.mul(.038)).add(.92));
     }
     if (selected) material.emissive.setRGB(.035, .018, 0);
     return material;

@@ -91,6 +91,47 @@ sound.reload(0, 1);
 assert.equal(played.length, 0);
 console.log("PASS AK sound slices, reload timing, reflections, burst variation and mute");
 
+// Arah warning, radio and shell use the level mute switch and clean up all
+// scheduled sources, including the delayed beeps.
+{
+  const tones = [];
+  const control = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  const cues = Object.assign(Object.create(LevelSfx.prototype), {
+    clips, play: sound.play, voices: new Set(), master: {},
+    ctx: {
+      state: "running", currentTime: 1,
+      createGain: () => ({ gain: control, connect(output) { assert.equal(output,cues.master); } }),
+      createOscillator() {
+        const tone = { frequency: control, connect: node=>node,
+          start(time) { this.startTime=time; }, stop(time) { this.endTime=time; } };
+        tones.push(tone);
+        return tone;
+      }
+    },
+  });
+  played.length = 0;
+  cues.siren();
+  assert.deepEqual(tones.map(t=>t.startTime),[1,1+.32,1+.64]);
+  cues.radio(false);
+  cues.radio(true);
+  assert.equal(tones.length,7);
+  for (const tone of tones) {
+    assert.ok(tone.endTime>tone.startTime);
+    tone.onended();
+  }
+  assert.equal(cues.voices.size,0);
+  cues.blast(new Vector3());
+  assert.deepEqual(played.map(p=>p.name),["reports","reports","contacts"]);
+  cues.muted=true;
+  cues.blast(new Vector3());
+  cues.siren();
+  cues.radio(true);
+  assert.equal(tones.length,7);
+  assert.equal(played.length,3);
+  played.length = 0;
+}
+console.log("PASS Arah siren, radio, explosion slices, cleanup and mute");
+
 // The same paired loops should survive successive swings, then stop on
 // holster, mute, menu or death. Hit samples only play on contact.
 for (const name of ["idle", "drive", "revs", "bite", "metal"]) {

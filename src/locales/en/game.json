@@ -1,6 +1,39 @@
 {
   "ship": "Obrii",
   "arah": "Arah",
+  "mission": {
+    "title": "Bad batch",
+    "brief": "We picked up an SOS from the valley. It’s your voice.",
+    "metres": "{{count}} m",
+    "objectives": {
+      "signal": "Find the black box",
+      "keys": "Collect access codes",
+      "upload": "Overload the foundry",
+      "escape": "Run to the ring",
+      "saved": "Back on board",
+      "lost": "The ring went dark"
+    },
+    "hints": {
+      "signal": "Approach the smoking pod",
+      "keys": "Each destroyed robot gives you a code",
+      "upload": "Stay in the circle by the gate for 3s",
+      "escape": "Return to the landing site"
+    },
+    "radio": {
+      "signal": "See the smoke? That’s our pod. I just checked. It’s still on board.",
+      "keys": "Pik, it’s me. They’re printing soldiers with my memories. Wipe the matrix before another me walks out.",
+      "upload": "The codes worked. Get to the console at the gate. Let’s burn the matrix and all your copies.",
+      "escape": "Attention! A defective unit has left the facility. Please return for disposal.",
+      "saved": "“The matrix is gone. You can breathe now. Just tell me who’s knocking from inside our pod.” — Pik",
+      "lost": "Obrii picks up another SOS. Your voice begs Pik to erase the matrix. Now you know who made the recording."
+    },
+    "recording": "Pod recording",
+    "factory": "Factory intercom",
+    "friendly": "Friendly fire",
+    "inside": "Incoming! Clear the circle",
+    "outside": "Lure robots into the circle",
+    "retry": "Play again"
+  },
   "wave": "Wave",
   "kills": "Kills",
   "score": "Score",

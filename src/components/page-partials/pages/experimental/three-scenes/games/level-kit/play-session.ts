@@ -14,7 +14,7 @@ export function useLevelSource() {
 
 // Only transient state shared by the HUD, physics and controls. No draft or editor preferences.
 export const usePlaySession = create<{
-  playStatus: "loading" | "landing" | "ready" | "error";
+  playStatus: "loading" | "landing" | "ready" | "finished" | "error";
   playMenu: boolean;
   flashlightOn: boolean;
   toggleFlashlight: () => void;

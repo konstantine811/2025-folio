@@ -178,13 +178,14 @@ export function LevelPlayScene() {
   // Fetch the animation pack alongside physics and the level geometry.
   useEffect(() => { RiflePose.preload(); }, []);
   const { level } = useLevelSource();
-  const [ready,setReady]=useState<{level: LevelDocument; fields: Map<string, Map<string, DesertField>>}>();
+  const [ready,setReady]=useState<{level: LevelDocument; spawn: LevelDocument["spawn"]; fields: Map<string, Map<string, DesertField>>}>();
   const hasDesert=level.objects.some(o=>o.type==="desert");
   useEffect(()=>{
     if (!hasDesert || ready?.level===level) return;
     // Start physics only when the whole initial window can support bodies,
     // including loose objects and spawns exactly on a tile boundary.
-    const origin=new Vector3(...spawnFromLevel(level));
+    const spawn = [...spawnFromLevel(level)] as LevelDocument["spawn"];
+    const origin = new Vector3(...spawn);
     const fields=new Map<string, Map<string, DesertField>>();
     const cancel: (()=>void)[]=[];
     let pending=0;
@@ -198,8 +199,11 @@ export function LevelPlayScene() {
       for (let z=cz-r;z<=cz+r;z++) for (let x=cx-r;x<=cx+r;x++) {
         pending++;
         cancel.push(requestField([layout.width,layout.depth,layout.settings,x,z],0,field=>{
+          // Tile mounts consume the initial map. Save the adjusted spawn now,
+          // before a scene refresh can ask an already-mounted tile for it.
+          if (x===cx && z===cz) liftSpawn(spawn,layout.tile(x,z),field,SPAWN_CAPSULE_LIFT);
           tiles.set(x+","+z,field);
-          if (--pending===0) setReady({level,fields});
+          if (--pending===0) setReady({level,fields,spawn});
         }));
       }
     }
@@ -211,7 +215,7 @@ export function LevelPlayScene() {
   const solid = useMemo(() => [...new Set(level.objects.flatMap(o =>
     o.type === "foundry" ? [FOUNDRY_URL] : o.type === "glb" && o.asset && !o.pickup && o.physics !== "none" ? [o.asset] : []))], [level.objects]);
   if (hasDesert && ready?.level!==level) return null;
-  const scene = <ReadyPlayScene level={level} fields={ready?.fields} />;
+  const scene = <ReadyPlayScene level={level} fields={ready?.fields} liftedSpawn={hasDesert ? ready?.spawn : undefined} />;
   return solid.length ? <Suspense fallback={null}><SolidAssets urls={solid}>{scene}</SolidAssets></Suspense> : scene;
 }
 
@@ -246,7 +250,8 @@ function SolidAssets({ urls, children }: { urls: string[]; children: ReactNode }
   return children;
 }
 
-function ReadyPlayScene({level,fields}: {
+function ReadyPlayScene({level,fields,liftedSpawn}: {
+  liftedSpawn?: LevelDocument["spawn"];
   level: LevelDocument;
   fields?: Map<string, Map<string, DesertField>>;
 }) {
@@ -265,15 +270,12 @@ function ReadyPlayScene({level,fields}: {
   const anchor = useRef<Group>(null);
   const footOrigin = useMemo(() => new Vector3(),[]);
   const { deserts, onPose, spawn, tracks } = useMemo(() => {
-    const spawn = [...spawnFromLevel(level)] as typeof level.spawn;
-    const origin = new Vector3(...spawn);
+    const origin = new Vector3(...spawnFromLevel(level));
+    const spawn = liftedSpawn ?? origin.toArray();
     const trails: DesertTrail[] = [];
     const deserts = level.objects.filter(o => o.type==="desert").map(object => {
       const layout = desertLayout(object);
-      const [x,z] = layout.locate(origin);
       const initial=fields!.get(object.id)!;
-      const field=initial.get(x+","+z)!;
-      liftSpawn(spawn,layout.tile(x,z),field,SPAWN_CAPSULE_LIFT);
       const trail = layout.settings.trackDelay ? new DesertTrail(layout.settings) : undefined;
       if (trail) trails.push(trail);
       return {object, play:{initial,anchor,spawn:origin,groups:LEVEL_WORLD_GROUPS,trail}};
@@ -282,7 +284,7 @@ function ReadyPlayScene({level,fields}: {
     const tracks = (trails.length || fieldsOfSand.length) && level.objects.some(o => o.type === "enemy" && ENEMY_KINDS[enemyKindOf(o)].footprints)
       ? new StalkerTracks(trails, fieldsOfSand) : undefined;
     return { deserts, onPose: trails.length ? trackFootfalls(trails) : undefined, spawn, tracks };
-  }, [level,fields]);
+  }, [level,fields,liftedSpawn]);
   useEffect(() => () => tracks?.dispose(), [tracks]);
   const start = level.objects.find((o) => o.type === "playerStart");
   const pickups = useMemo(() => level.objects.filter((o) => o.pickup), [level.objects]);
@@ -325,7 +327,7 @@ function ReadyPlayScene({level,fields}: {
   useLayoutEffect(() => () => corrections?.restore(), [corrections]);
   const [pilotRig, setPilotRig] = useState<ObriiPilotRig | null>(null);
   // 1 takes the rifle out (any Mixamo rig); the torch waits in the pocket
-  useRifleControls(true);
+  useRifleControls(usePlaySession(s => s.playStatus !== "finished"));
   useEffect(() => {
     if (testPose?.startsWith("rifle.")) useRifle.setState({ armed: true });
     else if (!testPose && start?.weapon) equipWeapon(loaded(start.weapon));

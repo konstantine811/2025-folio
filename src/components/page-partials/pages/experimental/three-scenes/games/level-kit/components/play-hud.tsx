@@ -11,7 +11,7 @@ import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../
 import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { WEAPONS } from "../../../character-controller/rifle/weapons";
-import { RunHud } from "../../arah/run-hud";
+import { Debrief, RunHud } from "../../arah/run-hud";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
 import { useLoot } from "../enemies/weapon-loot";
 import { useLevelSource, usePlaySession } from "../play-session";
@@ -207,8 +207,9 @@ function Crosshair({ top }: { top: number }) {
 }
 
 /** Play: the in-game HUD (health, weapon, prompts, menu) and the bar with Stop. */
-export function PlayHud({ onExit, openStudio, debug }: {
+export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   onExit: () => void;
+  onRetry?: () => void;
   openStudio?: () => void;
   debug?: (top: number, enemies: boolean) => ReactNode;
 }) {
@@ -242,6 +243,7 @@ export function PlayHud({ onExit, openStudio, debug }: {
     return () => window.removeEventListener("keydown", skip);
   }, [landing]);
 
+  if (playStatus === "finished") return <Debrief onExit={onExit} onRetry={onRetry} top={headerSize} />;
   if (landing || (game && playStatus === "loading")) return (
     <div className="arah-intro" data-landing={landing} style={{ top: headerSize }}>
       {game && <DeckLanguage />}
@@ -249,6 +251,7 @@ export function PlayHud({ onExit, openStudio, debug }: {
         <span>{t("ship")} / 01</span>
         <strong>{t("arah")}</strong>
         <p>{t("valley")} / {t(landing ? "landing" : "loading")}</p>
+        <div className="arah-brief">{t("mission.brief")}</div>
         {!landing && <LoaderCircle className="mt-4 size-4 animate-spin" />}
       </div>
       <DeckButton onClick={() => landing

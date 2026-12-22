@@ -15,6 +15,7 @@ export class FoundryLine {
   private serial = 0;
   private wave = 1;
   pulse = 0;
+  offline = false;
   readonly yaw: number;
   constructor(readonly site: LevelObject) {
     this.yaw = foundryYaw(site.rotation);
@@ -38,6 +39,8 @@ export class FoundryLine {
       }
     }
     const progress = encounter.run?.progress.getState();
+    this.offline = progress?.phase === "escape" || !!encounter.run?.finished;
+    if (this.offline) return changed;
     if (progress && progress.wave !== this.wave) {
       this.wave = progress.wave;
       this.remaining = 4;
@@ -58,7 +61,8 @@ export class FoundryLine {
     };
     for (const lane of [0, -1, 1]) {
       if (live >= limit) break;
-      const p = this.local(lane * 1.85, -10 - Math.abs(lane) * 1.45);
+      const depth = progress && this.wave === 1 ? 1.8 : 10;
+      const p = this.local(lane * 1.85, -depth - Math.abs(lane) * 1.45);
       if (blocked(p)) continue;
       const floor = terrain.ground(p.x, p.z, p.y + 0.35, 0.75);
       if (!floor || floor.ny < 0.7) continue;
@@ -66,7 +70,7 @@ export class FoundryLine {
       const number = ++this.serial;
       const object: LevelObject = {
         id: this.site.id + ":unit:" + number, type: "enemy", enemyKind: "robot", name: "Робот " + number,
-        weapon: number % 6 === 0 ? "machineGun" : number % 3 === 2 ? "saw" : undefined,
+        weapon: (progress && number === 4) || number % 6 === 0 ? "machineGun" : number % 3 === 2 ? "saw" : undefined,
         position: p.toArray(), rotation: [0, this.yaw, 0], scale: [1, 1, 1], physics: "none",
       };
       this.units.add({ object, number, exit: this.local(lane * 2, 1.6) });

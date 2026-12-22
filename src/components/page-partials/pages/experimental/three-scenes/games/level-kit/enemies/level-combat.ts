@@ -1,3 +1,4 @@
+import { consolePad } from "../../arah/mission";
 import { ArahRun } from "../../arah/survival";
 import { create } from "zustand";
 import type { RapierRigidBody } from "@react-three/rapier";
@@ -105,7 +106,7 @@ export class Encounter {
   reset() {
     for (const fall of this.fallen) fall.dispose();
     this.fallen.clear();
-    this.run?.progress.setState(this.run.progress.getInitialState());
+    this.run?.reset();
     this.reaction.reset();
     this.recoil.reset();
     useHitMarker.setState(useHitMarker.getInitialState());
@@ -115,7 +116,7 @@ export class Encounter {
   }
 
   hit(body: RapierRigidBody, damage = HIT_DAMAGE, splash?: MeleeSplash, direction?: Vector3) {
-    if (this.grace > 0 || this.player || !Number.isFinite(damage) || damage <= 0) return false;
+    if (this.run?.finished || this.grace > 0 || this.player || !Number.isFinite(damage) || damage <= 0) return false;
     const state = useVitals.getState();
     const hp = hpAfterHit(state.hp, damage);
     // Clockwise from the top of the HUD, pointing toward the source.
@@ -149,9 +150,12 @@ export class Encounter {
     if (this.grace > 0 && (this.grace -= dt) <= 0) useVitals.setState({ protected: false });
     if (!this.player || (this.countdown -= dt) > 0) return;
     this.reaction.reset();
-    this.player.setTranslation(this.start, true);
+    // A death during the escape must not teleport the pilot to extraction.
+    const checkpoint = this.run?.progress.getState().phase === "escape"
+      ? consolePad.clone().add(new Vector3(0, 1.3, 0)) : this.start;
+    this.player.setTranslation(checkpoint, true);
     this.player.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    usePlayerPositionStore.getState().setPosition(this.start);
+    usePlayerPositionStore.getState().setPosition(checkpoint);
     this.player = null;
     this.grace = 3;
     useVitals.setState({ ...INITIAL, protected: true });

@@ -23,7 +23,7 @@ function Shell({ object, line, selected }: Props) {
   const asset = useMemo(() => buildFoundry(scene, object.banners !== false), [scene, object.banners]);
   useLayoutEffect(() => () => asset.dispose(), [asset]);
   useFrame(({ camera }, dt) => {
-    if (!line || !usePlaySession.getState().playMenu) asset.update(dt, line?.pulse ?? 0, camera.position);
+    if (!line || !usePlaySession.getState().playMenu) asset.update(dt, line?.pulse ?? 0, camera.position, line?.offline);
   });
   return <>
     <primitive object={asset.model} dispose={null} />

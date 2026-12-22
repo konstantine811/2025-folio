@@ -16,6 +16,8 @@ import { enemyTerrain } from "./enemy-navigation";
 import { EnemyRemains } from "./enemy-remains";
 import { GuardEnemy } from "./guard-enemy";
 import { SandStalker, SkeletonRobot } from "./hunter-enemy";
+import { advanceMission } from "../../arah/artillery";
+import { Battlefield } from "../../arah/battlefield";
 import { Medkits } from "../../arah/medkits";
 import { type Encounter, MAX_HP, useEnemyRoster, useVitals } from "./level-combat";
 import { RagdollContact } from "./ragdoll-contact";
@@ -72,25 +74,34 @@ export function LevelEnemies({ objects, lines, encounter, audio, blood, playerAn
     return () => motion.removeEventListener("change", sync);
   }, [encounter]);
   useEffect(() => {
+    const stopRadio = encounter.run?.progress.subscribe((state, previous) => {
+      if (state.phase !== previous.phase) audio.current.sfx?.radio(state.phase === "lost");
+    });
     const save = () => encounter.saveExperience();
     window.addEventListener("pagehide", save);
     useEnemyRoster.setState({ encounter });
     return () => {
+      stopRadio?.();
       window.removeEventListener("pagehide", save);
       save();
       useEnemyRoster.setState({ encounter: null });
       encounter.reset();
     };
-  }, [encounter]);
+  }, [encounter, audio]);
   useFrame(({ camera }, dt) => {
     const { playMenu, playStatus } = usePlaySession.getState();
-    if (!playMenu) {
+    if (!playMenu && playStatus !== "finished") {
       const delta = Math.min(dt, 0.1);
       encounter.update(delta);
       remains.step(delta, blood.current, camera);
       const player = usePlayerPositionStore.getState().position;
       if (lines.length && player && playStatus === "ready") {
         if (encounter.run) {
+          advanceMission(encounter, delta, player, terrain, playerQuery.first?.rigidBody, audio.current.sfx);
+          if (encounter.run.finished) {
+            usePlaySession.setState({ playStatus: "finished" });
+            return;
+          }
           const { hp } = useVitals.getState();
           const healed = encounter.run.collect(player, terrain, hp, MAX_HP);
           if (healed) useVitals.setState({ hp: hp + healed });
@@ -109,7 +120,10 @@ export function LevelEnemies({ objects, lines, encounter, audio, blood, playerAn
     <>
       <primitive object={remains.group} dispose={null} />
       <WeaponDrops terrain={terrain} />
-      {encounter.run && <Medkits run={encounter.run} />}
+      {encounter.run && <>
+        <Battlefield run={encounter.run} terrain={terrain} />
+        <Medkits run={encounter.run} />
+      </>}
       {objects.map((object, i) => {
         const Actor = ENEMY_ACTORS[enemyKindOf(object)];
         return <Suspense key={object.id} fallback={null}>

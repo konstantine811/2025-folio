@@ -11,6 +11,10 @@ import { desertSettings, duneSampler } from "../src/components/page-partials/pag
 import { Encounter, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { FoundryLine } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/foundry-line.ts";
 
+import { ACCESS_KEYS, EVACUATION, UPLOAD, WARNING, consolePad, extraction, recorder } from "../src/components/page-partials/pages/experimental/three-scenes/games/arah/mission.ts";
+import { advanceMission, detonate } from "../src/components/page-partials/pages/experimental/three-scenes/games/arah/artillery.ts";
+import { registerTarget } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
+
 const scene = levelDemo("arah");
 const objects = scene.objects;
 const start = objects.find(o => o.type === "playerStart");
@@ -158,3 +162,90 @@ assert.equal(progress().score, 0);
 assert.equal(progress().kits.length, 0);
 assert.equal(new Encounter(scene.spawn, 40, "foundry-preview").run, undefined);
 console.log("PASS saved snapshot, 16 waves, 12 live cap, score, medkits, respawn and cleanup");
+
+const at = point => point.clone().add(new Vector3(0,.9,0));
+assert.ok(Math.abs(ground(recorder.x,recorder.z)-recorder.y)<.05);
+assert.ok(Math.abs(ground(extraction.x,extraction.z)-extraction.y)<.05);
+const valley = { ...terrain, ground:(x,z)=>({y:ground(x,z),ny:1}) };
+const gate = at(consolePad), pod = at(recorder), home = at(extraction);
+for (const fps of [30,60,120]) {
+  function moveTo(p, seconds, alive=true) {
+    for (let i=0; i<Math.round(fps*seconds); ++i) run.advance(1/fps,p,valley,alive);
+  }
+  moveTo(pod,1,false);
+  assert.equal(progress().phase,"signal");
+  run.defeat(feet,terrain);
+  moveTo(pod,.2);
+  assert.equal(progress().phase,"keys");
+  moveTo(gate,UPLOAD+1);
+  assert.equal(progress().charge,0);
+  for (let i=1; i<ACCESS_KEYS; ++i) run.defeat(feet,terrain);
+  assert.equal(progress().phase,"upload");
+  moveTo(gate,1.5);
+  assert.ok(progress().charge>=45 && progress().charge<=50);
+  moveTo(home,1.2);
+  assert.equal(progress().charge,0,"Leaving the pad drains charge");
+  useVitals.setState({hp:17});
+  for (let i=0; i<fps*UPLOAD; ++i) advanceMission(enc,1/fps,gate,valley);
+  assert.equal(progress().phase,"escape");
+  assert.equal(progress().score,1150);
+  assert.equal(useVitals.getState().hp,100);
+  assert.equal(run.barrage.pending,undefined);
+  const production = new FoundryLine(site);
+  for (let i=0; i<150; ++i) production.step(.1,enc,terrain,player,()=>{});
+  assert.equal(production.units.size,0,"Factory stays down");
+  enc.hit({setTranslation:v=>{teleported=v.clone();},setLinvel(){}},100);
+  enc.update(1);
+  assert.equal(teleported.z,consolePad.z,"A death cannot warp the pilot to the victory trigger");
+  moveTo(gate,EVACUATION-2);
+  moveTo(home,.25,false);
+  assert.equal(progress().phase,"escape");
+  moveTo(home,.25);
+  assert.equal(progress().phase,"saved");
+  assert.equal(progress().score,2200);
+  const won = progress();
+  moveTo(gate,4);
+  run.defeat(feet,terrain);
+  assert.equal(progress(),won,"No post-game score or time changes");
+  enc.reset();
+  assert.equal(progress().phase,"signal");
+  assert.equal(run.bursts.length,0);
+  for(let i=0; i<ACCESS_KEYS; ++i) run.defeat(feet,terrain);
+  assert.equal(progress().phase,"signal");
+  moveTo(pod,.2);
+  assert.equal(progress().phase,"upload","Count kills from before the recording");
+  moveTo(gate,UPLOAD+EVACUATION);
+  assert.equal(progress().phase,"lost");
+  assert.equal(progress().seconds,0);
+  moveTo(home,1);
+  assert.equal(progress().phase,"lost");
+  enc.reset();
+}
+console.log("PASS black box, codes, interrupted upload, respawn, extraction, timeout and reset at 30/60/120 Hz");
+
+const pilot = { mass:()=>1, linvel:()=>new Vector3(), applyImpulse(v){ this.impulse = v.clone(); } };
+for (let i=0;i<52;i++) advanceMission(enc,.1,home,valley,pilot);
+assert.equal(progress().danger,"inside");
+const target = run.barrage.pending.point.clone();
+assert.equal(target.y,ground(target.x,target.z));
+const decoy = target.clone().add(new Vector3(2.85,0,0));
+const release = registerTarget("lured",hit=>{
+  assert.equal(hit.damage,enc.enemyHealth);
+  run.defeat(decoy,terrain);
+}, {alive:()=>true,feet:decoy});
+const far = registerTarget("out-of-range",()=>assert.fail("Damage radius"),{alive:()=>true,feet:gate});
+advanceMission(enc,.1,pod,valley,pilot);
+assert.equal(progress().danger,"outside");
+assert.deepEqual(run.barrage.pending.point,target);
+for (let i=0; i<WARNING*10; ++i) advanceMission(enc,.1,pod,valley,pilot);
+release();
+far();
+assert.equal(useVitals.getState().hp,100);
+assert.equal(progress().salvaged,1);
+assert.equal(progress().score,175);
+assert.equal(progress().danger,"clear");
+detonate({kind:"shell",point:target},enc,home,pilot);
+assert.equal(useVitals.getState().hp,62);
+assert.ok(pilot.impulse.y>0);
+enc.reset();
+console.log("PASS locked position, ground height, dodge, robot destruction, bonus and direct player damage");
