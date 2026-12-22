@@ -15,7 +15,6 @@ import { ice } from "../deck/palette";
 import { skillVolume } from "./skill-volume";
 
 const excluded = { camExcludeCollision: true };
-const tilt = { frontend: .12, terrain: .46, telemetry: .34, city: .56, arena: .47, dna: 0 };
 const RING_HEIGHT = .026;
 const LABEL_WIDTH = 2.1;
 const LABEL_HEIGHT = .94;
@@ -52,7 +51,6 @@ function Projection({ station, index, t, actor, playing, inspecting, trip }: {
   station: Station; index: number; t: TFunction; actor: Vector3; playing: boolean; inspecting: boolean; trip: Journey;
 }) {
   const lift = useRef<Group>(null);
-  const symbol = useRef<Group>(null);
   const caption = useRef<Mesh<PlaneGeometry, MeshBasicMaterial>>(null);
   const nearby = useRef(false);
   const amount = useRef(0);
@@ -116,22 +114,13 @@ function Projection({ station, index, t, actor, playing, inspecting, trip }: {
     // Plot widths are in 8 mm units. Scale point sprites with the drawing buffer.
     resources.centre.pixels.value = size.height * gl.getPixelRatio() * .004;
     resources.time.value += Math.min(.08, dt);
-    const time = resources.time.value;
-    if (kind === "frontend") symbol.current!.rotation.y = -.31 + .15 * Math.sin(time * .48);
-    else if (kind === "terrain") symbol.current!.rotation.y = -.35 + .27 * Math.sin(time * .32);
-    else if (kind === "telemetry") symbol.current!.rotation.y = -.52 + .115 * Math.sin(time * .37);
-    else if (kind === "arena") symbol.current!.rotation.y = .915 + .075 * Math.sin(time * .36);
-    else if (kind === "dna") symbol.current!.rotation.set(.04, .28 + time * .27, .27, "ZXY");
-    else if (kind === "city") symbol.current!.rotation.y = -.62 + .13 * Math.sin(time * .33);
-    symbol.current!.position.y = SYMBOL_HEIGHT + Math.sin(time * 1.5) * .023;
+    resources.centre.orient();
+    resources.centre.beads.position.y = SYMBOL_HEIGHT + Math.sin(resources.time.value * 1.5) * .023;
   });
 
   return (
     <group ref={lift} position={[x, PAD_HEIGHT, -distance]} visible={false} userData={excluded}>
-      <group ref={symbol} position-y={SYMBOL_HEIGHT}
-        rotation-x={tilt[kind]}>
-        <primitive object={resources.centre.group} />
-      </group>
+      <primitive object={resources.centre.beads} />
       <mesh position-y={RING_HEIGHT} rotation-x={-Math.PI / 2} material={resources.rings} renderOrder={1}>
         <planeGeometry args={[1.04, 1.04]} />
       </mesh>

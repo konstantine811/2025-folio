@@ -1247,11 +1247,11 @@ const { PAD_RADIUS, PAD_HEIGHT, projectorGeometry, projectorMaterial } = loadTS(
 const motionPreference = { matches: false };
 const { skillVolume } = loadTS("obrii/projectors/skill-volume.ts", {
   ...paint, "./plot-cloud": plotCloud,
-  "./dream-city": loadTS("obrii/projectors/dream-city.ts"),
+  "./dream-map": loadTS("obrii/projectors/dream-map.ts"),
   "./sky-arena": loadTS("obrii/projectors/sky-arena.ts"),
-  "./kernel-farm": loadTS("obrii/projectors/kernel-farm.ts"),
+  "./kernel-fields": loadTS("obrii/projectors/kernel-fields.ts"),
   "./ixlayer-helix": loadTS("obrii/projectors/ixlayer-helix.ts"),
-  "./retro-terminal": loadTS("obrii/projectors/retro-terminal.ts"),
+  "./code-sheet": loadTS("obrii/projectors/code-sheet.ts"),
 }, { matchMedia: () => motionPreference });
 const { projectionLight } = loadTS("obrii/projectors/projection-light.ts", paint);
 const primary = theme.ThemePalette.dark.primary;
@@ -1280,77 +1280,69 @@ assert.ok(pad.index.count / 3 <= 512);
 
 for (const { kind } of chapters) {
   const reveal = { value: 1 };
-  const volume = skillVolume(kind, { value: 0 }, reveal);
-  const bounds = new Box3().setFromObject(volume.group).getSize(new Vector3());
+  const time = { value: 0 };
+  const volume = skillVolume(kind, time, reveal);
+  const { beads, gather } = volume;
+  assert.ok(beads.isPoints && !beads.children.length && beads.userData.camExcludeCollision,
+    kind + " uses one point draw without colliders");
+  const bounds = new Box3().setFromObject(beads).getSize(new Vector3());
   const minWidth = kind === "dna" ? .36 : .7;
   assert.ok(bounds.x > minWidth && bounds.x <= 1.2 && bounds.y > 0 && bounds.y < 1.15 && bounds.z <= 1.2, kind);
-  const parts = volume.group.children;
-  const gather = parts[0].material.uniforms.gather;
-  assert.equal(parts.length, kind === "frontend" ? 2 : 1, kind + " has one bead draw and only the CRT adds glass");
-  if (kind === "frontend") {
-    const screen = parts[1];
-    assert.ok(screen.isMesh && screen.geometry.index.count / 3 <= 320);
-    assert.equal(screen.material.uniforms.gather, gather);
-    assert.equal(screen.material.uniforms.time, parts[0].material.uniforms.time);
-    assert.equal(screen.material.uniforms.reveal, reveal);
-    assert.ok(screen.userData.camExcludeCollision);
-    const face = new Box3().setFromObject(screen).getSize(new Vector3());
-    assert.ok(face.x > .65 && face.y > .4 && face.z > .03, "Curved CRT face");
-  }
-  assert.ok(parts[0].isPoints);
-  const { geometry, material } = parts[0];
+  const { geometry, material } = beads;
+  assert.equal(material.uniforms.gather, gather);
+  assert.equal(material.uniforms.time, time);
   assert.equal(material.uniforms.reveal, reveal);
   assert.equal(material.uniforms.accent.value, palette.accentSRGB);
   assert.ok(material.transparent && material.depthWrite, "Occlude rear beads without painting their square corners");
   const signal = geometry.getAttribute("signal"), positions = geometry.getAttribute("position");
   assert.equal(signal.count, positions.count);
   assert.ok(signal.count > 300 && signal.count <= 2600, kind + " bead budget " + signal.count);
-  if (kind === "telemetry" || kind === "city") {
-    const city = kind === "city";
-    assert.ok(bounds.z >= .9 && bounds.y > .65, kind + " has a full-depth plot and raised skyline");
-    for (const yaw of city ? [-.75, -.62, -.49] : [-.635, -.52, -.405]) {
-      volume.group.rotation.set(city ? .56 : .34, yaw, 0);
-      const projected = new Box3().setFromObject(volume.group, true);
-      assert.ok(projected.min.y > -.8 && projected.max.y < .64, kind + " stays between pad and caption");
+  // Exercise the actual tour rotations, including a full turn of the helix.
+  for (time.value = 0; time.value <= 21; time.value += .25) {
+    volume.orient();
+    const projected = new Box3().setFromObject(beads, true);
+    assert.ok(projected.min.y > -.8 && projected.max.y < .64, kind + " stays between pad and caption");
+    assert.ok(projected.max.x - projected.min.x > .8, kind + " stays legible when turning");
+    if (kind === "terrain") {
+      assert.equal(beads.rotation.x, .46);
+      assert.equal(beads.rotation.y, -.35 + .27 * Math.sin(time.value * .32));
     }
-    volume.group.rotation.set(0, 0, 0);
   }
-  if (kind === "terrain") assert.equal(signal.count, plotCloud.terrainSamples().length);
+  const roles = geometry.getAttribute("role");
+  if (roles) assert.equal(roles.count, positions.count);
+  if (kind === "terrain") {
+    const samples = plotCloud.terrainSamples();
+    assert.equal(signal.count, samples.length);
+    samples.forEach(({ x, z, h, shade }, i) => {
+      assert.equal(positions.getX(i), Math.fround(x * .34));
+      assert.equal(positions.getY(i), Math.fround((h - .13) * .62));
+      assert.equal(positions.getZ(i), Math.fround(z * .56));
+      assert.equal(signal.getX(i), Math.fround(shade));
+      assert.equal(signal.getY(i), Math.fround(3.3));
+    });
+  }
+  if (kind === "frontend") assert.ok(bounds.z > .17 && bounds.y > .65, "Curled code sheet");
   if (kind === "dna") {
-    const roles = geometry.getAttribute("role");
-    assert.ok(material.defines.DNA && roles.count === signal.count);
-    assert.ok(roles.array.includes(1) && roles.array.includes(2), "Bridges and fine filaments");
-    assert.ok(roles.array.indexOf(3) > roles.array.lastIndexOf(2), "Draw soft lights after the filaments");
-    assert.ok(bounds.y > 1 && Math.max(bounds.x, bounds.z) < .75, "Slender helix");
-    for (let i = 0; i < 16; i++) {
-      volume.group.rotation.set(.04, i * Math.PI / 8, .27, "ZXY");
-      const projected = new Box3().setFromObject(volume.group, true);
-      assert.ok(projected.min.y > -.8 && projected.max.y < .64, "Helix clears the pad and caption");
-    }
-    volume.group.rotation.set(0, 0, 0);
+    assert.ok(material.defines.DNA && bounds.y > 1 && Math.max(bounds.x, bounds.z) < .5);
+    assert.ok(!roles, "Only the two ribbons and their rungs");
+  }
+  if (kind === "telemetry") {
+    assert.ok(material.defines.TELEMETRY && bounds.z > .8 && bounds.y > .2);
+    const trace = roles.array.filter(r => r > 0);
+    assert.ok(trace.length > 30 && trace[0] === 1 && trace.at(-1) === 255);
+    assert.ok(trace.every((r, i) => !i || r > trace[i - 1]), "GPS sweep follows the track in order");
   }
   if (kind === "arena") {
-    const roles = geometry.getAttribute("role");
-    assert.ok(material.defines.ARENA && roles.count === signal.count);
-    for (const role of [1, 2]) {
-      const sources = new Set();
-      for (let i = 0; i < roles.count; i++) {
-        if (roles.getX(i) === role) sources.add(positions.getX(i));
-      }
-      assert.equal(sources.size, 2, "Both braziers emit fire and sparks");
-    }
-    for (const yaw of [.84, .915, .99]) {
-      volume.group.rotation.set(.47, yaw, 0);
-      const projected = new Box3().setFromObject(volume.group, true);
-      assert.ok(projected.min.y > -.8 && projected.max.y < .64, "Arena clears the pad and caption");
-    }
-    volume.group.rotation.set(0, 0, 0);
+    assert.ok(material.defines.ARENA && [1, 2, 3].every(r => roles.array.includes(r)),
+      "Path, portal and floating reward");
   }
   if (kind === "city") {
-    const roles = geometry.getAttribute("role");
-    assert.ok(material.defines.CITY && roles.count === signal.count);
-    assert.equal(roles.array.filter(role => role === 1).length, 3, "DREAM roof markers");
-    assert.ok(roles.array.includes(2) && roles.array.includes(3), "Traffic on both street axes");
+    assert.ok(material.defines.CITY && bounds.x > 1.1);
+    assert.equal(roles.array.filter(r => r === 1).length, 1, "One enlarged damage symbol");
+    assert.ok(roles.array.filter(r => r === 2).length >= 3);
+    for (let i = 0; i < roles.count; i++) {
+      if (roles.getX(i)) assert.ok(Math.abs(positions.getY(i)) < .13, "DREAM pulses stay on the map");
+    }
   }
   for (let i = 0; i < signal.count; i++) {
     assert.ok(signal.getX(i) > 0 && signal.getX(i) <= 1, kind + " brightness");
