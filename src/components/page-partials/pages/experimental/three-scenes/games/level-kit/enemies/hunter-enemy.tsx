@@ -122,7 +122,10 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
         model: rig.model, kind, missing: injury.missing, point: wound.point, dir,
         velocity: injury.missing.size ? injury.velocity : actor.velocity, bias: MathUtils.randFloatSpread(2),
       }));
-      if (deployment) deployment.fall = fall;
+      if (deployment) {
+        deployment.fall = fall;
+        encounter.run?.defeat(brain.position, terrain);
+      }
       if ("metal" in wound) return wound;
       return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
     }, { surface: actor.surface, feet: brain.position, alive: () => !life.fall,

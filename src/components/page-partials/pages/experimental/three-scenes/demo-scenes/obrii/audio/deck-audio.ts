@@ -52,8 +52,8 @@ const signatures = {
   dna:       { pitch: 1.06, beats: pairs,    cuts: [mist, glints, mist, sparks, haze, glints, mist, haze] },
   telemetry: { pitch: .94,  beats: scanLine, cuts: [haze, mist, mist, glints, haze, sparks, mist, glints] },
   terrain:   { pitch: .84,  beats: cascade,  cuts: [haze, haze, mist, glints, mist, sparks, haze, mist] },
-  globe:     { pitch: .89,  beats: pairs,    cuts: [mist, haze, sparks, mist, glints, haze, mist, glints] },
-  gamepad:   { pitch: .97,  beats: scanLine, cuts: [glints, haze, mist, glints, sparks, mist, glints, haze] },
+  city:      { pitch: .89,  beats: pairs,    cuts: [mist, haze, sparks, mist, glints, haze, mist, glints] },
+  arena:     { pitch: .97,  beats: scanLine, cuts: [glints, haze, mist, glints, sparks, mist, glints, haze] },
 } satisfies Record<ProjectionKind, { pitch: number; beats: number[]; cuts: Cut[] }>;
 type Assembly = { output: GainNode; phase: number };
 
@@ -543,7 +543,7 @@ export class DeckAudio {
   }
 
   /** A country outline on the bow-window globe draws in like a small hologram:
-   *  the globe projection's own swell, three clusters and halo, compressed.
+   *  the DREAM projection's swell, three clusters and halo, compressed.
    *  `seed` keeps each country's voicing the same every time it is traced. */
   trace(seed: number) {
     const sound = this.clips.get("assembly");
@@ -554,7 +554,7 @@ export class DeckAudio {
     const output = this.ctx.createGain();
     output.connect(this.ambience);
     this.tracing = output;
-    const { pitch, cuts } = signatures.globe;
+    const { pitch, cuts } = signatures.city;
     const rate = pitch * .68 * (.97 + .06 * ((seed * 7) % 5) / 4);
     const side = seed % 2 ? 1 : -1;
     // The last third of the swell: it rises in ~.3 s instead of .9 s.

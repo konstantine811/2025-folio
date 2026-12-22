@@ -71,6 +71,7 @@
   transform-origin: left center;
 }
 .obrii-byline span { white-space: nowrap; }
+.folio-stage .obrii-intro :is(.obrii-byline, h1, .obrii-intro-info p) { pointer-events: auto; }
 .obrii-byline::before {
   content: "";
   width: 5px;
@@ -146,45 +147,54 @@
 @container (min-height: 615px) and (min-width: 950px) and (aspect-ratio > 6/5) {
   .obrii-intro-info:has(.terminal-plot) { align-items: end; }
   .obrii-intro-info dl div:has(.terminal-plot) {
-    background: linear-gradient(#080a0cb0, #080a0cea);
-    border: 1px solid #ffffff1c;
+    pointer-events: auto;
+    background: linear-gradient(#060606c4, #060606ef);
+    border: 1px solid #ffffff24;
     border-radius: 4px;
-    padding: 5px 10px 10px;
+    padding: 6px clamp(6px, 1cqw - 4px, 10px) 11px;
     min-width: 0;
+    justify-content: flex-end;
+  }
+  .obrii-intro-info dl div:has(.terminal-plot) dt {
+    letter-spacing: clamp(.06em, .25cqw - 2px, .16em);
   }
   .terminal-plot {
     position: relative;
     display: block;
-    white-space: pre;
-    text-align: center;
-    margin-bottom: 6px;
-    padding-block: 5px;
-    font: 500 clamp(4.3px,.41cqw,7px)/1 monospace;
-    color: #bfc3ca;
+    height: clamp(56px, 5.65cqw, 84px);
+    margin-bottom: 7px;
+    pointer-events: none;
+    background: radial-gradient(circle, #ffffff24 .55px, transparent .85px) center / 9px 9px;
   }
-  .terminal-plot span {
+  .terminal-plot::before, .terminal-plot::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    width: 5px;
+    height: 5px;
+    border-top: 1px solid;
+    color: #ffffff55;
+  }
+  .terminal-plot::before { left: 0; border-left: 1px solid; }
+  .terminal-plot::after { right: 0; border-right: 1px solid; }
+  .terminal-plot canvas {
     position: absolute;
     inset: 0;
-    padding-block: inherit;
-    pointer-events: none;
-    background: #080a0c;
-    color: var(--ob-accent);
-    text-shadow: 0 0 4px var(--ob-accent);
-    clip-path: inset(0 100% 0 0);
+    width: 100%;
+    height: 100%;
   }
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .terminal-plot { pointer-events: auto; }
-    .terminal-plot:hover span:first-child {
-      clip-path: none;
-      mask-image: radial-gradient(circle at var(--spot, center), #000 12px, transparent 44px);
-    }
+  .terminal-plot[data-shape="globe"] canvas {
+    width: auto;
+    aspect-ratio: 1.8;
+    left: 50%;
+    transform: translateX(-50%);
   }
+  .terminal-plot canvas:first-child:not(:last-child) { visibility: hidden; }
   @media (prefers-reduced-motion: no-preference) {
-    @keyframes obrii-decode {
-      from { clip-path: inset(0); }
-      to { clip-path: inset(0 0 0 100%); }
-    }
-    .terminal-plot span:last-child { animation: obrii-decode .9s ease-in-out .2s backwards; }
+    .obrii-intro-info dl div:has(.terminal-plot) { transition: border-color .24s; cursor: crosshair; }
+    .obrii-intro-info dl div:has(.terminal-plot):hover { border-color: #ffffff60; }
+    .obrii-intro-info dl div:hover .terminal-plot::before,
+    .obrii-intro-info dl div:hover .terminal-plot::after { color: var(--ob-accent); }
   }
 }
 

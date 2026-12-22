@@ -28,6 +28,8 @@ import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
 import { useLevelEditorHotkeys } from "./level-editor-hotkeys";
 import { LevelSceneOutliner } from "./level-scene-outliner";
+import { DebugToggle } from "./frame-meter";
+import { EnemyDebug } from "../enemies/enemy-debug";
 import { PlayHud } from "./play-hud";
 
 function SnapControl({
@@ -95,7 +97,8 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
   const dragStart = useRef(0);
   const setSnap = (patch: Partial<SnapSettings>) => store().setSnap(patch);
 
-  if (mode === "play") return <PlayHud openStudio={openStudio} />;
+  if (mode === "play") return <PlayHud openStudio={openStudio} onExit={() => store().setMode("edit")}
+    debug={(top, enemies) => <><DebugToggle />{enemies && <EnemyDebug top={top} />}</>} />;
 
   return (
     <div

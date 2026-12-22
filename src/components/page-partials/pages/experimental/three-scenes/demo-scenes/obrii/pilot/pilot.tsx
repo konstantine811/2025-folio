@@ -128,7 +128,7 @@ function PilotRig({ helmetStyle, trip, inspection, cableWorld, playing, systems 
         world={cableWorld} floorAt={(z, x) => cableFloorAt(z, x, trip.stations)}
         segments={cablePoints} backClearance={0.39}
       />
-      <CableCrown dock={dock} />
+      <CableCrown dock={dock} cables={cables} count={cablePoints} />
     </>
   );
 }

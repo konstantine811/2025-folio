@@ -1,0 +1,26 @@
+import { createContext, useContext } from "react";
+import { create } from "zustand";
+import type { LevelDocument } from "./level.types";
+import type { PoseId } from "../../character-controller/character-animation/pose-corrections";
+
+export type LevelSource = { level: LevelDocument; character: "hub" | "obrii"; testPose?: PoseId };
+export const LevelContext = createContext<LevelSource | null>(null);
+
+export function useLevelSource() {
+  const source = useContext(LevelContext);
+  if (!source) throw new Error("Missing level source");
+  return source;
+}
+
+// Only transient state shared by the HUD, physics and controls. No draft or editor preferences.
+export const usePlaySession = create<{
+  playStatus: "loading" | "landing" | "ready" | "error";
+  playMenu: boolean;
+  flashlightOn: boolean;
+  toggleFlashlight: () => void;
+}>(set => ({
+  playStatus: "loading",
+  playMenu: false,
+  flashlightOn: false,
+  toggleFlashlight: () => set(s => ({ flashlightOn: !s.flashlightOn })),
+}));

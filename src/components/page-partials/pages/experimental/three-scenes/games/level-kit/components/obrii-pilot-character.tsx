@@ -12,10 +12,11 @@ import { HelmetCableRopes } from "../../../demo-scenes/sci-fi/character/cables/h
 import { SciFiCharacterAnimations, sciFiCharacterConfig } from "../../../demo-scenes/sci-fi/character/sci-fi.config";
 import { useStableWalkAnimations } from "../../../demo-scenes/sci-fi/character/useStableWalkAnimations";
 import { CABLE_RADIUS } from "../../../demo-scenes/obrii/cables/cable-colliders";
+import { dressPilot, type FieldOutfit } from "../../arah/field-armor";
 import { obriiPilotRig } from "./obrii-pilot-rig";
 
 /**
- * The Obrii pilot (helmet, glass visor, eight helmet cables) as a level-kit
+ * The Obrii pilot with either ship or field equipment as a level-kit
  * player. Same rig, clips and stride matching as the free walk on the deck;
  * none of the ship's tour, dock or console logic.
  */
@@ -31,7 +32,8 @@ export type ObriiPilotRig = { head: Object3D; hips: Object3D; sockets: Vector3[]
 
 /** The model, inside the controller's moving body. Hands its rig to `onRig`
  *  so the cables can be simulated in world space outside that body. */
-export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, corrections }: {
+export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, corrections, outfit }: {
+  outfit?: FieldOutfit;
   corrections?: PoseLayer;
   controllerState: CharacterControllerState;
   onRig: (rig: ObriiPilotRig | null) => void;
@@ -57,6 +59,7 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   // a silvered standard surface reads the same under the level's sky.
   const tint = useMemo(() => new Color(1, 1, 1), []);
   useLayoutEffect(() => {
+    if (outfit) return dressPilot(model, outfit);
     const shell = helmet.getObjectByName("Canopy") as Mesh;
     const fallback = shell.material;
     const material = new MeshStandardMaterial({
@@ -69,7 +72,7 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
       shell.material = fallback;
       material.dispose();
     };
-  }, [helmet, tint]);
+  }, [model, outfit, helmet]);
 
   const clips = useStableWalkAnimations({
     animations: source.animations,
@@ -118,15 +121,16 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   const soles = useMemo(() => new Vector3(), []);
   const floor = useRef(0);
   useFrame(() => {
-    if (!root.current || !controllerState.isGrounded) return;
+    if (outfit || !root.current || !controllerState.isGrounded) return;
     root.current.getWorldPosition(soles);
     floor.current = soles.y;
   }, -1);
   const floorAt = useMemo(() => () => floor.current, []);
   useLayoutEffect(() => {
+    if (outfit) return;
     onRig({ head, hips, sockets, tint, floorAt });
     return () => onRig(null);
-  }, [onRig, head, hips, sockets, tint, floorAt]);
+  }, [onRig, head, hips, sockets, tint, floorAt, outfit]);
 
   return (
     // Same as the deck: the controller owns the yaw, the rig needs no flip.

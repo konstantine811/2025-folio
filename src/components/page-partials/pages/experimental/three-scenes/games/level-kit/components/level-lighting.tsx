@@ -5,7 +5,7 @@ import { DirectionalLight } from "three";
 import { SunShadows } from "./sun-shadows";
 import { useRenderQuality } from "./render-quality";
 import { levelEnvironment, sunDirection, type LevelEnvironment } from "../level-environment";
-import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
+import { useLevelSource } from "../play-session";
 import { DesertSky } from "../landscape/desert-sky";
 import { AmbientParticles } from "./ambient-particles";
 
@@ -116,8 +116,9 @@ function SceneReflections({ env }: { env: LevelEnvironment }) {
  * play. Everything comes from the level's World Settings (sky, sun, fog, particles).
  */
 export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" }) {
-  const env = levelEnvironment(useLevelEditorStore((s) => activeLevel(s).environment));
-  const arah = useLevelEditorStore(s => activeLevel(s).id === "arah");
+  const { level } = useLevelSource();
+  const env = levelEnvironment(level.environment);
+  const arah = level.id === "arah";
   const [dx, dy, dz] = sunDirection(env);
   const fogDensity = env.fogDensity * (mode === "play" ? 1 : EDITOR_FOG_SCALE);
   const p = env.particles;

@@ -32,6 +32,36 @@ function loadTS(file, dependencies = {}, globals = {}) {
   return exported;
 }
 
+const plotMap = loadTS("obrii/tour/plot-land.ts");
+const plotCloud = loadTS("obrii/tour/plot-cloud.ts", { "./plot-land": plotMap }, { atob });
+{
+  assert.equal(atob(plotMap.land).length * 8, 2 * plotMap.rows ** 2);
+  const { drawCloud, capacity, stride, aspect } = plotCloud;
+  const buffer = new Float32Array(capacity * stride);
+  const rest = { time: 0, rotation: 0, x: 0, y: 0, hover: 0, pulse: 0 };
+  for (const shape of ["globe", "cube"]) {
+    const idle = buffer.slice(0, drawCloud(shape, rest, buffer) * stride);
+    for (let step = 0; step <= 24; step++) {
+      const rotation = Math.PI * step / 12;
+      const count = drawCloud(shape, {
+        ...rest, rotation, x: aspect * Math.sin(rotation), y: Math.cos(rotation * 2),
+        hover: 1, pulse: step / 24,
+      }, buffer);
+      assert.ok(count > 0 && count <= capacity);
+      for (let i = 0; i < count * stride; i += stride) {
+        const radius = buffer[i + 2];
+        assert.ok(radius > 0 && Math.abs(buffer[i]) + radius <= aspect && Math.abs(buffer[i + 1]) + radius <= 1,
+          shape + " stays inside the card through tilt and click");
+        for (let k = 3; k < stride; k++) assert.ok(buffer[i + k] >= 0 && buffer[i + k] <= 1);
+      }
+      if (step === 6) assert.notDeepEqual(buffer.subarray(0, count * stride), idle);
+    }
+    const count = drawCloud(shape, rest, buffer);
+    assert.deepEqual(buffer.subarray(0, count * stride), idle);
+  }
+  console.log("PASS: DREAM globe and engine layers stay in frame, fit the shared buffer and return to rest");
+}
+
 {
   const { capturePointer, releasePointer, bindPlayPointer } = loadTS("obrii/hud/play-pointer.ts");
   const doc = new EventTarget();
@@ -1215,7 +1245,14 @@ for (const compact of [true, false]) {
 
 const { PAD_RADIUS, PAD_HEIGHT, projectorGeometry, projectorMaterial } = loadTS("obrii/projectors/projector-base.ts", paint);
 const motionPreference = { matches: false };
-const { skillVolume } = loadTS("obrii/projectors/skill-volume.ts", paint, { matchMedia: () => motionPreference });
+const { skillVolume } = loadTS("obrii/projectors/skill-volume.ts", {
+  ...paint, "./plot-cloud": plotCloud,
+  "./dream-city": loadTS("obrii/projectors/dream-city.ts"),
+  "./sky-arena": loadTS("obrii/projectors/sky-arena.ts"),
+  "./kernel-farm": loadTS("obrii/projectors/kernel-farm.ts"),
+  "./ixlayer-helix": loadTS("obrii/projectors/ixlayer-helix.ts"),
+  "./retro-terminal": loadTS("obrii/projectors/retro-terminal.ts"),
+}, { matchMedia: () => motionPreference });
 const { projectionLight } = loadTS("obrii/projectors/projection-light.ts", paint);
 const primary = theme.ThemePalette.dark.primary;
 const base = projectorMaterial(new Vector3());
@@ -1245,23 +1282,80 @@ for (const { kind } of chapters) {
   const reveal = { value: 1 };
   const volume = skillVolume(kind, { value: 0 }, reveal);
   const bounds = new Box3().setFromObject(volume.group).getSize(new Vector3());
-  assert.ok(bounds.x > .7 && bounds.x <= 1.2 && bounds.y > 0 && bounds.y < 1.15 && bounds.z <= 1.2, kind);
+  const minWidth = kind === "dna" ? .36 : .7;
+  assert.ok(bounds.x > minWidth && bounds.x <= 1.2 && bounds.y > 0 && bounds.y < 1.15 && bounds.z <= 1.2, kind);
   const parts = volume.group.children;
   const gather = parts[0].material.uniforms.gather;
-  assert.ok(parts.some(o => o.isLineSegments) && parts.some(o => o.isPoints), kind);
-  assert.ok(parts.length <= 3, "Batch the fine lines and sparks by primitive");
-  for (const { material, geometry } of parts) {
-    assert.equal(material.uniforms.gather, gather, "All parts follow one assembly clock");
-    assert.equal(material.uniforms.reveal, reveal);
-    assert.equal(material.uniforms.accent.value, palette.accentSRGB);
-    if (material.defines.SPARK) {
-      const signal = geometry.getAttribute("signal");
-      let dust = 0;
-      for (let i = 0; i < signal.count; i++) if (signal.getZ(i) < 0) dust++;
-      assert.ok(dust > 300 && dust < 2600, kind + " particle budget " + dust);
+  assert.equal(parts.length, kind === "frontend" ? 2 : 1, kind + " has one bead draw and only the CRT adds glass");
+  if (kind === "frontend") {
+    const screen = parts[1];
+    assert.ok(screen.isMesh && screen.geometry.index.count / 3 <= 320);
+    assert.equal(screen.material.uniforms.gather, gather);
+    assert.equal(screen.material.uniforms.time, parts[0].material.uniforms.time);
+    assert.equal(screen.material.uniforms.reveal, reveal);
+    assert.ok(screen.userData.camExcludeCollision);
+    const face = new Box3().setFromObject(screen).getSize(new Vector3());
+    assert.ok(face.x > .65 && face.y > .4 && face.z > .03, "Curved CRT face");
+  }
+  assert.ok(parts[0].isPoints);
+  const { geometry, material } = parts[0];
+  assert.equal(material.uniforms.reveal, reveal);
+  assert.equal(material.uniforms.accent.value, palette.accentSRGB);
+  assert.ok(material.transparent && material.depthWrite, "Occlude rear beads without painting their square corners");
+  const signal = geometry.getAttribute("signal"), positions = geometry.getAttribute("position");
+  assert.equal(signal.count, positions.count);
+  assert.ok(signal.count > 300 && signal.count <= 2600, kind + " bead budget " + signal.count);
+  if (kind === "telemetry" || kind === "city") {
+    const city = kind === "city";
+    assert.ok(bounds.z >= .9 && bounds.y > .65, kind + " has a full-depth plot and raised skyline");
+    for (const yaw of city ? [-.75, -.62, -.49] : [-.635, -.52, -.405]) {
+      volume.group.rotation.set(city ? .56 : .34, yaw, 0);
+      const projected = new Box3().setFromObject(volume.group, true);
+      assert.ok(projected.min.y > -.8 && projected.max.y < .64, kind + " stays between pad and caption");
     }
-    assert.ok(material.transparent && !material.depthWrite);
-    assert.equal(geometry.getAttribute("signal").count, geometry.getAttribute("position").count);
+    volume.group.rotation.set(0, 0, 0);
+  }
+  if (kind === "terrain") assert.equal(signal.count, plotCloud.terrainSamples().length);
+  if (kind === "dna") {
+    const roles = geometry.getAttribute("role");
+    assert.ok(material.defines.DNA && roles.count === signal.count);
+    assert.ok(roles.array.includes(1) && roles.array.includes(2), "Bridges and fine filaments");
+    assert.ok(roles.array.indexOf(3) > roles.array.lastIndexOf(2), "Draw soft lights after the filaments");
+    assert.ok(bounds.y > 1 && Math.max(bounds.x, bounds.z) < .75, "Slender helix");
+    for (let i = 0; i < 16; i++) {
+      volume.group.rotation.set(.04, i * Math.PI / 8, .27, "ZXY");
+      const projected = new Box3().setFromObject(volume.group, true);
+      assert.ok(projected.min.y > -.8 && projected.max.y < .64, "Helix clears the pad and caption");
+    }
+    volume.group.rotation.set(0, 0, 0);
+  }
+  if (kind === "arena") {
+    const roles = geometry.getAttribute("role");
+    assert.ok(material.defines.ARENA && roles.count === signal.count);
+    for (const role of [1, 2]) {
+      const sources = new Set();
+      for (let i = 0; i < roles.count; i++) {
+        if (roles.getX(i) === role) sources.add(positions.getX(i));
+      }
+      assert.equal(sources.size, 2, "Both braziers emit fire and sparks");
+    }
+    for (const yaw of [.84, .915, .99]) {
+      volume.group.rotation.set(.47, yaw, 0);
+      const projected = new Box3().setFromObject(volume.group, true);
+      assert.ok(projected.min.y > -.8 && projected.max.y < .64, "Arena clears the pad and caption");
+    }
+    volume.group.rotation.set(0, 0, 0);
+  }
+  if (kind === "city") {
+    const roles = geometry.getAttribute("role");
+    assert.ok(material.defines.CITY && roles.count === signal.count);
+    assert.equal(roles.array.filter(role => role === 1).length, 3, "DREAM roof markers");
+    assert.ok(roles.array.includes(2) && roles.array.includes(3), "Traffic on both street axes");
+  }
+  for (let i = 0; i < signal.count; i++) {
+    assert.ok(signal.getX(i) > 0 && signal.getX(i) <= 1, kind + " brightness");
+    assert.ok(signal.getY(i) > 0 && signal.getY(i) <= 5, kind + " diameter");
+    assert.ok(signal.getZ(i) >= 0 && signal.getZ(i) < 1, kind + " assembly seed");
   }
   // A bookmark can light the pad instantly. The first particles should still
   // take flight, and pausing the scroll must not leave the symbol unfinished.
@@ -2200,7 +2294,7 @@ for (const [i, stop] of stops.entries()) {
   assert.equal(projectPath("missing"), "/?view=lite");
   const offer = stops.at(-1).module;
   assert.equal(offer.offer, "gamification");
-  assert.equal(offer.kind, "gamepad");
+  assert.equal(offer.kind, "arena");
   assert.equal(offer.example, "cubic_worlds");
   const entries = new Set(stops.flatMap(({ module }) =>
     "offer" in module ? [module.example] : module.study ? [module.work, module.study] : [module.work]
@@ -2575,7 +2669,33 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
     },
   });
   const journey = { progress: 0, target: TOTAL, audio };
-  const { leads, tether } = createCableDock(journey);
+  const dock = createCableDock(journey);
+  const { leads, tether } = dock;
+  const reducedMotion = { matches: false };
+  const { createCableSignals, bindSignalPointer } = loadTS("obrii/cables/cable-signals.ts", {
+    "./cable-colliders": { CABLE_RADIUS: .016 },
+    "../../sci-fi/character/cables/cable-socket": sockets,
+  }, { matchMedia: () => reducedMotion, AbortController, window: new EventTarget(), document: {} });
+  const signals = createCableSignals(dock, 48);
+  const signalGeometry = signals.mesh.geometry;
+  const { track, position: strip } = signalGeometry.attributes;
+  const channels = signals.mesh.material.uniforms.channels.value;
+  const pulses = channel => channel.toArray().filter(distance => distance >= 0);
+  const inFlight = () => channels.flatMap(pulses).length;
+  function checkSignals() {
+    signals.update(true, 1 / 60);
+    const connected = leads.filter(lead => lead.locked && lead.catchUp === 1);
+    assert.equal(signals.mesh.visible, inFlight() > 0);
+    assert.equal(signalGeometry.drawRange.count, connected.length * 47 * 6);
+    connected.forEach((lead, slot) => {
+      const start = slot * 96;
+      assert.equal(track.getZ(start), leads.indexOf(lead), "Compaction preserves each signal's phase");
+      assert.equal(track.getY(start), 0);
+      assert.equal(track.getX(start + 94), 0);
+      assert.ok(new Vector3().fromBufferAttribute(strip, start + 94).distanceTo(lead.port) < 1e-5);
+      assert.ok(new Vector3().fromBufferAttribute(strip, start).distanceTo(lead.origin) < 1e-5);
+    });
+  }
   const { dockGeometry } = loadTS("obrii/cables/dock-geometry.ts", { "../deck/deck-layout": layout });
   const crown = dockGeometry();
   const { position, stroke, finish } = crown.attributes;
@@ -2609,7 +2729,7 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
   const ropes = ports.map(() => Array.from({ length: 48 }, () => ({ current: new Vector3(), previous: new Vector3() })));
   const tick = (progress, reset = false) => {
     journey.progress = progress;
-    return ropes.map((points, i) => {
+    const states = ropes.map((points, i) => {
       const root = ports[i].getWorldPosition(new Vector3());
       root.z -= SEAT + Math.max(0, progress - LIFT);
       points[0].current.copy(root);
@@ -2625,13 +2745,76 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
       }
       return state;
     });
+    checkSignals();
+    return states;
   };
   for (let i = 0; i <= 50; i++) {
     mixer.setTime(stand.getClip().duration * i / 50);
     assert.ok(tick(LIFT * i / 50, i === 0).every(state => state.locked));
   }
   assert.equal(cues.length, 0);
+  const version = strip.version;
+  const root = new EventTarget();
+  const unbind = bindSignalPointer(root, signals);
+  const menu = { querySelectorAll: () => items };
+  const items = Array.from({ length: 4 }, () => ({
+    querySelector: () => null, closest: () => menu,
+  }));
+  const hover = target => {
+    root.closest = () => target;
+    root.dispatchEvent(Object.assign(new Event("pointermove"), { pointerType: "mouse" }));
+  };
+  const wait = frames => {
+    for (let frame = 0; frame < frames; frame++) signals.update(true, 1 / 60);
+  };
+  hover(null);
+  wait(600);
+  assert.equal(inFlight(), 0, "Idle and movement on the background send nothing");
+  assert.equal(signals.mesh.visible, false);
+  hover(items[0]);
+  checkSignals();
+  assert.ok(signals.socketLight(6) > 0);
+  const [distance] = pulses(channels[6]);
+  hover(items[0]);
+  wait(60);
+  assert.equal(inFlight(), 1, "Movement inside one menu item does not retrigger");
+  assert.ok(Math.abs(pulses(channels[6])[0] - distance - .53) < 1e-6);
+  items.slice(1).forEach(hover);
+  checkSignals();
+  assert.equal(inFlight(), 4, "Multiple entries in the same frame all survive");
+  assert.ok([6, 4, 3, 1].every(i => pulses(channels[i]).length === 1));
+  assert.ok(pulses(channels[6])[0] > distance + .53, "Later entries never restart the first pulse");
+  for (let i = 0; i < 40; i++) hover(items[i % items.length]);
+  assert.equal(inFlight(), 32);
+  assert.ok(pulses(channels[6]).some(d => d > distance + .53), "A full rack never overwrites an active slot");
+  wait(900);
+  hover(items[3]);
+  checkSignals();
+  assert.equal(inFlight(), 0, "Holding the pointer on a control cannot create a loop");
+  assert.equal(signals.mesh.visible, false);
+  for (const [shape, pair] of [["terrain", [5,6]], ["globe", [3,4]], ["cube", [1,2]]]) {
+    hover({ querySelector: () => ({ dataset: { shape } }) });
+    checkSignals();
+    assert.ok(pair.every(i => pulses(channels[i]).length === 1));
+  }
+  reducedMotion.matches = true;
+  checkSignals();
+  hover(items[0]);
+  assert.equal(inFlight(), 0);
+  reducedMotion.matches = false;
+  assert.equal(strip.version, version, "Pointer events reuse the stationary strip");
+  hover(items[1]);
+  signals.update(false, 1/60);
+  assert.equal(signals.mesh.visible, false);
+  checkSignals();
+  assert.equal(inFlight(), 0, "Hidden cables cancel pending transmissions");
+  hover(items[2]);
+  unbind();
+  hover(items[3]);
+  assert.equal(inFlight(), 1);
+  console.log("PASS: Event-only cable signals, independent menu entries, capacity and reduced motion");
   for (let i = 1; i <= 75; i++) tick(LIFT + i / 100);
+  assert.equal(inFlight(), 0, "Disconnect cancels active replies");
   assert.deepEqual(cues, [1, -1, 1, -1]);
   assert.ok(ropes.every(rope => rope.at(-1).previous.y > rope.at(-1).current.y), "Downward release velocity");
   for (let i = 0; i < 100; i++) tick(LIFT + .75);
@@ -2646,6 +2829,8 @@ assert.ok(Math.abs(SEAT - end.z - START) < 0.02, "No root jump between standing 
   audio.ctx.state = "suspended";
   audio.unplug(1, 0);
   assert.equal(cues.length, 8);
+  signals.dispose();
+  console.log("PASS: Dock signals follow each seated plug through release, rewind and silent seeks");
   console.log("PASS: Helmet stays docked through StandUp, four stereo releases, rewind and silent seeks");
 }
 stand.stop();

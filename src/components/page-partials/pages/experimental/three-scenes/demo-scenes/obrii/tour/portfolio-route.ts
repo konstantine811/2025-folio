@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 
 // The same chapter identifies the projected shape, portfolio entries and pad.
 // Allocate more of the existing walk to work with a longer story.
-export type ProjectionKind = "frontend" | "dna" | "telemetry" | "terrain" | "globe" | "gamepad";
+export type ProjectionKind = "frontend" | "dna" | "telemetry" | "terrain" | "city" | "arena";
 
 export type Chapter = {
   kind: ProjectionKind;
@@ -35,11 +35,11 @@ export const chapters: Chapter[] = [
     skills: ["ArcGIS", "Raster tiles", "GIS"],
   },
   {
-    work: "u_studio", study: "map_dream", kind: "globe", title: "DREAM", metres: 3.8,
+    work: "u_studio", study: "map_dream", kind: "city", title: "DREAM", metres: 3.8,
     skills: ["React", "Mapbox GL", "D3.js"],
   },
   {
-    offer: "gamification", example: "cubic_worlds", kind: "gamepad", metres: 3.05,
+    offer: "gamification", example: "cubic_worlds", kind: "arena", metres: 3.05,
   },
 ];
 

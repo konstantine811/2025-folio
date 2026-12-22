@@ -1,3 +1,4 @@
+import { loadArah } from "../arah/level";
 import { contentItemByKey, createObject } from "./level-objects";
 import { createStalkerPreview } from "./default-level";
 import { desertSettings, duneSampler } from "./landscape/desert";
@@ -68,59 +69,7 @@ export const LEVEL_DEMOS = {
   robot: () => createStalkerPreview("robot"),
   weapons: robotWeapons,
   rocks: rockPass,
-  arah: (): LevelDocument => {
-    const level = LEVEL_DEMOS.foundry();
-    level.id = "arah";
-    level.name = "Арах · Долина кілець";
-    const sand = level.objects.find(o => o.type === "desert")!;
-    sand.color = "#e4a56a";
-    const dunes = duneSampler(desertSettings(sand.desert));
-    const floor = (x: number, z: number) => sand.position[1] + dunes(x,z)*sand.scale[1];
-    const start = level.objects.find(o => o.type === "playerStart")!;
-    start.position = [0, floor(0,-34), -34];
-    level.spawn = [0, start.position[1] + 1.3, -34];
-    Object.assign(level.environment!, {
-      skyColor: "#f7aa74", ambientSky: "#9794bc", ambientGround: "#b46543",
-      fogDensity: .0073, sunColor: "#ffc185", sunElevation: 15, sunAzimuth: 331,
-      sunIntensity: 4.1, ambientIntensity: .77, envIntensity: .46,
-    });
-
-    // The camera descends over the clear lane. Three robot columns can
-    // leave the tunnel while either flank offers cover and a way around.
-    function rock(shape: RockSettings["shape"], size: RockSettings["size"],
-      x: number, z: number, yaw: number, seed: number) {
-      const far = Math.hypot(x,z+20) > 43;
-      const stone = createObject(contentItemByKey("rocks-" + shape)!.make(), [x, floor(x,z) - (far ? .32 : .08), z]);
-      stone.rotation[1] = yaw;
-      stone.rock = rockSettings({ shape, size, seed, erosion: 78, debris: far ? 0 : 58 });
-      level.objects.push(stone);
-    }
-    rock("cluster", "M", 6, -29, .1, 723);
-    rock("boulder", "M", -6, -26, .4, 417);
-    rock("slabs", "M", 12, -22, -.55, 127);
-    rock("ridge", "M", -15, -19, 2.6, 312);
-    rock("boulder", "L", 9, -12, -.8, 572);
-    rock("cluster", "M", -7, -10, .8, 282);
-    rock("slabs", "M", -14, -6, .4, 233);
-    rock("arch", "M", 19, -9, -.85, 173);
-    rock("pillar", "M", 23, 1, .4, 222);
-    rock("ridge", "L", -29, 4, 2.65, 382);
-    rock("pillar", "L", 35, 24, .8, 334);
-    rock("slabs", "L", 28, 22, -.6, 974);
-    rock("pillar", "M", -29, 27, 2, 834);
-    rock("ridge", "L", -36, 34, 2.8, 134);
-    rock("arch", "L", 14, 60, .4, 811);
-    rock("pillar", "L", -24, 68, .6, 448);
-    rock("ridge", "L", -11, 62, 2.9, 724);
-    rock("pillar", "L", -33, -43, -.1, 334);
-    rock("arch", "L", 16, -56, -.28, 284);
-    rock("ridge", "L", -9, -61, -.4, 148);
-    for (let i=0; i<14; i++) {
-      rock(i%3 ? "boulder" : "cluster", "S", (i%2 ? -1 : 1)*(4.3 + (i*7)%6),
-        -32 + i*2.15, 2.4*i, 591 + i*47);
-    }
-    return level;
-  },
+  arah: loadArah,
   foundry: (): LevelDocument => {
     const preview = createStalkerPreview("robot");
     preview.id = "foundry-preview";

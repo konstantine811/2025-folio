@@ -2,6 +2,7 @@
 <html lang="uk">
   <head>
     <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/components/page-partials/pages/experimental/three-scenes/demo-scenes/scene-loading.css" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -10,6 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&family=Rubik+Doodle+Shadow&family=Inter:wght@300;400;500;600&family=Jura:wght@400&family=JetBrains+Mono:wght@300;400;500&family=Oswald:wght@400;500&family=Roboto+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
       media="print"
+      id="site-fonts"
       onload="this.media='all'"
     />
 
@@ -27,17 +29,25 @@
   </head>
   <body>
     <div id="root">
-      <main style="position:fixed;inset:0;box-sizing:border-box;overflow:auto;background:#070b10;color:#ebf6ff;padding:9vw;font-family:monospace;min-height:100vh">
-        <h1>Костянтин Абрамкін</h1>
-        <p>Створюю інтерактивні карти й тривимірні світи у браузері.</p>
-        <nav style="display:flex;gap:1rem;flex-wrap:wrap">
-          <a style="color:#a5f3fc" href="/work/dream">DREAM</a>
-          <a style="color:#a5f3fc" href="/work/kernel">Kernel</a>
-          <a style="color:#a5f3fc" href="/work/ixlayer">ixlayer</a>
-          <a style="color:#a5f3fc" href="/?view=lite">Усі роботи</a>
-        </nav>
-        <noscript>Для перегляду проєктів увімкніть JavaScript.</noscript>
-      </main>
+      <div id="startup" class="folio-loading" hidden>
+        <div class="scene-meter" role="progressbar" aria-label="Завантаження" aria-valuenow="0">
+          <span>Завантаження 0%</span>
+          <div class="scene-meter-track"></div>
+        </div>
+      </div>
+      <noscript>
+        <main style="position:fixed;inset:0;box-sizing:border-box;overflow:auto;background:#070b10;color:#ebf6ff;padding:9vw;font-family:monospace;min-height:100vh">
+          <h1>Костянтин Абрамкін</h1>
+          <p>Створюю інтерактивні карти й тривимірні світи у браузері.</p>
+          <nav style="display:flex;gap:1rem;flex-wrap:wrap">
+            <a style="color:#a5f3fc" href="/work/dream">DREAM</a>
+            <a style="color:#a5f3fc" href="/work/kernel">Kernel</a>
+            <a style="color:#a5f3fc" href="/work/ixlayer">ixlayer</a>
+            <a style="color:#a5f3fc" href="/?view=lite">Усі роботи</a>
+          </nav>
+          <p>Для перегляду проєктів увімкніть JavaScript.</p>
+        </main>
+      </noscript>
     </div>
     <script>
       // Set the language before the application bundle and the 3D scene load.
@@ -47,13 +57,23 @@
         if (!["uk", "ua", "en"].includes(requested)) {
           try { language = JSON.parse(localStorage.getItem("lang")); } catch {}
         }
+        const startup = document.getElementById("startup");
+        if (location.pathname === "/" || location.pathname.startsWith("/work/")) {
+          startup.hidden = false;
+          // Start the 400-weight headline while the portfolio bundle loads.
+          const fonts = document.getElementById("site-fonts");
+          const loadTitle = () => {
+            const sample = language === "en" ? "Digital" : "Digital Карти";
+            document.fonts.load("400 1em Oswald", sample).catch(() => {});
+          };
+          if (fonts.media === "all") loadTitle();
+          else fonts.addEventListener("load", loadTitle, { once: true });
+        }
         if (language !== "en") return;
         document.documentElement.lang = "en";
         document.title = "Konstantin Abramkin — Interactive maps and 3D websites";
-        const cover = document.querySelector("#root main");
-        cover.querySelector("h1").textContent = "Konstantin Abramkin";
-        cover.querySelector("p").textContent = "I build interactive maps and 3D worlds for the web.";
-        cover.querySelector("nav a:last-child").textContent = "All projects";
+        startup.querySelector(".scene-meter").setAttribute("aria-label", "Loading");
+        startup.querySelector("span").textContent = "Loading 0%";
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

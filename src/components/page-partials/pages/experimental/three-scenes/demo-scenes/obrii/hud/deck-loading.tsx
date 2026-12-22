@@ -4,15 +4,19 @@ import { useProgress } from "@react-three/drei";
 import { SceneLoadingOverlay } from "../../scene-loading";
 import { DeckButton } from "./deck-button";
 
-const revealMs = 220;
+const revealMs = 500;
 
-export function DeckLoading({ mounted, onDone }: { mounted: boolean; onDone: () => void }) {
+export function DeckLoading({ mounted, onDone, initialProgress = 0 }: {
+  mounted: boolean;
+  onDone: () => void;
+  initialProgress?: number;
+}) {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
-  const [progress, setProgress] = useState(0);
+  const [progress, setProgress] = useState(initialProgress);
   useEffect(() => {
     if (mounted) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      // Let the line reach 100% before the scene fades in, even on a cache hit.
+      // Give the line time to finish even on a cache hit.
       const id = window.setTimeout(onDone, reduced ? 0 : revealMs);
       return () => window.clearTimeout(id);
     }
@@ -20,12 +24,12 @@ export function DeckLoading({ mounted, onDone }: { mounted: boolean; onDone: () 
     // reserve the last part for Suspense and the first canvas frames.
     const update = ({ progress, active }: { progress: number; active: boolean }) => {
       if (active && Number.isFinite(progress)) {
-        setProgress(current => Math.max(current, Math.floor(progress * .95)));
+        setProgress(current => Math.max(current, initialProgress + Math.floor(progress * (95 - initialProgress) / 100)));
       }
     };
     update(useProgress.getState());
     return useProgress.subscribe(update);
-  }, [mounted, onDone]);
+  }, [mounted, onDone, initialProgress]);
 
   return (
     <div className="obrii-loading" data-mounted={mounted} style={{ animationDuration: `${revealMs}ms` }}>

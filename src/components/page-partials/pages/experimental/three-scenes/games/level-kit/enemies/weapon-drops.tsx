@@ -4,13 +4,13 @@ import { useCarry } from "../../../character-controller/carry/carry-store";
 import { typing } from "../../../character-controller/hud/use-game-menu";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { WeaponModel } from "../../../character-controller/rifle/weapon-model";
-import { useLevelEditorStore } from "../use-level-editor-store";
+import { usePlaySession } from "../play-session";
 import type { Terrain } from "./enemy-navigation";
 import { useVitals } from "./level-combat";
 import { exchange, nearestDrop, useLoot } from "./weapon-loot";
 
 function available(terrain: Terrain) {
-  const { playStatus, playMenu } = useLevelEditorStore.getState();
+  const { playStatus, playMenu } = usePlaySession.getState();
   const { busy, focus } = useCarry.getState();
   const player = usePlayerPositionStore.getState().position;
   if (!player || playMenu || playStatus !== "ready" || !useVitals.getState().hp || busy || focus) return null;

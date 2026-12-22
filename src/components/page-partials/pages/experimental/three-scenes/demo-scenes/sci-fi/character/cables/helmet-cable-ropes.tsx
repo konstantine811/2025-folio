@@ -575,7 +575,10 @@ export function HelmetCableRopes({
     [],
   );
   const lowPoly = segments < 94;
-  const orbGeometry = useMemo(() => lowPoly ? new SphereGeometry(1, 7, 5) : new SphereGeometry(1, 12, 12), [lowPoly]);
+  const orbGeometry = useMemo(() => {
+    if (tether) return null;
+    return lowPoly ? new SphereGeometry(1, 7, 5) : new SphereGeometry(1, 12, 12);
+  }, [lowPoly, tether]);
   const orbMaterial = useMemo(
     () =>
       new MeshStandardMaterial({
@@ -612,7 +615,7 @@ export function HelmetCableRopes({
   useEffect(() => () => {
     for (const tube of tubes) tube.dispose();
     material.dispose();
-    orbGeometry.dispose();
+    orbGeometry?.dispose();
     orbMaterial.dispose();
   }, [tubes, material, orbGeometry, orbMaterial]);
 
@@ -962,13 +965,14 @@ export function HelmetCableRopes({
           userData={{ camExcludeCollision: true }}
         />
       ))}
-      <instancedMesh
+      {/* The ceiling dock renders its own signals while the plugs are seated. */}
+      {orbGeometry && <instancedMesh
         ref={orbMeshRef}
         args={[orbGeometry, orbMaterial, cableNeonOrbInstanceCount]}
         frustumCulled={false}
         visible={neonOrbsEnabled}
         userData={{ camExcludeCollision: true }}
-      />
+      />}
       {plug && <instancedMesh ref={plugs} args={[plug, undefined, connectorLocalPositions.length]}
         frustumCulled={false} userData={{ camExcludeCollision: true }}>
         <meshStandardMaterial vertexColors roughness={.54} metalness={.19} />

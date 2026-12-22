@@ -6,6 +6,8 @@ import { FootIK } from "../../../character-controller/character-animation/foot-i
 import { gpuShell } from "../../../character-controller/carry/item-outline-gpu";
 import { useFlashlightKey } from "../../../character-controller/carry/flashlight-controls";
 import { Flashlight } from "../../../character-controller/character-attachment/flashlight";
+import { desertOutfit } from "../../arah/field-armor";
+import { StormMantle } from "../../arah/storm-mantle";
 import { Cape } from "../../../character-controller/character-attachment/cape";
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LevelPlaySounds, type PlayAudio } from "../audio/level-play-sounds";
@@ -46,7 +48,7 @@ import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
 import { SCENERY_GROUPS, SCENERY_QUERY } from "../physics-layers";
 import type { LevelDocument, LevelObject } from "../level.types";
-import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
+import { useLevelSource, usePlaySession } from "../play-session";
 import { DeformableSurface } from "./deformable-surface";
 import { GlbModel, isShape, LevelPointLight, ShapeMesh } from "./level-object-view";
 import { ObriiPilotCables, ObriiPilotCharacter, type ObriiPilotRig } from "./obrii-pilot-character";
@@ -58,11 +60,11 @@ import { obriiPilotRig } from "./obrii-pilot-rig";
  * Simulate bodies fall through the static floor. Rapier skips fixed–fixed pairs.
  */
 const LEVEL_WORLD_GROUPS = SCENERY_GROUPS;
-function startPlaying() {
-  const state = useLevelEditorStore.getState();
+function startPlaying(arah: boolean) {
+  const state = usePlaySession.getState();
   if (state.playStatus !== "loading") return;
-  const intro = state.preview?.id === "arah" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  useLevelEditorStore.setState({ playStatus: intro ? "landing" : "ready" });
+  const intro = arah && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  usePlaySession.setState({ playStatus: intro ? "landing" : "ready" });
 }
 
 function colliderFor(object: LevelObject): RigidBodyAutoCollider {
@@ -160,7 +162,7 @@ function PlayerFlinch({ encounter, grounded }: { encounter: Encounter; grounded:
   const { reaction } = encounter;
   useFrame(() => reaction.restore(), -4);
   useLayoutEffect(() => () => reaction.reset(), [reaction]);
-  useFrame((_, dt) => reaction.apply(anchor.current?.parent, useLevelEditorStore.getState().playMenu ? 0 : dt, 1, grounded));
+  useFrame((_, dt) => reaction.apply(anchor.current?.parent, usePlaySession.getState().playMenu ? 0 : dt, 1, grounded));
   return <group ref={anchor} />;
 }
 
@@ -175,7 +177,7 @@ function FreePose({ corrections, motion }: { corrections: PoseLayer; motion: Mot
 export function LevelPlayScene() {
   // Fetch the animation pack alongside physics and the level geometry.
   useEffect(() => { RiflePose.preload(); }, []);
-  const level = useLevelEditorStore(activeLevel);
+  const { level } = useLevelSource();
   const [ready,setReady]=useState<{level: LevelDocument; fields: Map<string, Map<string, DesertField>>}>();
   const hasDesert=level.objects.some(o=>o.type==="desert");
   useEffect(()=>{
@@ -248,9 +250,9 @@ function ReadyPlayScene({level,fields}: {
   level: LevelDocument;
   fields?: Map<string, Map<string, DesertField>>;
 }) {
-  const landing = useLevelEditorStore(s => s.playStatus === "landing");
+  const landing = usePlaySession(s => s.playStatus === "landing");
   const descend = useMemo(() => landingCamera(() => {
-    if (useLevelEditorStore.getState().playStatus === "landing") useLevelEditorStore.setState({ playStatus: "ready" });
+    if (usePlaySession.getState().playStatus === "landing") usePlaySession.setState({ playStatus: "ready" });
   }), []);
   const [cameraReady, setCameraReady] = useState(false);
   const [rifleReady, setRifleReady] = useState(false);
@@ -287,11 +289,12 @@ function ReadyPlayScene({level,fields}: {
   const torches = useMemo(() => pickups.filter((o) => o.pickup === "flashlight").map((o) => o.id), [pickups]);
   // A level with a flashlight lying in it starts empty-handed; others keep the torch in hand.
   const pickupIds = useMemo(() => pickups.map((o) => o.id), [pickups]);
-  const testPose = useLevelEditorStore(s => s.testPose);
+  const { character, testPose } = useLevelSource();
+  const begin = useCallback(() => startPlaying(level.id === "arah"), [level.id]);
   const heldTorch = useCarry(s => s.held.some(id => torches.includes(id))
     || (testPose ? /^(lit|torch)\./.test(testPose) : !torches.length));
-  const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
-  useFlashlightKey(heldTorch, useLevelEditorStore.getState().toggleFlashlight);
+  const flashlightOn = usePlaySession((s) => s.flashlightOn);
+  useFlashlightKey(heldTorch, usePlaySession.getState().toggleFlashlight);
   const sequence = useMemo(() => new PickupSequence(), []);
   useEffect(() => {
     resetCarry();
@@ -301,9 +304,9 @@ function ReadyPlayScene({level,fields}: {
     };
   }, [sequence]);
   // The torch goes dark while it changes hands, and comes on once it is held.
-  const lightOff = useCallback(() => useLevelEditorStore.setState({ flashlightOn: false }), []);
+  const lightOff = useCallback(() => usePlaySession.setState({ flashlightOn: false }), []);
   const onTaken = useCallback(
-    (id: string) => torches.includes(id) && useLevelEditorStore.setState({ flashlightOn: true }),
+    (id: string) => torches.includes(id) && usePlaySession.setState({ flashlightOn: true }),
     [torches],
   );
   const env = levelEnvironment(level.environment);
@@ -312,8 +315,10 @@ function ReadyPlayScene({level,fields}: {
     (FLASHLIGHT_BASE * (env.flashlightIntensity ?? FLASHLIGHT_DEFAULTS.intensity)) / Math.max(0.05, env.exposure);
   const flashlightRange = env.flashlightRange ?? FLASHLIGHT_DEFAULTS.range;
   const turnDriver = useMemo(() => new TurnInPlaceDriver(), []);
-  const character = useLevelEditorStore((s) => s.character);
   const pilot = character === "obrii";
+  const outfit = pilot && level.id === "arah" ? desertOutfit : undefined;
+  const dune = deserts[0]?.object;
+  const heading = (dune?.desert?.wind ?? 0) * Math.PI / 180 - (dune?.rotation[1] ?? 0);
   const poses = level.poses?.[character];
   const corrections = useMemo(() => poses && new PoseLayer(poses), [poses]);
   useFrame(() => corrections?.restore(), -3);
@@ -393,7 +398,7 @@ function ReadyPlayScene({level,fields}: {
               >
                 <group ref={anchor} />
                 {pilot ? (
-                  <ObriiPilotCharacter corrections={corrections} controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
+                  <ObriiPilotCharacter outfit={outfit} corrections={corrections} controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
                 ) : (
                   <StarterHubCharacter corrections={corrections} controllerState={controllerState} turnDriver={turnDriver} />
                 )}
@@ -448,8 +453,9 @@ function ReadyPlayScene({level,fields}: {
                 )}
                 {corrections && !armed && !torchOut && <FreePose corrections={corrections} motion={motion} />}
                 {combat && <PlayerFlinch encounter={encounter} grounded={controllerState.isGrounded} />}
-                {/* after the IK above: the cape reads the final pose. The pilot trails cables instead. */}
+                {/* Cloth reads the final pose after IK and hit reactions. */}
                 {!pilot && <Cape />}
+                {outfit?.mantle === "storm" && <StormMantle heading={heading} />}
               </group>
             );
           }}
@@ -459,7 +465,7 @@ function ReadyPlayScene({level,fields}: {
           <RifleShots
             cameraRecoil={encounter.recoil}
             bloodRef={blood}
-            onPrepared={rifleReady ? startPlaying : undefined}
+            onPrepared={rifleReady ? begin : undefined}
             onImpact={onImpact}
             onSawHit={(point, metal) => audio.current.sfx?.sawHit(rifleRuntime, point, metal)}
             onShot={(muzzle, end) => {
@@ -472,7 +478,7 @@ function ReadyPlayScene({level,fields}: {
         <LevelPlaySounds audio={audio} desert={deserts.length > 0} />
         <CarryController items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}
-        {pilot && pilotRig && <ObriiPilotCables rig={pilotRig} />}
+        {pilot && !outfit && pilotRig && <ObriiPilotCables rig={pilotRig} />}
       </Physics>
     </>
   );

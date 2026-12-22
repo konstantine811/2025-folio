@@ -10,7 +10,7 @@ import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import type { PlayAudio } from "../audio/level-play-sounds";
 import type { StalkerTracks } from "../landscape/stalker-tracks";
 import type { LevelObject } from "../level.types";
-import { useLevelEditorStore } from "../use-level-editor-store";
+import { usePlaySession } from "../play-session";
 import { HitReaction } from "./hit-reaction";
 import type { EnemyBrain } from "./enemy-brain";
 import type { Deployment } from "./foundry-line";
@@ -38,7 +38,7 @@ export type EnemyActorProps = {
 
 /** Enemies think only while Play is ready and the game menu is closed. */
 export function simulating() {
-  const { playStatus, playMenu } = useLevelEditorStore.getState();
+  const { playStatus, playMenu } = usePlaySession.getState();
   return playStatus === "ready" && !playMenu;
 }
 

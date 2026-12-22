@@ -11,7 +11,7 @@ import { renderGeometry, terrainRaycast, tileDetail, type Detail } from "./deser
 import { DesertTracks, type DesertTrail } from "./desert-tracks";
 import type { LevelObject } from "../level.types";
 import { requestField } from "./desert-loader";
-import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
+import { useLevelSource } from "../play-session";
 import { desertLayout, sandColor, type DesertField } from "./desert";
 
 // Keep standard lighting, fog, shadows and the pilot's real spot light.
@@ -24,7 +24,7 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     if (geometry!==field.geometry) geometry.dispose();
   },[geometry,field]);
   const renderer = useThree(state=>state.gl) as unknown as WebGPURenderer;
-  const windblown = useLevelEditorStore(s => activeLevel(s).id === "arah");
+  const windblown = useLevelSource().level.id === "arah";
   const sand = useMemo(() => {
     const material = new MeshStandardNodeMaterial({ color: object.color ?? sandColor, roughness: .96 });
     // Only the lee side casts terrain shadows. Sampling the sun-facing

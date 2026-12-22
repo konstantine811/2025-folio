@@ -7,7 +7,7 @@ import { matchPath, Routes, Route } from "react-router";
 import { router, RoutPath } from "@config/router-config";
 import TransitionPage from "@components/page-partials/page-setting/transition-page";
 import RouteWrapper from "@components/page-partials/pages/RouteWrapper";
-import Preloader from "./components/page-partials/preloader/preloader";
+import Preloader, { PortfolioLoading } from "./components/page-partials/preloader/preloader";
 import useSetTheme from "./hooks/useSetTheme";
 import useLogin from "./services/firebase/useLogin";
 import { isTouchDevice } from "./utils/touch-inspect";
@@ -118,7 +118,7 @@ function App() {
               : "flex min-w-0 flex-1 flex-col"
           }
         >
-          <Suspense fallback={<Preloader />}>
+          <Suspense fallback={portfolio ? <PortfolioLoading progress={5} /> : <Preloader />}>
             <div
               className={
                 useFullViewportShell

@@ -1,6 +1,11 @@
 {
   "ship": "Obrii",
   "arah": "Arah",
+  "wave": "Wave",
+  "kills": "Kills",
+  "score": "Score",
+  "medkitDropped": "Medkit dropped",
+  "medkitHeal": "Health +{{amount}}",
   "valley": "Valley of Rings",
   "landing": "Landing",
   "loading": "Loading",

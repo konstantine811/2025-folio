@@ -1,6 +1,7 @@
-import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, MathUtils, type Mesh, Vector3 } from "three";
+import { bindSignalPointer, createCableSignals } from "./cable-signals";
 import type { CableDock } from "./cable-dock";
 import { dockGeometry } from "./dock-geometry";
 import { dockRing } from "../deck/deck-layout";
@@ -120,30 +121,42 @@ const lightFragment = /* glsl */ `
   void main() {
     float d = dot(local,local);
     float light = (.35*exp(-5.6*d) + .68*exp(-27.*d)) * (1.-smoothstep(.47,1.,d));
-    vec3 c = vec3(.68,.9,1.)*state.y*.72 + vec3(1.,.65,.31)*state.z;
+    vec3 c = vec3(.68,.9,1.)*min(1.,state.y)*.72 + vec3(1.,.65,.31)*state.z;
+    c += vec3(.15,.48,1.) * max(state.y - 1.,0.) * 1.55;
     gl_FragColor = vec4(c, light);
   }
 `;
 
-export function CableCrown({ dock }: { dock: CableDock }) {
+export function CableCrown({ dock, cables, count }: {
+  dock: CableDock; cables: RefObject<{ visible: boolean } | null>; count: number;
+}) {
+  const canvas = useThree(state => state.gl.domElement);
+  const signals = useMemo(() => createCableSignals(dock, count), [dock, count]);
+  useEffect(() => () => signals.dispose(), [signals]);
+  useEffect(() => {
+    const root = canvas.closest<HTMLElement>(".folio-shell") ?? canvas.closest<HTMLElement>(".obrii");
+    if (root) return bindSignalPointer(root, signals);
+  }, [canvas, signals]);
   const lights = useRef<Mesh>(null);
   const geometry = useMemo(dockGeometry, []);
   const halo = useMemo(() => lightGeometry(dock), [dock]);
   const uniforms = useMemo(() => ({ sockets: {value: dock.leads.map(() => new Vector3())} }), [dock]);
   useEffect(() => () => { geometry.dispose(); halo.dispose(); }, [geometry,halo]);
-  useFrame(() => {
+  useFrame((_, delta) => {
+    signals.update(!!cables.current?.visible, delta);
     let glowing = false;
     for (let i = 0; i < dock.leads.length; i++) {
       const { locked, catchUp, elapsed } = dock.leads[i];
       const lift = locked ? 1-catchUp : MathUtils.smootherstep(elapsed,.035,.46);
       const contact = locked ? MathUtils.smoothstep(catchUp,.75,1) : 0;
       const flash = locked ? 0 : 1 - MathUtils.smoothstep(elapsed,.055,.26);
-      uniforms.sockets.value[i].set(lift,contact,flash);
+      uniforms.sockets.value[i].set(lift,contact * (1 + signals.socketLight(i)),flash);
       if (contact || flash) glowing = true;
     }
     lights.current!.visible = glowing;
   });
   return <group name="Chair • ceiling coupler">
+    <primitive object={signals.mesh} />
     <mesh geometry={geometry}>
       <shaderMaterial uniforms={uniforms} vertexShader={vertexShader} fragmentShader={fragmentShader} />
     </mesh>

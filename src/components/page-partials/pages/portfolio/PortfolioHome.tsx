@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Gamepad2 } from "lucide-react";
 import { DeckLanguage } from "../experimental/three-scenes/demo-scenes/obrii/hud/deck-language";
+import { PortfolioLoading } from "../../preloader/preloader";
 import DialogContact from "./DialogContact/DialogContact";
 import { getProjectsData } from "./Experience/constant";
 import { projectPath, workLinks } from "./work-links";
@@ -129,7 +130,10 @@ export default function PortfolioHome() {
   const liteLink = <Link to={switchView} onClick={() => { setFailed(false); setMenu(false); }}>
     {t(lite ? "portfolio.landing.scene" : "portfolio.landing.lite")}
   </Link>;
-  const loading = <div className="folio-loading" role="status">{t("portfolio.landing.loading")}</div>;
+  const loading = <PortfolioLoading progress={10} />;
+  const [revealLite, setRevealLite] = useState(() =>
+    lite && !slug && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   return (
     <div className="folio-shell" style={{
       "--ob-accent": ThemePalette.dark.primary,
@@ -212,6 +216,7 @@ export default function PortfolioHome() {
             </Suspense>
           </ShipBoundary>
         ) : loading}
+        {lite && revealLite && <PortfolioLoading progress={100} onDone={() => setRevealLite(false)} />}
       </main>
       {project && <PortfolioDetail key={project.id} id={project.id} close={() => {
         if (returning) navigate(-1);

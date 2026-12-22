@@ -15,6 +15,7 @@ import { ice } from "../deck/palette";
 import { skillVolume } from "./skill-volume";
 
 const excluded = { camExcludeCollision: true };
+const tilt = { frontend: .12, terrain: .46, telemetry: .34, city: .56, arena: .47, dna: 0 };
 const RING_HEIGHT = .026;
 const LABEL_WIDTH = 2.1;
 const LABEL_HEIGHT = .94;
@@ -116,19 +117,19 @@ function Projection({ station, index, t, actor, playing, inspecting, trip }: {
     resources.centre.pixels.value = size.height * gl.getPixelRatio() * .004;
     resources.time.value += Math.min(.08, dt);
     const time = resources.time.value;
-    if (kind === "frontend") symbol.current!.rotation.z = -.18 * time;
+    if (kind === "frontend") symbol.current!.rotation.y = -.31 + .15 * Math.sin(time * .48);
     else if (kind === "terrain") symbol.current!.rotation.y = -.35 + .27 * Math.sin(time * .32);
-    else if (kind === "telemetry" || kind === "gamepad") symbol.current!.rotation.y = .25 * Math.sin(time * .6);
-    else if (kind === "dna") symbol.current!.rotation.set(.17, .39 + time * .55, -.42, "ZXY");
-    else symbol.current!.rotation.y = .39 + time * .26;
+    else if (kind === "telemetry") symbol.current!.rotation.y = -.52 + .115 * Math.sin(time * .37);
+    else if (kind === "arena") symbol.current!.rotation.y = .915 + .075 * Math.sin(time * .36);
+    else if (kind === "dna") symbol.current!.rotation.set(.04, .28 + time * .27, .27, "ZXY");
+    else if (kind === "city") symbol.current!.rotation.y = -.62 + .13 * Math.sin(time * .33);
     symbol.current!.position.y = SYMBOL_HEIGHT + Math.sin(time * 1.5) * .023;
   });
 
   return (
     <group ref={lift} position={[x, PAD_HEIGHT, -distance]} visible={false} userData={excluded}>
       <group ref={symbol} position-y={SYMBOL_HEIGHT}
-        rotation-x={kind === "terrain" ? .46 : kind === "telemetry" ? .2 : 0}
-        rotation-z={kind === "globe" ? -.29 : 0}>
+        rotation-x={tilt[kind]}>
         <primitive object={resources.centre.group} />
       </group>
       <mesh position-y={RING_HEIGHT} rotation-x={-Math.PI / 2} material={resources.rings} renderOrder={1}>

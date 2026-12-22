@@ -18,6 +18,10 @@ export type CapeOptions = {
   damping?: number;
   /** wind sway strength */
   wind?: number;
+  /** World-space azimuth in radians from +X towards +Z. Omit for local sway. */
+  windHeading?: number;
+  /** Depth of the folds in metres at rest. */
+  pleat?: number;
 };
 
 type Capsule = { a: Vector3; b: Vector3; r: number };
@@ -98,7 +102,7 @@ export class CapeSim {
   private capsules: Capsule[] = [];
   /** measured capsule radii as a share of the torso length (null = not yet) */
   private radii: number[] | null = null;
-  private opts: Required<CapeOptions>;
+  private opts: Required<Omit<CapeOptions, "windHeading">> & Pick<CapeOptions, "windHeading">;
   private accumulator = 0;
   /** length of the previous step, for time-corrected Verlet velocity */
   private lastH = STEP;
@@ -128,6 +132,8 @@ export class CapeSim {
       flare: options.flare ?? 1.1,
       damping: options.damping ?? 0.996,
       wind: options.wind ?? 0.15,
+      windHeading: options.windHeading,
+      pleat: options.pleat ?? 0,
     };
     const { cols, rows } = this.opts;
     this.cols = cols;
@@ -217,15 +223,15 @@ export class CapeSim {
     // pins: shoulder → back of the neck → shoulder (a quadratic curve over the
     // trapezius), taken from the bones so it sits on the body, not in the air
     const { cols } = this;
-    const el = this.t.d.copy(w.LeftArm).addScaledVector(up, torso * 0.1).addScaledVector(back, torso * 0.06);
+    const el = this.t.d.copy(w.LeftArm).addScaledVector(up, torso * 0.1).addScaledVector(back, torso * 0.06 + this.opts.pleat);
     el.addScaledVector(right, shoulders * 0.08); // a bit in from the arm joint
-    const er = this.t.q.copy(w.RightArm).addScaledVector(up, torso * 0.1).addScaledVector(back, torso * 0.06);
+    const er = this.t.q.copy(w.RightArm).addScaledVector(up, torso * 0.1).addScaledVector(back, torso * 0.06 + this.opts.pleat);
     er.addScaledVector(right, -shoulders * 0.08);
     // control point: above and behind the neck base, so the middle hugs the neck
     const ctrl = this.t.center
       .copy(w.Neck)
       .addScaledVector(up, torso * 0.22)
-      .addScaledVector(back, torso * 0.16);
+      .addScaledVector(back, torso * 0.16 + this.opts.pleat * 2);
     for (let c = 0; c < cols; c++) {
       const t = c / (cols - 1);
       const a = (1 - t) * (1 - t), b = 2 * t * (1 - t), d = t * t;
@@ -297,10 +303,12 @@ export class CapeSim {
       for (let c = 0; c < cols; c++) {
         const s = (c / (cols - 1)) * 2 - 1;
         const i = (r * cols + c) * 3;
-        const spread = this.opts.flare * v * Math.abs(s) * torso * 0.45 * Math.sign(s);
-        pos[i] = this.pins[c * 3] - up.x * dy * r + right.x * spread + back.x * (v * 0.15 + Math.min(v * 4, 1) * 0.2) * torso;
-        pos[i + 1] = this.pins[c * 3 + 1] - up.y * dy * r + right.y * spread + back.y * (v * 0.15 + Math.min(v * 4, 1) * 0.2) * torso;
-        pos[i + 2] = this.pins[c * 3 + 2] - up.z * dy * r + right.z * spread + back.z * (v * 0.15 + Math.min(v * 4, 1) * 0.2) * torso;
+        const spread = this.opts.flare * v * s * torso * .45;
+        const fold = this.opts.pleat * Math.sin(12 * s + v) * Math.min(1, v * 7) * (1 - .42 * v);
+        const drape = (v * .15 + Math.min(v * 4, 1) * .2) * torso + fold;
+        pos[i] = this.pins[c * 3] - up.x * dy * r + right.x * spread + back.x * drape;
+        pos[i + 1] = this.pins[c * 3 + 1] - up.y * dy * r + right.y * spread + back.y * drape;
+        pos[i + 2] = this.pins[c * 3 + 2] - up.z * dy * r + right.z * spread + back.z * drape;
       }
     }
     prev.set(pos);
@@ -365,15 +373,32 @@ export class CapeSim {
     const settle = BODY_DAMPING ** scale;
     const ratio = h / this.lastH;
     this.lastH = h;
-    // gentle gusts, mostly from behind the character
     const gust = (Math.sin(this.time * 1.7) * 0.5 + Math.sin(this.time * 3.1 + 1.3) * 0.3 + 0.6) * this.opts.wind;
-    const wx = this.t.back.x * gust * h * h;
-    const wz = this.t.back.z * gust * h * h;
-
+    const { back, right } = this.t;
+    const heading = this.opts.windHeading;
+    let wx = back.x * gust, wz = back.z * gust, lift = 0;
+    if (heading !== undefined) {
+      // Resolve the prevailing wind in the wearer's frame. The torso
+      // shelters the upper cloth when the wind blows towards the chest.
+      const x = Math.cos(heading), z = Math.sin(heading);
+      const speed = .42 * this.opts.wind + .76 * gust;
+      const across = (x * right.x + z * right.z) * speed;
+      const aft = Math.max(-.14, x * back.x + z * back.z) * speed + .28 * this.opts.wind;
+      wx = right.x * across + back.x * aft;
+      wz = right.z * across + back.z * aft;
+      lift = Math.min(6, .18 * speed + .78 * Math.hypot(this.bodyStep.x, this.bodyStep.z) / h);
+    }
+    wx *= h * h;
+    wz *= h * h;
     const body = [this.bodyStep.x, this.bodyStep.y, this.bodyStep.z];
     for (let k = cols; k < n; k++) {
       const i = k * 3;
-      const flutter = 0.7 + 0.3 * Math.sin(this.time * 2.5 + k * 0.3);
+      const drop = Math.floor(k / cols) / (this.rows - 1);
+      const flutter = heading === undefined ? .7 + .3 * Math.sin(this.time * 2.5 + k * .3)
+        : drop * (.92 + .33 * Math.sin(this.time * 5.4 - 8 * drop + (k % cols) * .21));
+      const gravity = g + lift * flutter * h * h;
+      const ripple = heading === undefined ? 0 : h * h * this.opts.wind * drop *
+        (.62 * Math.sin(this.time * 5.8 - 6.3 * drop + (k % cols) * .19) + .34 * Math.sin(this.time * 3.9 - 3 * drop));
       for (let a = 0; a < 3; a++) {
         const x = pos[i + a];
         // swinging relative to the body dies out fast (heavy cloth settles);
@@ -381,7 +406,7 @@ export class CapeSim {
         const b = body[a];
         const v = (b + ((x - prev[i + a]) * ratio - b) * settle) * damping;
         prev[i + a] = x;
-        pos[i + a] = x + v + (a === 1 ? g : a === 0 ? wx * flutter : wz * flutter);
+        pos[i + a] = x + v + (a === 1 ? gravity : a === 0 ? wx * flutter + back.x * ripple : wz * flutter + back.z * ripple);
       }
     }
     // pins follow the bones, interpolated across the substeps

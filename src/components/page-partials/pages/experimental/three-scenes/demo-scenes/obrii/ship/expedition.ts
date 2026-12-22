@@ -28,7 +28,7 @@ export const destinations: readonly Destination[] = [
   {
     title: "Арах", path: "/game", cue: "arah",
     image: previews + "obrii-arah.jpg",
-    load: () => import("../../../games/level-kit/init"),
+    load: () => import("../../../games/arah/init"),
     entryModel: "/3d-models/foundry/foundry.glb",
     importOnArrival: true,
   },

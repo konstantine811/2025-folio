@@ -63,7 +63,6 @@
 }
 @keyframes obrii-arrive { from { opacity: 0; transform: translateY(6px); } }
 @keyframes obrii-load { from { transform: translateX(-100%); } to { transform: translateX(190%); } }
-.obrii:has(canvas .obrii-message) .obrii-loading { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .obrii-loading[data-mounted=true] {
     animation-name: obrii-reveal;

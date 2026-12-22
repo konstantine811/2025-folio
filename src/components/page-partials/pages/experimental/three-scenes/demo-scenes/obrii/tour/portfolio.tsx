@@ -6,7 +6,7 @@ import { SciFiHeroTitle } from "../../sci-fi/sci-fi-typography";
 import { DeckButton } from "../hud/deck-button";
 import type { Station } from "./journey";
 import { chapterTitle, chapterCopy, chapterKey } from "./portfolio-route";
-import { TerminalPlot } from "./terminal-plot";
+import { TerminalStats } from "./terminal-plot";
 import "./portfolio.css";
 
 export function PortfolioIntro({ plots }: { plots: boolean }) {
@@ -29,11 +29,7 @@ export function PortfolioIntro({ plots }: { plots: boolean }) {
           ))}
           <span className="sci-fi-matrix-cursor" aria-hidden>▌</span>
         </p>
-        <dl>
-          <div><dt>{t("portfolio.tour.fields")}</dt><dd>{plots && <TerminalPlot shape="terrain" />}8 000+</dd></div>
-          <div><dt>{t("portfolio.tour.sites")}</dt><dd>{plots && <TerminalPlot shape="globe" />}2 000+</dd></div>
-          <div><dt>{t("portfolio.tour.engine")}</dt><dd>{plots && <TerminalPlot shape="cube" />}3D</dd></div>
-        </dl>
+        <TerminalStats plots={plots} />
       </div>
     </section>
   );

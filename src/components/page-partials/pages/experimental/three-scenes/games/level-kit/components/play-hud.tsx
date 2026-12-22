@@ -1,22 +1,20 @@
 import { useTranslation } from "react-i18next";
 import { DeckButton } from "../../../demo-scenes/obrii/hud/deck-button";
 import { DeckLanguage } from "../../../demo-scenes/obrii/hud/deck-language";
-import { useMatch } from "react-router";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { ArrowLeft, Clapperboard, LoaderCircle, Square } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
 import { useCarry } from "../../../character-controller/carry/carry-store";
 import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/flashlight-controls";
 import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
 import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { WEAPONS } from "../../../character-controller/rifle/weapons";
-import { EnemyDebug } from "../enemies/enemy-debug";
+import { RunHud } from "../../arah/run-hud";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
 import { useLoot } from "../enemies/weapon-loot";
-import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
-import { DebugToggle } from "./frame-meter";
+import { useLevelSource, usePlaySession } from "../play-session";
 import "./arah.css";
 import { BloodOnScreen } from "./melee-splash";
 
@@ -26,7 +24,8 @@ const PICKUP_LABELS: Record<string, string> = { flashlight: "takeTorch" };
 function PickupPrompt() {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const focus = useCarry((s) => s.focus);
-  const pickup = useLevelEditorStore((s) => (focus ? activeLevel(s).objects.find((o) => o.id === focus)?.pickup : undefined));
+  const { level } = useLevelSource();
+  const pickup = focus ? level.objects.find(o => o.id === focus)?.pickup : undefined;
   const drop = useLoot(s => s.focus);
   const weapon = useRifle(s => s.weapon);
   if (!pickup && !drop) return null;
@@ -167,13 +166,12 @@ function RifleHud() {
 
 /** Play: what the player carries — the level's pick-ups, or the torch a level without them starts with. */
 function usePlayItems(): MenuItem[] {
-  const objects = useLevelEditorStore((s) => activeLevel(s).objects);
+  const { level: { objects }, testPose: test } = useLevelSource();
   const pickups = useMemo(() => objects.filter((o) => o.pickup === "flashlight"), [objects]);
-  const test = useLevelEditorStore(s => s.testPose);
-  const light = useLevelEditorStore((s) => s.flashlightOn);
+  const light = usePlaySession((s) => s.flashlightOn);
   const held = useCarry((s) => s.held);
   const busy = useCarry((s) => s.busy);
-  const toggle = useLevelEditorStore.getState().toggleFlashlight;
+  const toggle = usePlaySession.getState().toggleFlashlight;
   if (test && /^(torch|lit)\./.test(test) || !test && !pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
   // only what is in hand: an item left lying in the level is not listed
   return pickups.filter((o) => held.includes(o.id)).map((o) => flashlightItem({ id: o.id, light, busy, toggle }));
@@ -184,9 +182,9 @@ function PlayMenu() {
   const [open, setOpen] = useGameMenu(true);
   const items = usePlayItems();
   useEffect(() => {
-    useLevelEditorStore.setState({ playMenu: open });
+    usePlaySession.setState({ playMenu: open });
     if (open) useControlStore.getState().resetControls();
-    return () => useLevelEditorStore.setState({ playMenu: false });
+    return () => usePlaySession.setState({ playMenu: false });
   }, [open]);
   return (
     <>
@@ -209,9 +207,18 @@ function Crosshair({ top }: { top: number }) {
 }
 
 /** Play: the in-game HUD (health, weapon, prompts, menu) and the bar with Stop. */
-export function PlayHud({ openStudio }: { openStudio: () => void }) {
+export function PlayHud({ onExit, openStudio, debug }: {
+  onExit: () => void;
+  openStudio?: () => void;
+  debug?: (top: number, enemies: boolean) => ReactNode;
+}) {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
-  const game = !!useMatch("/game");
+  const game = !openStudio;
+  const { level, testPose } = useLevelSource();
+  useLayoutEffect(() => {
+    if (testPose?.startsWith("lit.")) usePlaySession.setState({ flashlightOn: true });
+    return () => usePlaySession.setState(usePlaySession.getInitialState());
+  }, [testPose]);
   useEffect(() => {
     if (!game) return;
     const previous = document.title;
@@ -219,19 +226,17 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
     return () => { document.title = previous; };
   }, [game, t]);
   const headerSize = useHeaderSizeStore((s) => game ? 0 : s.size);
-  const playStatus = useLevelEditorStore((s) => s.playStatus);
-  const hasEnemies = useLevelEditorStore(s => activeLevel(s).objects.some(o => o.type === "enemy" || o.type === "foundry"));
-  const testPose = useLevelEditorStore(s => s.testPose);
-  const flashlightOn = useLevelEditorStore((s) => s.flashlightOn);
+  const playStatus = usePlaySession((s) => s.playStatus);
+  const hasEnemies = level.objects.some(o => o.type === "enemy" || o.type === "foundry");
+  const flashlightOn = usePlaySession((s) => s.flashlightOn);
   const armed = useRifle((s) => s.armed);
-  const store = useLevelEditorStore.getState;
   const landing = playStatus === "landing";
   useEffect(() => {
     if (!landing) return;
     const skip = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat || event.target instanceof HTMLButtonElement) return;
       event.preventDefault();
-      useLevelEditorStore.setState({ playStatus: "ready" });
+      usePlaySession.setState({ playStatus: "ready" });
     };
     window.addEventListener("keydown", skip);
     return () => window.removeEventListener("keydown", skip);
@@ -247,8 +252,8 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
         {!landing && <LoaderCircle className="mt-4 size-4 animate-spin" />}
       </div>
       <DeckButton onClick={() => landing
-        ? useLevelEditorStore.setState({ playStatus: "ready" })
-        : store().setMode("edit")}>{landing ? t("skip") : t("exit") + " · Esc"}</DeckButton>
+        ? usePlaySession.setState({ playStatus: "ready" })
+        : onExit()}>{landing ? t("skip") : t("exit") + " · Esc"}</DeckButton>
     </div>
   );
   return (
@@ -258,12 +263,13 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
         <PickupPrompt />
         {hasEnemies && <PlayerHealth top={headerSize} />}
         <RifleHud />
+        {level.id === "arah" && <RunHud top={headerSize} />}
       </> : (
         <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>
           {playStatus === "error" ? (
             <div role="alert" className="flex max-w-sm flex-col gap-3 rounded-xl border border-border/20 bg-background p-4 text-sm text-foreground">
               {t("error")}
-              <button className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={() => store().setMode("edit")}>
+              <button className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={onExit}>
                 {t(game ? "portfolio" : "editor")}
               </button>
             </div>
@@ -282,20 +288,19 @@ export function PlayHud({ openStudio }: { openStudio: () => void }) {
           </span>
           {game && <DeckLanguage />}
           {playStatus === "ready" && <PlayMenu />}
-          {!game && <DebugToggle />}
-          {!game && hasEnemies && playStatus === "ready" && <EnemyDebug top={headerSize + 64} />}
-          {testPose && <button className="inline-flex items-center gap-1" onClick={() => {
+          {debug?.(headerSize + 64, hasEnemies && playStatus === "ready")}
+          {testPose && openStudio && <button className="inline-flex items-center gap-1" onClick={() => {
             if (document.pointerLockElement) document.exitPointerLock();
-            store().setMode("edit");
+            onExit();
             openStudio();
           }}><Clapperboard className="size-3.5" /> {t("pose")}</button>}
           {game ? (
-            <DeckButton className="arah-return" aria-keyshortcuts="Escape" onClick={() => store().setMode("edit")}>
+            <DeckButton className="arah-return" aria-keyshortcuts="Escape" onClick={onExit}>
               <ArrowLeft size={15} aria-hidden /> {t("back")} <kbd>Esc</kbd>
             </DeckButton>
           ) : (
             <button type="button" className="inline-flex items-center gap-1.5 rounded-full bg-destructive/90 px-3 py-1 tracking-wide text-white uppercase hover:bg-destructive"
-              onClick={() => store().setMode("edit")}><Square className="size-3 fill-current" /> Stop · Esc</button>
+              onClick={onExit}><Square className="size-3 fill-current" /> Stop · Esc</button>
           )}
         </div>
       </div>

@@ -241,6 +241,10 @@ const ThreeStarterHub = lazyPage(
     import("../components/page-partials/pages/experimental/three-scenes/games/starter-hub/init"),
 );
 
+const ArahGame = lazyPage(
+  () => import("../components/page-partials/pages/experimental/three-scenes/games/arah/init"),
+);
+
 const ThreeLevelKit = lazyPage(
   () =>
     import("../components/page-partials/pages/experimental/three-scenes/games/level-kit/init"),
@@ -795,7 +799,7 @@ export const router: AppRoute[] = [
   },
   {
     path: RoutPath.GAME,
-    Component: ThreeLevelKit,
+    Component: ArahGame,
     isNav: true,
     id: "game",
     classes: { linkCircle: "bg-orange-500" },

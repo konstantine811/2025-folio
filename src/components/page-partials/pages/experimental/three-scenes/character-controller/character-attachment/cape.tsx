@@ -1,10 +1,11 @@
 import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { DoubleSide, Group } from "three";
+import { DoubleSide, Group, type Texture } from "three";
 import { CapeSim, type CapeOptions } from "./cape-core";
 
 type CapeProps = CapeOptions & {
   color?: string;
+  map?: Texture;
   castShadow?: boolean;
 };
 
@@ -15,13 +16,13 @@ type CapeProps = CapeOptions & {
  * IK (FootIK, Flashlight): it finds the rig from its parent and reads the final
  * pose. The cloth itself lives in world space.
  */
-export function Cape({ color = "#6b1d22", castShadow = true, ...options }: CapeProps) {
+export function Cape({ color = "#6b1d22", castShadow = true, map, ...options }: CapeProps) {
   const scene = useThree((s) => s.scene);
   const anchorRef = useRef<Group>(null);
-  const { cols, rows, length, flare, damping, wind } = options;
+  const { cols, rows, length, flare, damping, wind, windHeading, pleat } = options;
   const sim = useMemo(
-    () => new CapeSim({ cols, rows, length, flare, damping, wind }),
-    [cols, rows, length, flare, damping, wind],
+    () => new CapeSim({ cols, rows, length, flare, damping, wind, windHeading, pleat }),
+    [cols, rows, length, flare, damping, wind, windHeading, pleat],
   );
   useEffect(() => () => sim.dispose(), [sim]);
 
@@ -34,10 +35,14 @@ export function Cape({ color = "#6b1d22", castShadow = true, ...options }: CapeP
     <>
       <group ref={anchorRef} />
       {createPortal(
-        <mesh geometry={sim.geometry} frustumCulled={false} castShadow={castShadow} receiveShadow>
+        <mesh userData={{camExcludeCollision: true}} geometry={sim.geometry} frustumCulled={false} castShadow={castShadow} receiveShadow>
           {/* polygonOffset: where the cloth lies on the body it wins the depth test instead of flickering */}
           <meshStandardMaterial
             color={color}
+            map={map ?? null}
+            emissive={map ? "#686976" : "black"}
+            emissiveMap={map ?? null}
+            alphaTest={map ? .5 : 0}
             roughness={0.85}
             metalness={0}
             side={DoubleSide}

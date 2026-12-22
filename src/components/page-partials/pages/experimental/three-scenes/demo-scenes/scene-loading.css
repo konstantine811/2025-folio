@@ -1,0 +1,73 @@
+/* Shared by the first HTML paint and the React scene loader. */
+.scene-meter {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  height: 100%;
+  padding-inline: 20px;
+  box-sizing: border-box;
+  color: var(--loader-text, rgba(207,250,254,.7));
+  font: 400 clamp(10px, 1.875vw, 12px)/16px ui-monospace, monospace;
+  letter-spacing: .42em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+.scene-meter::after {
+  content: "";
+  width: 96px;
+  height: 1px;
+  margin-top: 12px;
+  background: linear-gradient(90deg, transparent, #ffffff40, transparent);
+}
+.scene-meter-track {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 1024px);
+  height: 1px;
+  margin-top: 16px;
+  background: #ffffff1a;
+}
+.scene-meter-track::before {
+  display: block;
+  content: "";
+  width: var(--progress, 0%);
+  height: 100%;
+  background: var(--loader-line, rgba(207,250,254,.8));
+  box-shadow: 0 0 18px var(--loader-glow, rgba(165,243,252,.82));
+}
+.folio-loading[data-complete] { display: none; }
+.folio-loading {
+  position: absolute;
+  inset: auto 0 0;
+  height: 100vh;
+  height: 100dvh;
+  background: #000;
+  --loader-text: #b8c5f2;
+  --loader-line: #4a80e8;
+  --loader-glow: #4a80e8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-meter-track::before { transition: width .28s ease-out; }
+  /* Stay visibly active while the renderer prepares its first frames. */
+  .scene-meter:not([aria-valuenow="100"]) .scene-meter-track::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 30%;
+    background: linear-gradient(90deg, transparent, var(--loader-text, #cffafe), transparent);
+    animation: scene-sweep 1.6s ease-in-out infinite;
+  }
+  @keyframes scene-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(334%); }
+  }
+  .folio-loading[data-complete] {
+    display: block;
+    animation: portfolio-reveal .32s ease-out .18s both;
+    pointer-events: none;
+  }
+  @keyframes portfolio-reveal { to { opacity: 0; } }
+  @starting-style {
+    .folio-loading[data-complete] .scene-meter-track::before { width: 5%; }
+  }
+}

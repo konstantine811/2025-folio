@@ -16,7 +16,7 @@ export function createCableDock(trip: Journey, progressOf: () => number = () => 
       port: new Vector3(...port), axis: new Vector3(...mount).sub(new Vector3(...port)).normalize(),
       origin: new Vector3(), side, lane, latch, at,
       locked: false, armed: true, progress: NaN, catchUp: 1, elapsed: Infinity,
-      spacing: 0, length: 0, recoil: 0,
+      spacing: 0, length: 0, recoil: 0, path: null as RopePoint[] | null,
     };
   });
   // Only used while tethered. Sample by distance so the free solver inherits
@@ -24,6 +24,7 @@ export function createCableDock(trip: Journey, progressOf: () => number = () => 
   const arc = new CatmullRomCurve3(Array.from({ length: 7 }, () => new Vector3()));
   arc.arcLengthDivisions = 52;
   const sample = new Vector3();
+  const dock = { leads, tether, revision: 0 };
 
   function tether(i: number, points: RopePoint[], reset: boolean, delta: number, length: number) {
     const lead = leads[i];
@@ -38,6 +39,8 @@ export function createCableDock(trip: Journey, progressOf: () => number = () => 
     // Give a trackpad reversal a little travel before picking the plug back up.
     if (progress < at - (lead.locked || cut ? 0 : .09)) {
       if (lead.locked && lead.catchUp === 1 && !cut && step === 0 && lead.origin.equals(points[0].current)) return lead;
+      dock.revision++;
+      lead.path = points;
       if (!lead.locked) lead.catchUp = 0;
       lead.locked = true;
       lead.elapsed = Infinity;
@@ -91,6 +94,8 @@ export function createCableDock(trip: Journey, progressOf: () => number = () => 
       }
       if (!cut && lead.armed && lane % 2 === 0) trip.audio?.unplug(side, lead.latch);
     }
+    if (lead.locked) dock.revision++;
+    lead.path = null;
     lead.locked = false;
     lead.armed = false;
     if (reset) lead.elapsed = Infinity;
@@ -103,7 +108,7 @@ export function createCableDock(trip: Journey, progressOf: () => number = () => 
     lead.length = MathUtils.lerp(lead.spacing, length, MathUtils.smoothstep(lead.elapsed, .2, .85));
     return lead;
   }
-  return { leads, tether };
+  return dock;
 }
 
 export type CableDock = ReturnType<typeof createCableDock>;

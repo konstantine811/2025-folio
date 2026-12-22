@@ -52,7 +52,6 @@ const COALESCE_MS = 900;
 
 type LevelEditorState = {
   mode: HubMode;
-  playStatus?: "loading" | "landing" | "ready" | "error";
   level: LevelDocument;
   preview?: LevelDocument;
   selectedIds: string[];
@@ -65,10 +64,6 @@ type LevelEditorState = {
   gameView: boolean;
   /** Fly speed multiplier, changed with mouse wheel while RMB is held. */
   flySpeed: number;
-  /** Play: the character's flashlight (F). Off on every Play start. */
-  flashlightOn: boolean;
-  /** Play: the game menu (Tab) is open; the character stands still. */
-  playMenu: boolean;
   /** Who walks the level in Play. A per-browser preference, not part of the level. */
   character: PlayCharacter;
   studioPose: PoseId;
@@ -84,7 +79,6 @@ type LevelEditorState = {
   lastCommitAt: number;
 
   setMode: (mode: HubMode, testPose?: PoseId) => void;
-  toggleFlashlight: () => void;
   setCharacter: (character: PlayCharacter) => void;
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
@@ -216,8 +210,6 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     gameView: false,
     scaleOneSided: true,
     flySpeed: 1,
-    flashlightOn: false,
-    playMenu: false,
     character: storedCharacter(),
     studioPose: "rifle.aimIdle",
     duplicateOffset: null,
@@ -230,14 +222,8 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
 
     setMode: (mode, testPose) => {
       if (mode === "play") get().persistDraft();
-      set({
-        mode, testPose, preview: undefined,
-        playStatus: mode === "play" ? "loading" : undefined,
-        flashlightOn: !!testPose?.startsWith("lit."),
-        playMenu: false,
-      });
+      set({ mode, testPose, preview: undefined });
     },
-    toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
     setCharacter: (character) => {
       try {
         localStorage.setItem(CHARACTER_KEY, character);

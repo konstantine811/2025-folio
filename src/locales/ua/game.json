@@ -1,6 +1,11 @@
 {
   "ship": "Обрій",
   "arah": "Арах",
+  "wave": "Хвиля",
+  "kills": "Знищено",
+  "score": "Бали",
+  "medkitDropped": "Аптечка на полі",
+  "medkitHeal": "Здоров’я +{{amount}}",
   "valley": "Долина кілець",
   "landing": "Висадка",
   "loading": "Завантаження",

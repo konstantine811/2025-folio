@@ -1,0 +1,724 @@
+{
+  "version": 1,
+  "id": "arah",
+  "name": "Арах · Долина кілець",
+  "updatedAt": "2026-12-21T22:59:18.875Z",
+  "spawn": [0,2.2188195379598357,-34],
+  "environment": {
+    "preset": "desert",
+    "skyColor": "#f7aa74",
+    "fogDensity": 0.0073,
+    "sunColor": "#ffc185",
+    "sunIntensity": 4.1,
+    "sunElevation": 15,
+    "sunAzimuth": 331,
+    "ambientSky": "#9794bc",
+    "ambientGround": "#b46543",
+    "ambientIntensity": 0.77,
+    "envMap": "procedural",
+    "envIntensity": 0.46,
+    "exposure": 1,
+    "particles": {
+      "enabled": true,
+      "count": 700,
+      "color": "#ffda99",
+      "size": 34,
+      "opacity": 0.45,
+      "glow": false
+    }
+  },
+  "objects": [
+    {
+      "id": "arah-desert-0",
+      "rotation": [0,0,0],
+      "type": "desert",
+      "position": [0,-0.16,0],
+      "scale": [180,1.28,180],
+      "color": "#e4a56a",
+      "desert": {
+        "seed": 2187,
+        "spacing": 47,
+        "wind": 18,
+        "crest": 70,
+        "warp": 35,
+        "roughness": 22,
+        "resolution": 192,
+        "infinite": 0,
+        "trackDelay": 8,
+        "trackDepth": 10,
+        "trackRim": 3,
+        "trackSize": 100,
+        "trackFade": 3
+      },
+      "physics": "static"
+    },
+    {
+      "id": "arah-playerStart-1",
+      "rotation": [0,0,0],
+      "type": "playerStart",
+      "position": [0,0.9188195379598355,-34],
+      "scale": [1,1,1],
+      "physics": "none",
+      "weapon": "machineGun"
+    },
+    {
+      "rotation": [0,3.141592653589793,0],
+      "physics": "static",
+      "type": "foundry",
+      "name": "Фабрика роботів",
+      "scale": [1,1,1],
+      "banners": true,
+      "robotLimit": 12,
+      "waveSeconds": 4,
+      "id": "arah-foundry-2",
+      "position": [0,0,0]
+    },
+    {
+      "rotation": [0,0.1,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "M",
+        "seed": 723,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-3",
+      "position": [6,0.02859137967122198,-29]
+    },
+    {
+      "rotation": [0,0.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "M",
+        "seed": 417,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-4",
+      "position": [-6,0.9040293943744082,-26]
+    },
+    {
+      "rotation": [0,-0.55,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Плити",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "slabs",
+        "biome": "desert",
+        "size": "M",
+        "seed": 127,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-5",
+      "position": [12,-0.008524723344997168,-22]
+    },
+    {
+      "rotation": [0,2.6,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "M",
+        "seed": 312,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-6",
+      "position": [-15,0.37061750344324934,-19]
+    },
+    {
+      "rotation": [0,-0.8,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "L",
+        "seed": 572,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-7",
+      "position": [9,0.005004308454073,-12]
+    },
+    {
+      "rotation": [0,0.8,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "M",
+        "seed": 282,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-8",
+      "position": [-7,0.9077416382123988,-10]
+    },
+    {
+      "rotation": [0,0.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Плити",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "slabs",
+        "biome": "desert",
+        "size": "M",
+        "seed": 233,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-9",
+      "position": [-14,0.5822674742196717,-6]
+    },
+    {
+      "rotation": [0,-0.85,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Арка",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "arch",
+        "biome": "desert",
+        "size": "M",
+        "seed": 173,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-10",
+      "position": [19,0.6617812291907461,-9]
+    },
+    {
+      "rotation": [0,0.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "M",
+        "seed": 222,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-11",
+      "position": [23,1.1293478327415596,1]
+    },
+    {
+      "rotation": [0,2.65,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "L",
+        "seed": 382,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-12",
+      "position": [-29,0.06056852365880937,4]
+    },
+    {
+      "rotation": [0,0.8,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "L",
+        "seed": 334,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-13",
+      "position": [35,-0.20735982054150273,24]
+    },
+    {
+      "rotation": [0,-0.6,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Плити",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "slabs",
+        "biome": "desert",
+        "size": "L",
+        "seed": 974,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-14",
+      "position": [28,-0.20124804374500035,22]
+    },
+    {
+      "rotation": [0,2,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "M",
+        "seed": 834,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-15",
+      "position": [-29,0.40441297306653895,27]
+    },
+    {
+      "rotation": [0,2.8,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "L",
+        "seed": 134,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-16",
+      "position": [-36,0.5430496059804373,34]
+    },
+    {
+      "rotation": [0,0.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Арка",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "arch",
+        "biome": "desert",
+        "size": "L",
+        "seed": 811,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-17",
+      "position": [14,0.0002825192899001405,60]
+    },
+    {
+      "rotation": [0,0.6,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "L",
+        "seed": 448,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-18",
+      "position": [-24,-0.06301699795705556,68]
+    },
+    {
+      "rotation": [0,2.9,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "L",
+        "seed": 724,
+        "erosion": 78,
+        "debris": 0,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-19",
+      "position": [-11,0.36718945569344824,62]
+    },
+    {
+      "rotation": [0,-0.1,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Стовп",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "pillar",
+        "biome": "desert",
+        "size": "L",
+        "seed": 334,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-20",
+      "position": [-33,-0.015850525767697868,-43]
+    },
+    {
+      "rotation": [0,-0.28,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Арка",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "arch",
+        "biome": "desert",
+        "size": "L",
+        "seed": 284,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-21",
+      "position": [16,0.3572513068288545,-56]
+    },
+    {
+      "rotation": [0,-0.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Гребінь",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "ridge",
+        "biome": "desert",
+        "size": "L",
+        "seed": 148,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-22",
+      "position": [-9,0.2362927852708468,-61]
+    },
+    {
+      "rotation": [0,0,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 591,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-23",
+      "position": [4.3,0.2595053421199976,-32]
+    },
+    {
+      "rotation": [0,2.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 638,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-24",
+      "position": [-5.3,0.9465409484178687,-29.85]
+    },
+    {
+      "rotation": [0,4.8,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 685,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-25",
+      "position": [6.3,-0.014067664425257795,-27.7]
+    },
+    {
+      "rotation": [0,7.199999999999999,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 732,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-26",
+      "position": [-7.3,0.8333857298852223,-25.55]
+    },
+    {
+      "rotation": [0,9.6,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 779,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-27",
+      "position": [8.3,-0.09137598139284366,-23.4]
+    },
+    {
+      "rotation": [0,12,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 826,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-28",
+      "position": [-9.3,0.6987949561072196,-21.25]
+    },
+    {
+      "rotation": [0,14.399999999999999,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 873,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-29",
+      "position": [4.3,0.04119691696730508,-19.1]
+    },
+    {
+      "rotation": [0,16.8,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 920,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-30",
+      "position": [-5.3,0.9345504054024404,-16.950000000000003]
+    },
+    {
+      "rotation": [0,19.2,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 967,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-31",
+      "position": [6.3,-0.06921057830928194,-14.8]
+    },
+    {
+      "rotation": [0,21.599999999999998,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1014,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-32",
+      "position": [-7.3,0.8556785663832422,-12.650000000000002]
+    },
+    {
+      "rotation": [0,24,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1061,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-33",
+      "position": [8.3,-0.002238460462324357,-10.5]
+    },
+    {
+      "rotation": [0,26.4,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1108,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-34",
+      "position": [-9.3,0.8026923739424061,-8.350000000000001]
+    },
+    {
+      "rotation": [0,28.799999999999997,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Розсип",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "cluster",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1155,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-35",
+      "position": [4.3,-0.06334132454234877,-6.200000000000003]
+    },
+    {
+      "rotation": [0,31.2,0],
+      "physics": "static",
+      "type": "rocks",
+      "name": "Валун",
+      "scale": [1,1,1],
+      "rock": {
+        "shape": "boulder",
+        "biome": "desert",
+        "size": "S",
+        "seed": 1202,
+        "erosion": 78,
+        "debris": 58,
+        "coverage": 55,
+        "tilt": 0
+      },
+      "id": "arah-rocks-36",
+      "position": [-5.3,0.6652944431182393,-4.050000000000001]
+    }
+  ],
+  "enemyHealth": 40
+}

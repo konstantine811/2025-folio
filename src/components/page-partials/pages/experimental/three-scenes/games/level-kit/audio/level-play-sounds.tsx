@@ -3,7 +3,7 @@ import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Vector3 } from "three";
 import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
-import { useLevelEditorStore } from "../use-level-editor-store";
+import { usePlaySession } from "../play-session";
 import { useVitals } from "../enemies/level-combat";
 import { SCENERY_QUERY } from "../physics-layers";
 import { FootfallSounds } from "./footfall-sounds";
@@ -51,7 +51,7 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
     if (!sfx) return;
     sfx.listen(camera);
     const { armed, weapon } = useRifle.getState();
-    const { playStatus, playMenu } = useLevelEditorStore.getState();
+    const { playStatus, playMenu } = usePlaySession.getState();
     if (playMenu || playStatus !== "ready") sfx.stopSaws();
     else if (armed && weapon === "saw") sfx.saw(rifleRuntime, rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot);
     else sfx.stopSaw(rifleRuntime);

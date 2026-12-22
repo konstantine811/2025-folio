@@ -1,4 +1,16 @@
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
+import { useTranslation } from "react-i18next";
+import { SceneLoadingOverlay } from "../pages/experimental/three-scenes/demo-scenes/scene-loading";
+
+export function PortfolioLoading({ progress, onDone }: { progress: number; onDone?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="folio-loading" data-complete={progress === 100 || undefined}
+      onAnimationEnd={onDone}>
+      <SceneLoadingOverlay progress={progress} label={t("game.loading")} />
+    </div>
+  );
+}
 
 const Preloader = () => {
   const hS = useHeaderSizeStore((s) => s.size);

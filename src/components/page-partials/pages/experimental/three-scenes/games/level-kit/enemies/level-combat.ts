@@ -1,3 +1,4 @@
+import { ArahRun } from "../../arah/survival";
 import { create } from "zustand";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { Vector3, type Object3D } from "three";
@@ -68,6 +69,7 @@ export class Encounter {
   readonly view = new Vector3(0, 0, -1);
   reduceMotion = false;
   readonly enemyHealth: number;
+  readonly run?: ArahRun;
   /** Living riflemen (EnemyBrain). */
   readonly guards = new Set<EnemyBrain>();
   /** Living melee hunters (StalkerBrain): Stalkers and robots. */
@@ -81,6 +83,7 @@ export class Encounter {
   private readonly start: Vector3;
   constructor(spawn: readonly number[], enemyHealth?: number, private readonly levelId?: string) {
     this.start = new Vector3(...spawn);
+    if (levelId === "arah") this.run = new ArahRun();
     this.enemyHealth = enemyStartingHealth(enemyHealth);
     this.experience = levelId ? EnemyExperience.load(levelId) : new EnemyExperience();
   }
@@ -102,6 +105,7 @@ export class Encounter {
   reset() {
     for (const fall of this.fallen) fall.dispose();
     this.fallen.clear();
+    this.run?.progress.setState(this.run.progress.getInitialState());
     this.reaction.reset();
     this.recoil.reset();
     useHitMarker.setState(useHitMarker.getInitialState());

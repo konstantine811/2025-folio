@@ -13,6 +13,7 @@ export class FoundryLine {
   readonly units = new Set<Deployment>();
   private remaining = 0.85;
   private serial = 0;
+  private wave = 1;
   pulse = 0;
   readonly yaw: number;
   constructor(readonly site: LevelObject) {
@@ -36,8 +37,16 @@ export class FoundryLine {
         changed = true;
       }
     }
+    const progress = encounter.run?.progress.getState();
+    if (progress && progress.wave !== this.wave) {
+      this.wave = progress.wave;
+      this.remaining = 4;
+    }
     this.remaining -= dt;
-    const limit = MathUtils.clamp(Math.round(this.site.robotLimit ?? 12), 1, 24);
+    // Arah has a single gate. Living and pending units count towards the
+    // remaining wave quota, even after the wave grows beyond the live cap.
+    const cap = MathUtils.clamp(Math.round(this.site.robotLimit ?? 12), 1, 24);
+    const limit = progress ? Math.min(cap, progress.remaining) : cap;
     if (live >= limit || this.remaining > 0) return changed;
     this.remaining = 0.45;
     const blocked = (p: Vector3) => {
@@ -61,7 +70,8 @@ export class FoundryLine {
         position: p.toArray(), rotation: [0, this.yaw, 0], scale: [1, 1, 1], physics: "none",
       };
       this.units.add({ object, number, exit: this.local(lane * 2, 1.6) });
-      this.remaining = MathUtils.clamp(this.site.waveSeconds ?? 4, 1, 60);
+      const interval = MathUtils.clamp(this.site.waveSeconds ?? 4, 1, 60);
+      this.remaining = progress ? Math.max(1.8, interval - .2 * (this.wave - 1)) : interval;
       this.pulse = 1;
       live++;
       changed = true;

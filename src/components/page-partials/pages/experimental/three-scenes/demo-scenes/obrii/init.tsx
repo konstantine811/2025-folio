@@ -298,7 +298,7 @@ function Obrii({ home }: { home?: HomeControls }) {
         {playing && !warmed && <div className="obrii-loading" role="status">
           <div className="obrii-arrival"><span>{t("portfolio.landing.loading")}</span><i /></div>
         </div>}
-        {!loaded && <DeckLoading mounted={warmed && stations.length === chapters.length} onDone={reveal} />}
+        {!loaded && <DeckLoading initialProgress={home ? 15 : 0} mounted={warmed && stations.length === chapters.length} onDone={reveal} />}
         {inspection && (
           <div className="obrii-inspection">
             <span><MoveHorizontal size={15} /> {t("portfolio.tour.drag")}</span>

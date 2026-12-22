@@ -87,3 +87,45 @@ body:has(.arah-bar) [data-game-control="jump"] {
 @media (max-width: 520px) {
   body:has([data-game-control="stick"]) .arah-weapon { top: 124px; }
 }
+
+.arah-run {
+  position: fixed;
+  right: 16px;
+  z-index: 40;
+  pointer-events: none;
+  color: #f4f4f5;
+  font: 500 10px/1.25 var(--font-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  text-align: right;
+}
+.arah-run dl {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid #ffffff30;
+  border-radius: 2px;
+  background: #080b10df;
+}
+.arah-run dt { color: #c2c9d5; }
+.arah-run dd { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.arah-run [role="status"] { display: grid; margin-top: 6px; justify-items: end; }
+.arah-run [role="status"] span {
+  grid-area: 1/1;
+  background: #081713ed;
+  padding: 7px 10px;
+  color: #bbffdb;
+  animation: arah-notice 2.4s forwards;
+}
+@keyframes arah-notice { 0%, 77% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (max-width: 920px) {
+  .arah-run { margin-top: 60px; }
+  .arah-run dl { gap: 10px; padding: 5px 8px; }
+  .arah-run dt { font-size: 9px; }
+  .arah-run dd { font-size: 12px; }
+}
+@media (max-width: 920px) {
+  body:has([data-game-control="stick"]) .arah-run { margin-top: 0; top: auto !important; bottom: 13px; right: 50%; transform: translateX(50%); }
+  body:has([data-game-control="stick"]) .arah-run [role="status"] { position: absolute; bottom: calc(100% + 6px); width: 100%; justify-items: center; }
+}

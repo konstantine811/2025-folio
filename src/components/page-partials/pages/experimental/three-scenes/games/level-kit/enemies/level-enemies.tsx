@@ -9,14 +9,15 @@ import type { PlayAudio } from "../audio/level-play-sounds";
 import type { StalkerTracks } from "../landscape/stalker-tracks";
 import type { LevelObject } from "../level.types";
 import { SCENERY_QUERY } from "../physics-layers";
-import { useLevelEditorStore } from "../use-level-editor-store";
+import { usePlaySession } from "../play-session";
 import type { EnemyActorProps } from "./enemy-actor";
 import { enemyKindOf, type EnemyKind } from "./enemy-kinds";
 import { enemyTerrain } from "./enemy-navigation";
 import { EnemyRemains } from "./enemy-remains";
 import { GuardEnemy } from "./guard-enemy";
 import { SandStalker, SkeletonRobot } from "./hunter-enemy";
-import { type Encounter, useEnemyRoster } from "./level-combat";
+import { Medkits } from "../../arah/medkits";
+import { type Encounter, MAX_HP, useEnemyRoster, useVitals } from "./level-combat";
 import { RagdollContact } from "./ragdoll-contact";
 import type { FoundryLine } from "./foundry-line";
 import { useLoot } from "./weapon-loot";
@@ -82,13 +83,18 @@ export function LevelEnemies({ objects, lines, encounter, audio, blood, playerAn
     };
   }, [encounter]);
   useFrame(({ camera }, dt) => {
-    const { playMenu, playStatus } = useLevelEditorStore.getState();
+    const { playMenu, playStatus } = usePlaySession.getState();
     if (!playMenu) {
       const delta = Math.min(dt, 0.1);
       encounter.update(delta);
       remains.step(delta, blood.current, camera);
       const player = usePlayerPositionStore.getState().position;
       if (lines.length && player && playStatus === "ready") {
+        if (encounter.run) {
+          const { hp } = useVitals.getState();
+          const healed = encounter.run.collect(player, terrain, hp, MAX_HP);
+          if (healed) useVitals.setState({ hp: hp + healed });
+        }
         let changed = false;
         for (const line of lines) {
           if (line.step(delta, encounter, terrain, player, retireDrop)) changed = true;
@@ -103,6 +109,7 @@ export function LevelEnemies({ objects, lines, encounter, audio, blood, playerAn
     <>
       <primitive object={remains.group} dispose={null} />
       <WeaponDrops terrain={terrain} />
+      {encounter.run && <Medkits run={encounter.run} />}
       {objects.map((object, i) => {
         const Actor = ENEMY_ACTORS[enemyKindOf(object)];
         return <Suspense key={object.id} fallback={null}>
