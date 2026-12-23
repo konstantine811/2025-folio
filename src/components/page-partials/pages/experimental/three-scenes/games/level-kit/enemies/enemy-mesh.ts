@@ -92,6 +92,8 @@ export function prepareEnemyMesh(model: Object3D) {
   proxy.geometry = reduced;
   proxy.castShadow = true;
   proxy.layers.mask = TERRAIN_SHADOW_MASK;
+  // The reduced body also presses into snow and sand: one draw in the depth pass, not three.
+  proxy.userData.snowDeformers = true;
   body.parent!.add(proxy);
   let detailed = true;
   return (distanceSq: number) => {

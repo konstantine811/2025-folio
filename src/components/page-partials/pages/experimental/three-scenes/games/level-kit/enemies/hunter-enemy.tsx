@@ -79,6 +79,8 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       robot ? armedProfile(object.weapon) : undefined);
     if (deployment) brain.departure = deployment.exit;
     rig.model.userData.camExcludeCollision = true;
+    // Its feet and fallen body press into snow and sand, like the player's.
+    rig.model.userData.snowDeformers = true;
     rig.model.rotation.set(0, brain.yaw, 0, "YXZ");
     rig.pose("Idle", brain.time, 0);
     const direction = new Vector3();
