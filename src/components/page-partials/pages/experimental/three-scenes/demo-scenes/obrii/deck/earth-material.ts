@@ -3,9 +3,12 @@ import {
   ShaderMaterial, SRGBColorSpace, Texture, Vector3,
 } from "three";
 
-export function earthMaps(compact: boolean) {
-  const width = compact ? 1024 : 2048;
-  return ["surface", "lights", "weather"].map(name => `/3d-models/obrii/earth/${name}-${width}.webp`);
+// One set for every device. The window frames a close view of the limb, so
+// a 1024 px surface looked blurred on phones; 4096 px costs 32 MB of GPU memory.
+export const earthMapWidths = { surface: 4096, lights: 2048, weather: 2048 };
+
+export function earthMaps() {
+  return Object.entries(earthMapWidths).map(([name, width]) => `/3d-models/obrii/earth/${name}-${width}.webp`);
 }
 
 const tau = Math.PI * 2;

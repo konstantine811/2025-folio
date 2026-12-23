@@ -25,8 +25,13 @@ import { prefersLightweightTextures } from "@/utils/device-capabilities";
 const earthTextures = {
   dayPreview: "/images/textures/earth/three-journey/day-1k.jpg",
   nightPreview: "/images/textures/earth/three-journey/night-1k.jpg",
-  dayHigh: "/images/textures/earth/NASA/earth_color_8K.jpg",
-  nightHigh: "/images/textures/earth/NASA/earth_nightlights_8K.jpg",
+  // Phones cannot hold 8K maps, but 1K looked blurred there: they get 4K.
+  dayHigh: prefersLightweightTextures
+    ? "/images/textures/earth/three-journey/day.jpg"
+    : "/images/textures/earth/NASA/earth_color_8K.jpg",
+  nightHigh: prefersLightweightTextures
+    ? "/images/textures/earth/three-journey/night.jpg"
+    : "/images/textures/earth/NASA/earth_nightlights_8K.jpg",
   specularClouds: "/images/textures/earth/three-journey/specularClouds-1k.jpg",
   specularCloudsHigh: "/images/textures/earth/three-journey/specularClouds.jpg",
 };
@@ -567,9 +572,7 @@ function Earth() {
     };
 
     disposers.push(scheduleIdle(loadPreviewTextures, 80));
-    if (!prefersLightweightTextures) {
-      disposers.push(scheduleIdle(loadHighTextures, 1300));
-    }
+    disposers.push(scheduleIdle(loadHighTextures, 1300));
 
     return () => {
       disposers.forEach((dispose) => dispose());

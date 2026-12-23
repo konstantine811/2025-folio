@@ -1174,20 +1174,22 @@ const laminate = read("public/3d-models/obrii/laminate.webp");
 assert.ok(laminate.length < 40 * 1024);
 assert.equal(laminate.readUInt16LE(26) & 0x3fff, 512);
 assert.equal(laminate.readUInt16LE(28) & 0x3fff, 512);
-for (const compact of [true, false]) {
-  const paths = earthMaps(compact);
-  const width = compact ? 1024 : 2048;
+const { earthMapWidths } = loadTS("obrii/deck/earth-material.ts");
+{
+  const paths = earthMaps();
+  const widths = Object.values(earthMapWidths);
+  assert.deepEqual(widths, [4096, 2048, 2048], "A sharp surface on phones too; lights and weather stay lighter");
   assert.equal(new Set(paths).size, 3);
   let bytes = 0;
-  const textures = paths.map(url => {
+  const textures = paths.map((url, i) => {
     const data = read("public" + url);
     assert.equal(data.toString("ascii", 8, 16), "WEBPVP8 ");
-    assert.equal(data.readUInt16LE(26) & 0x3fff, width);
-    assert.equal(data.readUInt16LE(28) & 0x3fff, width / 2);
+    assert.equal(data.readUInt16LE(26) & 0x3fff, widths[i]);
+    assert.equal(data.readUInt16LE(28) & 0x3fff, widths[i] / 2);
     bytes += data.length;
     return new Texture();
   });
-  assert.ok(bytes < (compact ? 170 : 600) * 1024, "Keep the three maps within their download budget");
+  assert.ok(bytes < 1150 * 1024, "Keep the three maps within their download budget");
   const wear = new Texture();
   const material = earthMaterial(new Vector3(), 100, new Vector3(1, 0, 0), [...textures, wear]);
   assert.ok(!material.transparent && material.depthWrite);

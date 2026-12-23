@@ -1,7 +1,6 @@
 import { useFrame, useLoader } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { TextureLoader, Vector3 } from "three";
-import { prefersLightweightTextures } from "@/utils/device-capabilities";
 import { earthConfig } from "../../sci-fi/ship/earth.config";
 import { earthMaps, earthMaterial, updateEarthMotion } from "./earth-material";
 import { observationGeometry } from "./glazing";
@@ -12,11 +11,7 @@ const cameraBarrier = { camIncludeCollision: true };
 
 export function EarthWindow({ inspecting }: { inspecting: boolean }) {
   const geometry = useMemo(observationGeometry, []);
-  // Select once per visit, so changing orientation never loads a second set.
-  const urls = useMemo(() => [
-    ...earthMaps(prefersLightweightTextures || window.innerWidth <= 700),
-    "/3d-models/obrii/laminate.webp",
-  ], []);
+  const urls = useMemo(() => [...earthMaps(), "/3d-models/obrii/laminate.webp"], []);
   const maps = useLoader(TextureLoader, urls);
   const material = useMemo(() => {
     // Shift the orbit to frame the limb through Obrii's lower window.
