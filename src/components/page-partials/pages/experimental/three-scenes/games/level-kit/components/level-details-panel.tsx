@@ -144,7 +144,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
           onChange={e => patchObject(object.id, { banners: e.target.checked }, key("banners"))} /></Row>
         <p className="text-xs text-muted-foreground">По 3 роботи за хвилю. Поворот Y задає напрямок виходу. Залиш вільний майданчик перед воротами.</p>
       </Section>}
-      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "rocks" && (
+      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "landmark" && object.type !== "rocks" && (
         <Section title={object.type === "pointLight" ? "Light" : "Rendering"}>
           {object.type !== "glb" && (
             <Row label="Color">
@@ -240,7 +240,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
         </Section>
       )}
 
-      {!isMarker && object.type !== "deformable" && object.type !== "desert" && object.type !== "rocks" && (
+      {!isMarker && object.type !== "landmark" && object.type !== "deformable" && object.type !== "desert" && object.type !== "rocks" && (
         <Section title="Physics">
           <PhysicsPicker
             value={object.physics}

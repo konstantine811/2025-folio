@@ -13,6 +13,7 @@ import { EditorDesert } from "../landscape/desert-mesh";
 import { EditorViewportControls } from "./editor-viewport-controls";
 import { ArahRuins } from "./arah-ruins";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
+import { GreenhouseOutland, LandmarkMesh } from "../greenhouse/outland";
 import { Details as GreenhouseDetails } from "../greenhouse/details";
 import { EditorGrid } from "./editor-grid";
 import { DeformableBounds, DeformableSurface } from "./deformable-surface";
@@ -70,6 +71,7 @@ const EditorObject = memo(function EditorObject({
       {object.greenhouse && isShape(object) && <GreenhouseDetails object={object} editor />}
       {object.type === "foundry" && <Foundry object={object} selected={selected && !gameView} />}
       {object.type === "banner" && <Banner />}
+      {object.type === "landmark" && <LandmarkMesh landmark={object.landmark} selected={selected && !gameView} />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} ground={!object.pickup && object.physics !== "dynamic"} />}
       {object.type === "pointLight" && (
         <>
@@ -483,6 +485,7 @@ export function LevelEditorScene() {
       <group userData={{ snowDeformers: true }}>
         {ruins && <ArahRuins editor />}
         {greenhouse && <GreenhouseCanopy editor={!gameView} />}
+        {greenhouse && <GreenhouseOutland />}
         {objects.map((object) => (
           <EditorObject
             key={object.id}

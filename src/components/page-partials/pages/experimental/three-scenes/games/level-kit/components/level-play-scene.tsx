@@ -47,6 +47,7 @@ import { ArahRuins } from "./arah-ruins";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
 import { onRailcar, startGreenhouse } from "../greenhouse/run";
 import { GreenhouseWorks, StaticDetails } from "../greenhouse/works";
+import { GreenhouseOutland, LandmarkMesh } from "../greenhouse/outland";
 import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
 import { RockMesh } from "../landscape/rock-mesh";
 import { DesertWindow } from "../landscape/desert-mesh";
@@ -94,6 +95,9 @@ const PlayObject = memo(function PlayObject({ object }: { object: LevelObject })
     return <group position={position} rotation={rotation}><RockMesh object={object} play /></group>;
   }
   if (object.type === "banner") return <group position={position} rotation={rotation} scale={scale}><Banner /></group>;
+  if (object.type === "landmark") return <group position={position} rotation={rotation} scale={scale} userData={{ camExcludeCollision: true }}>
+    <LandmarkMesh landmark={object.landmark} />
+  </group>;
   if (object.pickup) {
     return (
       <Suspense fallback={null}>
@@ -373,7 +377,8 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
           {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
           {level.scenery === "greenhouse" && <GreenhouseCanopy />}
-          {greenhouse && <GreenhouseWorks run={greenhouse} />}
+          {level.scenery === "greenhouse" && <GreenhouseOutland run={greenhouse} fog={env.fogDensity} />}
+          {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} />}
           {level.objects.map(o => o.greenhouse && isShape(o) && !(greenhouse && isMover(greenhouse,o))
             ? <StaticDetails object={o} key={"trim-"+o.id} /> : null)}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}

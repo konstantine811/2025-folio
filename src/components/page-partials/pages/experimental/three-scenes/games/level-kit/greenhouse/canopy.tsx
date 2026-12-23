@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { DoubleSide } from "three";
 import type { Vec3 } from "../level.types";
 import { Batch, randomSequence } from "./geometry";
+import { railStart } from "./layout";
 
 const jade = "#31585a", pale = "#a1bfa9", copper = "#bf7442";
 const tau = Math.PI * 2;
@@ -40,6 +41,8 @@ function canopy(editor: boolean) {
   return mesh.build();
 }
 
+const onLine = (x: number, z: number, margin: number) => x > 30 && Math.abs(z - railStart[2]) < margin;
+
 function lagoon() {
   const m = new Batch(), random = randomSequence(947);
   // Water below the walkways, with broken reflections and islands beyond the site.
@@ -51,19 +54,26 @@ function lagoon() {
   for (let i=0; i<83; i++) {
     const a = i * 2.4, d = 68+random()*60, x = d*Math.cos(a), z = d*Math.sin(a);
     const h = (5 + random()*24) * (.6 + .6*Math.sin(a*3)**2);
-    m.oval(i%3 ? "#456362" : "#3f5957",[x,-2,z],[10+random()*16,h+5,12]);
-    m.oval("#577760",[x,h*.72,z],[9,4.1,8.5]);
+    // The line to the junction leaves eastwards. Draw the same numbers either
+    // way, so clearing its corridor leaves every other island where it was.
+    const clear = !onLine(x,z,30), width = 10+random()*16;
+    if (clear) {
+      m.oval(i%3 ? "#456362" : "#3f5957",[x,-2,z],[width,h+5,12]);
+      m.oval("#577760",[x,h*.72,z],[9,4.1,8.5]);
+    }
     for (let j=0; j<8; j++) {
-      const sx = x+random()*11-5, sz = z+random()*10-5;
-      m.oval(j%2 ? "#334f46" : "#487260",[sx,h*.82+1.6,sz],[1.5+random(),3+random()*4,2]);
+      const sx = x+random()*11-5, sz = z+random()*10-5, sw = 1.5+random(), sh = 3+random()*4;
+      if (clear) m.oval(j%2 ? "#334f46" : "#487260",[sx,h*.82+1.6,sz],[sw,sh,2]);
     }
   }
   for (let i=0; i<90; i++) {
     const a = random()*tau, x = Math.cos(a)*(57+random()*10), z = Math.sin(a)*(45+random()*10);
     if (Math.abs(x)<50 && Math.abs(z)<39) continue;
-    m.oval("#44665b",[x,-2,z],[4,1+random()*4,4]);
+    const clear = !onLine(x,z,9), mound = 1+random()*4;
+    if (clear) m.oval("#44665b",[x,-2,z],[4,mound,4]);
     for (let j=0; j<5; j++) {
-      m.oval(j%2 ? "#557738" : "#729451",[x+random()*3,0,z+random()*2],[1,1+random()*2,1]);
+      const sx = x+random()*3, sz = z+random()*2, sh = 1+random()*2;
+      if (clear) m.oval(j%2 ? "#557738" : "#729451",[sx,0,sz],[1,sh,1]);
     }
   }
   return m.build();

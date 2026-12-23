@@ -3,7 +3,7 @@
     "version": 1,
     "id": "greenhouse-9",
     "name": "Теплиця №9",
-    "updatedAt": "2026-12-23T19:17:53.216Z",
+    "updatedAt": "2026-12-23T22:15:24.210Z",
     "scenery": "greenhouse",
     "hero": "arah",
     "spawn": [
@@ -1900,6 +1900,966 @@
       },
       {
         "id": "gh9-79",
+        "name": "07 · Двір станції",
+        "type": "box",
+        "position": [
+          609,
+          -0.22,
+          2
+        ],
+        "scale": [
+          62,
+          0.44,
+          56
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8f9384",
+        "greenhouse": "yard"
+      },
+      {
+        "id": "gh9-80",
+        "name": "08 · Склад",
+        "type": "box",
+        "position": [
+          606,
+          -0.1,
+          12
+        ],
+        "scale": [
+          32,
+          0.44,
+          28
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#6c7c7a",
+        "greenhouse": "hall"
+      },
+      {
+        "id": "gh9-81",
+        "name": "09 · Диспетчерська",
+        "type": "box",
+        "position": [
+          617,
+          -0.06,
+          21
+        ],
+        "scale": [
+          10,
+          0.44,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#b59a6c",
+        "greenhouse": "office"
+      },
+      {
+        "id": "gh9-82",
+        "name": "07 · Стіна перегону",
+        "type": "box",
+        "position": [
+          640,
+          2,
+          8.75
+        ],
+        "scale": [
+          0.5,
+          4,
+          42.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-83",
+        "name": "07 · Стіна перегону",
+        "type": "box",
+        "position": [
+          640,
+          2,
+          -22.75
+        ],
+        "scale": [
+          0.5,
+          4,
+          6.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-84",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          590.25,
+          2,
+          -1.75
+        ],
+        "scale": [
+          0.5,
+          4,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-85",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          594.75,
+          2,
+          -1.75
+        ],
+        "scale": [
+          2.5,
+          4,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-86",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          613,
+          2,
+          -1.75
+        ],
+        "scale": [
+          18,
+          4,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-87",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          606,
+          2,
+          25.75
+        ],
+        "scale": [
+          32,
+          4,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-88",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          590.25,
+          2,
+          12
+        ],
+        "scale": [
+          0.5,
+          4,
+          27
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-89",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          621.75,
+          2,
+          14.75
+        ],
+        "scale": [
+          0.5,
+          4,
+          21.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-90",
+        "name": "08 · Стіна складу",
+        "type": "box",
+        "position": [
+          621.75,
+          2,
+          -0.25
+        ],
+        "scale": [
+          0.5,
+          4,
+          2.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-91",
+        "name": "09 · Стіна диспетчерської",
+        "type": "box",
+        "position": [
+          616.75,
+          2,
+          15.75
+        ],
+        "scale": [
+          9.5,
+          4,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-92",
+        "name": "09 · Стіна диспетчерської",
+        "type": "box",
+        "position": [
+          612.25,
+          2,
+          24
+        ],
+        "scale": [
+          0.5,
+          4,
+          3
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-93",
+        "name": "09 · Стіна диспетчерської",
+        "type": "box",
+        "position": [
+          612.25,
+          2,
+          18
+        ],
+        "scale": [
+          0.5,
+          4,
+          4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "wall"
+      },
+      {
+        "id": "gh9-94",
+        "name": "Огорожа",
+        "type": "box",
+        "position": [
+          578,
+          0.07,
+          8.5
+        ],
+        "scale": [
+          43,
+          0.14,
+          0.12
+        ],
+        "rotation": [
+          0,
+          1.5707963267948966,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "fence"
+      },
+      {
+        "id": "gh9-95",
+        "name": "Огорожа",
+        "type": "box",
+        "position": [
+          578,
+          0.07,
+          -22.5
+        ],
+        "scale": [
+          7,
+          0.14,
+          0.12
+        ],
+        "rotation": [
+          0,
+          1.5707963267948966,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "fence"
+      },
+      {
+        "id": "gh9-96",
+        "name": "Огорожа",
+        "type": "box",
+        "position": [
+          609,
+          0.07,
+          -26
+        ],
+        "scale": [
+          62,
+          0.14,
+          0.12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "fence"
+      },
+      {
+        "id": "gh9-97",
+        "name": "Огорожа",
+        "type": "box",
+        "position": [
+          609,
+          0.07,
+          30
+        ],
+        "scale": [
+          62,
+          0.14,
+          0.12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "fence"
+      },
+      {
+        "id": "gh9-98",
+        "name": "Огорожа",
+        "type": "box",
+        "position": [
+          600,
+          0.19,
+          -1.75
+        ],
+        "scale": [
+          8,
+          0.14,
+          0.12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "grate"
+      },
+      {
+        "id": "gh9-99",
+        "name": "08 · Стелаж",
+        "type": "box",
+        "position": [
+          596,
+          1.42,
+          15
+        ],
+        "scale": [
+          1.2,
+          2.6,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#4d5b57",
+        "greenhouse": "rack"
+      },
+      {
+        "id": "gh9-100",
+        "name": "08 · Стелаж",
+        "type": "box",
+        "position": [
+          602,
+          1.42,
+          15
+        ],
+        "scale": [
+          1.2,
+          2.6,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#4d5b57",
+        "greenhouse": "rack"
+      },
+      {
+        "id": "gh9-101",
+        "name": "08 · Стелаж",
+        "type": "box",
+        "position": [
+          608,
+          1.42,
+          11
+        ],
+        "scale": [
+          1.2,
+          2.6,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#4d5b57",
+        "greenhouse": "rack"
+      },
+      {
+        "id": "gh9-102",
+        "name": "08 · Стелаж",
+        "type": "box",
+        "position": [
+          615,
+          1.42,
+          8
+        ],
+        "scale": [
+          1.2,
+          2.6,
+          8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#4d5b57",
+        "greenhouse": "rack"
+      },
+      {
+        "id": "gh9-103",
+        "name": "08 · Стелаж",
+        "type": "box",
+        "position": [
+          605.5,
+          0.95,
+          22.6
+        ],
+        "scale": [
+          1.2,
+          2.6,
+          6
+        ],
+        "rotation": [
+          0,
+          1.25,
+          1.15
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#4d5b57",
+        "greenhouse": "rack"
+      },
+      {
+        "id": "gh9-104",
+        "name": "08 · Ящик",
+        "type": "box",
+        "position": [
+          607,
+          0.82,
+          1.5
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-105",
+        "name": "08 · Ящик",
+        "type": "box",
+        "position": [
+          617.5,
+          0.67,
+          13.600000000000001
+        ],
+        "scale": [
+          2.4,
+          1.1,
+          1.2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-106",
+        "name": "08 · Ящик",
+        "type": "box",
+        "position": [
+          599.4,
+          0.82,
+          5
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-107",
+        "name": "08 · Ящик",
+        "type": "box",
+        "position": [
+          592.5,
+          0.67,
+          23
+        ],
+        "scale": [
+          2.4,
+          1.1,
+          1.2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-108",
+        "name": "08 · Ящик",
+        "type": "box",
+        "position": [
+          609.8,
+          0.82,
+          24
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-109",
+        "name": "07 · Ящик",
+        "type": "box",
+        "position": [
+          617,
+          0.6,
+          -9.5
+        ],
+        "scale": [
+          2.4,
+          1.2,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-110",
+        "name": "07 · Ящик",
+        "type": "box",
+        "position": [
+          631,
+          0.7,
+          -7
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-111",
+        "name": "07 · Ящик",
+        "type": "box",
+        "position": [
+          599,
+          0.6,
+          -8
+        ],
+        "scale": [
+          2.4,
+          1.2,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-112",
+        "name": "07 · Ящик",
+        "type": "box",
+        "position": [
+          629.6,
+          0.45,
+          -6.399999999999999
+        ],
+        "scale": [
+          1.4,
+          0.9,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#8a6c48",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-113",
+        "name": "09 · Стіл",
+        "type": "box",
+        "position": [
+          619.5,
+          0.61,
+          23.6
+        ],
+        "scale": [
+          3,
+          0.9,
+          1.2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#6f5a40",
+        "greenhouse": "crate"
+      },
+      {
+        "id": "gh9-114",
+        "name": "09 · Ключ",
+        "type": "box",
+        "position": [
+          619.5,
+          1.15,
+          23.6
+        ],
+        "scale": [
+          0.5,
+          0.18,
+          0.3
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "none",
+        "gridTexture": false,
+        "color": "#f4c542",
+        "greenhouse": "key"
+      },
+      {
+        "id": "gh9-115",
+        "name": "09 · Журнал зміни",
+        "type": "box",
+        "position": [
+          613.4,
+          0.91,
+          24.9
+        ],
+        "scale": [
+          1.2,
+          1.5,
+          0.6
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "log"
+      },
+      {
+        "id": "gh9-116",
+        "name": "09 · Аптечка",
+        "type": "box",
+        "position": [
+          620.8,
+          0.41,
+          17.200000000000003
+        ],
+        "scale": [
+          0.7,
+          0.5,
+          0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "none",
+        "gridTexture": false,
+        "color": "#d8493c",
+        "greenhouse": "medkit"
+      },
+      {
+        "id": "gh9-117",
+        "name": "07 · Замок воріт",
+        "type": "box",
+        "position": [
+          637.4,
+          0.68,
+          -11.399999999999999
+        ],
+        "scale": [
+          0.85,
+          1.36,
+          0.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "lock"
+      },
+      {
+        "id": "gh9-118",
+        "name": "07 · Ворота перегону",
+        "type": "box",
+        "position": [
+          640,
+          0.3,
+          -16
+        ],
+        "scale": [
+          0.4,
+          0.6,
+          7
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "physics": "static",
+        "gridTexture": false,
+        "color": "#c87836",
+        "greenhouse": "barrier"
+      },
+      {
+        "id": "gh9-119",
         "name": "01 · Старт",
         "type": "playerStart",
         "position": [
@@ -1922,7 +2882,7 @@
         "color": "#64afa0"
       },
       {
-        "id": "gh9-80",
+        "id": "gh9-120",
         "name": "03 · Садівник",
         "type": "enemy",
         "position": [
@@ -1947,7 +2907,7 @@
         "enemyKind": "guard"
       },
       {
-        "id": "gh9-81",
+        "id": "gh9-121",
         "name": "04 · Заражений",
         "type": "enemy",
         "position": [
@@ -1970,6 +2930,675 @@
         "color": "#294349",
         "greenhouse": "infected",
         "enemyKind": "stalker"
+      },
+      {
+        "id": "gh9-122",
+        "name": "08 · Сталкер",
+        "type": "enemy",
+        "position": [
+          599,
+          0.12,
+          17
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0,
+          3.141592653589793,
+          0
+        ],
+        "physics": "none",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "raider",
+        "enemyKind": "stalker"
+      },
+      {
+        "id": "gh9-123",
+        "name": "08 · Сталкер",
+        "type": "enemy",
+        "position": [
+          605,
+          0.12,
+          20.5
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0,
+          3.141592653589793,
+          0
+        ],
+        "physics": "none",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "raider",
+        "enemyKind": "stalker"
+      },
+      {
+        "id": "gh9-124",
+        "name": "08 · Робот",
+        "type": "enemy",
+        "position": [
+          610,
+          0.12,
+          21.5
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0,
+          3.141592653589793,
+          0
+        ],
+        "physics": "none",
+        "gridTexture": false,
+        "color": "#294349",
+        "greenhouse": "raider",
+        "enemyKind": "robot"
+      },
+      {
+        "type": "landmark",
+        "landmark": "arch",
+        "id": "gh9-arch",
+        "name": "06 · Заросла арка",
+        "position": [
+          71.1,
+          0,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-0",
+        "id": "gh9-grove-0",
+        "name": "06 · Ліс 1",
+        "position": [
+          195.1,
+          -1.1,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-1",
+        "id": "gh9-grove-1",
+        "name": "06 · Ліс 2",
+        "position": [
+          284.4984635016229,
+          -1.1,
+          4.792110979031484
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-2",
+        "id": "gh9-grove-2",
+        "name": "06 · Ліс 3",
+        "position": [
+          371.83736924191976,
+          -1.1,
+          -15.57392066331229
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-3",
+        "id": "gh9-grove-3",
+        "name": "06 · Ліс 4",
+        "position": [
+          461.8287618759028,
+          -1.1,
+          -16
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-4",
+        "id": "gh9-grove-4",
+        "name": "06 · Ліс 5",
+        "position": [
+          551.8287618759027,
+          -1.1,
+          -16
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-5",
+        "id": "gh9-grove-5",
+        "name": "06 · Ліс 6",
+        "position": [
+          641.8287618759028,
+          -1.1,
+          -16
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-6",
+        "id": "gh9-grove-6",
+        "name": "06 · Ліс 7",
+        "position": [
+          730.545280085019,
+          -1.1,
+          -25.403468513510497
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "grove-7",
+        "id": "gh9-grove-7",
+        "name": "06 · Ліс 8",
+        "position": [
+          791.7545360545658,
+          -1.1,
+          -88.23939860368652
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-0",
+        "id": "gh9-wreck-0",
+        "name": "06 · Покинуте авто 1",
+        "position": [
+          177.1,
+          -1.04,
+          22.54
+        ],
+        "rotation": [
+          0,
+          -0.019997333973150108,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-1",
+        "id": "gh9-wreck-1",
+        "name": "06 · Покинуте авто 2",
+        "position": [
+          203.1,
+          -1.04,
+          25.049992496600446
+        ],
+        "rotation": [
+          0,
+          -0.32271833209632145,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-2",
+        "id": "gh9-wreck-2",
+        "name": "06 · Покинуте авто 3",
+        "position": [
+          210.1,
+          -1.04,
+          23.239829713349636
+        ],
+        "rotation": [
+          0,
+          0.37574596467620086,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-3",
+        "id": "gh9-wreck-3",
+        "name": "06 · Покинуте авто 4",
+        "position": [
+          241.91910187059375,
+          -1.04,
+          25.284144182325498
+        ],
+        "rotation": [
+          0,
+          0.731036499070582,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-4",
+        "id": "gh9-wreck-4",
+        "name": "06 · Покинуте авто 5",
+        "position": [
+          275.2831595394857,
+          -1.04,
+          19.826649922266874
+        ],
+        "rotation": [
+          0,
+          0.06839914069772143,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-5",
+        "id": "gh9-wreck-5",
+        "name": "06 · Покинуте авто 6",
+        "position": [
+          289.99116865231167,
+          -1.04,
+          9.711062227995576
+        ],
+        "rotation": [
+          0,
+          1.2210001489490332,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-6",
+        "id": "gh9-wreck-6",
+        "name": "06 · Покинуте авто 7",
+        "position": [
+          320.8245660706078,
+          -1.04,
+          -21.40923655715341
+        ],
+        "rotation": [
+          0,
+          -0.09917430833515095,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-7",
+        "id": "gh9-wreck-7",
+        "name": "06 · Покинуте авто 8",
+        "position": [
+          360.53145170011715,
+          -1.04,
+          -27.63628492108286
+        ],
+        "rotation": [
+          0,
+          0.207727893923826,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-8",
+        "id": "gh9-wreck-8",
+        "name": "06 · Покинуте авто 9",
+        "position": [
+          375.2282720671718,
+          -1.04,
+          -29.692837467897597
+        ],
+        "rotation": [
+          0,
+          1.1596288718832573,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-9",
+        "id": "gh9-wreck-9",
+        "name": "06 · Покинуте авто 10",
+        "position": [
+          433.8287618759028,
+          -1.04,
+          -29.20786119126616
+        ],
+        "rotation": [
+          0,
+          -0.39671154137724635,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-10",
+        "id": "gh9-wreck-10",
+        "name": "06 · Покинуте авто 11",
+        "position": [
+          491.8287618759028,
+          -1.04,
+          -29.65425144988758
+        ],
+        "rotation": [
+          0,
+          0.29804526419173955,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-11",
+        "id": "gh9-wreck-11",
+        "name": "06 · Покинуте авто 12",
+        "position": [
+          499.8287618759028,
+          -1.04,
+          -29.48672325277694
+        ],
+        "rotation": [
+          0,
+          0.007080770042165431,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "wreck-12",
+        "id": "gh9-wreck-12",
+        "name": "06 · Покинуте авто 13",
+        "position": [
+          543.8287618759027,
+          -1.04,
+          -29.372036310372593
+        ],
+        "rotation": [
+          0,
+          -0.30730186452946673,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "gantry",
+        "id": "gh9-gantry",
+        "name": "07 · Рама воріт",
+        "position": [
+          640,
+          0,
+          -16
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "tower",
+        "id": "gh9-tower",
+        "name": "07 · Водонапірна вежа",
+        "position": [
+          666,
+          -1.1,
+          3
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "portal",
+        "id": "gh9-portal",
+        "name": "10 · В’їзд у скелі",
+        "position": [
+          691.9956781794194,
+          0,
+          -16.21297770736452
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "cutting",
+        "id": "gh9-cutting",
+        "name": "10 · Скельна виїмка",
+        "position": [
+          760.2259627422432,
+          -1.1,
+          -44.016929638563276
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "type": "landmark",
+        "landmark": "dome",
+        "id": "gh9-dome",
+        "name": "10 · Купол і дерево",
+        "position": [
+          885.3740405836126,
+          -2,
+          -434.4802198829386
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
       }
     ],
     "environment": {
@@ -1995,7 +3624,8 @@
         "glow": false
       }
     },
-    "enemyHealth": 65
+    "enemyHealth": 65,
+    "greenhouseRevision": 2
   },
   "camera": {
     "position": [

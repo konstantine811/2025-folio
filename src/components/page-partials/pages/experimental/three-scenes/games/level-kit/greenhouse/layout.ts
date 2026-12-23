@@ -1,19 +1,36 @@
 import { presetEnvironment } from "../level-environment";
-import { spawnFromLevel } from "../level-objects";
+import { landmarks } from "./landmarks";
 import type { LevelDocument, LevelObject, Vec3 } from "../level.types";
+import { Route, type RailSection } from "./route";
 
 export type GreenhousePart =
   | "lookout" | "walk" | "depot" | "gallery" | "slope" | "service" | "shortcut" | "exit"
   | "wall" | "fence" | "garden" | "pipes" | "mira" | "switch" | "pump" | "release"
-  | "water" | "lift" | "module" | "gate" | "shutter" | "cart" | "gardener" | "infected";
+  | "water" | "lift" | "module" | "gate" | "shutter" | "cart" | "gardener" | "infected"
+  | "yard" | "hall" | "office" | "rack" | "crate" | "grate" | "barrier" | "lock" | "key" | "medkit" | "log" | "raider";
 
 // Plan in metres, southwest corner (0,0), north towards -Z. Heights are deck tops.
 export const at = (x: number, y: number, h = 0): Vec3 => [x - 48, h, 36 - y];
 export const gardenerRoute = [at(57,56.5,2), at(72,56.5,2), at(72,46,4/3), at(72,56.5,2)];
+
+// The line beyond the lift: a causeway, an S-bend 28 m to the north, the straight
+// to the junction gate, then a cutting that turns towards Greenhouse 10.
+const swing = 20 * Math.PI / 180, bend = 14 / (1 - Math.cos(swing));
+export const railStart = at(75.1, 24);
+const gateX = 640;
+const sections: RailSection[] = [200, [bend, 20], [bend, -20], gateX - railStart[0] - 200 - 2 * bend * Math.sin(swing)];
+/** Distance from the lift to the junction gate. */
+export const GATE_AT = 200 + 2 * bend * swing + (sections[3] as number);
+sections.push(45, [115, 75], 110);
+export const railway = (x = railStart[0], z = railStart[2]) => new Route(x, z, sections);
+/** Station plan: u metres along the line from the gate, v metres to its left (north). */
+export const junction = (u: number, v: number, h = 0): Vec3 => at(gateX + 48 + u, 52 + v, h);
 const steel = "#294349", mint = "#64afa0", blue = "#608fac", sand = "#cb9160";
 const halfTurn = Math.PI / 2;
 
-export function greenhouse(): LevelDocument {
+const REVISION = 2;
+
+function plan() {
   const environment = presetEnvironment("day");
   Object.assign(environment, {
     skyColor: "#b6dcde", fogDensity: .006, sunColor: "#ffdfa4", sunIntensity: 2.35, sunAzimuth: 224,
@@ -23,7 +40,7 @@ export function greenhouse(): LevelDocument {
   const objects: LevelObject[] = [];
   const level: LevelDocument = {
     version: 1, id: "greenhouse-9", name: "Теплиця №9", updatedAt: new Date().toISOString(),
-    scenery: "greenhouse", hero: "arah", spawn: at(11, 10, 1.3), objects, environment, enemyHealth: 65,
+    scenery: "greenhouse", greenhouseRevision: REVISION, hero: "arah", spawn: at(11, 10, 1.3), objects, environment, enemyHealth: 65,
   };
   function place(name: string, position: Vec3, scale: Vec3, color: string, part?: GreenhousePart) {
     const item: LevelObject = {
@@ -78,6 +95,7 @@ export function greenhouse(): LevelDocument {
     const sill = place("Огорожа", at((x + endX)/2, (y + endY)/2, (low + high)/2 + .07),
       [Math.hypot(run, high - low), .14, .12], steel, "fence");
     sill.rotation = [0, Math.atan2(endY-y, endX-x), Math.atan2(high-low, run)];
+    return sill;
   }
   rail(4,4,18,4); rail(4,4,4,16); rail(18,4,18,16); rail(4,16,10,16); rail(14,16,18,16);
   rail(10,16,10,22); rail(14,16,14,18); rail(10,22,22,22); rail(14,18,22,18);
@@ -105,11 +123,43 @@ export function greenhouse(): LevelDocument {
   place("06 · Ворота виїзду", at(87.75,24,2), [.44,4,4], "#c87836", "shutter");
   place("02 · Дрезина", at(39,24,.115), [6,.23,3], "#416677", "cart");
 
+  // 07–09: the junction. The yard is fenced, the hall is the only way to the dispatch office.
+  const firstStationObject = objects.length;
+  const U = (u: number) => gateX + 48 + u, V = (v: number) => 52 + v;
+  floor("07 · Двір станції", U(-62), V(-46), 62, 56, "#8f9384", "yard");
+  floor("08 · Склад", U(-50), V(-42), 32, 28, "#6c7c7a", "hall", .12);
+  floor("09 · Диспетчерська", U(-28), V(-42), 10, 10, "#b59a6c", "office", .16);
+  const line = "07 · Стіна перегону", hall = "08 · Стіна складу", office = "09 · Стіна диспетчерської";
+  wall(line, U(-.25), V(-46), .5, 42.5); wall(line, U(-.25), V(3.5), .5, 6.5);
+  wall(hall, U(-50), V(-14.5), .5, .5); wall(hall, U(-46.5), V(-14.5), 2.5, .5); wall(hall, U(-36), V(-14.5), 18, .5);
+  wall(hall, U(-50), V(-42), 32, .5); wall(hall, U(-50), V(-41.5), .5, 27);
+  wall(hall, U(-18.5), V(-41.5), .5, 21.5); wall(hall, U(-18.5), V(-17), .5, 2.5);
+  wall(office, U(-28), V(-32), 9.5, .5); wall(office, U(-28), V(-41.5), .5, 3); wall(office, U(-28), V(-36), .5, 4);
+  rail(U(-62),V(-46),U(-62),V(-3)); rail(U(-62),V(3),U(-62),V(10)); rail(U(-62),V(10),U(0),V(10)); rail(U(-62),V(-46),U(0),V(-46));
+  // Bars to look through: the hall's tenants cannot see or be shot through them.
+  rail(U(-44),V(-14.25),U(-36),V(-14.25), .12).greenhouse = "grate";
+  for (const [u, v, length] of [[-44,-31,12],[-38,-31,12],[-32,-27,10],[-25,-24,8]]) {
+    place("08 · Стелаж", junction(u, v, 1.42), [1.2, 2.6, length], "#4d5b57", "rack");
+  }
+  const fallen = place("08 · Стелаж", junction(-34.5, -38.6, .95), [1.2, 2.6, 6], "#4d5b57", "rack");
+  fallen.rotation = [0, 1.25, 1.15];
+  for (const [u, v, w, h, d] of [[-33,-17.5,1.4,1.4,1.4],[-22.5,-29.6,2.4,1.1,1.2],[-40.6,-21,1.4,1.4,1.4],[-47.5,-39,2.4,1.1,1.2],
+    [-30.2,-40,1.4,1.4,1.4]]) place("08 · Ящик", junction(u, v, .12 + h/2), [w, h, d], "#8a6c48", "crate");
+  for (const [u, v, w, h, d] of [[-23,-6.5,2.4,1.2,1.4],[-9,-9,1.4,1.4,1.4],[-41,-8,2.4,1.2,1.4],[-10.4,-9.6,1.4,.9,1.4]]) {
+    place("07 · Ящик", junction(u, v, h/2), [w, h, d], "#8a6c48", "crate");
+  }
+  place("09 · Стіл", junction(-20.5, -39.6, .61), [3, .9, 1.2], "#6f5a40", "crate");
+  place("09 · Ключ", junction(-20.5, -39.6, 1.15), [.5, .18, .3], "#f4c542", "key").physics = "none";
+  place("09 · Журнал зміни", junction(-26.6, -40.9, .91), [1.2, 1.5, .6], steel, "log");
+  place("09 · Аптечка", junction(-19.2, -33.2, .41), [.7, .5, .5], "#d8493c", "medkit").physics = "none";
+  place("07 · Замок воріт", junction(-2.6, -4.6, .68), [.85, 1.36, .8], steel, "lock");
+  place("07 · Ворота перегону", junction(0, 0, .3), [.4, .6, 7], "#c87836", "barrier");
+
+  const stationObjects = objects.slice(firstStationObject);
   const start = place("01 · Старт", at(11,10), [1,1,1], mint);
   start.type = "playerStart";
   start.physics = "none";
   start.rotation[1] = Math.PI;
-  level.spawn = spawnFromLevel(level);
   for (const kind of ["gardener", "infected"] as const) {
     const guard = kind === "gardener";
     // Stand just off the stripe so the sleeping guard doesn't block the first pass.
@@ -119,5 +169,44 @@ export function greenhouse(): LevelDocument {
     actor.enemyKind = guard ? "guard" : "stalker";
     actor.rotation[1] = guard ? halfTurn : -halfTurn;
   }
-  return level;
+  for (const [u, v, kind] of [[-41, -33, "stalker"], [-35, -36.5, "stalker"], [-30, -37.5, "robot"]] as const) {
+    const actor = place(kind === "robot" ? "08 · Робот" : "08 · Сталкер", junction(u, v, .12), [1,1,1], steel, "raider");
+    actor.type = "enemy";
+    actor.physics = "none";
+    actor.enemyKind = kind;
+    actor.rotation[1] = Math.PI;
+    stationObjects.push(actor);
+  }
+  objects.push(...landmarks(railway(), GATE_AT));
+  return { level, stationObjects };
+}
+
+export function greenhouse(): LevelDocument {
+  return plan().level;
+}
+
+/** Upgrade the working copy only. Never replace authored objects, group links or hero.
+ * The first release used gh9-79…81 for the start and its two enemies, while the
+ * first junction build reused those IDs for the three floors. */
+export function upgradeGreenhouse(level: LevelDocument): LevelDocument {
+  if (level.scenery !== "greenhouse" || (level.greenhouseRevision ?? 0) >= REVISION) return level;
+  const template = plan();
+  const objects = [...level.objects];
+  const ids = new Set(objects.map(o => o.id));
+  const parts = new Set(objects.map(o => o.greenhouse));
+  const hasStation = parts.has("yard") || parts.has("hall") || parts.has("office");
+  for (const o of template.stationObjects) {
+    const role = o.greenhouse;
+    // A station already laid out by the author keeps its own walls, cover and spawns.
+    if (role === "barrier" || role === "lock" || role === "key" || role === "medkit" || role === "log") {
+      if (parts.has(role)) continue;
+    } else if (hasStation) continue;
+    while (ids.has(o.id)) o.id += "-station";
+    ids.add(o.id);
+    objects.push(o);
+  }
+  for (const o of template.level.objects) {
+    if (o.type === "landmark" && !ids.has(o.id)) objects.push(o);
+  }
+  return { ...level, objects, greenhouseRevision: REVISION };
 }

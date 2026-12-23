@@ -1,6 +1,7 @@
 import type { Vector3Like } from "three";
 import type { LevelDocument, LevelObject } from "../level.types";
-import type { GreenhousePart } from "./layout";
+import { railway, type GreenhousePart } from "./layout";
+import type { RailPose, Route } from "./route";
 
 const objective = {
   pump: "Знайди насос у насосній",
@@ -13,18 +14,30 @@ const objective = {
   board: "Займи місце на дрезині",
   travel: "Дрезина прямує до ліфта",
   load: "Завантаження модуля",
-  exit: "Дрезина прямує до виїзду",
-  done: "Модуль доставлено",
+  exit: "Виїзд на перегін",
+  ride: "Перегін до станції",
+  key: "Знайди ключ у диспетчерській",
+  unlock: "Відкрий ворота перегону",
+  parting: "Ворота перегону відчиняються",
+  return: "Повернися на дрезину",
+  reboard: "Займи місце на дрезині",
+  onward: "Дрезина прямує далі",
+  done: "Перегін відкрито",
 };
 export type Stage = keyof typeof objective;
 export const onRailcar = (stage?: Stage) =>
-  stage === "travel" || stage === "load" || stage === "exit" || stage === "done";
+  stage === "travel" || stage === "load" || stage === "exit" || stage === "ride" || stage === "onward" || stage === "done";
 const actions = {
   mira: "Поговорити з Мірою", pump: "Увімкнути насос", power: "Подати живлення",
-  release: "Відкрити ворота", cart: "Запустити дрезину",
+  release: "Відкрити ворота", cart: "Запустити дрезину", key: "Взяти ключ", unlock: "Відкрити ворота перегону",
+  return: "Запустити дрезину", inspect: "Оглянути замок", log: "Прочитати журнал зміни", medkit: "Взяти аптечку",
 };
 type Action = keyof typeof actions;
-const target = { pump: "pump", power: "switch", release: "release", cart: "cart" } as const;
+const target = { pump: "pump", power: "switch", release: "release", cart: "cart", key: "key", unlock: "lock", return: "cart" } as const;
+/** Metres per second on the open line, and how hard the car pulls away and brakes. */
+const CRUISE = 10, PULL = 1.2, BRAKE = 1.5;
+/** The car waits this far short of the junction gate. */
+const STANDOFF = 14;
 export type GreenhouseHud = {
   stage: Stage;
   title: string;
@@ -50,20 +63,59 @@ export class GreenhouseRun {
   raised = 0;
   open = 0;
   cartX: number;
+  /** Metres run along the line beyond the lift, and the current speed. */
+  distance = 0;
+  speed = 0;
+  /** The junction gate, 0 shut to 1 raised. */
+  unlocked = 0;
+  hasKey = false;
+  healed = false;
+  /** The module rides on the car from the lift onwards. */
+  laden = false;
+  /** Where the pilot returns after a death, once the car has reached the junction. */
+  checkpoint?: [number, number, number];
+  readonly route: Route;
+  private readonly halt: number;
   private message = "";
   private radio = 0;
 
   constructor(readonly parts: Record<"pump" | "switch" | "lift" | "water" | "module"
-    | "release" | "gate" | "cart" | "shutter" | "exit", LevelObject> & { mira?: LevelObject }) {
+    | "release" | "gate" | "cart" | "shutter" | "exit" | "barrier" | "lock" | "key", LevelObject>
+    & Partial<Record<"mira" | "log" | "medkit" | "exitRail", LevelObject>>) {
     this.cartX = parts.cart.position[0];
+    this.route = railway(this.loadX, parts.cart.position[2]);
+    this.halt = this.route.nearest(parts.barrier.position[0], parts.barrier.position[2]) - STANDOFF;
   }
 
   get riding() { return onRailcar(this.stage); }
-  get seatX() { return this.cartX - 1.75; }
-  get seatZ() { return this.parts.cart.position[2]; }
+  /** The car's centre and heading. Inside the greenhouse it keeps to the X axis. */
+  get pose(): RailPose {
+    return this.laden ? this.route.at(this.distance) : { x: this.cartX, z: this.parts.cart.position[2], dx: 1, dz: 0 };
+  }
+  get seatX() { const p = this.pose; return p.x - 1.75 * p.dx; }
+  get seatZ() { const p = this.pose; return p.z - 1.75 * p.dz; }
   get travelTime() { return Math.max(2, Math.abs(this.loadX - this.parts.cart.position[0])/5.5); }
   get loadX() { return this.parts.lift.position[0] - .9; }
   get exitX() { return this.parts.exit.position[0]; }
+  /** Metres left to the next stop while the car is running. */
+  get remaining() { return (this.stage === "onward" ? this.route.length : this.halt) - this.distance; }
+
+  // Pull away, cruise and brake to a stand exactly on the mark.
+  private roll(dt: number, stop: number) {
+    const left = stop - this.distance;
+    this.speed = Math.min(this.speed + PULL*dt, CRUISE, Math.sqrt(2*BRAKE*left) + .25);
+    this.distance = Math.min(stop, this.distance + this.speed*dt);
+    if (this.distance < stop) return false;
+    this.speed = 0;
+    return true;
+  }
+
+  // The car is a box along the line: reach it where it stands, not where it is stored.
+  private reach(p: Vector3Like, o: LevelObject) {
+    if (o !== this.parts.cart) return range(p, o);
+    const { x, z } = this.pose;
+    return range(p, { ...o, position: [x, o.position[1], z] });
+  }
 
   private say(text: string, seconds = 5) {
     this.message = text;
@@ -76,16 +128,21 @@ export class GreenhouseRun {
   }
 
   private nearby(p: Vector3Like): Action | undefined {
-    if (this.riding || this.stage === "board") return;
+    if (this.riding || this.stage === "board" || this.stage === "reboard") return;
     if (this.stage === "pump" && this.parts.mira && range(p, this.parts.mira) < 2.6) return "mira";
     if (this.stage === "release" && p.x < this.parts.release.position[0] - 1.4) return;
     if (this.stage in target) {
-      const action = this.stage as keyof typeof target;
-      if (range(p, this.parts[target[action]]) < 2.2) return action;
+      const action = this.stage as keyof typeof target, fixture = this.parts[target[action]];
+      if (fixture && this.reach(p, fixture) < 2.2) return action;
     }
+    if (!this.checkpoint) return;
+    const { lock, log, medkit } = this.parts;
+    if (this.stage === "key" && lock && range(p, lock) < 2.2) return "inspect";
+    if (log && range(p, log) < 2.2) return "log";
+    if (medkit && !this.healed && range(p, medkit) < 2) return "medkit";
   }
 
-  interact(p: Vector3Like) {
+  interact(p: Vector3Like, needsHealing = true) {
     const action = this.nearby(p);
     if (!action) return false;
     switch (action) {
@@ -108,11 +165,38 @@ export class GreenhouseRun {
         this.enter("board");
         this.radio = 0;
         break;
+      case "inspect":
+        this.say("Замок воріт. Потрібен ключ диспетчера. Кабель від замка веде до складу.", 6);
+        break;
+      case "log":
+        this.say("Журнал  /  День 41. Вони вилазять із води на світло. Ворота зачинили зсередини, ключ на столі в диспетчера. Склад більше не наш.", 10);
+        break;
+      case "medkit":
+        if (!needsHealing) {
+          this.say("Здоров’я повне. Аптечка залишиться тут.", 3);
+          break;
+        }
+        this.healed = true;
+        this.say("Здоров’я відновлено.", 3);
+        break;
+      case "key":
+        this.hasKey = true;
+        this.enter("unlock");
+        this.say("Міра  /  Ключ у тебе. Замок біля воріт, з боку колії.");
+        break;
+      case "unlock":
+        this.enter("parting");
+        this.say("Міра  /  Механізм старий. Дай йому час.");
+        break;
+      case "return":
+        this.enter("reboard");
+        this.radio = 0;
+        break;
     }
     return true;
   }
 
-  // Run at the physics timestep, including the stops at the lift and the exit.
+  // The lift and the station are stops. The old exit is only a camera hand-off.
   step(dt: number, p: Vector3Like) {
     this.time += dt;
     this.radio -= dt;
@@ -144,11 +228,38 @@ export class GreenhouseRun {
         break;
       }
       case "load":
-        if (t >= 1.3) this.enter("exit");
+        if (t >= 1.3) {
+          this.laden = true;
+          this.enter("exit");
+        }
         break;
       case "exit":
-        this.cartX = this.loadX + (this.exitX-this.loadX)*ease(t/4);
-        if (t >= 4) this.enter("done");
+      case "ride":
+        if (this.roll(dt, this.halt)) {
+          const [x, z] = this.route.beside(this.distance - 2, -2.6);
+          this.checkpoint = [x, this.parts.cart.position[1] + 1.4, z];
+          this.enter("key");
+          this.say("Міра  /  Ворота перегону зачинені. Кабель від замка веде до диспетчерської.", 8);
+        } else if (this.stage === "exit" && this.distance > this.exitX - this.loadX + 4) {
+          this.enter("ride");
+          this.say("Міра  /  Далі колія йде до станції. Тримайся.", 6);
+        }
+        break;
+      case "parting":
+        this.unlocked = ease(t/7);
+        if (this.unlocked === 1) this.enter("return");
+        break;
+      case "reboard":
+        if (Math.hypot(p.x-this.seatX, p.z-this.seatZ) < .09) {
+          this.enter("onward");
+          this.say("Міра  /  За поворотом має бути Теплиця №10.", 7);
+        } else if (t > 6) {
+          this.enter("return");
+          this.say("Підійди до задньої частини дрезини.");
+        }
+        break;
+      case "onward":
+        if (this.roll(dt, this.route.length)) this.enter("done");
         break;
     }
   }
@@ -157,26 +268,24 @@ export class GreenhouseRun {
   get cargoHeight() {
     if (this.stage === "travel") return .68 * ease((this.cartX - this.loadX + 12) / 6);
     if (this.stage === "load") return .68 - .45 * ease(this.time / 1.3);
-    return this.stage === "exit" || this.stage === "done" ? .23 : 0;
-  }
-
-  get cargoTravel() {
-    return this.stage === "exit" || this.stage === "done" ? this.cartX - this.loadX : 0;
+    return this.laden ? .23 : 0;
   }
 
   hud(p: Vector3Like): GreenhouseHud {
     const action = this.nearby(p);
     const fixture = this.stage in target ? this.parts[target[this.stage as keyof typeof target]] : undefined;
     const progress = this.stage === "drain" ? this.drained : this.stage === "lift" ? this.raised :
-      this.stage === "opening" ? this.open : undefined;
+      this.stage === "opening" ? this.open : this.stage === "parting" ? this.unlocked : undefined;
+    const running = this.stage === "ride" || this.stage === "onward";
     let note = this.radio > 0 ? this.message : undefined;
     if (!note && this.stage === "pump") {
       if (range(p, this.parts.switch) < 2) note = "Щит заблоковано. Спершу осуши шахту.";
       else if (range(p, this.parts.gate) < 3 || range(p, this.parts.cart) < 2)
         note = "Ворота відкриваються з насосної. Обери галерею або сервісний обхід.";
     }
-    return { stage: this.stage, title: objective[this.stage], action: action && actions[action], note,
-      distance: fixture && Math.ceil(range(p, fixture)), progress: progress === undefined ? undefined : Math.round(progress*100) };
+    const title = objective[this.stage];
+    return { stage: this.stage, title, action: action && actions[action], note,
+      distance: running ? Math.ceil(this.remaining) : fixture && Math.ceil(this.reach(p, fixture)), progress: progress === undefined ? undefined : Math.round(progress*100) };
   }
 }
 
@@ -186,7 +295,13 @@ export function startGreenhouse(level: LevelDocument) {
   const mira = find("mira"), pump = find("pump"), control = find("switch"), lift = find("lift"), water = find("water");
   const module = find("module"), release = find("release"), gate = find("gate"), cart = find("cart");
   const shutter = find("shutter"), exit = find("exit");
+  // The original lookout rail spans the far end of the deck. It retracts for the train.
+  const exitRail = exit && level.objects.find(o => o.greenhouse === "fence" &&
+    Math.abs(o.position[0] - exit.position[0] - exit.scale[0]/2) < .05 &&
+    Math.abs(o.position[2] - exit.position[2]) < .05 && Math.abs(o.scale[0] - exit.scale[2]) < .05);
+  const barrier = find("barrier"), lock = find("lock"), key = find("key"), log = find("log"), medkit = find("medkit");
   // Deleted fixtures turn the edited copy into a free blockout, never a broken objective.
-  if (pump && control && lift && water && module && release && gate && cart && shutter && exit)
-    return new GreenhouseRun({ mira, pump, switch: control, lift, water, module, release, gate, cart, shutter, exit });
+  if (pump && control && lift && water && module && release && gate && cart && shutter && exit && barrier && lock && key)
+    return new GreenhouseRun({ mira, pump, switch: control, lift, water, module, release, gate, cart, shutter, exit,
+      barrier, lock, key, log, medkit, exitRail });
 }

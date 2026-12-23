@@ -15,6 +15,7 @@ import { LevelContext, usePlaySession } from "./play-session";
 import { activeLevel, selectedHero, useLevelEditorStore } from "./use-level-editor-store";
 
 import { levelDemo } from "./level-demos";
+import { GreenhouseViews } from "./greenhouse/views";
 import { usePoseSync } from "./use-pose-sync";
 
 const LevelPoseStudio = lazy(() => import("../../../animation-studio/LevelPoseStudio"));
@@ -66,6 +67,7 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
           <LevelCanvas editor={editing ? <LevelEditorScene /> : undefined}>
             {layout.debug && <FrameMeter target={fps} mode={mode} />}
           </LevelCanvas>
+          {editing && level.scenery === "greenhouse" && <GreenhouseViews />}
         </div>
         {layout.debug && (
           <span

@@ -1,0 +1,39 @@
+import type { LevelObject, Vec3 } from "../level.types";
+import type { Route } from "./route";
+
+export type Landmark = "arch" | "tower" | "gantry" | "portal" | "cutting" | "dome"
+  | `grove-${number}` | `wreck-${number}`;
+
+export const SHORE = 123, YARD = 62, GROUND = -1.1, GROVE_LENGTH = 90;
+
+export function roadOffset(s: number) {
+  return s < 250 ? -11 - (s - SHORE) * .02 : -13.5 + Math.min(1, (s - 250) / 40) * 27;
+}
+
+/** Store only each prop's identity and transform. Geometry is rebuilt in its local frame. */
+export function landmarks(route: Route, gateAt: number) {
+  const items: LevelObject[] = [];
+  const add = (landmark: Landmark, name: string, position: Vec3, yaw = 0) =>
+    items.push({ type: "landmark", landmark, id: "gh9-" + landmark, name, position,
+      rotation: [0, yaw, 0], scale: [1,1,1], physics: "none" });
+  const point = (s: number, h = 0, side = 0): Vec3 => {
+    const [x, z] = route.beside(s, side);
+    return [x, h, z];
+  };
+  add("arch", "06 · Заросла арка", point(44));
+  for (let s = SHORE, i = 0; s < gateAt + 210; s += GROVE_LENGTH, i++) {
+    add(`grove-${i}`, "06 · Ліс " + (i + 1), point(s + GROVE_LENGTH/2, GROUND));
+  }
+  for (const [i, s] of [150,176,183,214,246,262,300,338,352,410,468,476,520].entries()) {
+    const [x, z] = route.beside(s, roadOffset(s));
+    const [nx, nz] = route.beside(s + 2, roadOffset(s + 2));
+    const turn = Math.atan2(z - nz, nx - x) + .4 * Math.sin(i * 4) + (i % 5 === 3 ? .9 : 0);
+    add(`wreck-${i}`, "06 · Покинуте авто " + (i + 1), point(s, GROUND + .06, roadOffset(s) + Math.cos(i * 3)), turn);
+  }
+  add("gantry", "07 · Рама воріт", point(gateAt));
+  add("tower", "07 · Водонапірна вежа", point(gateAt + 26, GROUND, -19));
+  add("portal", "10 · В’їзд у скелі", point(gateAt + 52));
+  add("cutting", "10 · Скельна виїмка", point(gateAt + 127, GROUND));
+  add("dome", "10 · Купол і дерево", point(route.length + 235, -2));
+  return items;
+}

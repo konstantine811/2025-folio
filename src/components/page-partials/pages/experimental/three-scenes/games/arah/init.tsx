@@ -9,13 +9,14 @@ import { LevelContext, usePlaySession } from "../level-kit/play-session";
 import { PlayHud } from "../level-kit/components/play-hud";
 import { loadArah } from "./level";
 import { connectedWorlds } from "../level-kit/site-worlds";
+import { upgradeGreenhouse } from "../level-kit/greenhouse/layout";
 import type { LevelSource } from "../level-kit/play-session";
 
 function resolveWorld(id: string | null): LevelSource | undefined {
   if (id === null) return { level: loadArah(), character: "arah" };
   const world = connectedWorlds().find(w => w.level.id === id);
   if (!world?.level.hero) return;
-  return { level: structuredClone(world.level), character: world.level.hero, cover: world.cover };
+  return { level: upgradeGreenhouse(structuredClone(world.level)), character: world.level.hero, cover: world.cover };
 }
 
 export default function ArahGame() {

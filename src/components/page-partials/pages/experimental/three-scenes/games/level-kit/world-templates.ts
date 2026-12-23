@@ -7,7 +7,7 @@ import type { LevelDocument, LevelHero, Vec3 } from "./level.types";
 import type { World } from "./worlds";
 
 export const templates = {
-  greenhouse: ["Теплиця №9", "Обрій · Перша вилазка"],
+  greenhouse: ["Теплиця №9", "Обрій · Перегін до станції"],
   winter: ["Сніговий перевал", "Сніг і скеляста брама"],
   basalt: ["Нічний маяк", "Базальт і сигнальні вогні"],
   arah: ["Долина кілець", "Арах без сюжетної місії"],

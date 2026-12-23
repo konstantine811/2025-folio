@@ -150,6 +150,11 @@ export class Encounter {
     return true;
   }
 
+  /** Move the point where the player returns after a death. */
+  checkpoint(point: readonly [number, number, number]) {
+    this.start.set(...point);
+  }
+
   update(dt: number) {
     this.elapsed += dt;
     if (this.grace > 0 && (this.grace -= dt) <= 0) useVitals.setState({ protected: false });

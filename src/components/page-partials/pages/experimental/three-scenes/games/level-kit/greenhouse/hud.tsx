@@ -24,9 +24,10 @@ export function GreenhouseObjective({ top }: { top: number }) {
 }
 
 export function Delivery({ onExit, onRetry }: { onExit: () => void; onRetry?: () => void }) {
+  const title = usePlaySession(s => s.greenhouse?.title) ?? "Перегін відкрито";
   return <div className="fixed inset-0 z-50 flex flex-col items-center justify-end gap-4 bg-gradient-to-t from-[#06181df0] to-transparent pb-[12vh] text-white">
     <div className="font-mono text-xs tracking-[.22em] text-[#a2ebc9]">ОБРІЙ / ТЕПЛИЦЯ №9</div>
-    <strong className="text-3xl font-semibold">Модуль доставлено</strong>
+    <strong className="text-3xl font-semibold">{title}</strong>
     <div className="flex gap-5">
       {onRetry && <button className="rounded border border-white/30 px-4 py-2" onClick={onRetry}>Ще раз</button>}
       <button className="rounded bg-[#b2fdd9] px-4 py-2 font-medium text-[#123739]" onClick={onExit}>{onRetry ? "На корабель" : "До редактора"} · Esc</button>

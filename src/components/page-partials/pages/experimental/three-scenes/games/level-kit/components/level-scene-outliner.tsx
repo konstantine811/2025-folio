@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   glb: "Model",
   foundry: "Foundry",
   banner: "Flag",
+  landmark: "Декорація",
   desert: "Landscape",
   rocks: "Скелі",
   deformable: "Surface",

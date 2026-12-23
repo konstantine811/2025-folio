@@ -4,6 +4,7 @@ import { isRobotWeapon } from "../../character-controller/rifle/weapons";
 import { ENEMY_KIND_LIST, ENEMY_KINDS } from "./enemies/enemy-kinds";
 import { newRockSeed, rockSettings, rockShapeKeys, rockShapes } from "./landscape/rocks";
 import { desertDefaults, desertScale, sandColor } from "./landscape/desert";
+import { upgradeGreenhouse } from "./greenhouse/layout";
 import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
 
 /** Capsule center sits this far above the PlayerStart marker (feet). */
@@ -29,6 +30,7 @@ export const TYPE_ICON: Record<LevelObjectType, string> = {
   deformable: "❄",
   foundry: "◉",
   banner: "⚐",
+  landmark: "♧",
   enemy: "☠",
   playerStart: "⚑",
 };
@@ -132,6 +134,7 @@ export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "picku
   switch (object.type) {
     case "foundry":
     case "banner":
+    case "landmark":
     case "glb":
     case "rocks":
     case "desert":
@@ -181,6 +184,7 @@ export function spawnFromLevel(level: LevelDocument): Vec3 {
 
 /** Old drafts had no PlayerStart object — create one from `spawn`. */
 export function migrateLevel(level: LevelDocument): LevelDocument {
+  level = upgradeGreenhouse(level);
   // Drop weapons this build no longer knows.
   if (level.objects.some(o => o.weapon !== undefined && !isRobotWeapon(o.weapon))) {
     level = { ...level, objects: level.objects.map(o =>

@@ -1,7 +1,7 @@
 import { RefObject, useMemo, useRef, useState } from "react";
 import { useFrame, type Camera } from "@react-three/fiber";
 import { interactionGroups, useAfterPhysicsStep, useBeforePhysicsStep, useRapier } from "@react-three/rapier";
-import { Group, MathUtils, Vector3 } from "three";
+import { Group, MathUtils, Vector3, type Object3D } from "three";
 
 import useFollowCamera from "@/components/common/hooks/camera/useFollowCamera";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
@@ -44,7 +44,8 @@ const TURN_IN_PLACE_MAX_SPEED = MathUtils.degToRad(260);
 const ANIM_TURN_DEADZONE = MathUtils.degToRad(55);
 
 /** A scene can resolve the requested orbit itself instead of the follow spring. */
-export type FollowCameraConstraint = (camera: Camera, target: Vector3, delta: number) => void;
+/** `pivot` carries the orbit yaw (rotation.y), for a constraint that hands the view back facing a chosen way. */
+export type FollowCameraConstraint = (camera: Camera, target: Vector3, delta: number, pivot: Object3D) => void;
 export type FollowCameraStart = { snap?: boolean; onReady?: () => void };
 
 /** Optional short world-space interaction, still using the player's dynamic capsule. */
@@ -291,7 +292,7 @@ export function useCharacterControllerPhysics({
         // Start from the requested zoom every frame. A collision may shorten
         // the rendered view, but must never feed back into the next orbit.
         camera.position.copy(followCamPosition);
-        constrainCamera(camera, lookTarget, delta);
+        constrainCamera(camera, lookTarget, delta, pivot);
       } else {
         camera.position.lerp(followCamPosition, follow);
       }

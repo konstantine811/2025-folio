@@ -5,6 +5,7 @@ import type { RockSettings } from "./landscape/rocks";
 import type { DesertSettings } from "./landscape/desert";
 import type { LevelEnvironment } from "./level-environment";
 import type { GreenhousePart } from "./greenhouse/layout";
+import type { Landmark } from "./greenhouse/landmarks";
 
 export type LevelObjectType =
   | "box"
@@ -19,6 +20,7 @@ export type LevelObjectType =
   | "deformable"
   | "foundry"
   | "banner"
+  | "landmark"
   | "enemy"
   | "playerStart";
 
@@ -68,6 +70,8 @@ export type LevelObject = {
   groupId?: string;
   /** The greenhouse's editable fixtures, including links to the pump sequence. */
   greenhouse?: GreenhousePart;
+  /** Procedural scenery, movable independently of the track. */
+  landmark?: Landmark;
 };
 
 /**
@@ -98,6 +102,8 @@ export type LevelDocument = {
   hero?: LevelHero;
   /** The architecture and sky can be reused without the scripted mission. */
   scenery?: "arah" | "greenhouse";
+  /** Only unversioned greenhouse copies need the extension added on load. */
+  greenhouseRevision?: number;
   version: 1;
   id: string;
   name: string;

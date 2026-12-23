@@ -4,7 +4,8 @@ import { Batch, randomSequence } from "./geometry";
 const graphite = "#172d34", metal = "#36535a", ice = "#dce9d1", brass = "#db9650";
 const cyan = "#00a4ca", mint = "#49e1af", orange = "#ff982a";
 const half = Math.PI/2;
-export type Sign = [label: string, position: Vec3, width: number, yaw: number, color: string];
+/** A sign with an empty label and `lit` is a glowing window. */
+export type Sign = [label: string, position: Vec3, width: number, yaw: number, color: string, lit?: boolean];
 
 function plant(m: Batch, z: number, size: number, seed: number) {
   const random = randomSequence(seed);
@@ -24,7 +25,9 @@ function plant(m: Batch, z: number, size: number, seed: number) {
   }
 }
 
-function track(m: Batch, x: number, y: number, z: number, length: number) {
+const i2 = (x: number) => Math.round(x/2)%2 === 0;
+
+export function track(m: Batch, x: number, y: number, z: number, length: number) {
   for (let i=0; i<length; i+=1.25) m.box("#56473a",x+i+.38,y+.017,z,.24,.035,2.36);
   for (const side of [-.78,.78]) {
     m.box(graphite,x+length/2,y+.044,z+side,length,.085,.16);
@@ -32,12 +35,23 @@ function track(m: Batch, x: number, y: number, z: number, length: number) {
   }
 }
 
-export function trim(o: LevelObject) {
+export function trim(o: LevelObject, editor = false) {
   const m = new Batch(), signs: Sign[] = [];
   const [w,h,d] = o.scale, top = h/2;
   const sign = (label: string,x: number,y: number,z: number,width: number,yaw = 0,color = mint) => {
     m.box(graphite,x-.05*Math.sin(yaw),y,z-.05*Math.cos(yaw),width,width*.19,.09,yaw);
     signs.push([label,[x,y,z],width,yaw,color]);
+  };
+  const lamp = (x: number,y: number,z: number,width: number,yaw: number) => {
+    m.box(graphite,x-.06*Math.sin(yaw),y,z-.06*Math.cos(yaw),width+.3,width*.19+.3,.1,yaw);
+    signs.push(["",[x,y,z],width,yaw,"#ffd98a",true]);
+  };
+  const edges = (color: string) => {
+    for (const sx of [-1,1]) for (const sz of [-1,1]) m.box(color,sx*(w/2-.03),0,sz*(d/2-.03),.1,h+.02,.1);
+    for (const y of [-1,1]) for (const s of [-1,1]) {
+      m.box(color,0,y*(h/2-.03),s*(d/2-.03),w+.02,.1,.1);
+      m.box(color,s*(w/2-.03),y*(h/2-.03),0,.1,.1,d+.02);
+    }
   };
   const line = (x: number,z: number,length: number,across: boolean,color: string) => {
     m.box(color,x,top+.009,z,across ? length : .26,.018,across ? .26 : length);
@@ -228,6 +242,130 @@ export function trim(o: LevelObject) {
       for (let i=0;i<10;i++) m.box(i%2 ? metal : graphite,0,-1.82+.4*i,0,.5,.35,3.91);
       for (const z of [-1.86,1.86]) m.box(brass,0,0,z,.55,4,.21);
       for (const s of [-1,1]) sign(o.greenhouse === "gate" ? "ШЛЮЗ   09" : "ВИЇЗД",s*.27,.05,0,3.12,s*half,orange);
+      break;
+    case "yard": {
+      const random = randomSequence(904);
+      // Expansion joints and weeds in the cracks of the platform.
+      for (let z=-13;z<d/2;z+=5) m.box("#626c61",0,top+.003,z,w,.006,.038);
+      for (let x=-28;x<w/2;x+=6) m.box("#626c61",x,top+.003,5,.038,.006,44);
+      for (let i=0;i<140;i++) {
+        const x = -29 + random()*57, z = random() > .6 ? -24 - random()*3 : -12 + random()*6;
+        m.oval(i%3 ? "#627346" : "#445e39", [x,top,z], [.15+random()*.7,random()*.35,.18+random()*.37]);
+      }
+      for (let i=0;i<9;i++) {
+        m.box(ice,14.8,top+.016,-13.6+i*1.6,.26,.02,.89);
+        m.box(ice,17.6,top+.016,-13.6+i*1.6,.26,.02,.89);
+      }
+      // Local axes: +x along the line, +z to the south. The line crosses 18 m north of centre.
+      track(m,-w/2,top,-18,w);
+      for (let x=-w/2+1; x<w/2; x+=2) m.box(i2(x) ? "#d9c45a" : graphite,x,top+.012,-15.1,1,.02,.3);
+      line(3,-15.6,50,true,ice);
+      // The lock's cable runs south along the wall, then west into the dispatch office.
+      const cable: Vec3[] = [[28.4,top+.05,-12.8],[28.4,top+.05,19],[13.3,top+.05,19],[13.3,top+2.2,19]];
+      for (let i=1; i<cable.length; i++) m.tube(orange,cable[i-1],cable[i],.07);
+      for (let z=-10; z<19; z+=4) m.box(graphite,28.4,top+.04,z,.3,.08,.3);
+      for (let x=16; x<28; x+=4) m.box(graphite,x,top+.04,19,.3,.08,.3);
+      // A mast by the platform points at the hall.
+      m.tube(graphite,[14.5,top,-11],[14.5,top+5.2,-11],.14);
+      sign("↑   ДИСПЕТЧЕРСЬКА",14.5,top+4.6,-11.2,5.4,Math.PI,brass);
+      m.tube(graphite,[-27,top,-12],[-27,top+5.2,-12],.14);
+      sign("07   /   СТАНЦІЯ",-27.2,top+4.6,-12,5.4,-half,mint);
+      break;
+    }
+    case "hall": {
+      const random = randomSequence(178);
+      // Torn sheet metal leaves shafts of daylight. Leave the editor plan unobstructed.
+      if (!editor) {
+        for (let i=0;i<16;i++) for (let j=0;j<4;j++) {
+          if (random() < .4 || (i>10 && j<2)) continue;
+          const x = i*2 - 15, z = j*7 - 10.5;
+          m.box(i%3 ? "#435657" : "#67564a",x,top+4.69,z,1.99,.14,6.96);
+          for (const offset of [-.9,-.3,.3,.9]) m.box(metal,x+offset,top+4.6,z,.08,.14,6.95);
+        }
+      }
+      // Vines spill over the old loading bay and the broken roof line.
+      for (let i=0;i<36;i++) {
+        const north = i%2 === 0, x = north ? random()*22 - 10 : 16, z = north ? -14 : random()*16-4;
+        const drop = random()*2+.7, color = i%3 ? "#3e603a" : "#738341";
+        m.tube(color,[x,top+4.4,z],[x+.43,top+4.3-drop,z-.4],.06,.02);
+        m.oval(color,[x,top+4,z],[1.4,.44+random()*.56,.94]);
+        m.oval(color,[x+.39,top+4-drop*.68,z-.4],[.36,drop*.4,.43]);
+      }
+      for (let x=-12; x<=12; x+=6) {
+        m.box(graphite,x,top+4.4,0,.3,.34,d);
+        for (const z of [-9,0,9]) m.tube(metal,[x,top+4.4,z],[x,top+5.4,z+3],.05);
+      }
+      for (const z of [-13.7,13.7]) m.box(graphite,0,top+4.4,z,w,.34,.3);
+      for (const x of [-12,-6,0,6,12]) {
+        m.box(graphite,x,top+4.11,0,.52,.24,3.4);
+        m.box(x%12 ? "#ffdf99" : "#7e867a",x,top+3.96,0,.38,.07,3.25);
+      }
+      for (const [x,z,len,yaw] of [[-4,7,6,.5],[1.5,9.5,5,.1],[-9,2,5,1.2],[4.5,10,2.4,1.5]]) {
+        for (let i=0;i<25;i++) {
+          const d = (random()-.5)*len, radius = .03 + random()*.25;
+          m.oval("#4a2622",[x+d*Math.cos(yaw),top+.013,z-d*Math.sin(yaw)+random()*.55],[radius*1.6,.01,radius]);
+        }
+      }
+      for (let i=0;i<26;i++) m.box("#c9c4a6",2+random()*9,top+.016,6+random()*6,.26,.018,.37,random()*3);
+      sign("08   /   СКЛАД",16.34,top+3.3,-9.5,4.6,half,orange);
+      sign("ЧОРНИЙ   ХІД",-14,top+3.3,-14.34,3.6,Math.PI,cyan);
+      break;
+    }
+    case "office":
+      for (const x of [-3,0,3]) {
+        m.box(graphite,x,top+3.86,0,.14,.14,d);
+        m.tube(graphite,[x,top+3.85,1],[x,top+3.3,1],.035);
+        m.box(brass,x,top+3.23,1,1.6,.13,.33);
+        m.box("#ffe1a2",x,top+3.13,1,1.48,.07,.29);
+      }
+      lamp(5.14,top+2.2,0,5,half);
+      lamp(1,top+2.2,-5.66,5,Math.PI);
+      sign("09   /   ДИСПЕТЧЕРСЬКА",-5.36,top+3.3,-.25,4.6,-half,brass);
+      line(0,0,8,true,brass);
+      break;
+    case "rack":
+      edges(graphite);
+      for (const y of [-.65,0,.65]) m.box(brass,0,y,0,w+.06,.06,d+.02);
+      for (let i=0; i<d-1; i+=1.6) for (const y of [-1,-.33,.33]) {
+        if ((i*7+y*9|0)%3) m.box(i%3 ? "#8a6c48" : "#3f6e73",0,y*1+.42,i-d/2+.9,w+.1,.5,1.1);
+      }
+      break;
+    case "crate":
+      edges(graphite);
+      m.box(brass,0,0,d/2+.01,w*.5,h*.3,.02);
+      break;
+    case "grate": {
+      const n = Math.round(w/.4);
+      for (let j=0;j<=n;j++) m.tube(graphite,[w*(j/n-.5),-.07,0],[w*(j/n-.5),3.8,0],.035);
+      for (const y of [.9,2.3,3.8]) m.box(metal,0,y,0,w,.08,.1);
+      break;
+    }
+    case "barrier":
+      for (let i=-8; i<=8; i++) m.tube(i%2 ? graphite : metal,[0,-top,i*.42],[0,4.6,i*.42],.05);
+      for (const y of [1.2,2.9,4.6]) m.box(graphite,0,y,0,.22,.2,d);
+      for (let i=0;i<7;i++) m.box(i%2 ? orange : graphite,0,0,-3+i,.44,h+.02,1);
+      for (const s of [-1,1]) sign("ПЕРЕГІН   9  →  10",s*.14,2.9,0,5.4,s*half,orange);
+      break;
+    case "lock":
+      m.box(brass,0,top,0,.93,.15,.87);
+      m.box(orange,-.44,.3,0,.09,.3,.3);
+      m.tube(graphite,[-.5,.3,0],[-.62,.3,0],.06);
+      m.box(graphite,0,top+.42,0,.12,.84,.12);
+      sign("ЗАМОК",-.1,top+.87,0,2.15,-half,orange);
+      break;
+    case "key":
+      m.tube(brass,[-.3,.1,0],[.1,.1,0],.035);
+      m.tube("#ffd04a",[.18,.1,-.02],[.18,.1,.02],.12);
+      for (const x of [-.26,-.18]) m.box(brass,x,.1,.05,.035,.03,.09);
+      break;
+    case "medkit":
+      m.box("#f4f1e4",0,0,d/2+.01,.36,.1,.02);
+      m.box("#f4f1e4",0,0,d/2+.01,.1,.36,.02);
+      break;
+    case "log":
+      m.box(graphite,0,.2,-.33,1,.8,.06);
+      signs.push(["ЖУРНАЛ   ЗМІНИ",[0,.2,-.37],.96,Math.PI,mint]);
+      m.box(brass,0,-.35,-.4,1.1,.06,.3);
       break;
     case "cart":
       for (const z of [-1.32,1.32]) {
