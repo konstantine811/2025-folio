@@ -147,7 +147,7 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
   const ray = useMemo(() => new rapier.Ray(new Vector3(), new Vector3()), [rapier]);
   const casings = useMemo(() => createCasings(world, rapier, interactionGroups(0, [1])), [world, rapier]);
   useEffect(() => () => casings.dispose(), [casings]);
-  const blood = useMemo(() => new BloodFx({ world, rapier }), [world, rapier]);
+  const blood = useMemo(() => new BloodFx({ world, rapier }, scene), [world, rapier, scene]);
   useImperativeHandle(bloodRef, () => blood, [blood]);
   useEffect(() => () => blood.dispose(), [blood]);
 

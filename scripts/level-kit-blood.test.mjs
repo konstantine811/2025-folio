@@ -1,7 +1,8 @@
 // node_modules/.bin/esbuild scripts/level-kit-blood.test.mjs --bundle --platform=node --format=esm --main-fields=module,main | node --input-type=module
 import assert from "node:assert/strict";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Object3D, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import { Object3D, PerspectiveCamera, Quaternion, Scene, Vector3 } from "three";
+import { SoakMask, soakBlood } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/blood-soak.ts";
 
 // The textures are painted on a canvas; the placement under test does not need the pixels.
 const anything = new Proxy(function () {}, { get: (_, key) => key === Symbol.toPrimitive ? () => 0 : anything, apply: () => anything, set: () => true });
@@ -15,7 +16,8 @@ const scenery = (1 << 1) << 16 | 0xffff;
 world.createCollider(RAPIER.ColliderDesc.cuboid(3, .5, 3).setTranslation(-3, .5, 0).setCollisionGroups(scenery));
 world.createCollider(RAPIER.ColliderDesc.cuboid(10, .5, 10).setTranslation(0, -.5, 0).setCollisionGroups(scenery));
 world.step();
-const fx = new BloodFx({ world, rapier: RAPIER });
+const scene = new Scene();
+const fx = new BloodFx({ world, rapier: RAPIER }, scene);
 const camera = new PerspectiveCamera();
 const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 const under = (x, y, z) => { ray.origin = { x, y: y + .05, z }; return world.castRay(ray, 5, true).timeOfImpact - .05; };
@@ -54,5 +56,49 @@ const under = (x, y, z) => { ray.origin = { x, y: y + .05, z }; return world.cas
   assert.equal(fx.rests(new Vector3(-.1, 1, 0), flat, up, 1, 1), false);
   assert.equal(fx.rests(new Vector3(-.1, 1, 0), flat, up, .2, .2), true);
   console.log("PASS a blood spray near an edge is cut to what the rock holds");
+}
+
+// The snow texture covers the entire layer, including outside the moving
+// footprint window. A burst elsewhere must not evict a settled pool.
+{
+  const snow = new SoakMask(60, 48);
+  const other = new SoakMask(60, 48);
+  const elsewhere = new Scene();
+  const detach = snow.attach(scene);
+  const closePreview = other.attach(elsewhere);
+  const origin = new Vector3(19, 0, -13);
+  snow.update(origin, .4);
+  other.update(origin, .4);
+  const { width, height, data } = snow.texture.image;
+  assert.ok(data.byteLength <= 1024 ** 2);
+  const sample = (x, z) => data[Math.floor(((z - origin.z) / 48 + .5) * height) * width
+    + Math.floor(((x - origin.x) / 60 + .5) * width)];
+  const torso = new Object3D();
+  torso.position.set(2, .3, 1);
+  fx.pool({ torso, settled: () => true }, false);
+  fx.step(1 / 60, camera);
+  snow.update(origin, .4);
+  assert.equal(sample(2, 1), 255, "the pool soaks through to the snow surface");
+  const version = snow.texture.version;
+  const at = new Vector3(), up = new Vector3(0, 1, 0), along = new Vector3(1, 0, 0);
+  for (let i = 0; i < 4096; i++) {
+    fx.stain(at.set(6 + (i % 32) / 10, 0, -6 + (i % 41) / 10), up, along, .12, 1, false);
+  }
+  soakBlood(scene, at.set(2, 0, 1), .2, .3);
+  soakBlood(scene, at.set(0, 1, 2), .35);
+  assert.equal(snow.texture.version, version);
+  snow.update(origin, .4);
+  assert.equal(snow.texture.version, version + 1, "one upload for the burst");
+  assert.ok(sample(6, -6) > 0 && sample(2, 1) === 255, "new drops and the original pool coexist");
+  assert.equal(sample(0, 2), 0, "a hit above the layer stays on the rock");
+  assert.ok(!other.texture.image.data.some(Boolean), "independent preview");
+  for (let i = 0; i < 600; i++) snow.update(origin, .4);
+  assert.equal(snow.texture.version, version + 1, "no uploads while clean");
+  assert.equal(sample(2, 1), 255);
+  detach();
+  closePreview();
+  soakBlood(scene, at.set(7, 0, 4), .45);
+  assert.equal(sample(7, 4), 0, "detached layer no longer receives hits");
+  console.log("PASS snow keeps the pool after 4096 impacts, isolates scenes and batches uploads");
 }
 fx.dispose();

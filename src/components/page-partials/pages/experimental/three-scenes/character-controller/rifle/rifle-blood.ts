@@ -1,5 +1,5 @@
 import { interactionGroups, type useRapier } from "@react-three/rapier";
-import { clearSoak, soakBlood } from "./blood-soak";
+import { soakBlood } from "./blood-soak";
 import {
   CanvasTexture,
   Color,
@@ -18,6 +18,7 @@ import {
   Vector3,
   type Camera,
   type Object3D,
+  type Scene,
 } from "three";
 
 /**
@@ -285,7 +286,7 @@ export class BloodFx {
   private next = { mist: 0, drop: 0, stain: 0, spray: 0, pool: 0 };
   private readonly world: Physics["world"];
 
-  constructor({ world, rapier }: Physics) {
+  constructor({ world, rapier }: Physics, private readonly scene: Scene) {
     this.world = world;
     this.ray = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
     this.textures = { mist: mistTexture(), stain: stainTexture(), spray: sprayTexture(), wound: woundTexture(), pool: poolTexture() };
@@ -469,8 +470,8 @@ export class BloodFx {
   private stain(point: Vector3, normal: Vector3, along: Vector3, size: number, stretch: number, sand: boolean) {
     const i = this.next.stain++ % STAINS;
     orient(normal, along, q1);
-    // Small drops would crowd the few marks snow can show: every third one soaks in, a little spread.
-    if (i % 3 === 0) soakBlood(point.x, point.z, size * stretch * 0.9, 0.8);
+    // Retain the sparse spray pattern on porous surfaces.
+    if (i % 3 === 0) soakBlood(this.scene, point, size * stretch * 0.9, 0.8);
     m1.compose(v1.copy(point).addScaledVector(normal, 0.004), q1, s1.set(size * stretch, size, 1));
     this.stains.setMatrixAt(i, m1);
     this.stains.setColorAt(i, tint.copy(sand ? SOAKED : STAIN).offsetHSL(0, 0, random(-0.03, 0.03)));
@@ -607,7 +608,7 @@ export class BloodFx {
       orient(hit.normal, s.dir, q1);
       // A flat mark that reaches past the edge of a rock would hang in the air: shrink it to what holds it.
       const fit = [1, 0.6, 0.35].find(k => this.rests(point, q1, hit.normal, size * (1 + slide * 0.8) * k, size * k)) ?? 0.2;
-      soakBlood(point.x, point.z, size * fit * 0.5, 0.9);
+      soakBlood(this.scene, point, size * fit * 0.5, 0.9);
       m1.compose(point.addScaledVector(hit.normal, 0.005), q1, s1.set(size * (1 + slide * 0.8) * fit, size * fit, 1));
       this.sprays.setMatrixAt(j, m1);
       this.sprays.setColorAt(j, hit.sand ? SOAKED : STAIN);
@@ -641,7 +642,7 @@ export class BloodFx {
         poolCentre.copy(v2).addScaledVector(v3, hit.toi);
         orient(hit.normal, v1.set(Math.random() - 0.5, 0, Math.random() - 0.5), q1);
         this.drape(p, poolCentre, q1, hit.normal);
-        soakBlood(poolCentre.x, poolCentre.z, p.size * 0.9);
+        soakBlood(this.scene, poolCentre, p.size * 0.9);
         p.mesh.material = this.poolMaterials[hit.sand ? 1 : 0];
         p.mesh.visible = true;
         p.age = 0;
@@ -671,7 +672,6 @@ export class BloodFx {
       mesh.dispose();
     }
     this.decalGeometry.dispose();
-    clearSoak();
     for (const pool of this.pools) pool.mesh.geometry.dispose();
     this.woundMaterial.dispose();
     for (const m of this.poolMaterials) m.dispose();

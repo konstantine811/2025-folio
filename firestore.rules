@@ -132,5 +132,63 @@ service cloud.firestore {
         allow create, update, delete: if isSignedIn();
       }
     }
+
+    // Life Focus (the task manager shares this Firebase project).
+    match /socialProfiles/{uid} {
+      allow read: if isSignedIn() && (isOwner(uid) || resource.data.visibility == "public");
+      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly([
+        "uid",
+        "email",
+        "emailLower",
+        "displayName",
+        "photoURL",
+        "visibility",
+        "showOnMap",
+        "trackCurrentLocation",
+        "city",
+        "focusStatus",
+        "activeTaskTitle",
+        "showTaskTitle",
+        "priority",
+        "locationLat",
+        "locationLng",
+        "updatedAt",
+        "createdAt"
+      ]);
+      allow delete: if isOwner(uid);
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if isSignedIn() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+        request.resource.data.fromUid == request.auth.uid &&
+        request.resource.data.toUid is string &&
+        request.resource.data.toUid != request.auth.uid &&
+        request.resource.data.status == "pending";
+      allow update: if isSignedIn() &&
+        resource.data.toUid == request.auth.uid &&
+        // The receiver only answers; who asked and whom must not change.
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]) &&
+        request.resource.data.status in ["accepted", "declined"];
+      allow delete: if isSignedIn() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    // Credentials and OAuth state remain server-only (default deny).
+    match /instagramPosts/{uid}/drafts/{postId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) &&
+        request.resource.data.keys().hasOnly(['id', 'title', 'caption', 'slides', 'updatedAt']) &&
+        request.resource.data.id == postId &&
+        request.resource.data.title is string && request.resource.data.title.size() <= 160 &&
+        request.resource.data.caption is string && request.resource.data.caption.size() <= 4400 &&
+        request.resource.data.slides is list && request.resource.data.slides.size() >= 1 &&
+        request.resource.data.slides.size() <= 10 && request.resource.data.updatedAt is number;
+    }
+    match /instagramPosts/{uid}/history/{attempt} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
   }
 }
