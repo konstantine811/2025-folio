@@ -252,8 +252,10 @@ export function Flashlight({
               <primitive object={model} name={equipped ? HELD_FLASHLIGHT : ""} />
             </group>
             <group ref={lensRef}>
+              {/* Three's default SpotLight offset (0, 1, 0) rotates with the wrist. */}
               {spotLight && <spotLight
                 ref={lightRef}
+                position={[0, 0, 0]}
                 target={target}
                 color={color}
                 intensity={0}

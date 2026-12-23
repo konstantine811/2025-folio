@@ -24,7 +24,8 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     if (geometry!==field.geometry) geometry.dispose();
   },[geometry,field]);
   const renderer = useThree(state=>state.gl) as unknown as WebGPURenderer;
-  const windblown = useLevelSource().level.id === "arah";
+  const { level } = useLevelSource();
+  const windblown = level.id === "arah" || level.scenery === "arah";
   const sand = useMemo(() => {
     const material = new MeshStandardNodeMaterial({ color: object.color ?? sandColor, roughness: .96 });
     // Only the lee side casts terrain shadows. Sampling the sun-facing
@@ -141,6 +142,8 @@ export function DesertWindow(props: WindowProps) {
     }
     return {cx,cz,details};
   });
+  // Foot IK (0) can replace a patch that also contains older prints.
+  // Compute its relief this frame, before LevelExperience draws it (2).
   useFrame(({camera},delta) => {
     const actor = play?.anchor.current?.getWorldPosition(point);
     play?.trail?.advance(delta,actor);
@@ -163,7 +166,7 @@ export function DesertWindow(props: WindowProps) {
       }
     }
     if (moved || changed) setView({cx,cz,details:changed ?? view.details});
-  });
+  }, play?.trail ? 1 : 0);
   const {cx,cz}=view;
   const tiles = [];
   for (let z=-radius;z<=radius;z++) for (let x=-radius;x<=radius;x++) {

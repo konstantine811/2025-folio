@@ -1,11 +1,11 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { RockGroundContext } from "./use-rock-ground";
 import { type Mesh, Vector3 } from "three";
 import { SelectionEdges } from "../components/level-object-view";
 import type { LevelObject } from "../level.types";
 import { SCENERY_GROUPS } from "../physics-layers";
-import { rockGeometry } from "./rock-geometry";
+import { looseStoneCollider, rockGeometry } from "./rock-geometry";
 import { rockMaterial } from "./rock-material";
 import { rockSettings } from "./rocks";
 
@@ -16,9 +16,17 @@ export function RockMesh({ object, selected, play }: { object: LevelObject; sele
   const { geometry, solidIndexCount, solidVertexCount } = rock;
   const ground = useContext(RockGroundContext);
   const mesh = useRef<Mesh>(null);
+  // Counts how often the loose stones were laid on the ground, so Play can
+  // rebuild the collider of the big ones where they ended up.
+  const [settled, setSettled] = useState(0);
   useLayoutEffect(() => {
-    if (ground && mesh.current) return ground.addRock(mesh.current, rock);
-  }, [ground, rock]);
+    if (ground && mesh.current) return ground.addRock(mesh.current, rock, play ? () => setSettled(n => n + 1) : undefined);
+  }, [ground, rock, play]);
+  const solid = play && object.physics !== "none";
+  const stones = useMemo(
+    () => solid ? looseStoneCollider(rock, object.scale[1]) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `settled` marks moved stones
+    [solid, rock, object.scale[1], settled]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useLayoutEffect(() => {
     const coat = geometry.getAttribute("coat");
@@ -42,6 +50,8 @@ export function RockMesh({ object, selected, play }: { object: LevelObject; sele
     <RigidBody type="fixed" colliders={false} scale={object.scale}>
       {model}
       <TrimeshCollider args={[vertices, indices]} friction={.8} collisionGroups={SCENERY_GROUPS} />
+      {stones && <TrimeshCollider key={settled} args={[stones.vertices, stones.indices]} friction={.8}
+        collisionGroups={SCENERY_GROUPS} />}
     </RigidBody>
   );
 }

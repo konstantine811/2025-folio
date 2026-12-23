@@ -399,12 +399,18 @@ const guide = { ...expedition, ...trail };
 {
   const en = JSON.parse(read("src/locales/en/game.json"));
   const ua = JSON.parse(read("src/locales/ua/game.json"));
-  assert.deepEqual(Object.keys(en).sort(), Object.keys(ua).sort());
-  for (const key of Object.keys(en)) {
-    const slots = value => (value.match(/{{\w+}}/g) || []).sort();
-    assert.deepEqual(slots(en[key]), slots(ua[key]), key);
-    assert.ok(en[key].trim() && ua[key].trim(), key);
+  function labels(en, ua, path = "") {
+    assert.equal(typeof en, typeof ua, path);
+    if (typeof en === "string") {
+      const slots = value => (value.match(/{{\w+}}/g) || []).sort();
+      assert.deepEqual(slots(en), slots(ua), path);
+      assert.ok(en.trim() && ua.trim(), path);
+      return;
+    }
+    assert.deepEqual(Object.keys(en).sort(), Object.keys(ua).sort(), path);
+    for (const key of Object.keys(en)) labels(en[key], ua[key], path + "." + key);
   }
+  labels(en, ua);
   const radio = loadTS("obrii/ship/ship-announcements.ts");
   const { runCommand } = loadTS("obrii/ship/ship-terminal.ts", {
     "./expedition": expedition, "./ship-announcements": radio,
@@ -425,6 +431,26 @@ const guide = { ...expedition, ...trail };
       assert.equal(ctx.state.portal, 0);
     }
   }
+  const ice = { title: "Полярна станція", path: "/game?world=ice" };
+  const tower = { title: "Нічний маяк", path: "/game?world=tower" };
+  let state = guide.tuneRoutes({ ...guide.initialExpedition, door: "open" }, [ice, tower]);
+  const ctx = { get state() { return state; }, update(fn) { state = fn(state); }, ignite() {} };
+  const choices = guide.consoleEvent(guide.interact(state, "console"), "ready");
+  assert.equal(choices.routes[0].path, "/game");
+  const walk = guide.consoleEvent(guide.interact(choices, "console", 1), "done");
+  assert.equal(walk.routes[walk.portal].path, ice.path);
+  assert.equal(guide.atPortal(walk, 0, 19.4), true);
+  assert.ok(!runCommand('rift.open("Нічний маяк")', ctx).error);
+  assert.equal(state.portal, 2);
+  assert.ok(runCommand("ship.status()", ctx).lines[0].includes(tower.title));
+  state = guide.tuneRoutes(state, [tower]);
+  assert.equal(state.portal, 1);
+  assert.equal(state.routes[state.portal].path, tower.path);
+  state = guide.tuneRoutes(state, [ice]);
+  assert.equal(state.portal, "off");
+  assert.equal(guide.atPortal(state, 0, 19.4), false);
+  assert.equal(guide.destinations.length, 1);
+  console.log("PASS: connected worlds, retuning and disconnect without redirecting the pilot");
   console.log("PASS: Ukrainian and English game labels, interpolation and localized portal commands");
 }
 const { learning, utility, PikBrain } = (() => {

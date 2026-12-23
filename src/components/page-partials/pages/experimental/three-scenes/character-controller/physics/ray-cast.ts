@@ -74,3 +74,32 @@ export function brakeAtWall(
   velocity.z += (approach - limit) * z / length;
   return true;
 }
+
+/**
+ * Stop the capsule from being driven up a face too steep to walk on. Holding
+ * a direction resets the horizontal speed every step, and a frictionless
+ * capsule pressed into a 70° rock would otherwise ride it upward at several
+ * times its walking pace. Removes the part of `velocity` going into such a
+ * face, so the body slides along it. True when a steep face was in the way.
+ */
+export function slideAlongSteep(
+  world: RapierContext["world"], body: RapierRigidBody, filter: number,
+  velocity: Vec3Like, dt: number,
+) {
+  const speed = Math.hypot(velocity.x, velocity.z);
+  if (speed < 1e-5) return false;
+  const capsule = body.collider(0);
+  const hit = world.castShape(
+    capsule.translation(), capsule.rotation(), { x: velocity.x, y: 0, z: velocity.z },
+    capsule.shape, 0, 2 * dt + .03 / speed, false, undefined, filter, undefined, body,
+  );
+  if (!hit || hit.normal1.y >= WALKABLE_NORMAL_Y) return false;
+  const { x, z } = hit.normal1;
+  const length = Math.hypot(x, z);
+  if (length < 1e-5) return false;
+  const into = -(velocity.x * x + velocity.z * z) / length;
+  if (into <= 0) return false;
+  velocity.x += x / length * into;
+  velocity.z += z / length * into;
+  return true;
+}

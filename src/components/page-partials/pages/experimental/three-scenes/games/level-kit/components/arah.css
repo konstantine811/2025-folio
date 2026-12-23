@@ -28,6 +28,8 @@
 }
 .arah-intro span { color: #ffd69b; }
 .arah-intro strong { display: block; margin-block: .1em; font: 500 min(17vw,16vh)/1 var(--font-display,sans-serif); letter-spacing: .06em; }
+.kit-world-intro { background-size: cover; background-position: center; flex-wrap: wrap; align-content: end; }
+.kit-world-intro strong { font-size: clamp(24px, 6vw, 72px); overflow-wrap: anywhere; }
 .arah-intro > .deck-language {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));

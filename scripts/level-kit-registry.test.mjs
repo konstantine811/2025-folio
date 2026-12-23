@@ -36,6 +36,7 @@ assert.deepEqual(level.objects.filter(o => o.type === "enemy").map(o => o.weapon
 for (const name of Object.keys(LEVEL_DEMOS)) {
   const { objects } = levelDemo(name);
   if (name === "rocks") assert.equal(new Set(objects.filter(o => o.type === "rocks").map(o => o.rock.shape)).size, 6);
+  else if (name === "snow") assert(objects.some(o => o.type === "deformable" && o.surface === "snow") && !objects.some(o => o.type === "enemy"));
   else assert(objects.some(o => o.type === "enemy" || o.type === "foundry"), name);
 }
 assert.equal(levelDemo("toString"), null);

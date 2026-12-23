@@ -7,7 +7,7 @@
  *
  * Pure math, no three/rapier imports: unit-testable and simulated in Node.
  */
-import { DOWN, isWalkable, type CastRay, type RayHit, type Vec3Like } from "./ray-cast";
+import { DOWN, isWalkable, WALKABLE_NORMAL_Y, type CastRay, type RayHit, type Vec3Like } from "./ray-cast";
 
 export type FloatSupportInput = {
   /** body center y */
@@ -123,11 +123,19 @@ export function sampleGroundLine(
   const fz = Math.cos(facing);
   // A distant tread can refine the slope, but cannot support the body over
   // empty space. Reuse the center ray already cast by probeGround.
-  if (!isWalkable(center)) return { ground: null, fx, fz };
+  if (!center) return { ground: null, fx, fz };
   const samples: { d: number; y: number | null }[] = GROUND_SAMPLE_OFFSETS.map((d) => {
     const hit = cast({ x: pos.x + fx * d, y: pos.y, z: pos.z + fz * d }, DOWN, rayLength);
     return { d, y: isWalkable(hit) ? hit.point.y : null };
   });
+  if (center.normal.y < WALKABLE_NORMAL_Y) {
+    // A steep facet right under the body is still ground when it is a bump in
+    // walkable ground: the side of a stone, a crack between slabs. A rock face
+    // has no walkable ground at this height on the far side, so it gives none.
+    const level = (side: number) => samples.some((s) =>
+      s.d * side > 0 && s.y !== null && Math.abs(s.y - center.point.y) <= maxDelta);
+    if (!level(-1) || !level(1)) return { ground: null, fx, fz };
+  }
   samples.push({ d: 0, y: center.point.y });
   return { ground: estimateGround(samples, maxDelta), fx, fz };
 }

@@ -8,8 +8,9 @@ import { LevelPlayScene } from "./components/level-play-scene";
 import { LevelLighting } from "./components/level-lighting";
 import { obriiPilotRig } from "./components/obrii-pilot-rig";
 import { sampleHubConfig } from "../starter-hub/sample-hub.config";
+import { fieldModel } from "../arah/field-armor";
 
-const models = { hub: sampleHubConfig.modelPath, obrii: obriiPilotRig.modelPath };
+const models = { arah: fieldModel, hub: sampleHubConfig.modelPath, obrii: obriiPilotRig.modelPath };
 
 // Keep the HUD and its exit action available if a required asset fails to load.
 class PlayBoundary extends Component<{ children: ReactNode; model: string }, { failed: boolean }> {
@@ -29,6 +30,9 @@ export default function LevelExperience({ editor }: { editor?: ReactNode }) {
   const { character } = useLevelSource();
   const ground = useMemo(() => new RockGround(), []);
   useFrame(() => ground.update(!!editor));
+  // Positive priorities take over R3F's automatic render. Draw once after
+  // all poses (0) and the snow/sand depth passes (1), even with no surfaces.
+  useFrame(({ gl, scene, camera }) => gl.render(scene, camera), 2);
   // Start streaming the player model before the spawn ray.
   useEffect(() => {
     useGLTF.preload(models[character]);

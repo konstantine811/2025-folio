@@ -549,6 +549,16 @@
   overflow: hidden;
   background: var(--ob-ink);
 }
+.obrii-targets[data-multiple=true] { width: min(860px, 100%); }
+.obrii-targets[data-multiple=true] .obrii-views {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  max-height: min(52vh, 430px);
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 12px;
+}
+.obrii-destination > span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .obrii-views img, .obrii-views button::after {
   position: absolute;
   inset: 0;

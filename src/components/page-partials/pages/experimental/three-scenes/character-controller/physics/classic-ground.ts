@@ -20,6 +20,8 @@ const PROBE_OFFSETS = [
 export type GroundProbe = {
   /** walkable hit straight under the center (null over a riser / gap) */
   center: RayHit | null;
+  /** whatever is straight under the center, walkable or not */
+  under: RayHit | null;
   /** nearest walkable hit among all probe rays */
   closest: RayHit | null;
 };
@@ -32,13 +34,15 @@ export type GroundProbe = {
 export function probeGround(cast: CastRay, pos: Vec3Like, rayLength: number): GroundProbe {
   let center: RayHit | null = null;
   let closest: RayHit | null = null;
+  let under: RayHit | null = null;
   for (const o of PROBE_OFFSETS) {
     const hit = cast({ x: pos.x + o.x, y: pos.y, z: pos.z + o.z }, DOWN, rayLength);
+    if (o.x === 0 && o.z === 0) under = hit;
     if (!isWalkable(hit)) continue;
     if (o.x === 0 && o.z === 0) center = hit;
     if (!closest || hit.distance < closest.distance) closest = hit;
   }
-  return { center, closest };
+  return { center, closest, under };
 }
 
 export type StepUpInput = {

@@ -16,7 +16,8 @@ import { useStableWalkAnimations } from "../three-scenes/demo-scenes/sci-fi/char
 import { ThemePalette } from "@/config/theme-colors.config";
 import { useThemeStore } from "@/storage/themeStore";
 import { ENVIRONMENT_PRESETS } from "../three-scenes/games/level-kit/level-environment";
-import { obriiPilotRig } from "../three-scenes/games/level-kit/components/obrii-pilot-rig";
+import { fieldModel } from "../three-scenes/games/arah/field-armor";
+import { obriiPilotRig, pilotClips } from "../three-scenes/games/level-kit/components/obrii-pilot-rig";
 import type { PlayCharacter } from "../three-scenes/games/level-kit/use-level-editor-store";
 import type { LevelSfx } from "../three-scenes/games/level-kit/audio/level-sfx";
 import { sampleHubConfig } from "../three-scenes/games/starter-hub/sample-hub.config";
@@ -31,6 +32,7 @@ const IDLE = [encodeURI(pack.dir + "/" + pack.files.idle)];
 const PILOT_STABLE = ["Walk", "Run", "Idle"];
 type Props = {
   character: PlayCharacter;
+  field: boolean;
   pose: PoseId;
   edits: PoseSet;
   selected: string;
@@ -58,11 +60,14 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
   const { character, attachment, pose, pitch, edits, selected, focus, transport, onDuration, onTime } = props;
   const gear = gearOf(pose);
   const theme = useThemeStore(s => s.selectedTheme);
-  const asset = useGLTF(character === "hub" ? sampleHubConfig.modelPath : obriiPilotRig.modelPath);
+  const asset = useGLTF(character === "hub" ? sampleHubConfig.modelPath : props.field ? fieldModel : obriiPilotRig.modelPath);
   const [prop] = useGLTF(attachment === "free" ? [] : [attachment === "rifle" ? RIFLE_MODEL : FLASHLIGHT_URL]);
-  const fbxs = useLoader(FBXLoader, gear === "rifle" ? URLS : IDLE) as Group[];
+  const pilotRun = character === "obrii" && gear !== "rifle" && pose.endsWith(".run");
+  const fbxs = useLoader(FBXLoader, gear === "rifle" ? URLS : pilotRun ? [obriiPilotRig.runClip] : IDLE) as Group[];
+  const animations = useMemo(() => pilotRun ? pilotClips(asset.scene, asset.animations, fbxs[0]) : asset.animations,
+    [pilotRun, asset, fbxs]);
   const stable = useStableWalkAnimations({
-    animations: asset.animations, walkAnimationNames: PILOT_STABLE, stableBoneTracks: sciFiCharacterConfig.stableWalkBoneTracks,
+    animations, walkAnimationNames: PILOT_STABLE, stableBoneTracks: sciFiCharacterConfig.stableWalkBoneTracks,
   });
   const rig = useMemo(() => buildPreview(character, pose, asset.scene,
     character === "hub" ? asset.animations : stable, fbxs, prop?.scene, attachment),

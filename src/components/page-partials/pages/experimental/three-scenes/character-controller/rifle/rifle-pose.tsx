@@ -129,11 +129,13 @@ type Props = {
   isMoving: boolean;
   isSprinting: boolean;
   isGrounded: boolean;
+  /** Measured travel per loop for rigs calibrated in world metres. */
+  travel?: Record<"walk" | "aimWalk" | "run" | "sprint", number>;
   /** extra locomotion clip speed (stairs) */
   animTimeScale?: number;
 };
 
-export function RiflePose({ children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, animTimeScale = 1 }: Props) {
+export function RiflePose({ children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, travel, animTimeScale = 1 }: Props) {
   const sources = useLoader(FBXLoader, URLS) as Group[];
   const weapon = useRifle(s => s.weapon);
   const { melee, heavy } = WEAPONS[weapon];
@@ -205,6 +207,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     sawBlend: 0,
     armed: 0,
     aim: 0,
+    targetWeights: NAMES.map(() => 0),
     weights: NAMES.map(() => 0),
     times: NAMES.map(() => 0),
     fire: 0,
@@ -213,7 +216,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     shots: 0,
     clip: "idle" as RifleClipName,
     phase: 0,
-    /** shared cycle of the carried and the eight aimed walks, so the feet agree while they blend */
+    /** Shared left/right cycle for walks and the pilot's calibrated runs. */
     walkPhase: 0,
     /** the unsprinted gait is a walk (slow body), with hysteresis on the pace */
     walking: false,
@@ -259,6 +262,8 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     holder.visible = armed;
     if (b.armed < 0.002) {
       b.armed = b.aim = 0;
+      b.lastPos.x = NaN;
+      b.move.set(0, 0, 0);
       for (const c of r.channels) c.written.set(NaN, NaN, NaN, NaN);
       p?.written.set(NaN, NaN, NaN);
       return;
@@ -267,11 +272,11 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     // How the body actually moves relative to where it faces. While aiming
     // or firing the body faces the sights, so a sideways step is a strafe.
     root.getWorldPosition(vA);
-    if (delta > 0 && Number.isFinite(b.lastPos.x)) {
+    if (delta > 0 && vA.distanceToSquared(b.lastPos) <= (delta * 10 + .1) ** 2) {
       vB.subVectors(vA, b.lastPos).divideScalar(delta).applyQuaternion(qInv.copy(root.getWorldQuaternion(qInv)).invert());
       vB.y = 0;
       b.move.lerp(vB, ease(10));
-    }
+    } else if (delta > 0) b.move.set(0, 0, 0);
     b.lastPos.copy(vA);
 
     // which full-body clips
@@ -301,26 +306,37 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     }
     if (!targets.some(Boolean)) targets[NAMES.indexOf(base)] = 1;
 
-    // The feet keep time with the ground: one cycle per stride travelled,
-    // the stride scaled to this body's hip height.
+    // A calibrated rig uses the measured stride of each clip. In particular,
+    // its short sprint recording does not imply a fixed four steps per second.
     const walkLength = r.clips[AIM_WALK_INDEX[0]].duration;
+    const pace = b.move.length();
     let walkRate = 1;
-    if (isMoving && p) {
+    if (travel) {
+      // Starting a sprint at key zero halfway through a step would blend
+      // opposite legs. Advance a single phase at the incoming gait's pace.
+      walkRate = base === "run" || base === "sprint"
+        ? pace * walkLength / travel[base]
+        : Math.min(facing ? 1.8 : 1, pace * walkLength / (facing ? travel.aimWalk : travel.walk));
+    } else if (isMoving && p) {
       const hip = p.bone.getWorldPosition(vB).y - vA.y;
       const stride = base === "walk" ? (CARRY_STRIDE * Math.max(0.2, hip)) / CARRY_HIP_HEIGHT
         : (WALK_STRIDE * Math.max(0.2, hip)) / WALK_HIP_HEIGHT;
-      walkRate = MathUtils.clamp((b.move.length() * walkLength) / stride, 0.3, 1.8);
+      walkRate = MathUtils.clamp((pace * walkLength) / stride, 0.3, 1.8);
     }
     b.walkPhase = (b.walkPhase + (delta * walkRate) / walkLength) % 1;
+    const blendRate = ease(travel ? 24 : 12);
     for (const name of BASE) {
       const i = NAMES.indexOf(name);
       const target = targets[i];
-      const directional = name === "walk" || AIM_WALK_INDEX.includes(i);
-      if (target && b.weights[i] < 0.01 && !directional) b.times[i] = 0;
-      b.weights[i] += (target - b.weights[i]) * ease(12);
+      const cyclic = name === "walk" || AIM_WALK_INDEX.includes(i)
+        || (travel && (name === "run" || name === "sprint"));
+      if (target && b.weights[i] < 0.01 && !cyclic) b.times[i] = 0;
+      // Ease both ends of a gait change without delaying the whole step.
+      b.targetWeights[i] = travel ? MathUtils.lerp(b.targetWeights[i], target, blendRate) : target;
+      b.weights[i] += (b.targetWeights[i] - b.weights[i]) * blendRate;
       if (b.weights[i] < 0.002) b.weights[i] = 0;
       const speed = isMoving && name !== "air" ? animTimeScale : 1;
-      if (directional) b.times[i] = b.walkPhase * r.clips[i].duration;
+      if (cyclic) b.times[i] = b.walkPhase * r.clips[i].duration;
       else if (b.weights[i] > 0) b.times[i] = (b.times[i] + delta * speed) % r.clips[i].duration;
     }
 

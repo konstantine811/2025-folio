@@ -12,7 +12,7 @@ import { editorRuntime, placeContentAt, previewContentAt } from "./editor-runtim
 import { LevelCanvas } from "./level-canvas";
 import { LevelEditorScene } from "./components/level-editor-scene";
 import { LevelContext, usePlaySession } from "./play-session";
-import { activeLevel, useLevelEditorStore } from "./use-level-editor-store";
+import { activeLevel, selectedHero, useLevelEditorStore } from "./use-level-editor-store";
 
 import { levelDemo } from "./level-demos";
 import { usePoseSync } from "./use-pose-sync";
@@ -23,7 +23,7 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
   usePoseSync();
   const mode = useLevelEditorStore((s) => s.mode);
   const level = useLevelEditorStore(activeLevel);
-  const character = useLevelEditorStore(s => s.character);
+  const character = useLevelEditorStore(selectedHero);
   const testPose = useLevelEditorStore(s => s.testPose);
   const ready = usePlaySession((s) => s.playStatus === "ready");
   const playMenu = usePlaySession((s) => s.playMenu);

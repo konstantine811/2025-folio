@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { DRAFT_KEY, loadDraftLevel } from "./level-storage";
 import { migrateLevel } from "./level-objects";
-import { CHARACTER_KEY, receiveStudioLevel, useLevelEditorStore } from "./use-level-editor-store";
+import { isHero } from "./level.types";
+import { receiveStudioLevel, useLevelEditorStore } from "./use-level-editor-store";
 
 /** In one tab both editors already share Zustand. In a second tab exchange
  * only the current level's changes. Never recreate the world during Play. */
@@ -16,8 +17,8 @@ export function usePoseSync(standalone = false, dirty = false) {
       if (!draft || draft.version !== 1 || !Array.isArray(draft.objects)) return;
       if (draft.id !== state.level.id && (!standalone || dirty)) return;
       if (standalone) receiveStudioLevel(migrateLevel(draft));
-      else if (JSON.stringify(state.level.poses) !== JSON.stringify(draft.poses)) {
-        receiveStudioLevel({ ...state.level, poses: migrateLevel(draft).poses });
+      else if (state.level.hero !== draft.hero || JSON.stringify(state.level.poses) !== JSON.stringify(draft.poses)) {
+        receiveStudioLevel({ ...state.level, hero: isHero(draft.hero) ? draft.hero : state.level.hero, poses: migrateLevel(draft).poses });
       }
     };
     // Give a brand-new, untouched level an id the other tab can recognize.
@@ -26,9 +27,6 @@ export function usePoseSync(standalone = false, dirty = false) {
     }
     const changed = (event: StorageEvent) => {
       if (event.key === DRAFT_KEY) sync();
-      if (event.key === CHARACTER_KEY && !dirty && useLevelEditorStore.getState().mode === "edit") {
-        if (event.newValue === "hub" || event.newValue === "obrii") useLevelEditorStore.setState({ character: event.newValue });
-      }
     };
     const unsubscribe = useLevelEditorStore.subscribe(state => {
       if (pending && state.mode === "edit") sync();

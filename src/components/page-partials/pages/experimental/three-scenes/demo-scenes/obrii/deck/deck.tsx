@@ -90,7 +90,7 @@ export function Deck({
         <DeskLamp />
         <Receiver trip={trip} />
       </Suspense>}
-      <PortalConsole motion={systems.terminal} route={systems.expedition.preview ?? systems.expedition.portal} trip={trip} />
+      <PortalConsole motion={systems.terminal} expedition={systems.expedition} trip={trip} />
       {ready && !playing && <Suspense fallback={null}>
         <Terminal door={systems.expedition.door} />
         <PlayWorld paused>{companion}</PlayWorld>

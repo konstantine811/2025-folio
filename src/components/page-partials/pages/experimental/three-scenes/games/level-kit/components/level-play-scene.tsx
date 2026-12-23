@@ -6,8 +6,9 @@ import { FootIK } from "../../../character-controller/character-animation/foot-i
 import { gpuShell } from "../../../character-controller/carry/item-outline-gpu";
 import { useFlashlightKey } from "../../../character-controller/carry/flashlight-controls";
 import { Flashlight } from "../../../character-controller/character-attachment/flashlight";
+import { heroRig } from "../level.types";
 import { desertOutfit } from "../../arah/field-armor";
-import { StormMantle } from "../../arah/storm-mantle";
+import { PlayMantle } from "../../arah/storm-mantle";
 import { Cape } from "../../../character-controller/character-attachment/cape";
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LevelPlaySounds, type PlayAudio } from "../audio/level-play-sounds";
@@ -37,7 +38,7 @@ import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { FLASHLIGHT_DEFAULTS, levelEnvironment } from "../level-environment";
 import { Vector3, type Group } from "three";
 import { requestField } from "../landscape/desert-loader";
-import { type DesertField, liftSpawn, desertLayout } from "../landscape/desert";
+import { type DesertField, liftSpawn, desertDefaults, desertLayout } from "../landscape/desert";
 import { DesertTrail, trackFootfalls } from "../landscape/desert-tracks";
 import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shadow-layers";
@@ -176,8 +177,11 @@ function FreePose({ corrections, motion }: { corrections: PoseLayer; motion: Mot
 
 export function LevelPlayScene() {
   // Fetch the animation pack alongside physics and the level geometry.
-  useEffect(() => { RiflePose.preload(); }, []);
-  const { level } = useLevelSource();
+  const { level, character } = useLevelSource();
+  useEffect(() => {
+    RiflePose.preload();
+    if (character !== "hub") ObriiPilotCharacter.preload();
+  }, [character]);
   const [ready,setReady]=useState<{level: LevelDocument; spawn: LevelDocument["spawn"]; fields: Map<string, Map<string, DesertField>>}>();
   const hasDesert=level.objects.some(o=>o.type==="desert");
   useEffect(()=>{
@@ -317,11 +321,11 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
     (FLASHLIGHT_BASE * (env.flashlightIntensity ?? FLASHLIGHT_DEFAULTS.intensity)) / Math.max(0.05, env.exposure);
   const flashlightRange = env.flashlightRange ?? FLASHLIGHT_DEFAULTS.range;
   const turnDriver = useMemo(() => new TurnInPlaceDriver(), []);
-  const pilot = character === "obrii";
-  const outfit = pilot && level.id === "arah" ? desertOutfit : undefined;
+  const pilot = character !== "hub";
+  const outfit = character === "arah" ? desertOutfit : undefined;
   const dune = deserts[0]?.object;
-  const heading = (dune?.desert?.wind ?? 0) * Math.PI / 180 - (dune?.rotation[1] ?? 0);
-  const poses = level.poses?.[character];
+  const heading = dune ? (dune.desert?.wind ?? desertDefaults.wind) * Math.PI / 180 - dune.rotation[1] : 0;
+  const poses = level.poses?.[heroRig(character)];
   const corrections = useMemo(() => poses && new PoseLayer(poses), [poses]);
   useFrame(() => corrections?.restore(), -3);
   useLayoutEffect(() => () => corrections?.restore(), [corrections]);
@@ -336,6 +340,8 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
   const aiming = useRifle((s) => s.aiming);
   const firing = useRifle((s) => s.firing);
   const blocking = useRifle((s) => s.blocking);
+  const combatStance = aiming || firing || blocking;
+  const walkMultiplier = combatStance ? obriiPilotRig.aimWalkMultiplier : obriiPilotRig.walkMultiplier;
   const torchOut = heldTorch && !armed;
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
@@ -356,7 +362,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
         {/* snowDeformers: these meshes dig into snow / sand */}
         <group ref={worldRef} userData={{ snowDeformers: true }}>
           {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
-          {level.id === "arah" && <ArahRuins />}
+          {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {level.objects.map(object => object.type !== "desert" && <PlayObject key={object.id} object={object} />)}
         </group>
@@ -374,15 +380,15 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
           // facing the sights (aiming or firing) the legs strafe at the aimed walk's pace
-          moveSpeed={aiming || firing || blocking ? RIFLE.aimMoveSpeed : pilot ? obriiPilotRig.runSpeed : 8}
-          walkSpeedMultiplier={pilot ? obriiPilotRig.walkMultiplier : 0.85}
+          moveSpeed={combatStance ? RIFLE.aimMoveSpeed : pilot ? obriiPilotRig.runSpeed : 8}
+          walkSpeedMultiplier={pilot ? walkMultiplier : 0.85}
           maxStepHeight={0.32}
           floatHeight={0.4}
           friction={0}
           jumpHeight={pilot ? obriiPilotRig.jumpHeight : 2.2}
           {...(pilot && { capsuleHalfHeight: obriiPilotRig.capsuleHalfHeight, capsuleRadius: obriiPilotRig.capsuleRadius })}
           cameraShoulderOffset={armed ? RIFLE.shoulderOffset : torchOut && flashlightOn ? 0.6 : 0}
-          turnToCamera={armed ? (aiming || firing || blocking) && "always" : torchOut && flashlightOn}
+          turnToCamera={armed ? combatStance && "always" : torchOut && flashlightOn}
           turnDriver={turnDriver}
           guidedMovement={sequence.drive}
           capsuleCollisionGroups={starterHubCollision.player}
@@ -410,6 +416,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
                 </Suspense>
                 {/* Place the feet after locomotion and before aiming the rifle. */}
                 <RiflePose
+                  travel={pilot ? obriiPilotRig.rifleTravel : undefined}
                   onMagazineLand={(at, sand) => audio.current.sfx?.magazine(sand ? "sand" : "floor", at)}
                   onPrepared={cameraReady ? onRifleReady : undefined}
                   corrections={corrections}
@@ -429,7 +436,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
                       audio.current.footfalls?.feel(solver, grounded, controllerState.isMoving, root, delta);
                       onPose?.(
                         solver, grounded, query, root,
-                        controllerState.isMoving, delta, modelRef.current?.rotation.y ?? 0, turnDriver.active,
+                        controllerState.isMoving, delta, modelRef.current?.rotation.y ?? 0, turnDriver.active, motion === "walk",
                       );
                     }}
                     enabled={controllerState.isGrounded}
@@ -457,7 +464,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
                 {combat && <PlayerFlinch encounter={encounter} grounded={controllerState.isGrounded} />}
                 {/* Cloth reads the final pose after IK and hit reactions. */}
                 {!pilot && <Cape />}
-                {outfit?.mantle === "storm" && <StormMantle heading={heading} />}
+                {outfit && <PlayMantle outfit={outfit} heading={heading} desert={!!dune || env.preset === "desert"} />}
               </group>
             );
           }}

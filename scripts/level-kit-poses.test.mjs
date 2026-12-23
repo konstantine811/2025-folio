@@ -12,7 +12,7 @@ import { GRIP, ITEM, ZERO, insertKey, keyAt, readPoses, setTrack } from "../src/
 import { RELOAD, RIFLE, RIFLE_MODEL, RIFLE_POINTS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
 import { URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
 import { sampleHubConfig } from "../src/components/page-partials/pages/experimental/three-scenes/games/starter-hub/sample-hub.config.ts";
-import { obriiPilotRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/obrii-pilot-rig.ts";
+import { obriiPilotRig, pilotClips } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/obrii-pilot-rig.ts";
 import { createEnemyRig, enemyClips } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-animation.ts";
 
 function bytes(path) {
@@ -404,7 +404,8 @@ function checkEnemies(scene) {
 }
 
 for (const [character, path] of [["hub", sampleHubConfig.modelPath], ["obrii", obriiPilotRig.modelPath]]) {
-  const { scene, animations } = await (character === "hub" ? loader : rigOnly).parseAsync(bytes(path), "");
+  const { scene, animations: original } = await (character === "hub" ? loader : rigOnly).parseAsync(bytes(path), "");
+  const animations = character === "hub" ? original : pilotClips(scene, original, loadFbx(obriiPilotRig.runClip));
   if (character === "hub") checkEnemies(scene);
   checkReload(character, scene, animations);
   console.log("PASS", character, "AK removal, drop, pocket, insertion, rewind and hand clearance");

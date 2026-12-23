@@ -1,3 +1,4 @@
+import { validWorld, type World } from "./worlds";
 import type { LevelDocument } from "./level.types";
 
 export const DRAFT_KEY = "level-kit:draft";
@@ -21,13 +22,22 @@ export function saveDraftLevel(doc: LevelDocument): void {
 
 export function downloadLevelJson(doc: LevelDocument): void {
   const payload = { ...doc, updatedAt: new Date().toISOString() };
+  download(payload, doc.name.replace(/\s+/g, "-").toLowerCase() || "level");
+}
+
+export function downloadWorld(world: World) {
+  if (!validWorld(world)) throw new Error("invalid-world");
+  download(world, world.level.id + ".world");
+}
+
+function download(payload: unknown, name: string) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${doc.name.replace(/\s+/g, "-").toLowerCase() || "level"}.json`;
+  anchor.download = name + ".json";
   anchor.click();
   URL.revokeObjectURL(url);
 }
@@ -35,6 +45,7 @@ export function downloadLevelJson(doc: LevelDocument): void {
 export async function parseLevelFile(file: File): Promise<LevelDocument> {
   const text = await file.text();
   const parsed = JSON.parse(text) as LevelDocument;
+  if (validWorld(parsed)) return parsed.level;
   if (parsed.version !== 1 || !Array.isArray(parsed.objects)) {
     throw new Error("Unsupported level file");
   }

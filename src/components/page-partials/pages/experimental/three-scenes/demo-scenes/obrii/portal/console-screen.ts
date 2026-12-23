@@ -102,12 +102,12 @@ export function editor({ texture, c }: ReturnType<typeof panel>, mode: Mode, cha
 }
 
 // Redraw the dial only on a change of destination.
-export function routeView({ texture, c }: ReturnType<typeof panel>, route: number) {
+export function routeView({ texture, c }: ReturnType<typeof panel>, route: number, title = destinations[route].title) {
   const tint = mint;
   frame(c);
   drawInsignia(c,20,13,40,white,deckTheme.primary);
   text(c,"ОБРІЙ  /  03",73,35,18,white);
-  text(c,"КАНАЛ  0" + (route+1),377,35,18,tint);
+  text(c,"КАНАЛ  " + String(route+1).padStart(2, "0"),377,35,18,tint);
   c.fillStyle = line;
   c.fillRect(22,53,468,1);
   c.fillRect(22,241,468,1);
@@ -142,7 +142,7 @@ export function routeView({ texture, c }: ReturnType<typeof panel>, route: numbe
   drawInsignia(c,87,122,67,white,deckTheme.primary);
 
   text(c,"ПРИЗНАЧЕННЯ",232,103,16,muted);
-  text(c,destinations[route].title.toUpperCase(),232,159,39,white,258);
+  text(c,title.toUpperCase(),232,159,39,white,258);
   for (let i=0;i<SEGMENTS;i++) {
     c.fillStyle = tint;
     c.fillRect(232+33*i,194,26,5);

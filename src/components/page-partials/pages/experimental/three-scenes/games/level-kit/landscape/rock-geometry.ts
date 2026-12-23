@@ -227,10 +227,11 @@ export function rockGeometry({ shape, seed, size, tilt, erosion, debris }: Omit<
     }
   }
 
-  // Tiny loose stones are visual only. Keep them out of the character controller.
+  // Loose stones move with the ground under them, so they stay out of the main
+  // collider. `looseStoneCollider` makes the ones too big to step over solid.
   const solidIndexCount = indices.length;
   const solidVertexCount = vertices.length / 3;
-  const chips: { start: number; end: number; center: Vector3 }[] = [];
+  const chips: { start: number; end: number; first: number; center: Vector3 }[] = [];
   for (const [center,rx,rz] of scatter) {
     const rubble = stream(seed + Math.round(center*1000));
     const count = Math.round((18+rx*8)*debris/100*(size === "S" ? .45 : 1));
@@ -238,10 +239,10 @@ export function rockGeometry({ shape, seed, size, tilt, erosion, debris }: Omit<
       const a = rubble(0,tau), r = rubble(.8,1.32);
       const d = rubble(.06,.15) + Math.pow(rubble(0,1),3)*Math.min(.67,rx*.24);
       const x = center+Math.cos(a)*rx*r, z = Math.sin(a)*rz*r;
-      const start = vertices.length / 3;
+      const start = vertices.length / 3, first = indices.length;
       block({ x, y:d*.08, z, w:d*1.3, h:d*rubble(.52,1.28),
         d, yaw:a, chip:true, slope:rubble(-.5,.5), taper:.24 });
-      chips.push({ start, end: vertices.length / 3, center: new Vector3(x*scale, 0, z*scale) });
+      chips.push({ start, end: vertices.length / 3, first, center: new Vector3(x*scale, 0, z*scale) });
     }
   }
   const geometry = new BufferGeometry();
@@ -255,4 +256,28 @@ export function rockGeometry({ shape, seed, size, tilt, erosion, debris }: Omit<
   // from these offsets, so moving a formation back and forth cannot drift.
   const rest = geometry.attributes.position.array.slice(solidVertexCount * 3);
   return { geometry, solidIndexCount, solidVertexCount, chips, rest };
+}
+
+/** Stones lower than this are stepped over; the rest block the way. Metres in the level. */
+export const SOLID_STONE_HEIGHT = 0.35;
+
+/** A triangle mesh of the loose stones tall enough to be obstacles, where they
+ * lie now. `scaleY` is the object's vertical scale. Null when all are small. */
+export function looseStoneCollider({ geometry, chips }: ReturnType<typeof rockGeometry>, scaleY: number) {
+  const position = geometry.attributes.position.array, index = geometry.index!.array;
+  const vertices: number[] = [], indices: number[] = [];
+  chips.forEach(({ start, end, first }, i) => {
+    let low = Infinity, high = -Infinity;
+    for (let v = start; v < end; v++) {
+      low = Math.min(low, position[v*3+1]);
+      high = Math.max(high, position[v*3+1]);
+    }
+    // A stone hidden for lack of support is collapsed to a point and drops out here.
+    if ((high - low) * Math.abs(scaleY) < SOLID_STONE_HEIGHT) return;
+    const shift = vertices.length / 3 - start;
+    for (let v = start*3; v < end*3; v++) vertices.push(position[v]);
+    const last = i + 1 < chips.length ? chips[i+1].first : index.length;
+    for (let k = first; k < last; k++) indices.push(index[k] + shift);
+  });
+  return vertices.length ? { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) } : null;
 }

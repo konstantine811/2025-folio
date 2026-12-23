@@ -137,6 +137,26 @@ proxy.dispose();
 tracks.clear();
 assert.equal(tracks.group.children.length,0);
 assert.deepEqual(field.geometry.index.array,indices);
+
+// A step must load over successive frames, including after a render hitch.
+for (const dt of [1/120, 1/60, 1/30, 1/15, .19]) {
+  assert.ok(tracks.stamp(foot,foot.clone().setZ(foot.z+.15),1));
+  const patch = tracks.group.children[0];
+  const depth = [0];
+  for (let frame=0; frame<Math.max(5,Math.ceil(.3/dt)); frame++) {
+    tracks.advance(dt);
+    depth.push(1-lowest(patch));
+  }
+  const full = depth.at(-1);
+  assert.ok(full > .02 && depth[1] > 0 && depth[1] <= full*.251);
+  for (let i=1; i<depth.length; i++) {
+    const change = (depth[i]-depth[i-1])/full;
+    assert.ok(change >= 0 && change <= .251, "Smooth pressure at dt=" + dt);
+  }
+  tracks.clear();
+}
+console.log("PASS: gradual footprint pressure through long frames");
+
 // A settled foot compresses the ground once. A hover, pivot or lift
 // releases pressure without spending the permanent walking trail budget.
 const stanceTrail = new DesertTrail(field.settings);

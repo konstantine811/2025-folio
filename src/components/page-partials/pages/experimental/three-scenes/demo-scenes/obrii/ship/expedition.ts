@@ -35,12 +35,24 @@ export const destinations: readonly Destination[] = [
 ];
 
 export type Expedition = {
+  /** Snapshot for this ship. Channel 1 is always the original Arah. */
+  routes?: readonly Destination[];
   online: boolean;
   door: "locked" | "approaching" | "opening" | "open";
   portal: "off" | number;
   terminal?: "approach" | "choose" | "leave";
   preview?: number;
 };
+// Preserve a tuned world by URL when another tab updates the catalogue.
+// Removing its channel must not silently redirect the player to a neighbour.
+export function tuneRoutes(state: Expedition, extra: Destination[]): Expedition {
+  const routes = [...destinations, ...extra];
+  const match = (index: number) => routes.findIndex(d => d.path === (state.routes ?? destinations)[index]?.path);
+  const current = state.portal === "off" ? -1 : match(state.portal);
+  const preview = state.preview === undefined ? undefined : Math.max(0, match(state.preview));
+  return { ...state, routes, portal: current < 0 ? "off" : current, preview };
+}
+
 export const initialExpedition: Expedition = { online: false, door: "locked", portal: "off" };
 export type Area = "bridge" | "chair" | "hall" | "door" | "reader" | "cabins" | "bay" | "console" | "gate";
 /** pikNear: PIK is close enough to talk the pilot through an alarm. */
@@ -88,7 +100,7 @@ export function actionAt(state: Expedition, area: Target) {
     if (state.portal === "off") return "power";
     return "retune";
   }
-  if (area === "gate" && state.door === "open" && typeof state.portal === "number" && destinations[state.portal]) return "enter";
+  if (area === "gate" && state.door === "open" && typeof state.portal === "number" && (state.routes ?? destinations)[state.portal]) return "enter";
 }
 
 // The lower treads offer E. The last tread, inside the mouth of the
@@ -108,7 +120,7 @@ export function targetsAt(state: Expedition, { area, pikInFocus }: Nearby) {
 export function interact(state: Expedition, area: Target, choice?: number): Expedition {
   const action = actionAt(state, area);
   if (choice !== undefined) {
-    if (action !== "choose" || !Number.isInteger(choice) || !destinations[choice]) return state;
+    if (action !== "choose" || !Number.isInteger(choice) || !(state.routes ?? destinations)[choice]) return state;
     return { ...state, portal: choice, terminal: "leave", preview: undefined };
   }
   switch (action) {

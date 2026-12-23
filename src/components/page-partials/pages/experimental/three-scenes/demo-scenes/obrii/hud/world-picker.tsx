@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { ArrowUpRight, Orbit, X } from "lucide-react";
-import { consoleEvent, destinations, type Expedition } from "../ship/expedition";
+import { consoleEvent, destinations as builtIn, type Expedition } from "../ship/expedition";
 import { capturePointer, releasePointer } from "./play-pointer";
 import { DeckButton } from "./deck-button";
 import { QuadCorners } from "@/components/ui-abc/shapes/quad-corners";
@@ -17,6 +17,7 @@ export function WorldPicker({ canvas, state, update, choose, trip }: {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const dialog = useRef<HTMLDialogElement>(null);
   const locked = useRef(false);
+  const destinations = state.routes ?? builtIn;
   const selected = state.preview ?? 0;
   const initial = useRef(selected);
   useLayoutEffect(() => {
@@ -24,7 +25,7 @@ export function WorldPicker({ canvas, state, update, choose, trip }: {
     if (canvas.current && document.pointerLockElement === canvas.current) locked.current = true;
     releasePointer(canvas.current);
     el.showModal();
-    el.querySelectorAll("button")[initial.current].focus({ preventScroll: true });
+    el.querySelectorAll("button")[initial.current]?.focus();
     return () => el.close();
   }, [canvas]);
 
@@ -58,21 +59,21 @@ export function WorldPicker({ canvas, state, update, choose, trip }: {
           e.preventDefault();
           const step = e.code === "ArrowRight" || e.code === "ArrowDown" ? 1 : -1;
           const next = (selected + step + destinations.length) % destinations.length;
-          e.currentTarget.querySelectorAll("button")[next].focus({ preventScroll: true });
+          e.currentTarget.querySelectorAll("button")[next].focus();
         }
       }}>
-      <div className="obrii-targets">
+      <div className="obrii-targets" data-multiple={destinations.length > 1}>
         <h2 id="obrii-routes"><Orbit size={18} /> {t("choose")}</h2>
-        <div className="obrii-views">
+        <div className="obrii-views" data-lenis-prevent>
           {destinations.map((item, i) => (
-            <button key={item.path} type="button" aria-keyshortcuts={String(i+1)}
+            <button key={item.path} type="button" aria-keyshortcuts={i < 9 ? String(i+1) : undefined}
               data-preview={selected === i} aria-label={item.cue ? t(item.cue) : item.title}
               onMouseEnter={e => e.currentTarget.focus({ preventScroll: true })}
               onFocus={() => preview(i)}
               onClick={e => finish(i, (e.nativeEvent as PointerEvent).pointerType || "mouse")}>
               <img src={item.image} alt="" draggable={false} />
               <kbd>{i + 1}</kbd>
-              <span className="obrii-destination">{item.cue ? t(item.cue) : item.title}{item.cue === "arah" && ` · ${t("valley")}`}<ArrowUpRight size={19} aria-hidden /></span>
+              <span className="obrii-destination"><span>{item.cue ? t(item.cue) : item.title}{item.cue === "arah" && ` · ${t("valley")}`}</span><ArrowUpRight size={19} aria-hidden /></span>
               <i aria-hidden="true" className="obrii-corners"><QuadCorners /></i>
             </button>
           ))}

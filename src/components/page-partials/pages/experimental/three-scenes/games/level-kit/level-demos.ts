@@ -59,6 +59,27 @@ function rockPass(): LevelDocument {
   return level;
 }
 
+/** A flat field of knee-deep snow under a low sun, for judging the trail a walk leaves. */
+function snowField(): LevelDocument {
+  const level = createStalkerPreview("robot");
+  level.id = "snow-field-preview";
+  level.name = "Снігове поле";
+  level.objects = level.objects.filter(o => o.type !== "enemy" && o.type !== "desert");
+  level.objects.push(
+    createObject({ ...contentItemByKey("cube")!.make(), name: "Ground", scale: [80, 1, 80], color: "#8a8f98" }, [0, -.5, 0]),
+    createObject({ ...contentItemByKey("snow")!.make(), scale: [60, .4, 60] }, [0, 0, 0]),
+  );
+  const start = level.objects.find(o => o.type === "playerStart")!;
+  start.position = [0, 0, -6];
+  delete start.weapon;
+  level.spawn = [0, 1.3, -6];
+  level.hero = "arah";
+  Object.assign(level.environment!, {
+    fogDensity: .006, skyColor: "#c9d3e0", sunColor: "#fff1dc", sunAzimuth: 230, sunElevation: 24,
+  });
+  return level;
+}
+
 /**
  * Encounters `/three-level-kit?demo=<name>` opens straight into Play. They
  * never enter the editor's draft, history or JSON export. Add a level here
@@ -69,6 +90,7 @@ export const LEVEL_DEMOS = {
   robot: () => createStalkerPreview("robot"),
   weapons: robotWeapons,
   rocks: rockPass,
+  snow: snowField,
   arah: loadArah,
   foundry: (): LevelDocument => {
     const preview = createStalkerPreview("robot");

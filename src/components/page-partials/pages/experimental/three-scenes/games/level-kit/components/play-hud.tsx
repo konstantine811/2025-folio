@@ -215,7 +215,9 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const game = !openStudio;
-  const { level, testPose } = useLevelSource();
+  const { level, testPose, cover } = useLevelSource();
+  const arah = level.id === "arah";
+  const worldName = arah ? t("arah") : level.name;
   useLayoutEffect(() => {
     if (testPose?.startsWith("lit.")) usePlaySession.setState({ flashlightOn: true });
     return () => usePlaySession.setState(usePlaySession.getInitialState());
@@ -223,9 +225,9 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   useEffect(() => {
     if (!game) return;
     const previous = document.title;
-    document.title = t("arah") + " · " + t("valley") + " — " + t("ship");
+    document.title = worldName + (arah ? " · " + t("valley") : "") + " — " + t("ship");
     return () => { document.title = previous; };
-  }, [game, t]);
+  }, [game, t, arah, worldName]);
   const headerSize = useHeaderSizeStore((s) => game ? 0 : s.size);
   const playStatus = usePlaySession((s) => s.playStatus);
   const hasEnemies = level.objects.some(o => o.type === "enemy" || o.type === "foundry");
@@ -244,6 +246,17 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   }, [landing]);
 
   if (playStatus === "finished") return <Debrief onExit={onExit} onRetry={onRetry} top={headerSize} />;
+  if (game && !arah && playStatus === "loading") return (
+    <div className="arah-intro kit-world-intro" style={{ backgroundImage: cover ? 'linear-gradient(#02070c55,#02070ce6), url("' + cover + '")' : undefined }}>
+      <DeckLanguage />
+      <div role="status" data-level-loading>
+        <span>{t("ship")}</span>
+        <strong>{worldName}</strong>
+        <p>{t("loading")}</p>
+      </div>
+      <DeckButton onClick={onExit}>{t("back")} · Esc</DeckButton>
+    </div>
+  );
   if (landing || (game && playStatus === "loading")) return (
     <div className="arah-intro" data-landing={landing} style={{ top: headerSize }}>
       {game && <DeckLanguage />}
@@ -287,7 +300,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
         <div className={game ? "arah-bar" : "pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md"}>
           <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
             <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
-            {game ? t("arah") : "Play"}
+            {game ? <b className="max-w-[28vw] truncate font-medium">{worldName}</b> : "Play"}
           </span>
           {game && <DeckLanguage />}
           {playStatus === "ready" && <PlayMenu />}

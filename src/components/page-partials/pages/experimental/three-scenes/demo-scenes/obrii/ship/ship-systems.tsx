@@ -119,7 +119,7 @@ export function ShipSystems({ deck, systems, light }: { deck: Group; systems: Sy
     return () => { surface.material = original; light.value = 0; field.dispose(); };
   }, [surface, field, light]);
   const route = expedition.preview ?? expedition.portal;
-  const image = route === "off" ? undefined : destinations[route]?.image;
+  const image = route === "off" ? undefined : (expedition.routes ?? destinations)[route]?.image;
   useFrame(({ clock }, delta) => {
     const pulse = systems.crossing?.pulse ?? 0;
     field.update(Math.min(.08, delta), image, pulse, systems.crossing?.dive ?? 0);

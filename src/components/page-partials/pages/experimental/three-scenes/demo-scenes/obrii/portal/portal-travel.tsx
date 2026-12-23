@@ -44,7 +44,7 @@ export function PortalTravel({ crossing, stay }: { crossing: Crossing; stay: () 
   useEffect(() => {
     if (!ready || sent.current) return;
     sent.current = true;
-    navigate(zone.path, { state: { labsReturnPath: zone.path === "/game" && pathname === "/" ? "/" : "/three-obrii" } });
+    navigate(zone.path, { state: { labsReturnPath: pathname === "/" ? "/" : "/three-obrii" } });
   }, [navigate, ready, zone, pathname]);
 
   return <div className="obrii-crossing" data-arriving={crossed} role="status">

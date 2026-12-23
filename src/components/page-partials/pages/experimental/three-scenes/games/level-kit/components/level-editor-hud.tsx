@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Gamepad2,
   Globe,
+  Orbit,
   Grid3x3,
   Magnet,
   MoveHorizontal,
@@ -23,6 +24,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { clampLayout, useEditorLayout } from "./editor-layout";
 import { downloadLevelJson, parseLevelFile } from "../level-storage";
 import { useLevelEditorStore, type SnapSettings } from "../use-level-editor-store";
+import { WorldLibrary } from "./world-library";
 import { WorldSettingsPanel } from "./world-settings-panel";
 import { LevelContentBrowser } from "./level-content-browser";
 import { LevelDetailsPanel } from "./level-details-panel";
@@ -91,6 +93,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
   const canRedo = useLevelEditorStore((s) => s.future.length > 0);
   const store = useLevelEditorStore.getState;
 
+  const [worlds, showWorlds] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const layout = useEditorLayout();
   const rightColumnRef = useRef<HTMLDivElement>(null);
@@ -113,11 +116,15 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
         navigation={{ openStudio }}
         onPlay={() => store().setMode("play")}
         actions={<>
+          <ToolButton title="Мої світи, зразки та портал OBRII" onClick={() => showWorlds(true)}
+            className="border-border/30 bg-foreground/5">
+            <Orbit /> Світи
+          </ToolButton>
           <ToolButton title="Save JSON (Ctrl+S)" onClick={() => downloadLevelJson(store().level)}>
-            <Save /> Save
+            <Save /> <span className="hidden xl:inline">Save</span>
           </ToolButton>
           <ToolButton title="Import JSON" onClick={() => fileRef.current?.click()}>
-            <FolderOpen /> Import
+            <FolderOpen /> <span className="hidden xl:inline">Import</span>
           </ToolButton>
           <ToolButton
             title="New level"
@@ -125,7 +132,7 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
               if (window.confirm("Почати новий рівень? (Ctrl+Z поверне)")) store().resetToDefault();
             }}
           >
-            <FilePlus2 /> New
+            <FilePlus2 /> <span className="hidden xl:inline">New</span>
           </ToolButton>
         </>}
       >
@@ -222,6 +229,8 @@ export function LevelEditorHud({ openStudio }: { openStudio: () => void }) {
           <Gamepad2 /> <Kbd>G</Kbd>
         </ToolButton>
       </EditorToolbar>
+
+      {worlds && <WorldLibrary close={() => showWorlds(false)} />}
 
       {/* ───── right column: outliner + details ───── */}
       <div

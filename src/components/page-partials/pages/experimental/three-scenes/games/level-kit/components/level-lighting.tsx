@@ -118,7 +118,7 @@ function SceneReflections({ env }: { env: LevelEnvironment }) {
 export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" }) {
   const { level } = useLevelSource();
   const env = levelEnvironment(level.environment);
-  const arah = level.id === "arah";
+  const arah = level.id === "arah" || level.scenery === "arah";
   const [dx, dy, dz] = sunDirection(env);
   const fogDensity = env.fogDensity * (mode === "play" ? 1 : EDITOR_FOG_SCALE);
   const p = env.particles;

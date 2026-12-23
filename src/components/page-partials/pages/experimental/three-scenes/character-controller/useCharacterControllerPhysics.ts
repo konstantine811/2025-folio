@@ -16,7 +16,7 @@ import { CharacterControllerState } from "./store/character-controller-store";
 import { EntityType } from "./ecs";
 import { recoverBelowFloor } from "./physics/ground-support";
 import { floatSupport, sampleGroundLine } from "./physics/float-support";
-import { brakeAtWall, createRayCaster, FLAT_NORMAL_Y, isWalkable } from "./physics/ray-cast";
+import { brakeAtWall, createRayCaster, FLAT_NORMAL_Y, isWalkable, slideAlongSteep } from "./physics/ray-cast";
 import { findStepUp, probeGround } from "./physics/classic-ground";
 import { VisualStepSmoother } from "./physics/visual-step-smoother";
 import type { TurnInPlaceDriver } from "./character-animation/turn-in-place";
@@ -120,6 +120,11 @@ type UseCharacterControllerPhysicsParams = {
   floatHeight?: number;
 };
 
+/** Seconds without ray support before the character counts as airborne. */
+const FOOTING_GRACE = 0.18;
+/** Falling faster than this (m/s) is airborne at once, whatever the grace. */
+const FALLING_VY = -3;
+
 export function useCharacterControllerPhysics({
   playerRef,
   modelRef,
@@ -194,6 +199,8 @@ export function useCharacterControllerPhysics({
   const wasGroundedRef = useRef(true);
   /** seconds spent "in the air" without actually falling (see `resting`) */
   const restTimeRef = useRef(0);
+  /** seconds since the ground rays last found support (see `FOOTING_GRACE`) */
+  const looseTimeRef = useRef(0);
   /**
    * Classic mode: after a step-up the capsule bottom is on the new step but its
    * center is still over the lower one. Until the center reaches the step (or a
@@ -354,7 +361,7 @@ export function useCharacterControllerPhysics({
         currentRotation.current,
         supportDistance + floatHeight + 0.3,
         floatHeight + 0.05,
-        probe.center,
+        probe.under,
       );
       const v0 = body.linvel();
       const result = floatSupport({
@@ -415,6 +422,12 @@ export function useCharacterControllerPhysics({
     }
     const resting = restTimeRef.current > 0.12;
     const isGroundedStable = isGrounded || inSpawnGrace || resting;
+    // On broken rock the rays lose the ground for a few steps at a time while
+    // the capsule still rests on it. Until the body has really left the ground
+    // it keeps its footing: no fall pose, and a jump still takes off.
+    looseTimeRef.current = isGroundedStable ? 0 : looseTimeRef.current + delta;
+    const hasFooting = isGroundedStable || (floating && !jumpActiveRef.current &&
+      looseTimeRef.current <= FOOTING_GRACE && linvel.y > FALLING_VY);
 
     if (inSpawnGrace && Math.abs(linvel.y) > 0.02) {
       body.setLinvel({ x: linvel.x, y: 0, z: linvel.z }, true);
@@ -534,6 +547,9 @@ export function useCharacterControllerPhysics({
           );
         }
       }
+      // Without predictive braking nothing else keeps the capsule off a steep face.
+      if (!braking && floating && slideAlongSteep(world, body, raycastFilter, velocity, delta) &&
+        !jumpActiveRef.current && velocity.y > 0) velocity.y = 0;
       body.setLinvel(velocity, true);
     } else {
       const keep = isGroundedStable
@@ -623,10 +639,10 @@ export function useCharacterControllerPhysics({
     jumpHeldRef.current = jump;
     if (jumpPreparationRef.current !== null) {
       // Leaving a ledge during anticipation cancels the queued jump.
-      jumpPreparationRef.current = isGroundedStable
+      jumpPreparationRef.current = hasFooting
         ? Math.max(0, jumpPreparationRef.current - delta)
         : null;
-    } else if (jumpPressed && isGroundedStable && !inSpawnGrace && notRising()) {
+    } else if (jumpPressed && hasFooting && !inSpawnGrace && notRising()) {
       // Latch the takeoff mode; releasing movement midair must not start a crouch.
       const movingJump = hasMoveInput && horizontalSpeed > 0.25;
       movingJumpRef.current = movingJump;
@@ -688,7 +704,7 @@ export function useCharacterControllerPhysics({
     }
     // Upward speed means "airborne" only after a jump — walking up a slope or
     // over a stair edge also has vy > 0 and must keep the walk/run clip.
-    const isGroundedPublished = isGroundedStable && (notRising() || !jumpActiveRef.current);
+    const isGroundedPublished = hasFooting && (notRising() || !jumpActiveRef.current);
     const isJumpPreparing = jumpPreparationRef.current !== null;
     // quantized so React re-renders only on real changes
     const gaitRate = brakeAtWalls

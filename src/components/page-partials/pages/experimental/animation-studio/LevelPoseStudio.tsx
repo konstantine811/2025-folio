@@ -12,8 +12,9 @@ import {
   type PoseLibrary, type PoseTrack, type Triple,
 } from "../three-scenes/character-controller/character-animation/pose-corrections";
 import {
-  useLevelEditorStore, type PlayCharacter,
+  useLevelEditorStore, selectedHero,
 } from "../three-scenes/games/level-kit/use-level-editor-store";
+import { heroRig, type LevelHero } from "../three-scenes/games/level-kit/level.types";
 import { usePoseSync } from "../three-scenes/games/level-kit/use-pose-sync";
 import { useLevelSfx } from "../three-scenes/games/level-kit/audio/use-level-sfx";
 import type { Transport } from "./StudioViewport";
@@ -29,7 +30,7 @@ const targets: [Focus, string][] = [["body", "Увесь зріст"], ["upper",
 const store = useLevelEditorStore.getState;
 
 type Props = { onLevel: () => void; onAdvanced?: () => void };
-type Snapshot = { poses: PoseLibrary; character: PlayCharacter; pose: PoseId; selected: string; time: number; keyed: boolean; mode: EditMode };
+type Snapshot = { poses: PoseLibrary; character: LevelHero; pose: PoseId; selected: string; time: number; keyed: boolean; mode: EditMode };
 
 export default function LevelPoseStudio(props: Props) {
   const levelId = useLevelEditorStore(s => s.level.id);
@@ -42,7 +43,8 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   const layout = useEditorLayout();
   const stage = useRef<HTMLElement>(null);
   const dragStart = useRef(0);
-  const character = useLevelEditorStore(s => s.character);
+  const hero = useLevelEditorStore(selectedHero);
+  const character = heroRig(hero);
   const level = useLevelEditorStore(s => s.level);
   const saved: PoseLibrary = level.poses ?? EMPTY;
   const [draft, setDraft] = useState<PoseLibrary | null>(null);
@@ -117,9 +119,9 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     transport.current.speed = n;
     setSpeed(n);
   }
-  function choose(id: PoseId, rig = character) {
-    if (id === pose && rig === character) return;
-    if (rig !== character) store().setCharacter(rig);
+  function choose(id: PoseId, next = hero) {
+    if (id === pose && next === hero) return;
+    if (next !== hero) store().setCharacter(next);
     useLevelEditorStore.setState({ studioPose: id });
     setTrial(null);
     setPose(id);
@@ -128,7 +130,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     setVisible(true);
     setOriginal(false);
     setKeyed(false);
-    if ((isProp(selected) && gearOf(id) === "free") || rig !== character) setSelected(handView ? focus.view + "hand" : "righthand");
+    if ((isProp(selected) && gearOf(id) === "free") || next !== hero) setSelected(handView ? focus.view + "hand" : "righthand");
     last.current.id = "";
   }
   function chooseGear(next: Gear) {
@@ -168,7 +170,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     setFocus({ view: side === "body" ? "body" : side === "item" ? "upper" : side });
   }
   function snapshot(): Snapshot {
-    return { poses, character, pose, selected, time: transport.current.time, keyed, mode };
+    return { poses, character: hero, pose, selected, time: transport.current.time, keyed, mode };
   }
   function commit(next: PoseLibrary, merge = "") {
     pause();
@@ -402,7 +404,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
         </div>}
         {notice && <span className="ps-notice" role={notice.error ? "alert" : "status"}>{notice.message}</span>}
       </div>
-      <LevelPoseViewport character={character} pose={pose} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
+      <LevelPoseViewport field={hero === "arah"} character={character} pose={pose} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
         focus={focus} pitch={pitch} visible={visible} attachment={attachment} fingers={fingers} skeleton={skeleton} gizmo={gizmo && !original && !!duration}
         mode={mode} keyed={keyed} value={value} transport={transport} sound={sound} onGripLimited={setGripLimited} onDuration={setDuration} onTime={setTime} onSelect={select}
         onPause={pause} onChange={adjust} />

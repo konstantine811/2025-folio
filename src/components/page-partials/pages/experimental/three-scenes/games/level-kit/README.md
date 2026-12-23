@@ -3,6 +3,12 @@
 Route: `/three-level-kit`. Draft autosaves to `localStorage["level-kit:draft"]`,
 camera pose to `level-kit:camera`.
 
+## Worlds and heroes
+
+Open **Світи** to switch saved levels or create an independent copy of a template. Pick **Герой → Пілот ARAH** for the field outfit. The optional `hero` property is saved with the level and the two pilot outfits share animation edits on the Obrii rig. World Settings changes the atmosphere of the active level.
+
+Frame the viewport and select **Світи → Підключити до OBRII**. The browser stores separate library and portal snapshots under `level-kit:world:<id>` and `level-kit:portal:<id>`. The ship only sees explicit connections. **Оновити в OBRII** replaces the connected snapshot. The URL `/game?world=<id>` plays that version without editor state. For a release, export a `*.world.json` file under **Для всіх гравців** and add it to `src/worlds/` before building. The original `/game` and isolated demo links remain available.
+
 ## Viewport (like the Unreal perspective viewport)
 
 | Input | Action |

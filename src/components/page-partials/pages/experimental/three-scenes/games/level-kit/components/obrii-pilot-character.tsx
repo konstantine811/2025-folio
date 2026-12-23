@@ -1,9 +1,10 @@
 import type { PoseLayer } from "../../../character-controller/character-animation/pose-corrections";
 import { useAnimations, useGLTF } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useLoader } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { Color, Group, MeshStandardMaterial, Vector3, type Mesh, type Object3D } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { PackTurns } from "../../../character-controller/character-animation/pack-turns";
 import type { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { useLocomotionAnimationDriver } from "../../../character-controller/character-animation/useLocomotionAnimationDriver";
@@ -12,12 +13,12 @@ import { HelmetCableRopes } from "../../../demo-scenes/sci-fi/character/cables/h
 import { SciFiCharacterAnimations, sciFiCharacterConfig } from "../../../demo-scenes/sci-fi/character/sci-fi.config";
 import { useStableWalkAnimations } from "../../../demo-scenes/sci-fi/character/useStableWalkAnimations";
 import { CABLE_RADIUS } from "../../../demo-scenes/obrii/cables/cable-colliders";
-import { dressPilot, type FieldOutfit } from "../../arah/field-armor";
-import { obriiPilotRig } from "./obrii-pilot-rig";
+import { dressPilot, fieldModel, type FieldOutfit } from "../../arah/field-armor";
+import { obriiPilotRig, pilotClips } from "./obrii-pilot-rig";
 
 /**
  * The Obrii pilot with either ship or field equipment as a level-kit
- * player. Same rig, clips and stride matching as the free walk on the deck;
+ * player. Same rig as on the deck, with a longer stride for the sprint;
  * none of the ship's tour, dock or console logic.
  */
 const MODEL = obriiPilotRig.modelPath;
@@ -40,7 +41,7 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   /** turning to the camera on the spot steps the feet round (pack turn clips) */
   turnDriver?: TurnInPlaceDriver;
 }) {
-  const source = useGLTF(MODEL);
+  const source = useGLTF(outfit ? fieldModel : MODEL);
   const model = useMemo(() => {
     const pilot = clone(source.scene);
     pilot.traverse((o) => {
@@ -50,9 +51,9 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   }, [source]);
   const head = model.getObjectByName("mixamorigHead")!;
   const hips = model.getObjectByName("mixamorigHips")!;
-  const helmet = model.getObjectByName("Helmet")!;
+  const helmet = model.getObjectByName("Helmet");
   const sockets = useMemo(
-    () => Array.from({ length: 8 }, (_, i) => helmet.getObjectByName("Port0" + (i + 1))!.position),
+    () => helmet ? Array.from({ length: 8 }, (_, i) => helmet.getObjectByName("Port0" + (i + 1))!.position) : [],
     [helmet],
   );
   // The level kit renders with WebGPU, which cannot run the deck's GLSL visor;
@@ -60,6 +61,7 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   const tint = useMemo(() => new Color(1, 1, 1), []);
   useLayoutEffect(() => {
     if (outfit) return dressPilot(model, outfit);
+    if (!helmet) return;
     const shell = helmet.getObjectByName("Canopy") as Mesh;
     const fallback = shell.material;
     const material = new MeshStandardMaterial({
@@ -74,8 +76,10 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
     };
   }, [model, outfit, helmet]);
 
+  const sprint = useLoader(FBXLoader, obriiPilotRig.runClip);
+  const animations = useMemo(() => pilotClips(source.scene, source.animations, sprint), [source, sprint]);
   const clips = useStableWalkAnimations({
-    animations: source.animations,
+    animations,
     walkAnimationNames: stable,
     stableBoneTracks: sciFiCharacterConfig.stableWalkBoneTracks,
   });
@@ -103,22 +107,38 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
     if (corrections && current.current) corrections.follow(actions[current.current]);
   });
 
-  // Match the feet to the capsule's travel, as on the deck.
-  useFrame(() => {
-    const { runSpeed, walkMultiplier } = obriiPilotRig;
-    const speed = (controllerState.animTimeScale ?? 1) * runSpeed * (controllerState.isSprinting ? 1 : walkMultiplier);
+  // Sample the horizontal travel after physics and before the animation mixer.
+  // This also covers acceleration, uphill motion and braking against a wall.
+  const last = useMemo(() => new Vector3(NaN, 0, NaN), []);
+  const soles = useMemo(() => new Vector3(), []);
+  useFrame((_, dt) => {
+    const { runSpeed, walkMultiplier, travel } = obriiPilotRig;
+    model.getWorldPosition(soles);
+    const metres = Math.hypot(soles.x - last.x, soles.z - last.z);
+    last.copy(soles);
+    const speed = dt > 0 && metres <= runSpeed * dt + .1 ? Math.min(runSpeed, metres / dt) : 0;
     const walk = actions.Walk, run = actions.Run;
     if (!walk || !run) return;
     walk.paused = run.paused = speed === 0;
-    walk.setEffectiveTimeScale(speed ? (speed * walk.getClip().duration) / 2.6 : 1);
-    run.setEffectiveTimeScale(speed ? (speed * run.getClip().duration) / 2.25 : 1);
+    // Match the supporting leg on the first frame of a cross-fade. Walk
+    // contains two left/right cycles, Run contains one.
+    if (walk.isRunning() && run.isRunning()) {
+      if (current.current === "Run" && run.time === 0) {
+        run.time = (2 * walk.time / walk.getClip().duration % 1) * run.getClip().duration;
+      } else if (current.current === "Walk" && walk.time === 0) {
+        walk.time = run.time / run.getClip().duration * walk.getClip().duration / 2;
+      }
+    }
+    // Cap the outgoing walk during the cross-fade to Shift.
+    const pace = Math.min(speed, runSpeed * walkMultiplier);
+    walk.setEffectiveTimeScale(speed ? pace * walk.getClip().duration / travel.Walk : 1);
+    run.setEffectiveTimeScale(speed ? speed * run.getClip().duration / travel.Run : 1);
     actions.Idle?.setEffectiveTimeScale(1);
   }, -1);
 
   // Cables rest on whatever the pilot stands on: the level has no height
   // field, so the soles' height is the floor near the body.
   const root = useRef<Group>(null);
-  const soles = useMemo(() => new Vector3(), []);
   const floor = useRef(0);
   useFrame(() => {
     if (outfit || !root.current || !controllerState.isGrounded) return;
@@ -143,6 +163,8 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
     </group>
   );
 }
+
+ObriiPilotCharacter.preload = () => useLoader.preload(FBXLoader, obriiPilotRig.runClip);
 
 /** Mount next to the CharacterController (world space), after it. */
 export function ObriiPilotCables({ rig }: { rig: ObriiPilotRig }) {

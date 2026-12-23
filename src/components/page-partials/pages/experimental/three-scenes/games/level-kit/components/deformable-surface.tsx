@@ -137,7 +137,7 @@ type SurfacePreset = {
 };
 
 const PRESETS: Record<DeformableSurfaceKind, SurfacePreset> = {
-  snow: { roughness: 0.55, accumulation: 0.03, blur: 5, rim: 0, repose: 0, normalTiles: 0.15, normalScale: 0.6, dug: "#b8c8e2" },
+  snow: { roughness: 0.55, accumulation: 0.004, blur: 0.6, rim: 0.35, repose: 46, normalTiles: 0.15, normalScale: 0.6, dug: "#b8c8e2" },
   sand: { roughness: 0.95, accumulation: 0, blur: 0, rim: 1, repose: 33, normalTiles: 0.4, normalScale: 0.35, dug: "#d9c6a6" },
 };
 
@@ -478,7 +478,10 @@ function createSurfaceMaterial(u: SurfaceUniforms, display: Texture | null, deta
     const p = positionLocal.toVar();
     if (detail) p.xz.addAssign(u.detailOffset);
     q.assign(p.xz);
-    const h = detail ? sample(p.xz).r : float(1);
+    // Average over one grid cell: a wall narrower than the vertex spacing
+    // would otherwise alias into a sawtooth edge along the trail.
+    const tap = (x: number, z: number) => sample(p.xz.add(vec2(x, z).mul(DETAIL_SPACING / 2))).r;
+    const h = detail ? add(tap(-1, -1), tap(1, -1), tap(-1, 1), tap(1, 1)).mul(0.25) : float(1);
     p.y.assign(h.mul(borderFade(u, p.xz).fade).mul(u.thickness));
     return p;
   })();
@@ -623,6 +626,8 @@ export function DeformableSurface({ object }: { object: LevelObject }) {
     }
   }, [materials, u, sim, preset, kind, object.color]);
 
+  // WebGPU caches bone matrices on the first render of a frame. Wait for
+  // animation and IK so the depth pass and the main view use the same pose.
   useFrame(({ scene, clock, camera }, delta) => {
     const group = frameRef.current?.parent;
     if (!group) return;
@@ -741,7 +746,7 @@ export function DeformableSurface({ object }: { object: LevelObject }) {
     gl.compute(sim.steps[s.flip]);
     gl.compute(sim.presents[s.flip]);
     s.flip = 1 - s.flip;
-  });
+  }, 1);
 
   return (
     // undo the object's scale: area meters inside

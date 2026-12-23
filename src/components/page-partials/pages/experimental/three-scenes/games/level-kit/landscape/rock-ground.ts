@@ -91,7 +91,7 @@ function settle(rock: Formation, world: Matrix4, surfaces: Support[]) {
  * player, prop, selection helper or another loose chip cannot lift the scree. */
 export class RockGround {
   private surfaces = new Set<Support>();
-  private rocks = new Map<Mesh, {rock: Formation; matrix: Matrix4; area: Box3; local: Box3}>();
+  private rocks = new Map<Mesh, {rock: Formation; matrix: Matrix4; area: Box3; local: Box3; settled?: () => void}>();
   private changed = new Box3();
   private dirty = false;
 
@@ -106,11 +106,12 @@ export class RockGround {
     };
   }
 
-  addRock(mesh: Mesh, rock: Formation) {
+  /** `settled` runs each time the rock's loose stones have been laid on the ground. */
+  addRock(mesh: Mesh, rock: Formation, settled?: () => void) {
     if (rock.chips.length) {
       const local = new Box3();
       for (const chip of rock.chips) local.expandByPoint(chip.center);
-      this.rocks.set(mesh, {rock, matrix:new Matrix4(), area:new Box3(), local});
+      this.rocks.set(mesh, {rock, matrix:new Matrix4(), area:new Box3(), local, settled});
       this.dirty = true;
     }
     return () => { this.rocks.delete(mesh); };
@@ -149,6 +150,7 @@ export class RockGround {
       const nearby: Support[] = [];
       for (const s of this.surfaces) if (s.visible && area.intersectsBox(s.bounds)) nearby.push(s);
       settle(rock, matrix, nearby);
+      entry.settled?.();
     }
     this.changed.makeEmpty();
     this.dirty = false;

@@ -331,3 +331,46 @@ for (const descending of [false,true]) {
   world.free();
 }
 console.log("PASS: Ascending and descending stairs");
+
+// Rough ground for the floating rig used in Level Kit: a stone with steep
+// sides lying on the floor, and a rock face too steep to walk on.
+function roughGround(build, { run = false, steps = 300 } = {}) {
+  const world = new RAPIER.World({x:0,y:-9.81,z:0});
+  world.numSolverIterations = 8;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(30,.5,30).setTranslation(0,-.5,0));
+  build(world);
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+    .setTranslation(0,.89,-3).setGravityScale(3).lockRotations().setCcdEnabled(true));
+  world.createCollider(RAPIER.ColliderDesc.capsule(.4,.29).setTranslation(0,.2,0)
+    .setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),body);
+  const player = mountController(world,body,{
+    capsuleHalfHeight:.6,capsuleRadius:.29,floatHeight:.4,maxStepHeight:.32,moveSpeed:4.4,walkSpeedMultiplier:.45,
+  });
+  player.controls.run = run;
+  let air = 0, peak = 0, rise = 0, last = .89;
+  for (let i=0;i<steps;i++) {
+    const state = player.step();
+    const y = body.translation().y;
+    if (i > 30) { if (!state.isGrounded) air++; peak = Math.max(peak,y-.89); rise = Math.max(rise,(y-last)*60); }
+    last = y;
+  }
+  const z = body.translation().z;
+  world.free();
+  return { air, peak, rise, z };
+}
+// A wedge-shaped stone: both sides are steeper than the walkable limit.
+const wedge = (height, halfWidth) => world => {
+  const vertices = new Float32Array([-1,0,-halfWidth, 1,0,-halfWidth, -1,0,halfWidth, 1,0,halfWidth, -1,height,0, 1,height,0]);
+  const indices = new Uint32Array([0,4,1, 1,4,5, 2,3,4, 3,5,4, 0,2,4, 1,5,3]);
+  world.createCollider(RAPIER.ColliderDesc.trimesh(vertices,indices).setFriction(.8));
+};
+for (const run of [false,true]) {
+  const stone = roughGround(wedge(.36,.2),{run});
+  assert.equal(stone.air,0,"Stay grounded while crossing a small steep-sided stone: "+JSON.stringify(stone));
+  assert.ok(stone.z > 1,"Cross the stone");
+  // A 55° face, 4 m high: just too steep to walk. Holding forward must not carry the body up it.
+  const face = roughGround(wedge(4,4*Math.tan(35*Math.PI/180)),{run});
+  assert.ok(face.peak < .3 && face.rise < 4,"Do not ride up a rock face: "+JSON.stringify(face));
+  assert.ok(face.z < 0,"The rock face stops the walk");
+}
+console.log("PASS: Floating rig stays grounded over a steep-sided stone and is not launched up a rock face");

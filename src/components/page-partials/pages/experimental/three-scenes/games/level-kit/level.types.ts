@@ -79,7 +79,22 @@ export type LevelGroup = {
   scale: Vec3;
 };
 
+export const heroes = {
+  hub: "Мандрівник (хаб)",
+  obrii: "Пілот «Обрію»",
+  arah: "Пілот ARAH",
+} as const;
+export type LevelHero = keyof typeof heroes;
+export function isHero(value: unknown): value is LevelHero {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(heroes, value);
+}
+export const heroRig = (hero: LevelHero) => hero === "hub" ? "hub" : "obrii";
+
 export type LevelDocument = {
+  /** Both pilot outfits use the same rig and pose corrections. */
+  hero?: LevelHero;
+  /** The architecture and sky can be reused without the scripted mission. */
+  scenery?: "arah";
   version: 1;
   id: string;
   name: string;

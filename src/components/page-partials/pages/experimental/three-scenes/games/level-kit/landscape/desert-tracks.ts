@@ -29,8 +29,8 @@ const stanceDelta = (delta: number) => Math.min(.05,delta);
 
 // Begin taking weight at contact, easing to rest as the sand compacts.
 // Both the IK offset and the sand deformation use this same curve.
-function compression(age: number, standing: boolean) {
-  const t = Math.min(1, age / (standing ? STANCE_DURATION : .16));
+function compression(age: number, standing: boolean, impact?: SandImpact) {
+  const t = Math.min(1, age / (standing ? STANCE_DURATION : impact ? .16 : .24));
   return standing ? t*(1+t-t*t) : t*t*(3-2*t);
 }
 
@@ -211,7 +211,7 @@ export class DesertTracks {
     const wind = this.field.settings.wind*Math.PI/180;
     const p = {
       x: a.x+offset*dx, z: a.z+offset*dz, dx, dz, side, id, impact,
-      seed: heel.x*11+heel.z*7, age, weight: compression(age,id<0),
+      seed: heel.x*11+heel.z*7, age, weight: compression(age,id<0,impact),
       loaded:id<0, load: id<0 ? 1 : 0, fade:id>=0 && age>=trackDelay ? (age-trackDelay)/trackFade : -1,
       windX:Math.cos(wind), windZ:Math.sin(wind),
       // Nearby prints share a refresh slot. World coordinates also keep
@@ -280,7 +280,10 @@ export class DesertTracks {
         if (p.weight===1 && p.load===load) continue;
         const step=stanceDelta(delta)/.16;
         p.load+=Math.max(-step,Math.min(step,load-p.load));
-        p.weight=Math.max(p.weight,compression(p.age,p.id<0));
+        // Keep the lifetime on the world clock, but even after a hitch
+        // let footprints take at least four frames to reach full depth.
+        const weight = compression(p.age,p.id<0,p.impact);
+        p.weight=Math.max(p.weight,p.impact ? weight : Math.min(weight,p.weight+.25));
       }
       this.touch(p,dirty);
     }
@@ -608,8 +611,9 @@ export class DesertTrail {
   }
 }
 
-// A swinging foot can graze the ground ahead of the capsule and retract
-// on braking. Commit only after the body has passed the contact point.
+// A swinging foot can graze the ground and retract on braking. At walking
+// pace, verify that the sole stays put as the body moves over it. A run
+// has a much shorter contact window, so wait until the body passes it.
 type Surface = Pick<DesertTrail,"stamp"> & Partial<Pick<DesertTrail,"release"|"sink"|"confirm"|"setContact">>;
 export function trackFootfalls(tracks: Surface[]) {
   const lastRoot = new Vector3();
@@ -622,7 +626,10 @@ export function trackFootfalls(tracks: Surface[]) {
     departure:undefined as {surface:Surface; heel:Vector3; toe:Vector3; origin:Vector3; settled:number; pivot:boolean} | undefined,
   }));
   const ankle = new Vector3(), tip = new Vector3();
-  return (solver: FootIKSolver, grounded: boolean, query: GroundQuery, root: Vector3, moving: boolean, delta=1/60, yaw=0, turnActive=false) => {
+  return (
+    solver: FootIKSolver, grounded: boolean, query: GroundQuery, root: Vector3,
+    moving: boolean, delta=1/60, yaw=0, turnActive=false, walking=false,
+  ) => {
     // Animated turns and direct controller yaw both move the feet without
     // translating the capsule. Avoid stamping intermediate rotated poses.
     const rotating = !moving && (turnActive || (initialized && Math.cos(yaw-lastYaw)<.99999));
@@ -703,6 +710,7 @@ export function trackFootfalls(tracks: Surface[]) {
     }
     if (direction.lengthSq()<1e-8) return;
     direction.normalize();
+    const minPlant = walking ? .6 : .36;
     solver.rig.legs.forEach((leg,i) => {
       if (!leg.toe) return;
       const foot = feet[i];
@@ -721,23 +729,34 @@ export function trackFootfalls(tracks: Surface[]) {
         foot.planted=true;
         foot.pending=false;
       }
+      leg.foot.getWorldPosition(ankle);
       if (foot.pending) {
         const {heading,heel,start} = foot;
         const travel = (root.x-start.x)*heading.x+(root.z-start.z)*heading.z;
         const passed = (root.x-heel.x)*heading.x+(root.z-heel.z)*heading.z;
-        if (heading.dot(direction)<.4) {
+        // The low swing in a walk already has a high IK plant weight.
+        // Discard that sample if the heel is still travelling with the leg.
+        const sliding = walking && (leg.plant < minPlant || Math.abs(ankle.y-rest-heel.y) > .05
+          || Math.hypot(ankle.x-heel.x,ankle.z-heel.z) > .035);
+        if (sliding || heading.dot(direction)<.4) {
           foot.pending = foot.planted = false;
-        } else if (travel>=.09 && passed>=.12) {
+        } else if (travel>=.09 && passed>=(walking ? -.16 : .12)) {
+          // At a walk the heel is still loaded. Use the flattened sole
+          // for the direction instead of the raised toe at heel strike.
+          if (walking) {
+            leg.toe.getWorldPosition(foot.toe);
+            foot.toe.x += heel.x-ankle.x;
+            foot.toe.z += heel.z-ankle.z;
+          }
           for (const sand of tracks) if (sand.stamp(heel,foot.toe,foot.side)) break;
           foot.pending = false;
         } else return;
       }
-      leg.foot.getWorldPosition(ankle);
       const gap = ankle.y-rest-(leg.ground ?? -Infinity);
       const loaded = leg.plant>=.5;
       const longFrame = delta>=.08;
       if (leg.plant<.36 || (gap>.085 && !loaded)) foot.planted=false;
-      if (leg.plant<.36) return;
+      if (leg.plant<minPlant) return;
       // Don't re-stamp the same loaded foot as it rolls off the ground.
       // The age limit also lets a low-lift walk re-arm without a full swing.
       if (foot.planted && (foot.contactAge<.3 || foot.heel.distanceTo(ankle)<.55)) return;
@@ -746,7 +765,7 @@ export function trackFootfalls(tracks: Surface[]) {
       // just before the sole flattens. A swing still needs close contact.
       if (!loaded && gap>.048) return;
       const hit = query(ankle.x,ankle.z,ankle.y+.12,rest+.21);
-      const tolerance = loaded ? (longFrame ? .085 : .075) : .065;
+      const tolerance = walking ? .04 : loaded ? (longFrame ? .085 : .075) : .065;
       if (!hit || Math.abs(ankle.y-rest-hit.y)>tolerance) return;
       foot.heel.copy(ankle).setY(hit.y);
       leg.toe.getWorldPosition(foot.toe);
@@ -755,7 +774,7 @@ export function trackFootfalls(tracks: Surface[]) {
       // Keep the measured yaw and never move a contact across a ledge.
       const lateral=((ankle.x-root.x)*direction.z-(ankle.z-root.z)*direction.x)*foot.side;
       const forward=(foot.toe.x-ankle.x)*direction.x+(foot.toe.z-ankle.z)*direction.z;
-      if (lateral>0 && lateral<.11 && forward>.08) {
+      if (!walking && lateral>0 && lateral<.11 && forward>.08) {
         const offset=foot.side*Math.min(.05,.11-lateral);
         const x=ankle.x+direction.z*offset, z=ankle.z-direction.x*offset;
         const ground=query(x,z,hit.y+.1,.2);

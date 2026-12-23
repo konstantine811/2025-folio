@@ -11,6 +11,7 @@ import type { LevelObject, Vec3 } from "../level.types";
 import { useLevelEditorStore, type ObjectTransform } from "../use-level-editor-store";
 import { EditorDesert } from "../landscape/desert-mesh";
 import { EditorViewportControls } from "./editor-viewport-controls";
+import { ArahRuins } from "./arah-ruins";
 import { EditorGrid } from "./editor-grid";
 import { DeformableBounds, DeformableSurface } from "./deformable-surface";
 import {
@@ -451,6 +452,7 @@ function ContentPreview() {
 }
 
 export function LevelEditorScene() {
+  const ruins = useLevelEditorStore(s => s.level.scenery === "arah" || s.level.id === "arah");
   const objects = useLevelEditorStore((s) => s.level.objects);
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
   const gameView = useLevelEditorStore((s) => s.gameView);
@@ -475,6 +477,7 @@ export function LevelEditorScene() {
 
       {/* snowDeformers: these meshes dig into snow / sand */}
       <group userData={{ snowDeformers: true }}>
+        {ruins && <ArahRuins editor />}
         {objects.map((object) => (
           <EditorObject
             key={object.id}

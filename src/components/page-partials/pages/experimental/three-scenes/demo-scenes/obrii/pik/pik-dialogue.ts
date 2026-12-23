@@ -48,7 +48,7 @@ export function guidance(state: Expedition, area: Area): PikCue | undefined {
   if (state.terminal === "approach") return;
   if (state.terminal === "choose") return area === "console" ? "choose" : "back";
   if (state.portal === "off") return area === "console" ? "power" : "bay";
-  return area === "gate" ? "enter" : destinations[state.portal]?.cue;
+  return area === "gate" ? "enter" : (state.routes ?? destinations)[state.portal]?.cue;
 }
 
 // Shared by the animated head, the listener and the DOM. Project into the

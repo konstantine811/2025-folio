@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
 import { create } from "zustand";
-import type { LevelDocument } from "./level.types";
+import type { LevelDocument, LevelHero } from "./level.types";
 import type { PoseId } from "../../character-controller/character-animation/pose-corrections";
 
-export type LevelSource = { level: LevelDocument; character: "hub" | "obrii"; testPose?: PoseId };
+export type LevelSource = { level: LevelDocument; character: LevelHero; cover?: string; testPose?: PoseId };
 export const LevelContext = createContext<LevelSource | null>(null);
 
 export function useLevelSource() {

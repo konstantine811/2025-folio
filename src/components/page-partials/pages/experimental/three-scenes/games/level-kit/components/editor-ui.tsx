@@ -1,7 +1,8 @@
 import { ArrowLeft, Clapperboard, Play } from "lucide-react";
 import { useRef, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { LabsBackButtonInline } from "@/components/page-partials/pages/experimental/labs-back-button";
-import { PLAY_CHARACTERS, useLevelEditorStore, type PlayCharacter } from "../use-level-editor-store";
+import { heroes, type LevelHero } from "../level.types";
+import { selectedHero, useLevelEditorStore } from "../use-level-editor-store";
 
 type Navigation = { openStudio: () => void } | { onLevel: () => void; beforeLabs: () => boolean };
 
@@ -10,7 +11,7 @@ export function EditorToolbar({ navigation, children, actions, onCharacter, onPl
   navigation: Navigation;
   children: ReactNode;
   actions: ReactNode;
-  onCharacter?: (character: PlayCharacter) => void;
+  onCharacter?: (character: LevelHero) => void;
   onPlay: () => void;
 }) {
   const studio = "onLevel" in navigation;
@@ -138,21 +139,21 @@ export function Divider() {
   return <span className="mx-1 h-5 w-px bg-border/20" />;
 }
 
-/** Who walks the level in Play: the hub traveller or the Obrii pilot. */
-function CharacterPicker({ onChange }: { onChange?: (character: PlayCharacter) => void }) {
-  const character = useLevelEditorStore((s) => s.character);
+/** Saved with the world, including the pilot outfit. */
+function CharacterPicker({ onChange }: { onChange?: (character: LevelHero) => void }) {
+  const character = useLevelEditorStore(selectedHero);
   return (
     <label className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-full border border-border/30 px-2.5 font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
       <span>Герой</span>
       <select
         aria-label={onChange ? "Персонаж" : "Персонаж для Play"}
         value={character}
-        onChange={(e) => (onChange ?? useLevelEditorStore.getState().setCharacter)(e.target.value as PlayCharacter)}
+        onChange={(e) => (onChange ?? useLevelEditorStore.getState().setCharacter)(e.target.value as LevelHero)}
         className="cursor-pointer bg-transparent text-[11px] tracking-normal text-foreground normal-case outline-none"
       >
-        {(Object.keys(PLAY_CHARACTERS) as PlayCharacter[]).map((id) => (
+        {(Object.keys(heroes) as LevelHero[]).map((id) => (
           <option key={id} value={id} className="bg-background">
-            {PLAY_CHARACTERS[id]}
+            {heroes[id]}
           </option>
         ))}
       </select>

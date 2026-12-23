@@ -34,7 +34,7 @@ export function GuideHud({ trip, link, nearby, state, update, canvas, onPortfoli
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const { area } = nearby;
   const targets = targetsAt(state, nearby);
-  const world = typeof state.portal === "number" ? destinations[state.portal] : undefined;
+  const world = typeof state.portal === "number" ? (state.routes ?? destinations)[state.portal] : undefined;
   const hint = guidance(state, area);
   const quiet = link.learning?.personality === "reserved";
   // The flashlight on the berth desk: while it is offered, E is its.

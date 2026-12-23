@@ -12,7 +12,12 @@ export type GroundHit = { y: number; nx: number; ny: number; nz: number };
 /** Vertical ray down from (x, fromY, z), `length` long → walkable hit or null. */
 export type GroundQuery = (x: number, z: number, fromY: number, length: number) => GroundHit | null;
 /** Height of each joint above a flat sole, in world metres. */
-export type FootRest = { ankle: number; toe: number };
+export type FootRest = {
+  ankle: number;
+  toe: number;
+  /** Distance over which to ease moving feet into contact and full extension. */
+  strideSoftness?: number;
+};
 
 export type Leg = {
   up: Bone;
@@ -53,6 +58,13 @@ const vC = new Vector3();
 const vTmp = new Vector3();
 const qTmp = new Quaternion();
 
+// Smooth maximum with matching slopes at both ends. It never goes below
+// either clearance, even when the load shifts from heel to toe.
+function contactHeight(a: number, b: number, width: number) {
+  const overlap = width - Math.abs(a - b);
+  return Math.max(a, b) + (overlap > 0 ? overlap * overlap / (4 * width) : 0);
+}
+
 function findBone(root: Object3D, suffix: string): Bone | null {
   let found: Bone | null = null;
   root.traverse((o) => {
@@ -82,11 +94,14 @@ export class FootIKSolver {
   private forward = new Vector3();
   private kneePoleL = new Vector3();
   private kneePoleR = new Vector3();
+  private ankleTarget = new Vector3();
   private normal = new Vector3();
   private tiltTarget = new Quaternion();
   private stance = 0;
+  private readonly strideSoftness: number;
 
   constructor(rest?: FootRest) {
+    this.strideSoftness = rest?.strideSoftness ?? 0;
     // A clip can finish loading in the middle of a step or jump. Known
     // rigs have fixed clearances independent of the first animation frames.
     if (rest) {
@@ -171,7 +186,23 @@ export class FootIKSolver {
     this.lastLegBones.length = 0;
 
     root.updateWorldMatrix(true, true);
-    root.getWorldPosition(this.rootPos);
+    root.getWorldPosition(vA);
+    // On respawn the model can reach the new dune one frame before the
+    // physics rays. Discard the old support and resume on the next sample.
+    if (this.prevRootY !== null && vA.distanceToSquared(this.rootPos) > Math.max(1, delta * 10) ** 2) {
+      this.prevRootY = null;
+      this.lastHips = null;
+      this.pelvis = this.ikWeight = 0;
+      this.surfaceSink.fill(0);
+      for (const leg of legs) {
+        leg.ground = null;
+        leg.need = leg.support = 0;
+        leg.plant = 1;
+        leg.tilt.identity();
+      }
+      return;
+    }
+    this.rootPos.copy(vA);
     const rootDy = this.prevRootY === null ? 0 : this.rootPos.y - this.prevRootY;
     this.prevRootY = this.rootPos.y;
     const rootQuat = root.getWorldQuaternion(qTmp);
@@ -207,12 +238,18 @@ export class FootIKSolver {
     // IK weight fades in on the ground and out in the air — no hard switches
     this.ikWeight = MathUtils.clamp(this.ikWeight + (enabled ? dt / 0.25 : -dt / 0.15), 0, 1);
     const w = this.ikWeight;
+    const softness = this.strideSoftness * (1 - this.stance);
 
     // 1) per foot: filtered ground height, then the ankle correction it needs
     legs.forEach((leg,index) => {
       const ankleY = leg.foot.getWorldPosition(vC).y;
       const stride = (1 - this.stance) * Math.max(0, ankleY - this.rootPos.y - rest);
-      const planted = stride < PLANTED_STRIDE;
+      const contact = softness > 0
+        ? 1 - MathUtils.smoothstep(stride, 0, 3 * PLANTED_STRIDE)
+        : Number(stride < PLANTED_STRIDE);
+      // Start easing earlier during the fast swing, then narrow the blend
+      // to keep a loaded boot close to the floor.
+      const width = softness * (1.5 - contact);
       const fromY = Math.max(ankleY + 0.3, this.rootPos.y + MAX_UP + 0.1);
       const ground = this.groundUnder(leg, fromY, fromY - (this.rootPos.y - MAX_DOWN) + 0.25, query);
       const raw = ground.ankle;
@@ -227,14 +264,14 @@ export class FootIKSolver {
         leg.ground += rootDy * (1 - leg.plant);
         // A swinging foot crossing a step edge sees the ground jump by a whole
         // step — follow that a bit slower; a planted foot follows fast.
-        const rate = planted ? 30 : raw.y > leg.ground ? 18 : 12;
+        const rate = MathUtils.lerp(raw.y > leg.ground ? 18 : 12, 30, contact);
         leg.ground += (raw.y - leg.ground) * (1 - Math.exp(-rate * dt));
         this.normal.set(raw.nx, raw.ny, raw.nz);
-        if (planted && this.normal.y > 0.5) {
+        if (contact > 0 && this.normal.y > 0.5) {
           this.tiltTarget.setFromUnitVectors(UP, this.normal);
           const angle = 2 * Math.acos(Math.min(1, Math.abs(this.tiltTarget.w)));
           qTmp.copy(this.tiltTarget);
-          this.tiltTarget.identity().slerp(qTmp, Math.min(1, MAX_TILT / Math.max(angle, 1e-6)));
+          this.tiltTarget.identity().slerp(qTmp, contact * Math.min(1, MAX_TILT / Math.max(angle, 1e-6)));
         }
       }
       // How much this foot is "standing": 1 on contact, 0 mid-swing (smoothed,
@@ -247,14 +284,17 @@ export class FootIKSolver {
       } else {
         // standing foot: re-base onto its own ground (may pull the hips down);
         // swinging foot: keep the animation's arc, only stop it entering the ground.
-        const groundRel = leg.ground + rest - (ankleY - stride);
-        const swingNeed = Math.max(0, leg.ground + rest - ankleY);
+        const ankleNeed = leg.ground + rest - ankleY;
+        // While striding, let the pelvis follow the terrain. A low ankle in
+        // the clip should bend that knee without also kicking the hips up.
+        const groundRel = softness > 0
+          ? MathUtils.lerp(leg.ground - this.rootPos.y, ankleNeed, this.stance)
+          : ankleNeed + stride;
         leg.support = leg.plant * groundRel;
-        leg.need = MathUtils.clamp(
-          MathUtils.lerp(swingNeed, groundRel, leg.plant),
-          -MAX_DOWN,
-          MAX_UP,
-        );
+        const need = softness > 0
+          ? contactHeight(leg.support, ankleNeed, width)
+          : MathUtils.lerp(Math.max(0, ankleNeed), groundRel, leg.plant);
+        leg.need = MathUtils.clamp(need, -MAX_DOWN, MAX_UP);
       }
       leg.tilt.slerp(this.tiltTarget, 1 - Math.exp(-12 * dt));
 
@@ -267,7 +307,7 @@ export class FootIKSolver {
         qTmp.identity().slerp(leg.tilt, w);
         const toeAboveAnkle = leg.toe.getWorldPosition(vB).sub(ankle).applyQuaternion(qTmp).y;
         const toeNeed = ground.toeY + this.toeRest - toeAboveAnkle - ankleY;
-        leg.need = Math.min(MAX_UP, Math.max(leg.need, toeNeed));
+        leg.need = Math.min(MAX_UP, contactHeight(leg.need, toeNeed, width));
       }
       if (enabled && raw && this.surfaceSink[index]) {
         const sink = leg.plant*this.surfaceSink[index];
@@ -279,7 +319,12 @@ export class FootIKSolver {
     // 2) hips drop to the standing foot that needs to go lowest — a foot in the
     // air never drags the hips (that folded the other leg on slopes)
     const targetPelvis = w * MathUtils.clamp(Math.min(legs[0].support, legs[1].support), -MAX_DOWN, MAX_HIPS_UP);
-    const pelvisRate = targetPelvis < this.pelvis ? 22 : 12;
+    // The capsule already follows the slope. Let the legs absorb alternating
+    // foot heights and move the pelvis with the longer-term change in support.
+    // Keep the fast response when standing, landing or stepping off a ledge.
+    const rate = targetPelvis < this.pelvis ? 22 : 12;
+    const smallStep = 1 - MathUtils.smoothstep(Math.abs(targetPelvis - this.pelvis), 0.075, 0.17);
+    const pelvisRate = softness > 0 ? MathUtils.lerp(rate, 3, smallStep * w * (1 - this.stance)) : rate;
     this.pelvis += (targetPelvis - this.pelvis) * (1 - Math.exp(-pelvisRate * dt));
     if (Math.abs(this.pelvis) > 1e-4) {
       const base = hips.position.clone();
@@ -298,19 +343,28 @@ export class FootIKSolver {
       [leg.up, leg.knee, leg.foot].map((bone) => ({ bone, base: bone.quaternion.clone() })),
     );
     legs.forEach((leg, index) => {
+      const softReach = leg.ground === null ? 0 : softness * w;
       const ankleDelta = w * leg.need - this.pelvis;
-      if (Math.abs(ankleDelta) > (this.stance === 1 ? 0.001 : 0.004)) {
-        const target = leg.foot.getWorldPosition(new Vector3());
+      if (softReach > 0 || Math.abs(ankleDelta) > (this.stance === 1 ? 0.001 : 0.004)) {
+        const target = leg.foot.getWorldPosition(this.ankleTarget);
         target.y += ankleDelta;
         // The knee axis comes from the pole, not the exact leg plane, so a big
         // bend (standing across a slope) lands a few cm short — refine.
         const pole = index === 0 ? this.kneePoleL : this.kneePoleR;
-        // Only when reachable: a straight leg can't get closer, and repeating
-        // would push the knee past straight (hyperextension).
-        const reach =
-          leg.up.getWorldPosition(vA).distanceTo(leg.knee.getWorldPosition(vB)) +
-          vB.distanceTo(leg.foot.getWorldPosition(vC));
-        const iterations = leg.up.getWorldPosition(vA).distanceTo(target) < reach - 0.02 ? 4 : 1;
+        const hip = leg.up.getWorldPosition(vA);
+        const reach = hip.distanceTo(leg.knee.getWorldPosition(vB)) + vB.distanceTo(leg.foot.getWorldPosition(vC));
+        // Near full extension a millimetre of ankle travel can move the knee
+        // by centimetres. Approach the reach limit with a continuous slope.
+        const distance = hip.distanceTo(target);
+        const slack = reach - distance;
+        if (softReach > 0 && slack < softReach && distance > 0) {
+          const gap = softReach * Math.exp(slack / softReach - 1);
+          target.lerp(hip, (gap - slack) / distance);
+        }
+        // Refine a foot being lifted clear of the floor. When extending a
+        // moving leg, switching iteration counts mid-stride pops the knee.
+        const refine = softReach > 0 ? ankleDelta > 0 : slack > 0.02;
+        const iterations = refine ? 4 : 1;
         for (let i = 0; i < iterations; i++) {
           solveTwoBone(leg.up, leg.knee, leg.foot, target, pole);
           if (leg.foot.getWorldPosition(vC).distanceToSquared(target) < 1e-6) break;

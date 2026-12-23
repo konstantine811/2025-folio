@@ -1,4 +1,4 @@
-import { destinations, type Expedition } from "./expedition";
+import { destinations as builtIn, type Expedition } from "./expedition";
 import { stations } from "./ship-announcements";
 
 // The bridge terminal's command line. Plain JS-looking calls on a few ship
@@ -53,6 +53,7 @@ function helpReply(ctx: TerminalContext): Reply {
 
 export function runCommand(input: string, ctx: TerminalContext): Reply {
   const en = ctx.english;
+  const destinations = ctx.state.routes ?? builtIn;
   const title = (d: typeof destinations[number]) => d.cue && ctx.worldTitle ? ctx.worldTitle(d.cue) : d.title;
   const line = input.trim().replace(/;$/, "");
   if (!line) return { lines: [] };

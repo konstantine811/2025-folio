@@ -1,5 +1,6 @@
 import type { PoseId } from "../../character-controller/character-animation/pose-corrections";
 import { create } from "zustand";
+import { isHero, type heroRig, type LevelHero } from "./level.types";
 import { createDefaultLevel } from "./default-level";
 import { enemyStartingHealth } from "./enemies/level-combat";
 import { loadDraftLevel, saveDraftLevel } from "./level-storage";
@@ -64,8 +65,6 @@ type LevelEditorState = {
   gameView: boolean;
   /** Fly speed multiplier, changed with mouse wheel while RMB is held. */
   flySpeed: number;
-  /** Who walks the level in Play. A per-browser preference, not part of the level. */
-  character: PlayCharacter;
   studioPose: PoseId;
   testPose?: PoseId;
   /** offset of the last Alt+drag copy — Ctrl+D repeats it (arrays of walls, pillars…) */
@@ -79,7 +78,7 @@ type LevelEditorState = {
   lastCommitAt: number;
 
   setMode: (mode: HubMode, testPose?: PoseId) => void;
-  setCharacter: (character: PlayCharacter) => void;
+  setCharacter: (character: LevelHero) => void;
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
   setEnemyHealth: (value: number) => void;
@@ -140,28 +139,33 @@ type LevelEditorState = {
 
 export const activeLevel = (state: LevelEditorState) => state.preview ?? state.level;
 
-const initialLevel = migrateLevel(loadDraftLevel() ?? createDefaultLevel());
 
 function withSpawn(level: LevelDocument): LevelDocument {
   const pruned = pruneGroups(level);
   return { ...pruned, spawn: spawnFromLevel(pruned) };
 }
 
-export const PLAY_CHARACTERS = {
-  hub: "Мандрівник (хаб)",
-  obrii: "Пілот «Обрію»",
-} as const;
-export type PlayCharacter = keyof typeof PLAY_CHARACTERS;
-export const CHARACTER_KEY = "level-kit:character";
+export type PlayCharacter = ReturnType<typeof heroRig>;
+export const selectedHero = (state: LevelEditorState) => state.level.hero ?? "hub";
+const CHARACTER_KEY = "level-kit:character";
 
-function storedCharacter(): PlayCharacter {
+function storedCharacter(): LevelHero {
   try {
     const value = localStorage.getItem(CHARACTER_KEY);
-    return value && value in PLAY_CHARACTERS ? (value as PlayCharacter) : "hub";
-  } catch {
-    return "hub";
-  }
+    if (isHero(value)) return value;
+  } catch { /* Browser storage is optional. */ }
+  return "hub";
 }
+
+function editableLevel(level: LevelDocument, fallback: LevelHero) {
+  return migrateLevel({
+    ...level,
+    ...(level.id === "arah" ? { id: crypto.randomUUID(), scenery: "arah" as const } : {}),
+    hero: isHero(level.hero) ? level.hero : fallback,
+  });
+}
+
+const initialLevel = editableLevel(loadDraftLevel() ?? createDefaultLevel(), storedCharacter());
 
 export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
   /** Every undoable change goes through here. */
@@ -210,7 +214,6 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     gameView: false,
     scaleOneSided: true,
     flySpeed: 1,
-    character: storedCharacter(),
     studioPose: "rifle.aimIdle",
     duplicateOffset: null,
     clipboard: [],
@@ -230,10 +233,10 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       } catch {
         // private mode: keep the choice for this session only
       }
-      set({ character });
+      if (character !== selectedHero(get())) commit(level => ({ ...level, hero: character }));
     },
     setLevel: (level) =>
-      commit(() => migrateLevel(level), { selectedIds: [] }),
+      commit(() => editableLevel(level, selectedHero(get())), { selectedIds: [] }),
     savePoses: (poses) => {
       const stored = loadDraftLevel();
       if (stored && stored.id !== get().level.id && !saveTimer) throw new Error("level-changed");
@@ -539,7 +542,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     persistDraft: () => saveDraftLevel(get().level),
 
     resetToDefault: () =>
-      commit(() => createDefaultLevel(), { selectedIds: [] }),
+      commit(() => ({ ...createDefaultLevel(), hero: selectedHero(get()) }), { selectedIds: [] }),
   };
 });
 

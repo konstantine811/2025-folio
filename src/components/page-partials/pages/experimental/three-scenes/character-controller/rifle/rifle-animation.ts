@@ -1,7 +1,8 @@
-import { Quaternion, Vector3, type AnimationClip, type Group, type Interpolant, type Object3D } from "three";
+import { MathUtils, Quaternion, Vector3, type AnimationClip, type Group, type Interpolant, type Object3D } from "three";
 import { hubHandClip } from "../../games/starter-hub/hub-fingers";
 import { adaptMixamoClip } from "../character-animation/adapt-mixamo-clip";
 import { boneId as key } from "../character-animation/pose-corrections";
+import { smoothStride } from "../character-animation/smooth-stride";
 import { buildRifleGrip, type RifleGrip } from "./rifle-grip";
 import { RIFLE_CLIPS, type RifleClipName } from "./rifle-config";
 
@@ -38,9 +39,29 @@ const interpolant = (clip: AnimationClip, track: string): Sampler => {
 };
 const sample = (s: Interpolant, time: number) => s.evaluate(time) as unknown as number[];
 
+// Both forward walks turn the pilot's left boot inwards by about 20°.
+// Correct the cloned keys once, before blending and terrain IK. In the
+// boot's local frame the sole normal stays stable even during toe-off.
+function alignPilotStep(clip: AnimationClip, aiming: boolean) {
+  const turn = (joint: string, axis: Vector3, degrees: number) => {
+    const track = clip.tracks.find(t => t.name === `mixamorigLeft${joint}.quaternion`);
+    if (!track) return;
+    const offset = new Quaternion().setFromAxisAngle(axis.normalize(), MathUtils.degToRad(degrees));
+    const key = new Quaternion();
+    for (let i = 0; i < track.values.length; i += 4) {
+      key.fromArray(track.values, i).multiply(offset).toArray(track.values, i);
+    }
+  };
+  // Turn the knee slightly out and keep the heel underneath it. The
+  // deeper aiming crouch needs less twist to keep the feet apart.
+  turn("UpLeg", new Vector3(0, -1, .3), aiming ? 3 : 6);
+  turn("Foot", new Vector3(-.06, -.6, .8), aiming ? 25 : 23);
+}
+
 /** Identical skeletons can share the adapted tracks. Each instance still
  * creates its own interpolants, playback times and writable bones. */
 export function adaptRifleClips(asset: Object3D, hips: Object3D, sources: Group[], hubHands: boolean) {
+  const pilot = hips.getObjectByName("mixamorigLeftLegBend");
   return sources.map((source, i) => {
     let sourceHips: Object3D | undefined;
     source.traverse((o) => { if (key(o.name) === "hips") sourceHips = o; });
@@ -49,7 +70,12 @@ export function adaptRifleClips(asset: Object3D, hips: Object3D, sources: Group[
       source, target: asset, name: "RIFLE_" + NAMES[i], skipMissingBones: true,
       translationScale: rest > 0 ? hips.position.length() / rest : 1,
     });
-    return NAMES[i] === "reload" && hubHands ? hubHandClip(clip) : clip;
+    const name = NAMES[i];
+    if (pilot && (name === "walk" || name === "run" || name === "sprint" || AIM_WALK.includes(name))) {
+      if (name === "walk" || name === "aimWalk") alignPilotStep(clip, name === "aimWalk");
+      smoothStride(clip);
+    }
+    return name === "reload" && hubHands ? hubHandClip(clip) : clip;
   });
 }
 

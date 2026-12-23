@@ -13,7 +13,9 @@ import { deckTheme, ice } from "./deck/palette";
 import { beacon, horizon } from "./deck/insignia";
 import { DeckLanguage } from "./hud/deck-language";
 import { DeckButton } from "./hud/deck-button";
-import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, type Nearby } from "./ship/expedition";
+import { PORTAL_PREFIX, worldPath } from "../../games/level-kit/worlds";
+import { connectedWorlds } from "../../games/level-kit/site-worlds";
+import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, tuneRoutes, type Nearby, type Expedition } from "./ship/expedition";
 import { Crossing } from "./portal/crossing";
 import { PortalTravel } from "./portal/portal-travel";
 import { ConsoleMotion } from "./pilot/console-motion";
@@ -48,6 +50,16 @@ const hudColors = {
 
 type HomeControls = { blocked: boolean; project: (id: string) => void; fail: () => void };
 
+function withWorlds(state: Expedition) {
+  return tuneRoutes(state, connectedWorlds().map(({ level, cover }) => ({
+    title: level.name,
+    path: worldPath(level.id),
+    image: cover ?? "/images/sci-fi-portals/obrii-origin.jpg",
+    load: () => import("../../games/arah/init"),
+    importOnArrival: true,
+  })));
+}
+
 function Obrii({ home }: { home?: HomeControls }) {
   const { t } = useTranslation();
   const [trip] = useState<Journey>(() => ({ target: 0, progress: 0, speed: 0, stations: [], arc: new Vector4(0,0,0,0) }));
@@ -56,11 +68,18 @@ function Obrii({ home }: { home?: HomeControls }) {
   const [aiDebug, setAiDebug] = useState(false);
   const [link] = useState(() => new PikLink());
   const memory = usePikMemory(link, playing);
-  const [expedition, setExpedition] = useState(initialExpedition);
+  const [expedition, setExpedition] = useState(() => withWorlds(initialExpedition));
+  useEffect(() => {
+    const refresh = (e: StorageEvent) => {
+      if (!e.key || e.key.startsWith(PORTAL_PREFIX)) setExpedition(withWorlds);
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
   const [crossing, setCrossing] = useState<Crossing>();
   const enter = useCallback(() => {
     if (!playing || actionAt(expedition, "gate") !== "enter" || expedition.portal === "off") return;
-    const zone = destinations[expedition.portal];
+    const zone = (expedition.routes ?? destinations)[expedition.portal];
     setCrossing(current => current ?? new Crossing(zone));
   }, [playing, expedition]);
   const atDesk = !!expedition.terminal;
@@ -196,7 +215,7 @@ function Obrii({ home }: { home?: HomeControls }) {
     setPlaying(false);
     setNearby({ area: "bridge", pikInFocus: false });
     // PIK returns to the dock with the tour. Keep the unlocked hatch and route.
-    setExpedition(prev => from === "restart" ? initialExpedition : { ...prev, online: false });
+    setExpedition(prev => from === "restart" ? withWorlds(initialExpedition) : { ...prev, online: false });
     seek(0);
     update(0);
   }

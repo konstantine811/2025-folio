@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { MathUtils } from "three";
 import { desk, keyDepth, runAt, sequence, yaw, type ConsoleMotion } from "../pilot/console-motion";
+import type { Expedition } from "../ship/expedition";
 import type { Journey } from "../tour/journey";
 import { sources, type Mode } from "./console-program";
 import { panel, SCALE, editor, routeView } from "./console-screen";
@@ -9,9 +10,11 @@ import { keyboard } from "./console-keyboard";
 
 const firstStroke = sequence[0].at, lastLetter = sequence[sequence.length - 2].at;
 
-export function PortalConsole({ motion, route, trip }: {
-  motion?: ConsoleMotion; route: number | "off"; trip: Journey;
+export function PortalConsole({ motion, expedition, trip }: {
+  motion?: ConsoleMotion; expedition: Expedition; trip: Journey;
 }) {
+  const route = expedition.preview ?? expedition.portal;
+  const title = route === "off" ? undefined : expedition.routes?.[route]?.title;
   const keys = useMemo(keyboard, []);
   const screen = useMemo(() => panel(512 * SCALE, 296 * SCALE), []);
   const previous = useRef({
@@ -61,8 +64,8 @@ export function PortalConsole({ motion, route, trip }: {
       view = `${last.mode}|${chars}|${shown}|${cursor}`;
       if (view !== last.view) editor(screen, last.mode, chars, shown, cursor);
     } else {
-      view = String(route);
-      if (view !== last.view && route !== "off") routeView(screen, route);
+      view = String(route) + title;
+      if (view !== last.view && route !== "off") routeView(screen, route, title);
     }
     last.view = view;
   });
