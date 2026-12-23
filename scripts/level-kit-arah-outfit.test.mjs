@@ -14,7 +14,7 @@ const loader = new GLTFLoader().register(() => ({name:"EXT_texture_webp", loadTe
 const load = data => loader.parseAsync(new Uint8Array(data).buffer, "");
 const { scene: deck, animations: original } = await load(readFileSync("public/3d-models/obrii/pilot.glb"));
 const bytes = readFileSync("public" + fieldModel);
-assert.ok(bytes.length < 2400000);
+assert.ok(bytes.length < 3100000);
 const {scene, animations} = await load(bytes);
 const pilot = clone(scene);
 const root = new Group();
@@ -130,16 +130,20 @@ world.free();
 console.log("PASS: wind exposure behind cover and on open ground");
 
 const source = pilot.getObjectByName("Drape");
-assert.equal(suit.geometry.groups.length,0);
-assert.equal(suit.material, source.material);
+// The field kit shares one material; the fitted boots bring their own maps.
+const boots = pilot.getObjectByName("Boots");
+assert.deepEqual(suit.material, [source.material, boots.material]);
+assert.notEqual(boots.material, source.material);
+assert.deepEqual(suit.geometry.groups.map(g=>[g.start+g.count,g.materialIndex]),
+  [[suit.geometry.index.count-boots.geometry.index.count,0],[suit.geometry.index.count,1]]);
 assert.equal(suit.skeleton, pilot.getObjectByName("Tunic").skeleton);
 assert.ok(source.visible===false && scene.getObjectByName("Drape").visible);
-assert.ok(suit.material.map && suit.material.roughnessMap && suit.material.metalnessMap && suit.material.normalMap);
-assert.ok(pieces.every(piece=>piece.material===suit.material && !piece.visible));
+assert.ok(suit.material.every(m=>m.map && m.roughnessMap && m.metalnessMap && m.normalMap));
+assert.ok(pieces.every(piece=>suit.material.includes(piece.material) && !piece.visible));
 assert.equal(suit.geometry.index.count+source.geometry.index.count,
   pieces.reduce((sum,piece)=>sum+piece.geometry.index.count,0));
 const triangles = (source.geometry.index.count+suit.geometry.index.count)/3;
-assert.ok(triangles<22000);
+assert.ok(triangles<24500);
 assert.deepEqual(suit.skeleton.bones.map(b=>b.name),deck.getObjectByName("ObriiPilot").skeleton.bones.map(b=>b.name));
 const weights = suit.geometry.attributes.skinWeight;
 for(let i=0; i<weights.count; ++i) {
@@ -290,3 +294,130 @@ assert.equal(pilot.getObjectByName("ArahOutfit").hood,undefined);
 assert.ok(pilot.getObjectByName("ArahOutfit").geometry.index.count<suit.geometry.index.count);
 undo();
 console.log("PASS field kit, equipment swap, animated walk, airborne pose and respawn");
+
+// The backpack rides the upper spine: it swings and bounces on a run, never
+// far from the back, the same at any frame rate, and settles when the pilot stops.
+{
+  const { FieldPack } = await import("../src/components/page-partials/pages/experimental/three-scenes/games/arah/field-pack.ts");
+  const { BACK_MOUNT } = await import("../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/back-carry.ts");
+  const travel = {};
+  for (const fps of [30, 60, 120]) {
+    const body = clone(scene);
+    const undress = dressPilot(body, desertOutfit);
+    const pack = new FieldPack(body, body.getObjectByName("ArahOutfit"), new Group());
+    assert.equal(body.getObjectByName(BACK_MOUNT).parent, pack.object);
+    const mixer = new AnimationMixer(body);
+    const run = mixer.clipAction(animations.find(a => a.name === "Run")).play();
+    const rigid = new Matrix4(), spine = body.getObjectByName("mixamorigSpine2");
+    const bind = body.getObjectByName("ArahOutfit").skeleton.boneInverses[body.getObjectByName("ArahOutfit").skeleton.bones.indexOf(spine)];
+    const at = new Vector3(), still = new Vector3();
+    let far = 0, rest = 0;
+    for (let i = 0; i < fps * 5; i++) {
+      if (i === fps * 3) { run.stop(); mixer.clipAction(animations.find(a => a.name === "Idle")).play(); }
+      mixer.update(1 / fps);
+      body.updateMatrixWorld(true);
+      pack.update(1 / fps);
+      // The load point of the pack against where a rigid mount would hold it.
+      rigid.multiplyMatrices(spine.matrixWorld, bind).multiply(pack.seat);
+      at.set(0, -.3, .13).applyMatrix4(pack.object.matrix);
+      still.set(0, -.3, .13).applyMatrix4(rigid);
+      const gap = at.distanceTo(still);
+      assert.ok(gap < .019, `pack ${gap} m from the back at ${fps} Hz`);
+      if (i > fps && i < fps * 3) far = Math.max(far, gap);
+      if (i > fps * 4.5) rest = Math.max(rest, gap);
+    }
+    assert.ok(far > .008, `the pack moves on a run (${far} m at ${fps} Hz)`);
+    assert.ok(rest < .004, `the pack settles (${rest} m at ${fps} Hz)`);
+    travel[fps] = far;
+    // Freeze the pose and carry the whole pilot at constant speed. A world
+    // position spring would keep pulling the bag back throughout this run.
+    for (let i = 0; i < fps; i++) {
+      body.position.z += 6 / fps;
+      pack.update(1 / fps);
+    }
+    assert.ok(at.set(0, -.3, .13).applyMatrix4(pack.object.matrix).distanceTo(still) < 1e-5);
+    body.position.set(11, 1, -10);
+    pack.update(1 / fps);
+    assert.ok(at.set(0, -.3, .13).applyMatrix4(pack.object.matrix).distanceTo(still) < 1e-5);
+    pack.dispose();
+    assert.equal(body.getObjectByName("FieldPack"), undefined);
+    undress();
+  }
+  assert.ok(Math.max(...Object.values(travel)) - Math.min(...Object.values(travel)) < .002, JSON.stringify(travel));
+  console.log("PASS backpack swing on a run at 30, 60 and 120 Hz:", Object.values(travel).map(v => (v * 100).toFixed(1) + " cm").join(", "));
+}
+
+// The pack file seats the bag on the back and carries straps that bend with the
+// pilot's skeleton: over the shoulders, down the chest and under the arms.
+{
+  const { FieldPack, packModel } = await import("../src/components/page-partials/pages/experimental/three-scenes/games/arah/field-pack.ts");
+  const file = readFileSync("public" + packModel);
+  const model = (await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), "")).scene;
+  assert.ok(file.byteLength < 900000, `pack ${file.byteLength} bytes`);
+  const body = clone(scene);
+  const undress = dressPilot(body, desertOutfit);
+  const suit = body.getObjectByName("ArahOutfit");
+  const pack = new FieldPack(body, suit, model);
+  const seat = new Vector3().setFromMatrixPosition(pack.seat);
+  assert.ok(seat.y > 1.45 && seat.y < 1.6 && seat.z > .18 && seat.z < .3, `the bag hangs behind the shoulders (${seat.toArray()})`);
+  const straps = body.getObjectByName("PackStraps");
+  assert.ok(straps.isSkinnedMesh && straps.parent === suit.parent);
+  const anchor = straps.skeleton.getBoneByName("PackAnchor");
+  assert.equal(anchor.parent, pack.object);
+  assert.ok(!suit.skeleton.bones.includes(anchor));
+  for (const bone of straps.skeleton.bones) {
+    if (bone !== anchor) assert.equal(bone, suit.skeleton.getBoneByName(bone.name));
+  }
+  const { position, skinIndex, skinWeight, uv } = straps.geometry.attributes;
+  const box = new Box3().setFromBufferAttribute(position);
+  const ends = new Map();
+  const u = Array.from({ length: uv.count }, (_, i) => uv.getX(i));
+  const v = Array.from({ length: uv.count }, (_, i) => uv.getY(i));
+  assert.ok(Math.max(...u) - Math.min(...u) > .1 && Math.max(...v) - Math.min(...v) > .3, "full leather and hardware swatches");
+  // Front of the chest, top of the shoulders, both sides of the ribs.
+  assert.ok(box.min.z < -.12 && box.max.y > 1.55 && box.min.x < -.17 && box.max.x > .17 && box.min.y < 1.3, JSON.stringify(box));
+  for (let i = 0; i < position.count; i++) {
+    const sum = skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i);
+    assert.ok(Math.abs(sum - 1) < 1e-3, `strap weights ${sum}`);
+    const primary = straps.skeleton.bones[skinIndex.getX(i)];
+    assert.match(primary.name, /Spine|PackAnchor/);
+    if (primary === anchor && skinWeight.getX(i) > .999) {
+      assert.ok(position.getZ(i) > seat.z, "the fixed tabs reach into the pack");
+      const key = (position.getX(i) < 0 ? "left" : "right") + (position.getY(i) < 1.35 ? "Lower" : "Upper");
+      if (!ends.has(key)) ends.set(key, []);
+      ends.get(key).push(i);
+    }
+  }
+  assert.equal(ends.size, 4);
+  // Check both sides of each strap through a walk, a running turn and a stop.
+  const mixer = new AnimationMixer(body);
+  const chest = [...Array(position.count).keys()].reduce((a, b) => position.getZ(b) < position.getZ(a) ? b : a);
+  const spine = body.getObjectByName("mixamorigSpine2");
+  const bind = suit.skeleton.boneInverses[suit.skeleton.bones.indexOf(spine)];
+  const at = new Vector3(), rigid = new Vector3();
+  const inverseSeat = pack.seat.clone().invert();
+  body.scale.setScalar(.92);
+  for (const gait of ["Walk", "Run", "Idle"]) {
+    mixer.stopAllAction();
+    mixer.clipAction(animations.find(a => a.name === gait)).play();
+    for (let i = 0; i < 45; i++) {
+      mixer.update(1 / 30);
+      if (gait === "Run") body.rotation.y += .055;
+      if (gait !== "Idle") body.translateZ(gait === "Run" ? .19 : .06);
+      pack.update(1 / 30);
+      body.updateMatrixWorld(true);
+      straps.getVertexPosition(chest, at).applyMatrix4(straps.matrixWorld);
+      rigid.fromBufferAttribute(position, chest).applyMatrix4(bind).applyMatrix4(spine.matrixWorld);
+      assert.ok(at.distanceTo(rigid) < .002, `strap ${at.distanceTo(rigid)} m off the chest`);
+      for (const [name, tabs] of ends) for (const index of tabs) {
+        straps.getVertexPosition(index, at).applyMatrix4(straps.matrixWorld);
+        rigid.fromBufferAttribute(position, index).applyMatrix4(inverseSeat).applyMatrix4(pack.object.matrixWorld);
+        assert.ok(at.distanceTo(rigid) < 1e-5, `${name} strap detached in ${gait}`);
+      }
+    }
+  }
+  pack.dispose();
+  assert.equal(body.getObjectByName("PackStraps"), undefined);
+  undress();
+  console.log("PASS backpack chest fit and four anchors in motion;", position.count, "vertices,", file.byteLength, "bytes");
+}

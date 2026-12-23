@@ -6,7 +6,8 @@ export type Gear = "rifle" | "torch" | "free";
 export type Focus = "body" | "upper" | "right" | "left";
 export type EditMode = "rotation" | "shift";
 
-const rifleTitles: Record<RifleClipName, string> = {
+// The draw and holster reaches play over these poses and have no pose of their own to correct.
+const rifleTitles: Record<Exclude<RifleClipName, "draw" | "holster">, string> = {
   idle: "Зброя напоготові", aimIdle: "Прицілювання", fire: "Постріл", aimWalk: "Ходьба з прицілом",
   walk: "Ходьба", run: "Біг", sprint: "Спринт", air: "У повітрі", reload: "Перезаряджання",
   aimWalkFwdLeft: "Приціл · вперед-ліворуч", aimWalkLeft: "Приціл · ліворуч", aimWalkBackLeft: "Приціл · назад-ліворуч",
@@ -19,7 +20,7 @@ const motions: Record<Motion, string> = {
 };
 
 export function poseChoices(character: PlayCharacter, gear: Gear): { id: PoseId; label: string }[] {
-  if (gear === "rifle") return (Object.keys(rifleTitles) as RifleClipName[]).map(name => ({
+  if (gear === "rifle") return (Object.keys(rifleTitles) as (keyof typeof rifleTitles)[]).map(name => ({
     id: `rifle.${name}`, label: rifleTitles[name],
   }));
   const clips = (Object.keys(motions) as Motion[]).filter(m => m !== "walk" || character === "obrii");

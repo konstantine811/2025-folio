@@ -2,10 +2,15 @@ import { useEffect, useRef } from "react";
 import { useSoundEnabledStore } from "@/storage/soundEnabled";
 import { LevelSfx } from "./level-sfx";
 
-// Remember M across Studio ↔ Play without changing the site's own setting.
+// Remember the player's choice across Studio ↔ Play and visits without changing the site's own setting.
+const SOUND_KEY = "level-kit.sound";
 let levelEnabled: boolean | undefined;
+try {
+  const saved = localStorage.getItem(SOUND_KEY);
+  if (saved) levelEnabled = saved === "on";
+} catch { /* no storage: the choice lasts for this visit */ }
 
-/** One Web Audio session at a time. The header switch and M share the same state. */
+/** One Web Audio session at a time. The header switch, the Play button and M share the same state. */
 export function useLevelSfx(mode: "play" | "preview" | null) {
   const sound = useRef<LevelSfx | null>(null);
   useEffect(() => {
@@ -17,6 +22,7 @@ export function useLevelSfx(mode: "play" | "preview" | null) {
     const toggle = () => {
       wake();
       levelEnabled = sfx.muted;
+      try { localStorage.setItem(SOUND_KEY, levelEnabled ? "on" : "off"); } catch { /* keep it for this visit */ }
       sfx.setMuted(!levelEnabled);
       setSceneSound({ enabled: levelEnabled, toggle });
     };

@@ -24,6 +24,7 @@ import { TARGET_GROUP } from "./rifle-targets";
 import { crowdKick, groundSawTarget } from "./saw-contact";
 import { CUT_TIME, WEAPONS } from "./weapons";
 import { WeaponModel } from "./weapon-model";
+import { BACK_MOUNT, BackMount, EquipMotion } from "./back-carry";
 import { solveRifleGrip, solveSawGrip } from "./rifle-ik";
 import { RELOAD, RIFLE, RIFLE_MODEL, RIFLE_POINTS, type RifleClipName } from "./rifle-config";
 import { createRifleModel } from "./rifle-model";
@@ -152,6 +153,13 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const flash = useRef<Group>(null);
   const light = useRef<PointLight>(null);
   const previousPhase = useRef(-1);
+  /** the weapon is in the hands; away, it is slung on the back when the character has a mount for it */
+  const held = useRef(false);
+  /** the weapon hangs on the pack */
+  const stowed = useRef(false);
+  const back = useRef<BackMount | null>(null);
+  const nextSearch = useRef(0);
+  const motion = useMemo(() => new EquipMotion(), []);
   const serial = useRef(0);
   const landed = useRef(new WeakSet<MagazineDrop>());
   const [drops, setDrops] = useState<(MagazineDrop & { id: number })[]>([]);
@@ -213,6 +221,9 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     fire: 0,
     reload: 0,
     reloadTime: 0,
+    equip: 0,
+    equipIndex: -1,
+    equipTime: 0,
     shots: 0,
     clip: "idle" as RifleClipName,
     phase: 0,
@@ -225,16 +236,14 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     move: new Vector3(),
   });
 
-  useEffect(() => () => { holder.removeFromParent(); }, [holder]);
+  useEffect(() => () => {
+    holder.removeFromParent();
+    rifleRuntime.mounted = false;
+    if (useRifle.getState().equipping) useRifle.setState({ equipping: false });
+    if (kit) kit.magazine.parent!.add(kit.pocket);
+  }, [holder, kit]);
 
   const animate: RenderCallback = ({ camera }, delta) => {
-    stepRifle(delta, () => {
-      const player = usePlayerPositionStore.getState().position;
-      if (!player || !isGrounded || !swordClips.current) return;
-      const facing = camera.getWorldDirection(vA);
-      if (groundSawTarget(world, ray, SAW_FILTER, player, facing)) return;
-      return crowdKick(world, ray, SAW_FILTER, player, facing)?.target;
-    });
     const root = anchor.current?.parent;
     if (!root) return;
     if (rig.current?.root !== root) {
@@ -243,11 +252,42 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     }
     const r = rig.current;
     if (!r) return;
-    // (re)attach: a remount's cleanup takes the holder off the hand
-    holder.matrix.copy(melee ? r.grip.saw.holder : r.grip.holder);
-    if (holder.parent !== r.grip.right.hand) {
-      r.grip.right.hand.add(holder);
+    const wanted = useRifle.getState().armed;
+    // The pack may load later. Avoid traversing an unmounted pilot every frame.
+    if (back.current && !back.current.parent) back.current = null;
+    if (!back.current) nextSearch.current -= delta;
+    if (!back.current && nextSearch.current <= 0) {
+      const found = root.getObjectByName(BACK_MOUNT);
+      back.current = found instanceof BackMount ? found : null;
+      nextSearch.current = back.current ? 0 : .25;
     }
+    const mount = back.current;
+    rifleRuntime.mounted = !!mount;
+    const b = blend.current;
+    b.equipIndex = NAMES.indexOf(wanted ? "draw" : "holster");
+    const duration = r.clips[b.equipIndex].duration;
+    const progress = motion.advance(wanted, rifleRuntime.mounted, delta, duration);
+    b.equipTime = motion.clipTime;
+    b.equip = motion.clipWeight;
+    if (motion.active !== useRifle.getState().equipping) useRifle.setState({ equipping: motion.active });
+    stepRifle(delta, () => {
+      const player = usePlayerPositionStore.getState().position;
+      if (!player || !isGrounded || !swordClips.current) return;
+      const facing = camera.getWorldDirection(vA);
+      if (groundSawTarget(world, ray, SAW_FILTER, player, facing)) return;
+      return crowdKick(world, ray, SAW_FILTER, player, facing)?.target;
+    });
+    if (mount) {
+      held.current = mount.carry(r, holder, weapon, progress);
+    } else {
+      // Characters without a pack hide their holstered weapon.
+      holder.matrix.copy(melee ? r.grip.saw.holder : r.grip.holder);
+      holder.matrixWorldNeedsUpdate = true;
+      if (holder.parent !== r.grip.right.hand) r.grip.right.hand.add(holder);
+      held.current = wanted;
+    }
+    stowed.current = !!mount && !held.current;
+    holder.visible = held.current || stowed.current;
 
     restoreRifle(r);
     const p = r.pelvis;
@@ -255,13 +295,13 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     const { armed, aiming, blocking, firing: attacking } = useRifle.getState();
     const firing = attacking && !melee;
     model.visible = weapon === "ak";
-    const b = blend.current;
     const ease = (rate: number) => 1 - Math.exp(-rate * delta);
-    b.armed += ((armed ? 1 : 0) - b.armed) * ease(armed ? 14 : 10);
+    // Putting the weapon away keeps the rifle layer until the hand is back.
+    const layered = armed || motion.active;
+    b.armed += ((layered ? 1 : 0) - b.armed) * ease(layered ? 14 : 10);
     if (attacking || b.armed > 0.999) b.armed = 1;
-    holder.visible = armed;
     if (b.armed < 0.002) {
-      b.armed = b.aim = 0;
+      b.armed = b.aim = b.equip = 0;
       b.lastPos.x = NaN;
       b.move.set(0, 0, 0);
       for (const c of r.channels) c.written.set(NaN, NaN, NaN, NaN);
@@ -391,7 +431,16 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     const r = rig.current;
     const b = blend.current;
     if (light.current) light.current.intensity = 0;
-    if (!r || !b.armed) return;
+    if (!r) return;
+    if (kit) {
+      // A rifle slung on the pack leaves its pouch on the belt.
+      const worn = weapon === "ak" && (stowed.current || motion.active);
+      const home = worn ? r.root : kit.magazine.parent!;
+      if (kit.pocket.parent !== home) home.add(kit.pocket);
+      kit.pocket.scale.setScalar(worn ? r.grip.scale / r.root.getWorldScale(vA).x : 1);
+      if (worn) poseMagazine(kit, r.grip, r.root, -1);
+    }
+    if (!b.armed) return;
     const aim = MathUtils.smoothstep(b.aim, 0, 1) * (1 - b.reload);
     if (aim > 0) {
       const origin = camera.getWorldPosition(vA);
@@ -406,7 +455,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const distance = Math.max(r.grip.scale * 0.95, hit?.timeOfImpact ?? RIFLE.aimRange);
       aimPoint.copy(origin).addScaledVector(dir, distance);
     }
-    const phase = holder.visible ? rifleRuntime.reload : -1;
+    const phase = held.current ? rifleRuntime.reload : -1;
     if (melee) {
       const origin = camera.getWorldPosition(vA);
       const dir = camera.getWorldDirection(vB);
@@ -415,12 +464,12 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const height = origin.y - feet.y + dir.y * (depth + 1.4) / Math.max(0.15, 1 - dir.y * dir.y);
       const low = 1 - MathUtils.smoothstep(height, 0.42, 1.4);
       r.root.getWorldDirection(rifleRuntime.forward).setY(0).normalize();
-      solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, holder.visible ? 1 : b.armed, b.sawBlend, low, rifleRuntime);
-    } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed, b.reload, phase >= 0 ? phase : 1, heavy);
+      solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, held.current ? 1 : b.armed, b.sawBlend, low, rifleRuntime);
+    } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed * (1 - b.equip), b.reload, phase >= 0 ? phase : 1, heavy);
 
     for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);
-    if (holder.visible && !melee) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
-    if (kit && holder.visible && weapon === "ak") {
+    if (held.current && !melee) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
+    if (kit && held.current && !motion.active && weapon === "ak") {
       if (previousPhase.current < RELOAD.drop && phase >= RELOAD.drop) {
         poseMagazine(kit, r.grip, r.root, RELOAD.drop);
         const next = { ...releaseMagazine(kit.magazine, r.root), id: ++serial.current };
@@ -430,7 +479,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       poseMagazine(kit, r.grip, r.root, phase);
     }
     previousPhase.current = phase;
-    if (holder.visible && flash.current?.visible && light.current && anchor.current) {
+    if (held.current && flash.current?.visible && light.current && anchor.current) {
       const muzzle = flash.current.getWorldPosition(light.current.position);
       anchor.current.worldToLocal(muzzle);
       light.current.intensity = 40;
@@ -464,7 +513,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       <group ref={anchor}>
         {weapon !== "ak" && createPortal(
           <Suspense fallback={null}>
-            <WeaponModel weapon={weapon} swingTime={() => holder.visible ? (rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot) : null} />
+            <WeaponModel weapon={weapon} swingTime={() => held.current ? (rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot) : null} />
           </Suspense>, holder)}
         {createPortal(<MuzzleFlash flash={flash} />, holder)}
         {/* Keep the light outside the hidden holder. Changing the light set

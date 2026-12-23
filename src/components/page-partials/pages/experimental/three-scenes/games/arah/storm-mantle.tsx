@@ -5,7 +5,9 @@ import type { Group, Object3D, SkinnedMesh } from "three";
 import { usePlaySession } from "../level-kit/play-session";
 import type { FieldOutfit, FieldSuit } from "./field-armor";
 import { WindExposure } from "./field-wind";
+import { FieldPack, packModel } from "./field-pack";
 import { HipDrape } from "./hip-drape";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 type MantleProps = { heading: number; outfit: FieldOutfit };
 
@@ -24,6 +26,7 @@ export function StormMantle({ heading, outfit, exposure, strength = 1 }: MantleP
   const head = useRef<Object3D | null>(null);
   const cloth = useRef<HipDrape | null>(null);
   const suit = useRef<FieldSuit | null>(null);
+  const pack = useRef<FieldPack | null>(null);
   useLayoutEffect(() => {
     const root = anchor.current!.parent!;
     suit.current = root.getObjectByName("ArahOutfit") as FieldSuit;
@@ -31,7 +34,15 @@ export function StormMantle({ heading, outfit, exposure, strength = 1 }: MantleP
     const sim = outfit.drape ? new HipDrape(root.getObjectByName("Drape") as SkinnedMesh) : null;
     if (sim) root.add(sim.mesh);
     cloth.current = sim;
+    // The pack arrives a moment after the pilot instead of holding back the level.
+    let gone = false;
+    if (outfit.pack && suit.current) new GLTFLoader().loadAsync(packModel).then(({ scene }) => {
+      if (!gone && suit.current) pack.current = new FieldPack(root, suit.current, scene);
+    }).catch(error => console.warn("[arah] The backpack did not load", error));
     return () => {
+      gone = true;
+      pack.current?.dispose();
+      pack.current = null;
       sim?.dispose();
       cloth.current = null;
       suit.current = null;
@@ -45,6 +56,7 @@ export function StormMantle({ heading, outfit, exposure, strength = 1 }: MantleP
     suit.current?.hood?.update(dt, heading, wind);
     suit.current?.hair?.update(camera, dt, heading, wind);
     cloth.current?.update(dt, heading, wind);
+    pack.current?.update(dt);
   });
   return <group ref={anchor} />;
 }

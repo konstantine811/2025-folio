@@ -1,14 +1,17 @@
 // node_modules/.bin/esbuild scripts/level-kit-rifle.test.mjs --bundle --platform=node --format=esm | node --input-type=module
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Group, Quaternion, Vector3 } from "three";
+import { AnimationMixer, Group, Quaternion, Texture, Vector3 } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { adaptMixamoClip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/character-animation/adapt-mixamo-clip.ts";
-import { CUT_TIME, SAW_ATTACKS, SAW_PERIOD } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
-import { buildRig, NAMES, sampleRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
+import { CUT_TIME, SAW_ATTACKS, SAW_PERIOD, WEAPONS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
+import { buildRig, NAMES, restoreRifle, sampleRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
+import { BACK_MOUNT, EquipMotion } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/back-carry.ts";
+import { desertOutfit, dressPilot, fieldModel } from "../src/components/page-partials/pages/experimental/three-scenes/games/arah/field-armor.ts";
+import { FieldPack, packModel } from "../src/components/page-partials/pages/experimental/three-scenes/games/arah/field-pack.ts";
 import { buildSawMotion, SAW_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/saw-motion.ts";
-import { RIFLE, RIFLE_CLIPS, RIFLE_POINTS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
+import { EQUIP, RIFLE, RIFLE_CLIPS, RIFLE_POINTS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
 import { buildRifleGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-grip.ts";
 import { solveRifleGrip, solveSawGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-ik.ts";
 import { rifleRuntime, startReload, stepRifle, toggleRifle, useRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
@@ -52,6 +55,8 @@ for (const [path, scale, joints] of [
   const hips = bones.get("hips");
   const rest = hips.position.clone();
   for (const [name, source] of sources) {
+    // The reach for the weapon on the back plays with the grip released.
+    if (name === "draw" || name === "holster") continue;
     hips.position.copy(rest);
     const clip = adaptMixamoClip({
       source, target: scene, name, skipMissingBones: true,
@@ -212,6 +217,125 @@ for (const [path, scale, joints] of [
   console.log("PASS: Great Sword Pack and moving two-handed saw grip on " + path);
   console.log("PASS: rifle grip, aim, recoil and reload on " + path);
 }
+
+// The transfer may move the weapon, but must leave the recorded pilot pose intact.
+{
+  const glb = new GLTFLoader().register(() => ({ name: "EXT_texture_webp", loadTexture: async () => new Texture() }));
+  const { scene: body, animations } = await glb.parseAsync(bytes(fieldModel), "");
+  const root = new Group();
+  root.add(body);
+  body.scale.setScalar(obriiPilotRig.scale);
+  body.rotation.y = Math.PI;
+  const undress = dressPilot(body, desertOutfit);
+  const pack = new FieldPack(root, body.getObjectByName("ArahOutfit"), (await glb.parseAsync(bytes(packModel), "")).scene);
+  const mount = root.getObjectByName(BACK_MOUNT);
+  const rig = buildRig(root, sources.map(([, group]) => group));
+  const mixer = new AnimationMixer(body);
+  mixer.clipAction(animations.find(clip => clip.name === "Walk")).play();
+  const holder = new Group();
+  holder.matrixAutoUpdate = false;
+  const walk = NAMES.indexOf("walk");
+  const b = { weights: NAMES.map((_, i) => +(walk === i)), times: NAMES.map(() => 0), fire: 0, reload: 0, reloadTime: 0 };
+  for (const weapon of ["ak", "machineGun", "saw"]) {
+    const hand = weapon === "saw" ? rig.grip.saw.right : rig.grip.right;
+    const model = (await glb.parseAsync(bytes(WEAPONS[weapon].url), "")).scene;
+    holder.add(model);
+    for (const hz of [30, 60, 120]) {
+      const motion = new EquipMotion();
+      const dt = 1 / hz;
+      b.armed = 0;
+      let last;
+      function tick(draw) {
+        b.equipIndex = NAMES.indexOf(draw ? "draw" : "holster");
+        const p = motion.advance(draw, true, dt, rig.clips[b.equipIndex].duration);
+        const layered = draw || motion.active;
+        b.armed += (Number(layered) - b.armed) * (1 - Math.exp(-(layered ? 14 : 10) * dt));
+        if (b.armed > .999) b.armed = 1;
+        b.equip = motion.clipWeight;
+        b.equipTime = motion.clipTime;
+        root.rotation.y += .4 * dt;
+        mixer.update(dt);
+        restoreRifle(rig);
+        b.times[walk] = mixer.time % rig.clips[walk].duration;
+        const held = mount.carry(rig, holder, weapon, p);
+        sampleRifle(rig, b, 0);
+        if (weapon === "saw") solveSawGrip(root, rig.grip, Infinity, held ? 1 : b.armed);
+        else solveRifleGrip(root, rig.grip, null, 0, b.armed * (1 - b.equip), 0, 1, WEAPONS[weapon].heavy);
+        for (const c of rig.channels) c.written.copy(c.bone.quaternion);
+        rig.pelvis.written.copy(rig.pelvis.bone.position);
+        pack.update(dt);
+        for (const c of rig.channels) {
+          assert.ok(c.bone.quaternion.equals(c.written), "pack changed " + c.bone.name);
+        }
+        mount.updateWorldMatrix(true, false);
+        holder.updateWorldMatrix(true, false);
+        const matrix = mount.matrixWorld.clone().invert().multiply(holder.matrixWorld);
+        const at = v => v.clone().applyMatrix4(matrix);
+        const points = [at(hand.wrist), at(RIFLE_POINTS.stock), at(RIFLE_POINTS.muzzle)];
+        if (p >= EQUIP.swap + EQUIP.blend) {
+          const wrist = mount.worldToLocal(position(rig.grip.right.hand));
+          assert.ok(wrist.distanceTo(points[0]) < .001, weapon + " wrist leaves the grip at " + p);
+        }
+        // Bound the change across the old one-frame snap, including the muzzle.
+        if (last && Math.abs(p - EQUIP.swap) <= EQUIP.blend + .04) {
+          for (let i = 0; i < points.length; i++) {
+            const limit = weapon === "saw" ? 19 : i === 2 ? 16 : 8;
+            assert.ok(last[i].distanceTo(points[i]) < limit * dt, weapon + " snaps at " + p + " at " + hz + " Hz");
+          }
+        }
+        last = points;
+      }
+      tick(false);
+      assert.equal(holder.parent, mount);
+      if (weapon !== "saw" && hz === 60) {
+        assert.ok(last[2].y < last[1].y - .8, "muzzle down");
+        // Inner surface of the actual receiver at both metal pads, in mount space.
+        model.updateWorldMatrix(true, true);
+        for (const y of [-.136, .136]) {
+          let inner = Infinity;
+          model.traverse(node => {
+            if (!node.isMesh) return;
+            const m = mount.matrixWorld.clone().invert().multiply(node.matrixWorld);
+            const positions = node.geometry.getAttribute("position"), v = new Vector3();
+            for (let i = 0; i < positions.count; i++) {
+              v.fromBufferAttribute(positions, i).applyMatrix4(m);
+              if (Math.abs(v.y - y) < .026 && Math.abs(v.z) < .057) inner = Math.min(inner, v.x);
+            }
+          });
+          assert.ok(Math.abs(inner) < .008, weapon + " misses the pack pad at " + y);
+        }
+      }
+      for (const draw of [true, false]) {
+        let frames = 0;
+        do {
+          tick(draw);
+          assert.ok(++frames <= 2 * hz);
+        } while (motion.active);
+        assert.ok(Math.abs(frames * dt - 5 / 6) < dt + 1e-5);
+        assert.equal(holder.parent, draw ? rig.grip.right.hand : mount);
+      }
+      // Reverse twice around the hand-off without restarting either clip.
+      for (const [draw, end] of [[true, .56], [false, .32], [true, .76], [false, 0]]) {
+        while (draw ? motion.progress < end : motion.progress > end) tick(draw);
+      }
+    }
+    holder.remove(model);
+  }
+  pack.dispose();
+  undress();
+  console.log("PASS: original reach, seated receivers and smooth weapon transfer at 30, 60 and 120 Hz");
+}
+
+rifleRuntime.mounted = true;
+toggleRifle();
+rifleRuntime.trigger = true;
+assert.ok(useRifle.getState().equipping && !stepRifle(1 / 60));
+useRifle.setState({ ammo: 1 });
+startReload();
+assert.equal(rifleRuntime.reload, -1);
+rifleRuntime.mounted = false;
+toggleRifle();
+useRifle.setState({ ammo: RIFLE.magazine });
 
 toggleRifle();
 rifleRuntime.trigger = true;

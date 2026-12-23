@@ -115,6 +115,27 @@ finish = dict(name="Arah • Field kit", doubleSided=True,
                                         baseColorTexture=dict(index=1)))
 
 
+# A piece made from a separate model keeps its own colour, surface and relief
+# maps. Its `arah_maps` property names them: "Arah • <name> Colour" and so on.
+kits = {}
+
+
+def kit(name):
+    if name not in kits:
+        index = []
+        for part in ("Colour", "Surface", "Relief"):
+            pixels = bpy.data.images[f"Arah • {name} {part}"].packed_file.data
+            assert pixels[8:12] == b"WEBP"
+            index.append(len(textures))
+            textures.append(dict(extensions={"EXT_texture_webp": dict(source=len(images))}))
+            images.append(dict(bufferView=view(pixels), mimeType="image/webp", name=f"{name} {part}"))
+        kits[name] = 3 + len(kits), dict(
+            name="Arah • " + name, doubleSided=True, normalTexture=dict(index=index[2]),
+            pbrMetallicRoughness=dict(baseColorTexture=dict(index=index[0]),
+                                      metallicRoughnessTexture=dict(index=index[1])))
+    return kits[name][0]
+
+
 def unorm(v, maximum=255):
     return round(max(0, min(1, v)) * maximum)
 
@@ -200,7 +221,8 @@ def export_part(obj):
     name = obj["arah_slot"]
     roots.append(len(nodes))
     nodes.append(dict(name=name, mesh=len(meshes), skin=0))
-    meshes.append(dict(name=name, primitives=[dict(indices=idx, material=1, attributes=attributes)]))
+    material = kit(obj["arah_maps"]) if "arah_maps" in obj else 1
+    meshes.append(dict(name=name, primitives=[dict(indices=idx, material=material, attributes=attributes)]))
     print(name, len(pos), "vertices,", len(indices)//3, "triangles")
 
 
@@ -213,7 +235,7 @@ for item in sorted(wardrobe, key=lambda ob: ob["arah_slot"]):
 hair = export_facial_hair(bpy.data.objects["FacialHair"])
 payload.extend(bytes(-len(payload) % 4))
 gltf = dict(asset=dict(version="2.0", generator="Obrii • Arah wardrobe"), scene=0, scenes=[dict(nodes=roots)],
-            skins=[skin], nodes=nodes, meshes=meshes, images=images, textures=textures, materials=[face, finish, hair],
+            skins=[skin], nodes=nodes, meshes=meshes, images=images, textures=textures, materials=[face, finish, hair, *(m for _, m in kits.values())],
             extensionsUsed=["EXT_texture_webp"], extensionsRequired=["EXT_texture_webp"],
             animations=original["animations"], accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(payload))])
 header = json.dumps(gltf, ensure_ascii=False, separators=(",", ":")).encode()

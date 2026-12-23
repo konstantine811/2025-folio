@@ -31,7 +31,12 @@ function separate(source: BufferGeometry) {
   return result;
 }
 
-// Merge the webbing and trim on each moving part of the fabric sleeve.
+// The spare magazines ride in a canvas pouch that hangs from the belt on two
+// webbing hangers, the way pouches hang on load-bearing belt kit: the pouch below
+// the belt, the magazines pointing down. Merge the cloth, webbing and trim of each moving part.
+/** The pouch hangs this far below the point where the hand takes the spare (rifle metres). */
+const HANG = 0.07;
+const CANVAS = 0x6a6248, SHADE = 0x4f4936, WEBBING = 0x3b3729, METAL = 0x77756c;
 function makePocket() {
   function panel(width: number, height: number, depth: number, y: number, hex: number, x = 0, z = 0.023) {
     const part = new RoundedBoxGeometry(width, height, depth, 2, 0.006);
@@ -41,24 +46,33 @@ function makePocket() {
     for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
     return part.setAttribute("color", new BufferAttribute(colors, 3));
   }
+  const hanger = (z: number) => [
+    panel(0.03, 0.2, 0.006, 0.07, WEBBING, -0.012, z),
+    panel(0.012, 0.012, 0.01, -0.02, METAL, -0.012, z),
+    panel(0.012, 0.012, 0.01, 0.15, METAL, -0.012, z),
+  ];
   const geometry = mergeGeometries([
-    panel(0.04, 0.094, 0.083, -0.059, 0x212228, -0.034),
-    panel(0.052, 0.084, 0.124, -0.075, 0x343940),
-    panel(0.058, 0.012, 0.13, -0.034, 0x22252c),
-    panel(0.043, 0.004, 0.116, -0.028, 0x08090c),
-    panel(0.057, 0.016, 0.128, -0.064, 0x22252c),
-    panel(0.057, 0.016, 0.128, -0.097, 0x22252c),
-  ]);
+    // the cell against the hip, the outer cell, their bindings and the dark mouth
+    panel(0.04, 0.15, 0.1, -0.05, SHADE, -0.036),
+    panel(0.054, 0.125, 0.126, -0.062, CANVAS),
+    panel(0.058, 0.014, 0.13, -0.12, WEBBING),
+    panel(0.058, 0.01, 0.13, -0.004, WEBBING),
+    panel(0.043, 0.004, 0.116, 0.002, 0x08090c),
+    // two hangers up to the belt and the keeper that wraps it
+    ...hanger(0.023 + 0.068), ...hanger(0.023 - 0.068),
+    panel(0.012, 0.05, 0.142, 0.145, WEBBING, -0.03),
+  ]).translate(0, -HANG, 0);
   const pocket = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
   pocket.name = "AK-pocket";
+  // The flap over the upper half of the magazines, its strap and wooden toggle.
   const cover = new Mesh(mergeGeometries([
-    panel(0.046, 0.145, 0.11, 0.072, 0x343940, 0, 0.017),
-    panel(0.051, 0.014, 0.114, 0.133, 0x22252c, 0, 0.017),
-    panel(0.008, 0.133, 0.03, 0.076, 0x212228, 0.023, 0.017),
-    panel(0.005, 0.011, 0.011, 0.029, 0x696967, 0.028, 0.017),
+    panel(0.05, 0.15, 0.112, 0.075, CANVAS, 0, 0.017),
+    panel(0.054, 0.012, 0.116, 0.146, WEBBING, 0, 0.017),
+    panel(0.006, 0.16, 0.03, 0.075, WEBBING, 0.027, 0.017),
+    panel(0.01, 0.014, 0.04, 0.012, 0x4a3a28, 0.032, 0.017),
   ]), pocket.material);
   cover.name = "AK-cover";
-  cover.position.y = -0.033;
+  cover.position.y = -0.033 - HANG;
   cover.rotation.x = -0.24;
   return { pocket, cover };
 }

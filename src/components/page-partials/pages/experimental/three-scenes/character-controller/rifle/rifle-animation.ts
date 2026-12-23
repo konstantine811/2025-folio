@@ -143,6 +143,8 @@ export function restoreRifle(r: Rig) {
 type Frame = {
   weights: number[]; times: number[]; armed: number;
   fire: number; reload: number; reloadTime: number;
+  /** the draw or holster reach over the rifle pose: weight, clip index (-1: none) and time */
+  equip?: number; equipIndex?: number; equipTime?: number;
 };
 
 export function sampleRifle(r: Rig, b: Frame, fireTime: number) {
@@ -167,6 +169,8 @@ export function sampleRifle(r: Rig, b: Frame, fireTime: number) {
     if (b.fire > 0.002 && fire) c.bone.quaternion.slerp(q.fromArray(sample(fire, fireTime)), b.fire * b.armed);
     const reload = c.samples[reloadIndex];
     if (b.reload > 0.002 && reload) c.bone.quaternion.slerp(q.fromArray(sample(reload, b.reloadTime)), b.reload * b.armed);
+    const equip = b.equip && b.equip > 0.002 && b.equipIndex !== undefined && b.equipIndex >= 0 ? c.samples[b.equipIndex] : null;
+    if (equip) c.bone.quaternion.slerp(q.fromArray(sample(equip, b.equipTime ?? 0)), b.equip! * b.armed);
   }
   if (p) {
     let total = 0;

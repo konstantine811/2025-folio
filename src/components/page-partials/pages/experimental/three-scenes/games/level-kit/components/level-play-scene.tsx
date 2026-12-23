@@ -337,12 +337,13 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
     else if (!testPose && start?.weapon) equipWeapon(loaded(start.weapon));
   }, [testPose, start?.weapon]);
   const armed = useRifle((s) => s.armed);
+  const equipping = useRifle((s) => s.equipping);
   const aiming = useRifle((s) => s.aiming);
   const firing = useRifle((s) => s.firing);
   const blocking = useRifle((s) => s.blocking);
   const combatStance = aiming || firing || blocking;
   const walkMultiplier = combatStance ? obriiPilotRig.aimWalkMultiplier : obriiPilotRig.walkMultiplier;
-  const torchOut = heldTorch && !armed;
+  const torchOut = heldTorch && !armed && !equipping;
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
   const blood = useRef<BloodFx>(null);
@@ -460,7 +461,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
                     angle={0.48}
                   />
                 )}
-                {corrections && !armed && !torchOut && <FreePose corrections={corrections} motion={motion} />}
+                {corrections && !armed && !equipping && !torchOut && <FreePose corrections={corrections} motion={motion} />}
                 {combat && <PlayerFlinch encounter={encounter} grounded={controllerState.isGrounded} />}
                 {/* Cloth reads the final pose after IK and hit reactions. */}
                 {!pilot && <Cape />}

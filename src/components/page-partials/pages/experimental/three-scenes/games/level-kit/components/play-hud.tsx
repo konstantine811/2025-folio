@@ -3,8 +3,9 @@ import { DeckButton } from "../../../demo-scenes/obrii/hud/deck-button";
 import { DeckLanguage } from "../../../demo-scenes/obrii/hud/deck-language";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
-import { ArrowLeft, Clapperboard, LoaderCircle, Square } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { ArrowLeft, Clapperboard, LoaderCircle, Square, Volume2, VolumeX } from "lucide-react";
+import { useSoundEnabledStore } from "@/storage/soundEnabled";
+import { useEffect, useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from "react";
 import { useCarry } from "../../../character-controller/carry/carry-store";
 import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/flashlight-controls";
 import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
@@ -194,6 +195,22 @@ function PlayMenu() {
   );
 }
 
+/** Play: the sound switch. The game route has no site header, so the bar carries its own. */
+function SoundButton({ game }: { game: boolean }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
+  const sound = useSoundEnabledStore(s => s.sceneSound);
+  if (!sound) return null;
+  const Icon = sound.enabled ? Volume2 : VolumeX;
+  const props = {
+    "aria-pressed": !sound.enabled, "aria-keyshortcuts": "M", "aria-label": t("audio"), title: t("audio") + " · M",
+    // Give the keyboard back to the game: Space on a focused button would press it again.
+    onClick: (event: MouseEvent<HTMLButtonElement>) => { sound.toggle(); event.currentTarget.blur(); },
+  };
+  const icon = <Icon size={15} aria-hidden className={sound.enabled ? undefined : "text-red-400"} />;
+  return game ? <DeckButton {...props}>{icon}<kbd>M</kbd></DeckButton>
+    : <button type="button" className="inline-flex items-center rounded-full p-1 hover:bg-foreground/10" {...props}>{icon}</button>;
+}
+
 /** Play crosshair (flashlight aim): centered on the canvas, which starts below the header. */
 function Crosshair({ top }: { top: number }) {
   return (
@@ -303,6 +320,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
             {game ? <b className="max-w-[28vw] truncate font-medium">{worldName}</b> : "Play"}
           </span>
           {game && <DeckLanguage />}
+          <SoundButton game={game} />
           {playStatus === "ready" && <PlayMenu />}
           {debug?.(headerSize + 64, hasEnemies && playStatus === "ready")}
           {testPose && openStudio && <button className="inline-flex items-center gap-1" onClick={() => {

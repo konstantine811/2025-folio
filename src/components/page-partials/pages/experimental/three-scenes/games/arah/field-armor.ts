@@ -1,4 +1,4 @@
-import { type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, SkinnedMesh } from "three";
+import { type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial, type Object3D, SkinnedMesh } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HairCards } from "./hair-cards";
 import { HoodWind } from "./hood-wind";
@@ -10,20 +10,33 @@ const equipment = ["Scarf", "Hood", "Harness", "Belt", "Bracers", "Greaves"] as 
 export type FieldOutfit = {
   equipment: readonly (typeof equipment)[number][];
   drape: boolean;
+  /** the backpack; a holstered weapon is slung on it */
+  pack?: boolean;
 };
 
-export const desertOutfit: FieldOutfit = { equipment, drape: true };
+export const desertOutfit: FieldOutfit = { equipment, drape: true, pack: true };
 export type FieldSuit = SkinnedMesh & { hood?: HoodWind; hair?: HairCards };
 
 // The GLB stores editable pieces. Only the fitted combination goes to the
-// renderer. All parts share bind space, bone order and one PBR material.
+// renderer. All parts share bind space and bone order.
 export function dressPilot(model: Object3D, outfit: FieldOutfit) {
   const items = [...layers, ...equipment].map(name => model.getObjectByName(name) as SkinnedMesh);
   const equipped = new Set<string>([...layers, ...outfit.equipment]);
-  const worn = items.filter(m => equipped.has(m.name));
-  const geometry = mergeGeometries(worn.map(m => m.geometry));
   const body = items[0];
-  const suit: FieldSuit = new SkinnedMesh(geometry, body.material);
+  // Most pieces share the field kit maps. A piece fitted from a separate model
+  // brings its own; those go last, one draw group per material.
+  const materials = [...new Set(items.filter(m => equipped.has(m.name)).map(m => m.material as Material))];
+  const worn = materials.flatMap(material => items.filter(m => equipped.has(m.name) && m.material === material));
+  const geometry = mergeGeometries(worn.map(m => m.geometry));
+  if (materials.length > 1) {
+    let start = 0;
+    materials.forEach((material, i) => {
+      const count = worn.reduce((n, m) => n + (m.material === material ? m.geometry.index!.count : 0), 0);
+      geometry.addGroup(start, count, i);
+      start += count;
+    });
+  }
+  const suit: FieldSuit = new SkinnedMesh(geometry, materials.length > 1 ? materials : materials[0]);
   suit.name = "ArahOutfit";
   suit.bind(body.skeleton, body.bindMatrix);
   const hair = model.getObjectByName("FacialHair") as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;

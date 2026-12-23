@@ -4,8 +4,9 @@ import { RIFLE } from "./rifle-config";
 import { CUT_TIME, KICK, READY_SAW, SAW_ATTACKS, SAW_BITE, loaded, WEAPONS, type Loadout } from "./weapons";
 
 type RifleState = Loadout & {
-  /** The selected weapon is in hand. */
+  /** Player's requested stance. A pack may still be transferring the weapon. */
   armed: boolean;
+  equipping: boolean;
   /** right mouse button held */
   aiming: boolean;
   blocking: boolean;
@@ -17,6 +18,7 @@ type RifleState = Loadout & {
 /** What React needs (controller props, HUD). Re-renders only on change. */
 export const useRifle = create<RifleState>(() => ({
   armed: false,
+  equipping: false,
   aiming: false,
   blocking: false,
   firing: false,
@@ -29,6 +31,8 @@ export const useRifle = create<RifleState>(() => ({
  * input writes it; `stepRifle` turns the trigger into shots and reloads.
  */
 export const rifleRuntime = {
+  /** Set by the pilot's pose so the input can reserve the hand before the next frame. */
+  mounted: false,
   trigger: false,
   /** seconds until the next round can leave */
   cooldown: 0,
@@ -79,7 +83,7 @@ export function blockMelee(player: Vector3Like, source: Vector3Like) {
 export function equipWeapon(next: Loadout, armed = true): Loadout {
   const { weapon, ammo } = useRifle.getState();
   Object.assign(rifleRuntime, { ...READY_SAW, kickCooldown: 0, nextAttack: 0, queued: false, trigger: false, cooldown: 0, sinceShot: Infinity, reload: -1, cut: false, bite: 0 });
-  useRifle.setState({ ...next, armed, aiming: false, blocking: false, firing: false, reloading: false });
+  useRifle.setState({ ...next, armed, equipping: false, aiming: false, blocking: false, firing: false, reloading: false });
   return { weapon, ammo };
 }
 
@@ -90,6 +94,7 @@ export function resetRifle() {
 
 export function toggleRifle() {
   const { armed } = useRifle.getState();
+  const equipping = rifleRuntime.mounted;
   rifleRuntime.trigger = false;
   if (armed) {
     if (useRifle.getState().weapon === "saw") {
@@ -99,15 +104,15 @@ export function toggleRifle() {
     rifleRuntime.cut = false;
     rifleRuntime.bite = 0;
     rifleRuntime.sinceShot = Infinity;
-    useRifle.setState({ armed: false, aiming: false, blocking: false, firing: false, reloading: false });
+    useRifle.setState({ armed: false, equipping, aiming: false, blocking: false, firing: false, reloading: false });
   } else {
-    useRifle.setState({ armed: true });
+    useRifle.setState({ armed: true, equipping });
   }
 }
 
 export function startReload() {
-  const { armed, ammo, weapon } = useRifle.getState();
-  if (!armed || rifleRuntime.reload >= 0 || ammo >= WEAPONS[weapon].magazine) return;
+  const { armed, ammo, weapon, equipping } = useRifle.getState();
+  if (!armed || equipping || rifleRuntime.reload >= 0 || ammo >= WEAPONS[weapon].magazine) return;
   rifleRuntime.reload = 0;
   useRifle.setState({ reloading: true, firing: false });
 }
@@ -136,7 +141,7 @@ export function stepRifle(delta: number, chooseKick?: () => string | undefined) 
   const remaining = r.cooldown - delta;
   const overshoot = r.cooldown > 0 ? Math.max(0, -remaining) : 0;
   r.cooldown = remaining < 1e-8 ? 0 : remaining;
-  if (!state.armed) return false;
+  if (!state.armed || state.equipping) return false;
   const { magazine, fireRate, melee } = WEAPONS[state.weapon];
   if (melee) {
     if (!r.cooldown) {

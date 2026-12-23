@@ -27,7 +27,21 @@ export const RIFLE_CLIPS = {
   fire: url("Firing Rifle.fbx"),
   /** upper body only */
   reload: url("Reloading.fbx"),
+  /** upper body only: the right hand takes the weapon from behind the shoulder (1.67 s, the hand is there at half time) */
+  draw: encodeURI("/3d-models/animations-pack/Equip/Unarmed Equip Over Shoulder.fbx"),
+  /** upper body only: the same reach played to put the weapon away */
+  holster: encodeURI("/3d-models/animations-pack/Equip/Pro Melee Axe Pack/standing disarm over shoulder.fbx"),
 } as const;
+
+/** Taking the weapon off the back and putting it away. */
+export const EQUIP = {
+  /** playback rate of the Mixamo clips: about 0.8 s for the whole move */
+  rate: 2,
+  /** part of either clip at which the hand is behind the shoulder and the weapon changes place */
+  swap: 0.5,
+  /** Blend only the weapon over the middle sixth of the reach. */
+  blend: 1 / 12,
+};
 
 export type RifleClipName = keyof typeof RIFLE_CLIPS;
 

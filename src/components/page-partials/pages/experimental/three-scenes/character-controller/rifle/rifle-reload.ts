@@ -4,15 +4,16 @@ import type { RifleGrip } from "./rifle-grip";
 import type { MagazineKit } from "./rifle-model";
 
 const { smoothstep } = MathUtils;
-const pocketTilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.47);
+const pocketTilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.2);
 const open = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.24);
 const point = new Vector3(), pocket = new Vector3(), offset = new Vector3();
 const orientation = new Quaternion(), pocketRotation = new Quaternion();
 
-// The pocket moves with the pelvis, but keeps the actor's vertical axis when
-// the hips roll during a stride. All local distances are in rifle metres.
+// The hand meets the spare magazine at this point on the left hip; the pouch hangs
+// below it from the belt. It moves with the pelvis, but keeps
+// the actor's vertical axis when the hips roll during a stride. All local distances are in rifle metres.
 function pocketFrame(grip: RifleGrip, body: Quaternion, center: Vector3, rotation: Quaternion) {
-  center.set(0.179, 0.017, 0.068).multiplyScalar(grip.scale).applyQuaternion(body);
+  center.set(0.19, 0.017, 0.03).multiplyScalar(grip.scale).applyQuaternion(body);
   if (grip.hips) center.add(grip.hips.getWorldPosition(offset));
   rotation.copy(body).multiply(pocketTilt);
 }
