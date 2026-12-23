@@ -1,7 +1,7 @@
 import { addAfterEffect } from "@react-three/fiber";
 import {
   ArrowUpRight, Bot, Boxes, Check, Copy, Download, Factory, MoonStar,
-  Mountain, Orbit, Power, Save, Snowflake, Swords, Trash2, X, Zap,
+  Mountain, Orbit, Power, Save, Snowflake, Sprout, Swords, Trash2, X, Zap,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { editorRuntime, saveCameraPose } from "../editor-runtime";
@@ -12,7 +12,7 @@ import { fromTemplate, openingCamera, templates, type TemplateId } from "../worl
 import { readWorlds, removeWorld, saveWorld, worldPath, type World } from "../worlds";
 import "./world-library.css";
 
-const icons = { winter: Snowflake, basalt: MoonStar, arah: Orbit, rocks: Mountain, foundry: Factory,
+const icons = { greenhouse: Sprout, winter: Snowflake, basalt: MoonStar, arah: Orbit, rocks: Mountain, foundry: Factory,
   robot: Bot, stalker: Zap, weapons: Swords, blank: Boxes };
 const store = useLevelEditorStore.getState;
 

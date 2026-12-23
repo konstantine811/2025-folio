@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Vector3Like } from "three";
+import { Box3, MathUtils, Vector3, type Vector3Like } from "three";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { RADIUS, type Terrain } from "./enemy-navigation";
 import { EnemyTactics, type EnemyMode } from "./enemy-tactics";
@@ -29,6 +29,9 @@ export class EnemyBrain {
   private readonly candidate = new Vector3();
   private readonly look = new Vector3();
   private readonly patrol: Vector3;
+  private circuit?: Vector3[];
+  private post?: Box3;
+  private waypoint = 0;
   private route: Vector3[] = [];
   private replan = 0;
   private readonly anchor: Vector3;
@@ -59,6 +62,17 @@ export class EnemyBrain {
     this.anchor = start.clone();
     this.side = phase < 0.5 ? -1 : 1;
     this.patrol = start.clone().addScaledVector(new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3 + 2 * phase);
+  }
+
+  /** A scripted beat can supply a longer circuit. Perception, combat and
+   * recovery from a blocked path still take priority over the patrol. */
+  startPatrol(points: Vector3[]) {
+    if (!points.length) return;
+    this.circuit = points;
+    this.post = new Box3().setFromPoints(points).expandByPoint(this.home).expandByScalar(5);
+    this.waypoint = 0;
+    this.patrol.copy(points[0]);
+    if (this.mode === "guard") this.change("patrol");
   }
 
   private change(mode: EnemyMode) {
@@ -228,7 +242,10 @@ export class EnemyBrain {
     if (!this.memory) this.contact = null;
     this.perceive(player, terrain, crowd, upper);
     const action = this.tactics.update(dt, this, terrain, crowd);
-    if (action) this.change(action);
+    // Posted guards can shoot beyond their beat, but won't chase a player
+    // through the station and onto the tracks once contact is lost.
+    if (this.post && !this.post.containsPoint(this.lastKnown)) this.change(this.visible ? "engage" : "patrol");
+    else if (action) this.change(action);
     const p = this.position;
     this.velocity.setScalar(0);
     let heading = this.yaw;
@@ -239,7 +256,11 @@ export class EnemyBrain {
         if (this.elapsed > 1.2 + this.phase * 2) this.change("patrol");
         break;
       case "patrol":
-        if (distance(p, this.patrol) < 0.35 || this.elapsed > 4) this.change("return");
+        if (this.circuit && distance(p, this.patrol) < .35) {
+          this.waypoint = (this.waypoint + 1) % this.circuit.length;
+          this.patrol.copy(this.circuit[this.waypoint]);
+          this.route.length = 0;
+        } else if (!this.circuit && (distance(p, this.patrol) < 0.35 || this.elapsed > 4)) this.change("return");
         else this.walkTo(this.patrol, WALK, terrain);
         break;
       case "return":
@@ -311,7 +332,8 @@ export class EnemyBrain {
     }
     this.velocity.clampLength(0, maxSpeed);
     if (dt > 0 && this.velocity.lengthSq()) {
-      if (terrain.advance(this, this.velocity.x * dt, this.velocity.z * dt, this.candidate)) {
+      if (terrain.advance(this, this.velocity.x * dt, this.velocity.z * dt, this.candidate) &&
+          (!this.post || this.post.containsPoint(this.candidate))) {
         this.velocity.subVectors(this.candidate, p).setY(0).divideScalar(dt);
         p.copy(this.candidate);
       } else this.velocity.setScalar(0);

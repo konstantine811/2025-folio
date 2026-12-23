@@ -12,6 +12,8 @@ import { useLevelEditorStore, type ObjectTransform } from "../use-level-editor-s
 import { EditorDesert } from "../landscape/desert-mesh";
 import { EditorViewportControls } from "./editor-viewport-controls";
 import { ArahRuins } from "./arah-ruins";
+import { GreenhouseCanopy } from "../greenhouse/canopy";
+import { Details as GreenhouseDetails } from "../greenhouse/details";
 import { EditorGrid } from "./editor-grid";
 import { DeformableBounds, DeformableSurface } from "./deformable-surface";
 import {
@@ -65,6 +67,7 @@ const EditorObject = memo(function EditorObject({
       {object.type === "rocks" && <RockMesh object={object} selected={selected && !gameView} />}
       {object.type === "desert" && <EditorDesert object={object} selected={selected && !gameView} />}
       {isShape(object) && <ShapeMesh object={object} selected={selected && !gameView} />}
+      {object.greenhouse && isShape(object) && <GreenhouseDetails object={object} editor />}
       {object.type === "foundry" && <Foundry object={object} selected={selected && !gameView} />}
       {object.type === "banner" && <Banner />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} ground={!object.pickup && object.physics !== "dynamic"} />}
@@ -452,6 +455,7 @@ function ContentPreview() {
 }
 
 export function LevelEditorScene() {
+  const greenhouse = useLevelEditorStore(s => s.level.scenery === "greenhouse");
   const ruins = useLevelEditorStore(s => s.level.scenery === "arah" || s.level.id === "arah");
   const objects = useLevelEditorStore((s) => s.level.objects);
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
@@ -478,6 +482,7 @@ export function LevelEditorScene() {
       {/* snowDeformers: these meshes dig into snow / sand */}
       <group userData={{ snowDeformers: true }}>
         {ruins && <ArahRuins editor />}
+        {greenhouse && <GreenhouseCanopy editor={!gameView} />}
         {objects.map((object) => (
           <EditorObject
             key={object.id}

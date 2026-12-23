@@ -13,6 +13,8 @@ import { ENEMY_BODY, ENEMY_SHOT } from "../physics-layers";
 import { EnemyLife, isPlayerBody, simulating, type EnemyActorProps } from "./enemy-actor";
 import { createEnemyRig, enemyClips } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
+import { usePlaySession } from "../play-session";
+import { gardenerRoute } from "../greenhouse/layout";
 import { EnemyFall } from "./enemy-fall";
 import { ENEMY_KINDS } from "./enemy-kinds";
 import { RADIUS } from "./enemy-navigation";
@@ -54,7 +56,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
       injury: new EnemyInjury({ world, rapier }, rig.root, rig.surface, injuries),
       brain, rig, life: new EnemyLife(encounter),
-      flash: 0, fired: false,
+      flash: 0, fired: false, onDuty: object.greenhouse !== "gardener",
       ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
     };
   }, [object, index, source, rifle, clips, rapier, encounter, world, injuries]);
@@ -162,6 +164,15 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       life.reaction.apply(rig.root, dt, injury.crawling ? 0.24 : 0.65);
       if (victim) encounter.melee(victim, brain.position, false, 0, 10);
       return;
+    }
+    if (!actor.onDuty) {
+      const task = usePlaySession.getState().greenhouse;
+      if (task && task.stage === "pump" && life.hp === encounter.enemyHealth) {
+        rig.animate(dt, brain.velocity, null, false, brain.reload, terrain.ground);
+        return;
+      }
+      actor.onDuty = true;
+      if (task) brain.startPatrol(gardenerRoute.map(p => new Vector3(...p)));
     }
     const canFire = brain.update(dt, player, terrain, encounter.guards, encounter.sight.upperBody);
     body.current?.setNextKinematicTranslation(brain.position);

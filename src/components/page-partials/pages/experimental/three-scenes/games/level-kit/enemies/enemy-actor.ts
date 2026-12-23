@@ -11,6 +11,7 @@ import type { PlayAudio } from "../audio/level-play-sounds";
 import type { StalkerTracks } from "../landscape/stalker-tracks";
 import type { LevelObject } from "../level.types";
 import { usePlaySession } from "../play-session";
+import { onRailcar } from "../greenhouse/run";
 import { HitReaction } from "./hit-reaction";
 import type { EnemyBrain } from "./enemy-brain";
 import type { Deployment } from "./foundry-line";
@@ -38,8 +39,8 @@ export type EnemyActorProps = {
 
 /** Enemies think only while Play is ready and the game menu is closed. */
 export function simulating() {
-  const { playStatus, playMenu } = usePlaySession.getState();
-  return playStatus === "ready" && !playMenu;
+  const { playStatus, playMenu, greenhouse } = usePlaySession.getState();
+  return playStatus === "ready" && !playMenu && !onRailcar(greenhouse?.stage);
 }
 
 /** A shot or strike reached the player's capsule. */

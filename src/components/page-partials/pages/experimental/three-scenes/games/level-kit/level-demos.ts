@@ -1,4 +1,5 @@
 import { loadArah } from "../arah/level";
+import { greenhouse } from "./greenhouse/layout";
 import { contentItemByKey, createObject } from "./level-objects";
 import { createStalkerPreview } from "./default-level";
 import { desertSettings, duneSampler } from "./landscape/desert";
@@ -86,6 +87,7 @@ function snowField(): LevelDocument {
  * to give it a link.
  */
 export const LEVEL_DEMOS = {
+  greenhouse,
   stalker: () => createStalkerPreview("stalker"),
   robot: () => createStalkerPreview("robot"),
   weapons: robotWeapons,

@@ -7,6 +7,7 @@ import type { LevelDocument, LevelHero, Vec3 } from "./level.types";
 import type { World } from "./worlds";
 
 export const templates = {
+  greenhouse: ["Теплиця №9", "Обрій · Перша вилазка"],
   winter: ["Сніговий перевал", "Сніг і скеляста брама"],
   basalt: ["Нічний маяк", "Базальт і сигнальні вогні"],
   arah: ["Долина кілець", "Арах без сюжетної місії"],
@@ -71,6 +72,7 @@ export function fromTemplate(id: TemplateId, hero: LevelHero): LevelDocument {
 }
 
 export function openingCamera(level: LevelDocument): NonNullable<World["camera"]> {
+  if (level.scenery === "greenhouse") return { position: [0, 76, 43], yaw: 0, pitch: -1.12 };
   const [x, y, z] = level.spawn;
   const desert = level.objects.some(o => o.type === "desert" || o.type === "rocks");
   return desert

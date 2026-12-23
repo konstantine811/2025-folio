@@ -18,6 +18,7 @@ import { useLoot } from "../enemies/weapon-loot";
 import { useLevelSource, usePlaySession } from "../play-session";
 import "./arah.css";
 import { BloodOnScreen } from "./melee-splash";
+import { Delivery, GreenhouseObjective } from "../greenhouse/hud";
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "takeTorch" };
 
@@ -262,7 +263,9 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
     return () => window.removeEventListener("keydown", skip);
   }, [landing]);
 
-  if (playStatus === "finished") return <Debrief onExit={onExit} onRetry={onRetry} top={headerSize} />;
+  if (playStatus === "finished") return level.scenery === "greenhouse"
+    ? <Delivery onExit={onExit} onRetry={onRetry} />
+    : <Debrief onExit={onExit} onRetry={onRetry} top={headerSize} />;
   if (game && !arah && playStatus === "loading") return (
     <div className="arah-intro kit-world-intro" style={{ backgroundImage: cover ? 'linear-gradient(#02070c55,#02070ce6), url("' + cover + '")' : undefined }}>
       <DeckLanguage />
@@ -294,6 +297,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
       {playStatus === "ready" ? <>
         {(flashlightOn || armed) && <Crosshair top={headerSize} />}
         <PickupPrompt />
+        {level.scenery === "greenhouse" && <GreenhouseObjective top={headerSize} />}
         {hasEnemies && <PlayerHealth top={headerSize} />}
         <RifleHud />
         {level.id === "arah" && <RunHud top={headerSize} />}

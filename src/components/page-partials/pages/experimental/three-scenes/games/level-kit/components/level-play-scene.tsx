@@ -44,6 +44,10 @@ import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shadow-layers";
 import { landingCamera } from "./arah-landing";
 import { ArahRuins } from "./arah-ruins";
+import { GreenhouseCanopy } from "../greenhouse/canopy";
+import { onRailcar, startGreenhouse } from "../greenhouse/run";
+import { GreenhouseWorks, StaticDetails } from "../greenhouse/works";
+import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
 import { RockMesh } from "../landscape/rock-mesh";
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
@@ -302,6 +306,10 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
   const flashlightOn = usePlaySession((s) => s.flashlightOn);
   useFlashlightKey(heldTorch, usePlaySession.getState().toggleFlashlight);
   const sequence = useMemo(() => new PickupSequence(), []);
+  const greenhouse = useMemo(() => startGreenhouse(level), [level]);
+  const drive = useMemo(() => greenhouse ? greenhouseDrive(greenhouse, sequence.drive) : sequence.drive, [greenhouse, sequence]);
+  const chase = useMemo(() => greenhouse && railCamera(greenhouse), [greenhouse]);
+  const riding = usePlaySession(s => onRailcar(s.greenhouse?.stage));
   useEffect(() => {
     resetCarry();
     return () => {
@@ -364,8 +372,13 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
         <group ref={worldRef} userData={{ snowDeformers: true }}>
           {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
           {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
+          {level.scenery === "greenhouse" && <GreenhouseCanopy />}
+          {greenhouse && <GreenhouseWorks run={greenhouse} />}
+          {level.objects.map(o => o.greenhouse && isShape(o) && !(greenhouse && isMover(greenhouse,o))
+            ? <StaticDetails object={o} key={"trim-"+o.id} /> : null)}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
-          {level.objects.map(object => object.type !== "desert" && <PlayObject key={object.id} object={object} />)}
+          {level.objects.map(object => object.type !== "desert" && !(greenhouse && isMover(greenhouse,object))
+            && <PlayObject key={object.id} object={object} />)}
         </group>
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
@@ -377,7 +390,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           key={character}
           startPosition={spawn}
           cameraStart={playCamera}
-          constrainCamera={landing ? descend : undefined}
+          constrainCamera={landing ? descend : riding ? chase : undefined}
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
           // facing the sights (aiming or firing) the legs strafe at the aimed walk's pace
@@ -391,7 +404,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           cameraShoulderOffset={armed ? RIFLE.shoulderOffset : torchOut && flashlightOn ? 0.6 : 0}
           turnToCamera={armed ? combatStance && "always" : torchOut && flashlightOn}
           turnDriver={turnDriver}
-          guidedMovement={sequence.drive}
+          guidedMovement={drive}
           capsuleCollisionGroups={starterHubCollision.player}
           raycastFilterGroups={[1]}
           raycastMembershipGroup={0}
