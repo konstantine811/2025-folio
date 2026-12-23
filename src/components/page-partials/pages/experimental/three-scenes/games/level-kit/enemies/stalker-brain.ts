@@ -46,6 +46,8 @@ export class StalkerBrain {
   readonly home: Vector3;
   readonly lastKnown = new Vector3();
   readonly strikeFrom = new Vector3();
+  /** The player cannot be hurt right now (down, or protected after a respawn): close in, but hold the attack. */
+  truce = false;
   readonly pushOff = new Vector3();
   motion: StalkerMotion = "Idle";
   time = 0;
@@ -564,7 +566,7 @@ export class StalkerBrain {
         return this.wait(dt);
       }
     }
-    if (this.visible && aligned && this.windup <= 0 && !this.route.length) {
+    if (this.visible && aligned && this.windup <= 0 && !this.route.length && !this.truce) {
       this.yaw = direction;
       if (!ledge && this.retryLeap <= 0 && this.huntLeap(range, fleeing, terrain, dt)) {
         this.elapsed = dt;

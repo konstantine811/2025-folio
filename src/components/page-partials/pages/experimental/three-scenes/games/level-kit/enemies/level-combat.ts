@@ -137,6 +137,11 @@ export class Encounter {
     return true;
   }
 
+  /** Down, or just back on their feet and still protected: no blow can land, so none should be thrown. */
+  get untouchable() {
+    return this.grace > 0 || !!this.player;
+  }
+
   melee(body: RapierRigidBody, source: Vector3, pounce: boolean, side = 0, damage = pounce ? 30 : 20) {
     if (this.grace > 0 || this.player || blockMelee(body.translation(), source)) return false;
     const push = new Vector3().subVectors(body.translation(), source).setY(0).normalize();

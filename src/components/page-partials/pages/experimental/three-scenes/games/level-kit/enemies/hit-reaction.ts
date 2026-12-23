@@ -9,10 +9,13 @@ const timing = {
   front: { peak: 6, duration: 0.65, weight: 0.72, roll: 0.23 },
   back: { peak: 7, duration: 0.76, weight: 0.43, roll: 0.25 },
   walk: { peak: 5, duration: 0.62, weight: 0.91, roll: 0.21 },
-  creature: { peak: 8, duration: 0.82, weight: 0.72, roll: -0.17 },
+  // The Stalker is large and lunges forward: a small flinch disappears into its stride.
+  creature: { peak: 8, duration: 0.82, weight: 1, roll: -0.3 },
 };
 const attack = 0.1;
 const burstGap = 0.24;
+/** Every later round of a burst jolts a creature this much harder than a person. */
+const CREATURE_JOLT = 2.3;
 const damping = 30; // peak displacement about 33 ms after a round
 const impulse = new Vector3(), axis = new Vector3();
 const up = new Vector3(0, 1, 0);
@@ -42,6 +45,7 @@ export class HitReaction {
   private power = 1;
   private head = false;
   private mirror = false;
+  private creature = false;
 
   start(dir: Vector3, moving: boolean, heavy: boolean, creature = false, bone = "") {
     // Keep the Mixamo clock running through automatic fire. Each new
@@ -53,13 +57,13 @@ export class HitReaction {
     this.sinceHit = 0;
     if (repeated) {
       this.pulseSide = side || -this.pulseSide;
-      const scale = heavy ? 1.25 : /leg|foot/i.test(bone) ? 0.75 : 1;
+      const scale = (heavy ? 1.25 : /leg|foot/i.test(bone) ? 0.75 : 1) * (creature ? CREATURE_JOLT : 1);
       // Bend along the shot and twist around it, favouring the struck side.
       axis.copy(dir).setY(0).normalize();
       if (!axis.lengthSq()) axis.copy(this.direction);
       impulse.crossVectors(up, axis).multiplyScalar(7).addScaledVector(axis, this.pulseSide * 8);
       impulse.y = this.pulseSide * 3;
-      this.speed.addScaledVector(impulse, scale).clampLength(0, 16);
+      this.speed.addScaledVector(impulse, scale).clampLength(0, creature ? 30 : 16);
       return;
     }
     this.tilt.setScalar(0);
@@ -68,6 +72,7 @@ export class HitReaction {
     if (!this.direction.lengthSq()) this.direction.z = -1;
     this.moving = moving;
     this.clip = creature ? "creature" : moving ? "walk" : "front";
+    this.creature = creature;
     this.head = head;
     this.power = heavy ? 1.32 : /leg|foot/i.test(bone) ? 0.72 : 1;
     this.mirror = side ? side > 0 : !this.mirror;
@@ -130,7 +135,7 @@ export class HitReaction {
     // first hit gets one compression, with no oscillating squat on bursts.
     const catchWeight = MathUtils.smoothstep(this.age, 0.075, 0.2) * (1 - MathUtils.smoothstep(this.age, 0.24, duration));
     if (grounded && !model.userData.injured) {
-      const depth = (this.moving ? 0.055 : 0.12) * strength * catchWeight;
+      const depth = (this.moving ? 0.055 : 0.12) * (this.creature ? 1.7 : 1) * strength * catchWeight;
       this.shift.copy(this.direction).multiplyScalar(0.36).setY(-1).multiplyScalar(depth)
         .lerp(this.fromShift, 1 - MathUtils.smoothstep(this.age, 0, 0.18));
       if (this.shift.lengthSq() > 1e-8) {

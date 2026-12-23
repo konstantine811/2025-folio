@@ -25,6 +25,9 @@ import { stalkerRig, STALKER_URL } from "./stalker-rig";
 import { useRobotRig } from "./use-robot-rig";
 import { dropWeapon } from "./weapon-loot";
 
+/** A round slows the Stalker to `pace` for `time` seconds: under automatic fire it keeps about two thirds of its speed. */
+const FLINCH = { time: 0.06, pace: 0.35 };
+
 export const SandStalker = memo(function SandStalker(props: EnemyActorProps) {
   const { scene, animations } = useGLTF(STALKER_URL);
   const rig = useMemo(() => stalkerRig(scene, animations), [scene, animations]);
@@ -118,6 +121,8 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
         robot.mount.holder.visible = false;
         dropWeapon(object.id, robot.mount.weapon, brain.position, brain.yaw, terrain);
       }
+      // Every round that lands checks the Stalker's stride for a moment, so each hit is felt.
+      if (!fatal && kind === "stalker") flinch.current = FLINCH.time;
       if (!fatal) return wound;
       crowd.delete(brain);
       const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
@@ -148,6 +153,8 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
   }, [object.id, deployment, actor, brain, life, injury, rig, robot, kind, encounter, world, rapier, terrain, audio]);
 
   const flash = useRef<Mesh>(null);
+  /** seconds left of the check a round puts on the Stalker's stride */
+  const flinch = useRef(0);
 
   useFrame(({ camera }, frameDelta) => {
     const dt = Math.min(frameDelta, 0.1);
@@ -177,7 +184,10 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     }
     const upper = encounter.sight.upperBody;
     actor.velocity.copy(p);
-    const strike = brain.update(dt, player, terrain, upper);
+    brain.truce = encounter.untouchable;
+    const checked = flinch.current > 0;
+    flinch.current -= dt;
+    const strike = brain.update(checked ? dt * FLINCH.pace : dt, player, terrain, upper);
     actor.velocity.subVectors(p, actor.velocity).divideScalar(Math.max(dt, 0.001));
     body.current?.setNextKinematicTranslation(p);
     // The robot uses the simulated arc directly. Cancel the Stalker's baked lift.

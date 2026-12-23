@@ -1,4 +1,5 @@
 import { useGroundLayer } from "../landscape/use-rock-ground";
+import { SOAK_MARKS, soakMarks } from "../../../character-controller/rifle/blood-soak";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -27,6 +28,7 @@ import {
   TextureLoader,
   Vector2,
   Vector3,
+  Vector4,
   type Texture,
 } from "three";
 import { MeshStandardNodeMaterial, NodeMaterial, RendererUtils, StorageTexture, type WebGPURenderer } from "three/webgpu";
@@ -38,6 +40,7 @@ import {
   float,
   Fn,
   instanceIndex,
+  Loop,
   int,
   max,
   min,
@@ -49,6 +52,7 @@ import {
   texture,
   textureStore,
   uniform,
+  uniformArray,
   uvec2,
   varying,
   vec2,
@@ -433,6 +437,7 @@ function createSimulation(res: number, windowSize: number) {
 
 /* ---------- surface materials ---------- */
 
+const SOAKED = vec3(0.3, 0.012, 0.016);
 type SurfaceUniforms = ReturnType<typeof createSurfaceUniforms>;
 
 function createSurfaceUniforms() {
@@ -451,6 +456,8 @@ function createSurfaceUniforms() {
     detailOffset: uniform(new Vector2()),
     color: uniform(new Color()),
     dug: uniform(new Color()),
+    /** blood that landed on the layer: area x, z, radius (m) and strength */
+    stains: uniformArray(Array.from({ length: SOAK_MARKS }, () => new Vector4(1e6, 1e6, 0.01, 0))),
     normalTiles: uniform(0.2),
     normalScale: uniform(0.5),
   };
@@ -499,7 +506,19 @@ function createSurfaceMaterial(u: SurfaceUniforms, display: Texture | null, deta
   material.normalNode = cameraViewMatrix.mul(vec4(world, 0)).xyz.normalize();
 
   // disturbed material reads a little darker at the bottom of a print
-  material.colorNode = mix(u.dug.mul(u.color), u.color, smoothstep(0.1, 0.95, field.r));
+  // Blood has nothing to land on here but the floor under the layer, so the layer
+  // takes the stain itself: it soaks in, ragged at the rim, in prints and on fresh cover alike.
+  const soaked = Fn(() => {
+    const mark = float(0).toVar();
+    const ragged = float(1).add(grain.x.mul(0.3));
+    Loop(SOAK_MARKS, ({ i }) => {
+      const stain = u.stains.element(i);
+      const reach = q.sub(stain.xy).length().mul(ragged);
+      mark.assign(max(mark, float(1).sub(smoothstep(stain.z.mul(0.5), stain.z, reach)).mul(stain.w)));
+    });
+    return mark;
+  })();
+  material.colorNode = mix(mix(u.dug.mul(u.color), u.color, smoothstep(0.1, 0.95, field.r)), SOAKED, soaked.mul(0.92));
 
   if (!detail) {
     // the detail mesh covers its rectangle — leave it to it
@@ -641,6 +660,10 @@ export function DeformableSurface({ object }: { object: LevelObject }) {
     u.thickness.value = thickness;
     u.edge.value = Math.min(EDGE_FADE, sx / 2, sz / 2);
     u.windowSize.value = windowSize;
+    // blood marks arrive in world metres; the layer works in its own
+    for (let i = 0; i < SOAK_MARKS; i++) {
+      (u.stains.array as Vector4[])[i].set(soakMarks[i * 4] - worldPos.x, soakMarks[i * 4 + 1] - worldPos.z, soakMarks[i * 4 + 2], soakMarks[i * 4 + 3]);
+    }
 
     // focus: where the player is (a little ahead of the camera), area meters
     camera.getWorldDirection(forward);
