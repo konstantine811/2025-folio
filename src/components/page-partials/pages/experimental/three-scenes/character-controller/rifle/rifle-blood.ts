@@ -234,6 +234,12 @@ type Mist = { pos: Vector3; vel: Vector3; age: number; life: number; size: numbe
 type Drop = { pos: Vector3; vel: Vector3; age: number; life: number; size: number };
 type Wound = { mesh: Mesh; bleed: number; next: number };
 type Pool = { mesh: Mesh; settled: (() => boolean) | null; torso: Object3D | null; age: number; size: number; stretch: number };
+/** A pool is a sheet of this many cells a side, laid onto the ground point by point. */
+const POOL_CELLS = 10;
+/** After this long (s) a pool has all but stopped spreading. */
+const POOL_SPREAD = 24;
+const DOWN = new Vector3(0, -1, 0);
+const poolX = new Vector3(), poolY = new Vector3(), poolAt = new Vector3(), poolFrom = new Vector3(), poolCentre = new Vector3();
 type Splash = { at: number; from: Vector3; dir: Vector3; size: number };
 
 function decals(texture: CanvasTexture, count: number, roughness: number, offset: number) {
@@ -321,7 +327,7 @@ export class BloodFx {
       polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
     }));
     this.pools = Array.from({ length: POOLS }, (_, i) => {
-      const mesh = new Mesh(this.decalGeometry, this.poolMaterials[i % 2]);
+      const mesh = new Mesh(new PlaneGeometry(1, 1, POOL_CELLS, POOL_CELLS), this.poolMaterials[i % 2]);
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
@@ -481,6 +487,41 @@ export class BloodFx {
     if (this.wounds.length > WOUNDS) this.wounds.shift()!.mesh.removeFromParent();
   }
 
+  /**
+   * Lay the pool's sheet onto the ground around `centre`: every point drops onto what
+   * is under it, so on a slope, a ledge or broken rock the blood follows the surface
+   * instead of hanging over it as a flat plate.
+   */
+  private drape(p: Pool, centre: Vector3, frame: Quaternion, normal: Vector3) {
+    const position = p.mesh.geometry.getAttribute("position");
+    const row = POOL_CELLS + 1;
+    poolX.set(1, 0, 0).applyQuaternion(frame).multiplyScalar(p.size * p.stretch * 2);
+    poolY.set(0, 1, 0).applyQuaternion(frame).multiplyScalar(p.size * 2);
+    for (let i = 0; i < position.count; i++) {
+      poolAt.copy(centre).addScaledVector(poolX, (i % row) / POOL_CELLS - 0.5)
+        .addScaledVector(poolY, 0.5 - Math.floor(i / row) / POOL_CELLS);
+      const ground = this.cast(poolFrom.copy(poolAt).setY(poolAt.y + 0.6), DOWN, 3);
+      if (ground) poolAt.copy(poolFrom).addScaledVector(DOWN, ground.toi).addScaledVector(ground.normal, 0.008);
+      else poolAt.addScaledVector(normal, 0.008);
+      position.setXYZ(i, poolAt.x, poolAt.y, poolAt.z);
+    }
+    position.needsUpdate = true;
+    p.mesh.geometry.computeVertexNormals();
+  }
+
+  /** Is there ground under the body of a flat mark of this size? */
+  private rests(point: Vector3, frame: Quaternion, normal: Vector3, width: number, height: number) {
+    poolX.set(1, 0, 0).applyQuaternion(frame).multiplyScalar(width * 0.36);
+    poolY.set(0, 1, 0).applyQuaternion(frame).multiplyScalar(height * 0.36);
+    poolAt.copy(normal).negate();
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      poolFrom.copy(point).addScaledVector(poolX, x).addScaledVector(poolY, y).addScaledVector(normal, 0.12);
+      const ground = this.cast(poolFrom, poolAt, 0.24);
+      if (!ground) return false;
+    }
+    return true;
+  }
+
   private cast(from: Vector3, dir: Vector3, length: number) {
     this.ray.origin = from;
     this.ray.dir = dir;
@@ -561,7 +602,9 @@ export class BloodFx {
       const size = s.size * (0.75 + hit.toi * 0.35);
       const slide = 1 - Math.abs(s.dir.dot(hit.normal));
       orient(hit.normal, s.dir, q1);
-      m1.compose(point.addScaledVector(hit.normal, 0.005), q1, s1.set(size * (1 + slide * 0.8), size, 1));
+      // A flat mark that reaches past the edge of a rock would hang in the air: shrink it to what holds it.
+      const fit = [1, 0.6, 0.35].find(k => this.rests(point, q1, hit.normal, size * (1 + slide * 0.8) * k, size * k)) ?? 0.2;
+      m1.compose(point.addScaledVector(hit.normal, 0.005), q1, s1.set(size * (1 + slide * 0.8) * fit, size * fit, 1));
       this.sprays.setMatrixAt(j, m1);
       this.sprays.setColorAt(j, hit.sand ? SOAKED : STAIN);
       this.sprays.instanceMatrix.needsUpdate = true;
@@ -591,17 +634,25 @@ export class BloodFx {
         const hit = this.cast(v2.setY(v2.y + 0.6), v3.set(0, -1, 0), 3);
         if (!hit) continue;
         // under the torso, along the body
-        p.mesh.position.copy(v2).addScaledVector(v3, hit.toi).addScaledVector(hit.normal, 0.008);
-        orient(hit.normal, v1.set(Math.random() - 0.5, 0, Math.random() - 0.5), p.mesh.quaternion);
+        poolCentre.copy(v2).addScaledVector(v3, hit.toi);
+        orient(hit.normal, v1.set(Math.random() - 0.5, 0, Math.random() - 0.5), q1);
+        this.drape(p, poolCentre, q1, hit.normal);
         p.mesh.material = this.poolMaterials[hit.sand ? 1 : 0];
         p.mesh.visible = true;
         p.age = 0;
       }
       if (!p.mesh.visible || !p.torso) continue;
       p.age += delta;
-      // quick at first, then slower as it thins out
-      const r = p.size * (1 - Math.exp(-p.age / 3.2));
-      p.mesh.scale.set(Math.max(0.01, r * p.stretch * 2), Math.max(0.01, r * 2), 1);
+      if (p.age - delta > POOL_SPREAD) continue;
+      // Quick at first, then slower as it thins out. The sheet already lies on the
+      // ground at its full size: the blood spreads across it by drawing the texture larger.
+      const zoom = 1 / Math.max(0.01, 1 - Math.exp(-p.age / 3.2));
+      const uv = p.mesh.geometry.getAttribute("uv");
+      const row = POOL_CELLS + 1;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, 0.5 + ((i % row) / POOL_CELLS - 0.5) * zoom, 0.5 + (0.5 - Math.floor(i / row) / POOL_CELLS) * zoom);
+      }
+      uv.needsUpdate = true;
     }
   }
 
@@ -615,6 +666,7 @@ export class BloodFx {
       mesh.dispose();
     }
     this.decalGeometry.dispose();
+    for (const pool of this.pools) pool.mesh.geometry.dispose();
     this.woundMaterial.dispose();
     for (const m of this.poolMaterials) m.dispose();
   }
