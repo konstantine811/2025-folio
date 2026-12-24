@@ -190,5 +190,89 @@ service cloud.firestore {
       allow read: if isOwner(uid);
       allow write: if false;
     }
+
+    function isAdminEmail() {
+      return isSignedIn() && request.auth.token.email in ["constainabrams@gmail.com"];
+    }
+
+    // Videos shared inside the app. The id begins with the time counted down, so the newest come first
+    // without an index, and nobody can place a video above later ones.
+    function videoIsShown(post) {
+      return post.audience == "public" || post.uid == request.auth.uid ||
+        request.auth.uid in post.viewers || isAdminEmail();
+    }
+
+    function videoPath(postId) {
+      return /databases/$(database)/documents/videoPosts/$(postId);
+    }
+
+    // Only pictures from the hosts the app itself uses, so nobody can watch who opens a post.
+    function isVideoPhoto(photo) {
+      return photo is string && photo.size() <= 1000 &&
+        (photo == "" || photo.matches("^https://(lh[0-9]+[.]googleusercontent[.]com|firebasestorage[.]googleapis[.]com)/.*"));
+    }
+
+    function runsVideo(postId) {
+      return get(videoPath(postId)).data.uid == request.auth.uid || isAdminEmail();
+    }
+
+    match /videoPosts/{postId} {
+      allow read: if isSignedIn() && videoIsShown(resource.data);
+      allow create: if isOwner(request.resource.data.uid) &&
+        postId.matches("^[0-9]{13}_[a-z0-9]{12}$") &&
+        int(postId.split("_")[0]) > 9999999999999 - request.time.toMillis() - 600000 &&
+        request.resource.data.keys().hasOnly(["uid", "name", "photo", "caption", "audience", "viewers", "seconds", "width", "height", "likes", "createdAt"]) &&
+        request.resource.data.keys().hasAll(["uid", "name", "photo", "caption", "audience", "viewers", "seconds", "width", "height", "likes", "createdAt"]) &&
+        request.resource.data.name is string && request.resource.data.name.size() <= 80 &&
+        isVideoPhoto(request.resource.data.photo) &&
+        request.resource.data.caption is string && request.resource.data.caption.size() <= 500 &&
+        request.resource.data.audience in ["public", "friends"] &&
+        request.resource.data.viewers is list && request.resource.data.viewers.size() <= 1000 &&
+        request.resource.data.seconds is number && request.resource.data.seconds > 0 && request.resource.data.seconds <= 181 &&
+        request.resource.data.width is number && request.resource.data.width > 0 &&
+        request.resource.data.height is number && request.resource.data.height > 0 &&
+        request.resource.data.likes == 0 &&
+        request.resource.data.createdAt == request.time;
+      // The number of likes moves only together with the like of the same person.
+      allow update: if isSignedIn() && videoIsShown(resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes"]) &&
+        (
+          (request.resource.data.likes == resource.data.likes + 1 &&
+            !exists(/databases/$(database)/documents/videoPosts/$(postId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/videoPosts/$(postId)/likes/$(request.auth.uid))) ||
+          (request.resource.data.likes == resource.data.likes - 1 &&
+            exists(/databases/$(database)/documents/videoPosts/$(postId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/videoPosts/$(postId)/likes/$(request.auth.uid)))
+        );
+      allow delete: if isOwner(resource.data.uid) || isAdminEmail();
+
+      match /likes/{uid} {
+        allow read: if isOwner(uid) || (isSignedIn() && runsVideo(postId));
+        allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(["createdAt"]) &&
+          getAfter(videoPath(postId)).data.likes == get(videoPath(postId)).data.likes + 1;
+        allow delete: if (isOwner(uid) && getAfter(videoPath(postId)).data.likes == get(videoPath(postId)).data.likes - 1) ||
+          (isSignedIn() && !existsAfter(videoPath(postId)) && runsVideo(postId));
+      }
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn() && videoIsShown(get(videoPath(postId)).data);
+        allow create: if isOwner(request.resource.data.uid) && videoIsShown(get(videoPath(postId)).data) &&
+          request.resource.data.keys().hasOnly(["uid", "name", "photo", "text", "createdAt"]) &&
+          request.resource.data.name is string && request.resource.data.name.size() <= 80 &&
+          isVideoPhoto(request.resource.data.photo) &&
+          request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500 &&
+          request.resource.data.createdAt == request.time;
+        allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || runsVideo(postId));
+      }
+    }
+
+    match /videoReports/{reportId} {
+      allow create: if isOwner(request.resource.data.uid) &&
+        reportId == request.resource.data.postId + "_" + request.auth.uid &&
+        request.resource.data.keys().hasOnly(["uid", "postId", "author", "reason", "createdAt"]) &&
+        request.resource.data.reason is string && request.resource.data.reason.size() <= 200 &&
+        request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdminEmail();
+    }
   }
 }
