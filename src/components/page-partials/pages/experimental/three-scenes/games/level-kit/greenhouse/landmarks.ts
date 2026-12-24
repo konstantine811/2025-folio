@@ -2,7 +2,14 @@ import type { LevelObject, Vec3 } from "../level.types";
 import type { Route } from "./route";
 
 export type Landmark = "arch" | "tower" | "gantry" | "portal" | "cutting" | "dome"
+  | "shaft" | "fossil" | "hull" | "crystals" | "roots"
   | `grove-${number}` | `wreck-${number}`;
+
+/** The bunker floor lies this far below the decks. Its lift rises beside the lookout. */
+export const DEPTH = 72, SHAFT: [x: number, z: number] = [-47, 26];
+/** What the lift passes on its way up, with the height of each above the bunker floor. */
+export const DEPTH_LANDMARKS: Landmark[] = ["shaft", "fossil", "hull", "crystals", "roots"];
+export const STRATA = { fossil: 20, hull: 36, crystals: 51, roots: 63 };
 
 export const SHORE = 123, YARD = 62, GROUND = -1.1, GROVE_LENGTH = 90;
 
@@ -35,5 +42,11 @@ export function landmarks(route: Route, gateAt: number) {
   add("portal", "10 · В’їзд у скелі", point(gateAt + 52));
   add("cutting", "10 · Скельна виїмка", point(gateAt + 127, GROUND));
   add("dome", "10 · Купол і дерево", point(route.length + 235, -2));
+  const under = (landmark: Landmark, name: string, rise: number) => add(landmark, name, [SHAFT[0], rise - DEPTH, SHAFT[1]]);
+  under("shaft", "00 · Шахта ліфта", 0);
+  under("fossil", "00 · Скелет у породі", STRATA.fossil);
+  under("hull", "00 · Корпус корабля", STRATA.hull);
+  under("crystals", "00 · Кристалева печера", STRATA.crystals);
+  under("roots", "00 · Коріння теплиці", STRATA.roots);
   return items;
 }

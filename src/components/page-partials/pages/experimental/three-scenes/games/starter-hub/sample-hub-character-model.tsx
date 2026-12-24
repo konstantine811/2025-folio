@@ -5,6 +5,7 @@ import { useAnimations, useFBX, useGLTF } from "@react-three/drei";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type AnimationAction, type AnimationClip, type Bone, Group, MathUtils, Mesh, type Object3D, Vector3 } from "three";
 import { adaptMixamoClip, spreadArms } from "../../character-controller/character-animation/adapt-mixamo-clip";
+import { trackGroundSpeed } from "../../character-controller/character-animation/ground-speed";
 import { createTurnClip, type TurnInPlaceDriver } from "../../character-controller/character-animation/turn-in-place";
 import { type TurnClipSet, useTurnInPlace } from "../../character-controller/character-animation/use-turn-in-place";
 import { hubHandClip, installHubFingers } from "./hub-fingers";
@@ -15,6 +16,8 @@ type SampleHubCharacterModelProps = {
   isMoving: boolean;
   isSprinting: boolean;
   isGrounded: boolean;
+  /** When provided, drive RUN by ground travel up to this speed (m/s). */
+  sprintSpeed?: number;
   /** extra locomotion clip speed (e.g. slower walk up stairs) */
   animTimeScale?: number;
   /**
@@ -82,6 +85,7 @@ export function SampleHubCharacterModel({
   isMoving,
   isSprinting,
   isGrounded,
+  sprintSpeed,
   animTimeScale = 1,
   turnDriver,
   corrections,
@@ -163,14 +167,22 @@ export function SampleHubCharacterModel({
     if (prevAction) {
       nextAction.reset().fadeIn(0.15).play();
       nextAction.timeScale = runSpeed;
-      prevAction.crossFadeTo(nextAction, 0.15, true);
+      prevAction.crossFadeTo(nextAction, 0.15, sprintSpeed === undefined);
     } else {
       nextAction.reset().fadeIn(0.12).play();
       nextAction.timeScale = runSpeed;
     }
     activeClip.current = targetAnimation;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `action` only reads actions / packIdle
-  }, [actions, packIdle, isGrounded, isMoving, isSprinting, animTimeScale]);
+  }, [actions, packIdle, isGrounded, isMoving, isSprinting, animTimeScale, sprintSpeed]);
+
+  const groundSpeed = useMemo(trackGroundSpeed, []);
+  useFrame((_, dt) => {
+    if (sprintSpeed === undefined) return;
+    const speed = groundSpeed(scene, dt, sprintSpeed);
+    const run = actions[sampleHubConfig.animationNames.run];
+    if (run) run.setEffectiveTimeScale(speed * run.getClip().duration / sampleHubConfig.runTravel);
+  }, -1);
 
   useFrame(() => {
     if (corrections && activeClip.current) corrections.follow(action(activeClip.current));

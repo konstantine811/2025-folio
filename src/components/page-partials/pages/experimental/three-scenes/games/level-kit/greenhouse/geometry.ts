@@ -64,3 +64,13 @@ export class Batch {
 export function randomSequence(seed: number) {
   return () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
 }
+
+/** A slab of water with a square well cut for the bunker's lift. */
+export function pond(m: Batch, color: string, x: number, y: number, z: number, w: number, h: number, d: number,
+  [hx, hz]: readonly [number, number], hole = 3.9) {
+  const x0 = x - w/2, x1 = x + w/2, z0 = z - d/2, z1 = z + d/2;
+  m.box(color, (x0 + hx - hole)/2, y, z, hx - hole - x0, h, d);
+  m.box(color, (x1 + hx + hole)/2, y, z, x1 - hx - hole, h, d);
+  m.box(color, hx, y, (z0 + hz - hole)/2, 2*hole, h, hz - hole - z0);
+  m.box(color, hx, y, (z1 + hz + hole)/2, 2*hole, h, z1 - hz - hole);
+}

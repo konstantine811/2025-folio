@@ -7,6 +7,8 @@ import { railway } from "./layout";
 const line = railway();
 const end = line.at(line.length);
 const views: [label: string, eye: Vec3, target: Vec3][] = [
+  ["Бункер", [-76,-44,50], [-73,-72,26]],
+  ["Шахта", [-66,-30,44], [-47,-36,26]],
   ["Арка", [36,14,34], [72,11,12]],
   ["Ліс", [244,24,34], [280,0,6]],
   ["Станція", [610,61,34], [610,0,10]],

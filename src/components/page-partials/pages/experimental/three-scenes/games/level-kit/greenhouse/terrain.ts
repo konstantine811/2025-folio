@@ -1,4 +1,4 @@
-import { Color, Float32BufferAttribute, PlaneGeometry } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute, PlaneGeometry } from "three";
 import { GROUND, SHORE, YARD } from "./landmarks";
 import { GATE_AT, railway } from "./layout";
 
@@ -6,6 +6,39 @@ export const route = railway();
 const gate = route.at(GATE_AT);
 const west = route.at(SHORE).x, east = gate.x + 245;
 const north = route.at(GATE_AT + 205).z, south = gate.z + 150;
+
+// A continuous ballast shoulder on both sides. Its triangles serve as the
+// walkable slope, without a step between the grass and the rail bed.
+export const VERGE = 9;
+export const railFloor = (side: number) => GROUND * Math.max(0,Math.min(1,(Math.abs(side)-2.3)/2.5));
+
+export function shoulders() {
+  const vertices: number[] = [], indices: number[] = [], colors: number[] = [];
+  const rim = new Color("#766f60"), base = new Color("#686043");
+  for (const sign of [-1,1]) {
+    for (let s=SHORE; ; s+=3) {
+      const end = Math.min(s, GATE_AT-YARD);
+      for (const side of [2.28,4.85,VERGE+.2]) {
+        const [x,z] = route.beside(end, sign*side);
+        vertices.push(x, railFloor(side) + (side > 4 ? -.01 : 0), z);
+        const color = side > 4 ? base : rim;
+        colors.push(color.r,color.g,color.b);
+      }
+      const n = vertices.length/3-3;
+      if (s>SHORE) for (const i of [n,n+1]) {
+        if (sign>0) indices.push(i-3,i,i-2, i-2,i,i+1);
+        else indices.push(i-3,i-2,i, i-2,i+1,i);
+      }
+      if (end===GATE_AT-YARD) break;
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(vertices,3));
+  g.setAttribute("color", new Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
 
 export function inYard(x: number, z: number) {
   return x > gate.x - YARD - 4 && x < gate.x + 4 && z < gate.z + 50 && z > gate.z - 14;

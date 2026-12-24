@@ -10,6 +10,12 @@ export function GreenhouseObjective({ top }: { top: number }) {
         {goal.distance !== undefined && <span>{goal.distance} м</span>}
       </div>
       <div className="mt-1 text-sm leading-snug font-medium">{goal.title}</div>
+      {goal.left !== undefined && <div className="mt-2 flex items-center gap-2 border-t border-white/15 pt-2 text-xs text-[#ff9d88]">
+        <span>Залишилося заражених</span><strong className="ml-auto font-mono">{goal.left}</strong>
+      </div>}
+      {goal.kills !== undefined && <div className="mt-2 flex items-center gap-2 border-t border-white/15 pt-2 text-xs text-[#ffcb88]">
+        <span>Знищено заражених</span><strong className="ml-auto font-mono">{goal.kills}</strong>
+      </div>}
       {goal.progress !== undefined && <div className="mt-2 h-1 bg-white/15">
         <div className="h-full bg-[#81e2b4]" style={{ width: goal.progress+"%" }} />
       </div>}

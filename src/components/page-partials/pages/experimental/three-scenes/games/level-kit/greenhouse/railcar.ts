@@ -7,12 +7,12 @@ import type { GreenhouseRun } from "./run";
 export function greenhouseDrive(run: GreenhouseRun, fallback: GuidedMovement): GuidedMovement {
   return (p,yaw,grounded,dt) => {
     const boarding = run.stage === "board" || run.stage === "reboard";
-    if (!boarding && !run.riding) return fallback(p,yaw,grounded,dt);
+    if (!boarding && (!run.riding || run.freeDeck)) return fallback(p,yaw,grounded,dt);
     const { dx, dz } = run.pose;
     if (run.riding || usePlaySession.getState().playMenu) return { vx:0, vz:0, facing:Math.atan2(dx,dz) };
     let x = run.seatX-p.x, z = run.seatZ-p.z;
     // The module overhangs the car. Walk beside it before stepping onto the rear deck.
-    if (run.stage === "reboard" && x < -.12) {
+    if (run.stage === "reboard" && p.x > run.pose.x-1.78) {
       const clearance = run.parts.module.scale[2]/2 + .6;
       if (Math.abs(z) < clearance - .1) x = 0;
       z -= (z > 0 ? 1 : -1) * clearance;
@@ -28,6 +28,13 @@ export function railCamera(run: GreenhouseRun): FollowCameraConstraint {
   const chase = new Vector3();
   let blend = 0, arrival = 0, heading: number | undefined;
   return (camera,target,dt,pivot) => {
+    // On the ground keep the sightline above the pack behind the pilot.
+    // The car can turn or stop independently until the pilot reaches safety.
+    if (run.onFoot) {
+      camera.position.y += 1.55*(1-run.secured);
+      target.y += .65*(1-run.secured);
+      return;
+    }
     const open = run.stage === "ride" || (run.stage === "onward" && run.time > 1.6);
     blend = Math.max(0, Math.min(1, blend + dt*(open ? -.7 : 1.4)));
     const mix = blend*blend*(3-2*blend);
@@ -67,7 +74,8 @@ export function railCamera(run: GreenhouseRun): FollowCameraConstraint {
 }
 
 export function isMover(run: GreenhouseRun, o: LevelObject) {
-  const { lift, water, cart, gate, shutter, module, barrier, key, medkit, exitRail } = run.parts;
-  return o === lift || o === water || o === cart || o === gate || o === shutter || o === module
+  const { lift, water, cart, gate, shutter, module, barrier, key, medkit, exitRail, hatch, cage, headRail } = run.parts;
+  return o === hatch || o === cage || o.id === run.parts.hoist?.id || o === headRail
+    || o === lift || o === water || o === cart || o === gate || o === shutter || o === module
     || o === barrier || o === key || o === medkit || o === exitRail;
 }

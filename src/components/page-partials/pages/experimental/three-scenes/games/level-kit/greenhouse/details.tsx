@@ -1,11 +1,15 @@
-import { useEffect, useMemo } from "react";
-import { CanvasTexture, SRGBColorSpace } from "three";
+import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { useEffect, useMemo, type ReactNode } from "react";
+import { SRGBColorSpace } from "three";
 import type { LevelObject } from "../level.types";
+import { SCENERY_GROUPS } from "../physics-layers";
+import { useLevelSource } from "../play-session";
+import { crawlway, JAMB, TUNNEL } from "./crawlway";
 import { trim, type Sign } from "./trim";
 
 function Plate({ sign }: { sign: Sign }) {
   const [text, position, width, yaw, accent, lit] = sign;
-  const texture = useMemo(() => {
+  const plate = useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 768;
     canvas.height = 144;
@@ -28,16 +32,36 @@ function Plate({ sign }: { sign: Sign }) {
       ctx.textAlign = "center";
       ctx.fillText(text,384,99,672);
     }
-    const map = new CanvasTexture(canvas);
-    map.anisotropy = 4;
-    map.colorSpace = SRGBColorSpace;
-    return map;
+    return canvas;
   }, [text,accent,lit]);
-  useEffect(() => () => texture.dispose(), [texture]);
+  // Let the renderer release the texture with the plate. React can replay
+  // effect cleanup while the sign is still visible to WebGPU.
   return <mesh position={position} rotation={[0,yaw,0]}>
     <planeGeometry args={[width,width*144/768]} />
-    <meshBasicMaterial map={texture} toneMapped={false} />
+    <meshBasicMaterial toneMapped={false}>
+      <canvasTexture attach="map" args={[plate]} anisotropy={4} colorSpace={SRGBColorSpace} />
+    </meshBasicMaterial>
   </mesh>;
+}
+
+function Passage({ object, editor, children }: { object: LevelObject; editor: boolean; children: ReactNode }) {
+  const { level } = useLevelSource();
+  const { flip, depth } = crawlway(object, level.objects.find(o => o.greenhouse === "vault"));
+  const [w,h] = object.scale, mid = depth + TUNNEL/2;
+  return <group rotation-y={flip ? Math.PI : 0}>
+    {children}
+    {!editor && <mesh position={[0,0,depth+.02]}>
+      <planeGeometry args={[w,h]} />
+      <meshBasicMaterial color="black" />
+    </mesh>}
+    {!editor && <pointLight position={[0,h/2+.12,depth+TUNNEL+.94]}
+      color="#ffcb97" intensity={9} distance={5.5} decay={2} />}
+    {!editor && object.physics !== "none" && <RigidBody type="fixed" colliders={false}>
+      {[-1,1].map(s => <CuboidCollider key={s} position={[s*(w-JAMB)/2,0,mid]}
+        args={[JAMB/2,h/2,TUNNEL/2]} collisionGroups={SCENERY_GROUPS} />)}
+      <CuboidCollider position={[0,h/2+.14,mid]} args={[w/2,.14,TUNNEL/2]} collisionGroups={SCENERY_GROUPS} />
+    </RigidBody>}
+  </group>;
 }
 
 // Dimensions for the procedural fittings are metres. The editor's parent
@@ -46,10 +70,11 @@ export function Details({ object, editor = false }: { object: LevelObject; edito
   const { geometry, signs } = useMemo(() => trim(object, editor), [object, editor]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   const [w,h,d] = object.scale;
-  return <group scale={editor ? [1/w,1/h,1/d] : undefined} userData={{ camExcludeCollision: true }}>
+  const fittings = <group scale={editor ? [1/w,1/h,1/d] : undefined} userData={{ camExcludeCollision: true }}>
     {geometry && <mesh geometry={geometry} receiveShadow castShadow>
       <meshStandardMaterial vertexColors roughness={.69} metalness={.16} />
     </mesh>}
     {signs.map((s,i) => <Plate key={i} sign={s} />)}
   </group>;
+  return object.greenhouse === "vent" ? <Passage object={object} editor={editor}>{fittings}</Passage> : fittings;
 }

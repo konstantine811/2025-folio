@@ -45,7 +45,7 @@ import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK } from "../landscape/shad
 import { landingCamera } from "./arah-landing";
 import { ArahRuins } from "./arah-ruins";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
-import { onRailcar, startGreenhouse } from "../greenhouse/run";
+import { GREENHOUSE_SPRINT, onRailcar, startGreenhouse } from "../greenhouse/run";
 import { GreenhouseWorks, StaticDetails } from "../greenhouse/works";
 import { GreenhouseOutland, LandmarkMesh } from "../greenhouse/outland";
 import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
@@ -314,6 +314,8 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
   const drive = useMemo(() => greenhouse ? greenhouseDrive(greenhouse, sequence.drive) : sequence.drive, [greenhouse, sequence]);
   const chase = useMemo(() => greenhouse && railCamera(greenhouse), [greenhouse]);
   const riding = usePlaySession(s => onRailcar(s.greenhouse?.stage));
+  const onFoot = usePlaySession(s => s.greenhouse?.onFoot);
+  const greenhouseOnFoot = level.scenery === "greenhouse" && (!riding || onFoot);
   useEffect(() => {
     resetCarry();
     return () => {
@@ -354,14 +356,17 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
   const firing = useRifle((s) => s.firing);
   const blocking = useRifle((s) => s.blocking);
   const combatStance = aiming || firing || blocking;
-  const walkMultiplier = combatStance ? obriiPilotRig.aimWalkMultiplier : obriiPilotRig.walkMultiplier;
+  const sprintSpeed = greenhouseOnFoot ? GREENHOUSE_SPRINT[pilot ? "pilot" : "hub"] : (pilot ? obriiPilotRig.runSpeed : 8);
+  // The pilot walks on W and runs on Shift. The hub rig runs at both speeds.
+  const walkMultiplier = !pilot ? .85 : combatStance ? obriiPilotRig.aimWalkMultiplier
+    : obriiPilotRig.runSpeed * obriiPilotRig.walkMultiplier / sprintSpeed;
   const torchOut = heldTorch && !armed && !equipping;
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
   const blood = useRef<BloodFx>(null);
   const enemies = useMemo(() => level.objects.filter((o) => o.type === "enemy"), [level.objects]);
   const lines = useMemo(() => level.objects.filter(o => o.type === "foundry").map(o => new FoundryLine(o)), [level.objects]);
-  const combat = enemies.length > 0 || lines.length > 0;
+  const combat = !!greenhouse || enemies.length > 0 || lines.length > 0;
   const encounter = useMemo(() => new Encounter(spawn, level.enemyHealth, level.id), [spawn, level.enemyHealth, level.id]);
   // the player waits until the floor under the start has a collider
   const [grounded, setGrounded] = useState(false);
@@ -378,7 +383,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
           {level.scenery === "greenhouse" && <GreenhouseCanopy />}
           {level.scenery === "greenhouse" && <GreenhouseOutland run={greenhouse} fog={env.fogDensity} />}
-          {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} />}
+          {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} audio={audio} />}
           {level.objects.map(o => o.greenhouse && isShape(o) && !(greenhouse && isMover(greenhouse,o))
             ? <StaticDetails object={o} key={"trim-"+o.id} /> : null)}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
@@ -395,12 +400,13 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           key={character}
           startPosition={spawn}
           cameraStart={playCamera}
+          cameraCollisionGroups={greenhouseOnFoot ? SCENERY_QUERY : undefined}
           constrainCamera={landing ? descend : riding ? chase : undefined}
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
           // facing the sights (aiming or firing) the legs strafe at the aimed walk's pace
-          moveSpeed={combatStance ? RIFLE.aimMoveSpeed : pilot ? obriiPilotRig.runSpeed : 8}
-          walkSpeedMultiplier={pilot ? walkMultiplier : 0.85}
+          moveSpeed={combatStance ? RIFLE.aimMoveSpeed : sprintSpeed}
+          walkSpeedMultiplier={walkMultiplier}
           maxStepHeight={0.32}
           floatHeight={0.4}
           friction={0}
@@ -425,9 +431,11 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
               >
                 <group ref={anchor} />
                 {pilot ? (
-                  <ObriiPilotCharacter outfit={outfit} corrections={corrections} controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
+                  <ObriiPilotCharacter outfit={outfit} sprintSpeed={sprintSpeed} corrections={corrections}
+                    controllerState={controllerState} onRig={setPilotRig} turnDriver={turnDriver} />
                 ) : (
-                  <StarterHubCharacter corrections={corrections} controllerState={controllerState} turnDriver={turnDriver} />
+                  <StarterHubCharacter sprintSpeed={greenhouseOnFoot ? sprintSpeed : undefined}
+                    corrections={corrections} controllerState={controllerState} turnDriver={turnDriver} />
                 )}
                 {/* the lift plays over locomotion, before the feet and the hand-held item */}
                 <Suspense fallback={null}>
@@ -435,7 +443,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
                 </Suspense>
                 {/* Place the feet after locomotion and before aiming the rifle. */}
                 <RiflePose
-                  travel={pilot ? obriiPilotRig.rifleTravel : undefined}
+                  travel={pilot ? obriiPilotRig.rifleTravel : greenhouseOnFoot ? sampleHubConfig.rifleTravel : undefined}
                   onMagazineLand={(at, sand) => audio.current.sfx?.magazine(sand ? "sand" : "floor", at)}
                   onPrepared={cameraReady ? onRifleReady : undefined}
                   corrections={corrections}

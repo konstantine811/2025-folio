@@ -15,6 +15,7 @@ import { createEnemyRig, enemyClips } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
 import { usePlaySession } from "../play-session";
 import { gardenerRoute } from "../greenhouse/layout";
+import { underground } from "../greenhouse/run";
 import { EnemyFall } from "./enemy-fall";
 import { ENEMY_KINDS } from "./enemy-kinds";
 import { RADIUS } from "./enemy-navigation";
@@ -167,7 +168,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     }
     if (!actor.onDuty) {
       const task = usePlaySession.getState().greenhouse;
-      if (task && task.stage === "pump" && life.hp === encounter.enemyHealth) {
+      if (task && (task.stage === "pump" || underground(task.stage)) && life.hp === encounter.enemyHealth) {
         rig.animate(dt, brain.velocity, null, false, brain.reload, terrain.ground);
         return;
       }

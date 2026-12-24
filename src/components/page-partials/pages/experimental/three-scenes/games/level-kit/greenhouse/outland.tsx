@@ -1,15 +1,16 @@
-import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { DoubleSide, FogExp2 } from "three";
 import { SCENERY_GROUPS } from "../physics-layers";
 import type { Vec3 } from "../level.types";
-import { Batch, randomSequence } from "./geometry";
-import { banks, elevation, inYard, route } from "./terrain";
+import { Batch, pond, randomSequence } from "./geometry";
+import { banks, elevation, inYard, route, shoulders, VERGE } from "./terrain";
 import { GATE_AT } from "./layout";
-import { landmarks, roadOffset, GROUND, GROVE_LENGTH, SHORE, YARD, type Landmark } from "./landmarks";
+import { landmarks, roadOffset, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
+import { strata } from "./depths";
 import type { Route } from "./route";
-import type { GreenhouseRun } from "./run";
+import { underground, type GreenhouseRun } from "./run";
 
 const graphite = "#172d34", jade = "#31585a", pale = "#a1bfa9", copper = "#bf7442";
 const tau = Math.PI * 2;
@@ -45,7 +46,7 @@ function line(m: Batch, route: Route, from: number, to: number, deck = false) {
     } else {
       const overlap = dz ? .15 : 0;
       m.box("#6d6a5c", x, -.18, z, length+overlap, .36, 4.6, yaw);
-      m.box("#59584c", x, GROUND/2 - .2, z, length+overlap, -GROUND - .3, 6.8, yaw);
+      m.box("#59584c", x, GROUND/2 - .2, z, length+overlap, -GROUND - .3, from<GATE_AT ? 5.8 : 6.8, yaw);
     }
   }
 }
@@ -93,7 +94,7 @@ function forest(index: number) {
     for (const side of [-1,1]) {
       const rows = s > GATE_AT + 58 ? 1 : 4;
       for (let k = 0; k < rows; k++) {
-        const off = side * (6.5 + k * 11 + random() * 9 + (k ? random() * 14 : 0));
+        const off = side * (10 + k * 11 + random() * 9 + (k ? random() * 14 : 0));
         if (s < GATE_AT - YARD - 15 && Math.abs(off - roadOffset(s)) < 4) continue;
         // Leave windows onto the road, and a longer view towards the tower.
         if (!k && (side * roadOffset(s) > 0 || s > GATE_AT - 205)) continue;
@@ -102,7 +103,7 @@ function forest(index: number) {
         if (inYard(x,z) || y < GROUND - .45) continue;
         tree(m, x, z, .8 + random() * 1.55, random, y - .3);
       }
-      const [x, z] = route.beside(s, side * (3.8 + random() * 1.6));
+      const [x, z] = route.beside(s, side * (VERGE + random() * 1.6));
       if (inYard(x,z) || random() < .43) continue;
       m.oval(greens[Math.floor(random() * 5)], [x, GROUND + .3, z], [.9 + random(), .6 + random() * 1.1, .9 + random()]);
     }
@@ -291,10 +292,12 @@ function basin(m: Batch) {
 
 const anchors = new Map(landmarks(route, GATE_AT).map(item => [item.landmark, item.position]));
 
-function buildLandmark(kind?: Landmark) {
+function buildLandmark(kind?: Landmark, glow = false) {
   const anchor = anchors.get(kind);
   if (!kind || !anchor) return null;
   if (kind.startsWith("wreck-")) return wreck(Number(kind.slice(6)));
+  if (DEPTH_LANDMARKS.includes(kind)) return strata(kind)[glow ? "glow" : "solid"]?.translate(-anchor[0], -anchor[1], -anchor[2]) ?? null;
+  if (glow) return null;
   const geometry = kind === "arch" ? arch() : kind === "gantry" ? gantry() : kind === "tower" ? tower() :
     kind === "portal" ? portal() : kind === "cutting" ? cutting() : kind === "dome" ? dome() :
     forest(Number(kind.slice(6)));
@@ -305,19 +308,22 @@ const ignore = () => {};
 
 export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; selected?: boolean }) {
   const geometry = useMemo(() => buildLandmark(landmark), [landmark]);
+  // Fungus, portholes and crystals light themselves in the dark of the shaft.
+  const lights = useMemo(() => buildLandmark(landmark, true), [landmark]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
+  useEffect(() => () => lights?.dispose(), [lights]);
   if (!geometry) return null;
-  return <mesh geometry={geometry} receiveShadow castShadow={!landmark?.startsWith("grove-")}
+  return <>{lights && <mesh geometry={lights} raycast={ignore}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>}<mesh geometry={geometry} receiveShadow castShadow={!landmark?.startsWith("grove-")}
     {...(selected === undefined && { raycast: ignore })}>
     <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
       emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />
-  </mesh>;
+  </mesh></>;
 }
 
-// Keep the fixed track in short sections for frustum culling. Only the yard is accessible on foot.
+// Keep the fixed track in short sections for frustum culling.
 function buildLine() {
   const coast = new Batch();
-  coast.box("#386d70", 550, -2.6, -300, 2140, .35, 1960);
+  pond(coast, "#386d70", 550, -2.6, -300, 2140, .35, 1960, SHAFT);
   basin(coast);
   roadside(coast);
   const chunks = [banks(), coast.build()];
@@ -334,9 +340,13 @@ function buildLine() {
 
 export function GreenhouseOutland({ run, fog }: { run?: GreenhouseRun; fog?: number }) {
   const chunks = useMemo(buildLine, []);
+  const slope = useMemo(shoulders, []);
+  const triangles = useMemo(() => new Uint32Array(slope.index!.array), [slope]);
+  useEffect(() => () => slope.dispose(), [slope]);
   useEffect(() => () => chunks.forEach(g => g?.dispose()), [chunks]);
   useFrame(({ scene }, dt) => {
-    if (!run || !fog || !(scene.fog instanceof FogExp2)) return;
+    // Below ground the bunker owns the haze.
+    if (!run || !fog || !(scene.fog instanceof FogExp2) || underground(run.stage)) return;
     const open = !run.laden ? 1 : run.distance > GATE_AT + 165 ? .38 : .52;
     scene.fog.density += (fog * open - scene.fog.density) * Math.min(1, dt * .5);
   });
@@ -349,10 +359,14 @@ export function GreenhouseOutland({ run, fog }: { run?: GreenhouseRun; fog?: num
     return list;
   }, []);
   return <group userData={{ camExcludeCollision: true }}>
+    <mesh geometry={slope} raycast={ignore} receiveShadow>
+      <meshStandardMaterial vertexColors roughness={.98} />
+    </mesh>
     {chunks.map((geometry, i) => geometry && <mesh key={i} geometry={geometry} raycast={ignore} receiveShadow>
       <meshStandardMaterial vertexColors roughness={.82} metalness={.08} />
     </mesh>)}
     {run && <RigidBody type="fixed" colliders={false}>
+      <TrimeshCollider args={[slope.attributes.position.array as Float32Array, triangles]} collisionGroups={SCENERY_GROUPS} />
       {beds.map((bed, i) => <CuboidCollider key={i} {...bed} collisionGroups={SCENERY_GROUPS} />)}
     </RigidBody>}
   </group>;

@@ -15,6 +15,7 @@ import { playerIntent, usePlayerPositionStore } from "@/components/page-partials
 import { CharacterControllerState } from "./store/character-controller-store";
 import { EntityType } from "./ecs";
 import { recoverBelowFloor } from "./physics/ground-support";
+import { cameraClearance } from "./physics/camera-clearance";
 import { floatSupport, sampleGroundLine } from "./physics/float-support";
 import { brakeAtWall, createRayCaster, FLAT_NORMAL_Y, isWalkable, slideAlongSteep } from "./physics/ray-cast";
 import { findStepUp, probeGround } from "./physics/classic-ground";
@@ -79,6 +80,7 @@ type UseCharacterControllerPhysicsParams = {
   manageCamera?: boolean;
   cameraMode?: "third-person" | "first-person";
   cameraStart?: FollowCameraStart;
+  cameraCollisionGroups?: number;
   constrainCamera?: FollowCameraConstraint;
   guidedMovement?: GuidedMovement;
 
@@ -139,6 +141,7 @@ export function useCharacterControllerPhysics({
   manageCamera = true,
   cameraMode = "third-person",
   cameraStart,
+  cameraCollisionGroups,
   constrainCamera,
   guidedMovement,
   moveSpeed = 9,
@@ -163,7 +166,8 @@ export function useCharacterControllerPhysics({
   const setPlayerPosition = usePlayerPositionStore((s) => s.setPosition);
 
   const { rapier, world } = useRapier();
-
+  const resolveCamera = useMemo(() => cameraCollisionGroups === undefined ? undefined :
+    cameraClearance({ rapier, world }, cameraCollisionGroups), [rapier, world, cameraCollisionGroups]);
 
   const { pivot, followCam, cameraCollisionDetect } = useFollowCamera({
     disableFollowCam: false,
@@ -288,16 +292,17 @@ export function useCharacterControllerPhysics({
       } else shoulderShift.set(0, 0, 0);
       followCamPosition.add(shoulderShift);
       lookTarget.copy(pivot.position).add(shoulderShift);
-      if (constrainCamera) {
+      if (constrainCamera || resolveCamera) {
         // Start from the requested zoom every frame. A collision may shorten
         // the rendered view, but must never feed back into the next orbit.
         camera.position.copy(followCamPosition);
-        constrainCamera(camera, lookTarget, delta, pivot);
+        constrainCamera?.(camera, lookTarget, delta, pivot);
+        resolveCamera?.(pivotPosition, lookTarget, camera.position, delta);
       } else {
         camera.position.lerp(followCamPosition, follow);
       }
       camera.lookAt(lookTarget);
-      if (!constrainCamera) cameraCollisionDetect(delta);
+      if (!constrainCamera && !resolveCamera) cameraCollisionDetect(delta);
     }
     if (!cameraStarted.current) {
       cameraStarted.current = true;

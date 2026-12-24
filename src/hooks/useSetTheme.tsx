@@ -7,17 +7,17 @@ import { useEffect } from "react";
 const useSetTheme = () => {
   const setThemeStore = useThemeStore((state) => state.onSetTheme);
   useEffect(() => {
-    const storedTheme = localStorage.getItem(LocalStorageKey.theme);
-    if (storedTheme) {
-      const parsedTheme = JSON.parse(storedTheme) as keyof typeof ThemePalette;
-      const themeColors = ThemePalette[parsedTheme];
-      setTheme(themeColors);
-      setThemeStore(parsedTheme);
-    } else {
-      const defaultTheme = ThemeType.DARK;
-      setThemeStore(defaultTheme);
-      setTheme(ThemePalette[defaultTheme]);
-    }
+    // The saved value is normally JSON ("\"dark\""), but another app on the same
+    // localhost port can leave a bare word there, so accept both.
+    const storedTheme = localStorage
+      .getItem(LocalStorageKey.theme)
+      ?.replace(/^"|"$/g, "");
+    const theme =
+      storedTheme && storedTheme in ThemePalette
+        ? (storedTheme as keyof typeof ThemePalette)
+        : ThemeType.DARK;
+    setThemeStore(theme);
+    setTheme(ThemePalette[theme]);
   }, [setThemeStore]);
 };
 

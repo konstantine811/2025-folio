@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { DoubleSide } from "three";
 import type { Vec3 } from "../level.types";
-import { Batch, randomSequence } from "./geometry";
+import { Batch, pond, randomSequence } from "./geometry";
+import { SHAFT } from "./landmarks";
 import { railStart } from "./layout";
 
 const jade = "#31585a", pale = "#a1bfa9", copper = "#bf7442";
@@ -46,10 +47,11 @@ const onLine = (x: number, z: number, margin: number) => x > 30 && Math.abs(z - 
 function lagoon() {
   const m = new Batch(), random = randomSequence(947);
   // Water below the walkways, with broken reflections and islands beyond the site.
-  m.box("#386d70",0,-2.4,0,420,.35,420);
+  pond(m,"#386d70",0,-2.4,0,420,.35,420,SHAFT);
   for (let i=0; i<850; i++) {
-    const x = random()*148-74, z = random()*120-60;
-    m.box(i%4 ? "#528888" : "#86aba0", x,-2.22,z, random()*3.6+.3,.015,random()*.12+.03);
+    const x = random()*148-74, z = random()*120-60, length = random()*3.6+.3, width = random()*.12+.03;
+    // No reflections across the lift's well.
+    if (Math.abs(x-SHAFT[0]) > 6 || Math.abs(z-SHAFT[1]) > 4.5) m.box(i%4 ? "#528888" : "#86aba0", x,-2.22,z, length,.015,width);
   }
   for (let i=0; i<83; i++) {
     const a = i * 2.4, d = 68+random()*60, x = d*Math.cos(a), z = d*Math.sin(a);

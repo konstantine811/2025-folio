@@ -6,6 +6,9 @@ export const sampleHubConfig = {
   /** Visual offset from capsule center (feet align to collider bottom ~−1.2). */
   modelOffsetY: -1.21,
   modelScale: 1.5,
+  /** Metres per cycle at foot contact, measured at modelScale. */
+  runTravel: 5.15,
+  rifleTravel: { walk: 2.07, aimWalk: 2.77, run: 4, sprint: 4.6 },
   /** Ankle and toe joint above the sole in metres at modelScale. */
   footRest: { ankle: 0.141, toe: 0.011 },
   /** Mixamo Locomotion Pack (FBX) — turn in place + its idle. */

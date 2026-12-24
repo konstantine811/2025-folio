@@ -1,12 +1,14 @@
 import { presetEnvironment } from "../level-environment";
-import { landmarks } from "./landmarks";
+import { DEPTH, DEPTH_LANDMARKS, landmarks } from "./landmarks";
 import type { LevelDocument, LevelObject, Vec3 } from "../level.types";
 import { Route, type RailSection } from "./route";
+import { panelPosition } from "./cabin";
 
 export type GreenhousePart =
   | "lookout" | "walk" | "depot" | "gallery" | "slope" | "service" | "shortcut" | "exit"
   | "wall" | "fence" | "garden" | "pipes" | "mira" | "switch" | "pump" | "release"
   | "water" | "lift" | "module" | "gate" | "shutter" | "cart" | "gardener" | "infected"
+  | "cell" | "vault" | "pillar" | "hatch" | "hoist" | "cage" | "vent"
   | "yard" | "hall" | "office" | "rack" | "crate" | "grate" | "barrier" | "lock" | "key" | "medkit" | "log" | "raider";
 
 // Plan in metres, southwest corner (0,0), north towards -Z. Heights are deck tops.
@@ -28,7 +30,62 @@ export const junction = (u: number, v: number, h = 0): Vec3 => at(gateX + 48 + u
 const steel = "#294349", mint = "#64afa0", blue = "#608fac", sand = "#cb9160";
 const halfTurn = Math.PI / 2;
 
-const REVISION = 2;
+const REVISION = 4;
+
+/** The bunker under the lookout: plan metres like `at`, heights above its floor. */
+export const deep = (x: number, y: number, h = 0): Vec3 => at(x, y, h - DEPTH);
+// Far enough from the back wall for the trailing camera to stay inside the room.
+const BUNKER_START = deep(-51.4, 10);
+
+// Appended after every numbered object, with ids of their own, so older
+// copies keep the meaning of gh9-0…N.
+function bunker() {
+  const objects: LevelObject[] = [];
+  const concrete = "#7c8780", dark = "#4c5856";
+  function place(name: string, position: Vec3, scale: Vec3, color: string, part?: GreenhousePart) {
+    const item: LevelObject = {
+      id: "gh9-bunker-" + objects.length, name, type: "box", position, scale, rotation: [0, 0, 0],
+      physics: "static", gridTexture: false, color, ...(part && { greenhouse: part }),
+    };
+    objects.push(item);
+    return item;
+  }
+  const slab = (name: string, x: number, y: number, w: number, d: number, color: string, part: GreenhousePart) =>
+    place(name, deep(x + w/2, y + d/2, -.22), [w, .44, d], color, part);
+  const block = (name: string, x: number, y: number, w: number, d: number, h: number, base = 0) =>
+    place(name, deep(x + w/2, y + d/2, base + h/2), [w, h, d], concrete);
+  slab("00 · Кімната", -58, 5, 10, 10, "#6e6a5c", "cell");
+  slab("00 · Зала", -46, -6, 43.5, 32, "#4c5957", "vault");
+  slab("00 · Шлюз", -48, 8.5, 2, 3, dark, "cell");
+  const cage = place("00 · Платформа ліфта", deep(1, 10, -.22), [6, .44, 6], "#e3ad45", "cage");
+  const room = "00 · Стіна кімнати", vault = "00 · Стіна зали";
+  block(room, -58.6, 4.4, .6, 11.2, 5); block(room, -58, 4.4, 10, .6, 5); block(room, -58, 15, 10, .6, 5);
+  block(vault, -48, -7, 2, 15.5, 8); block(vault, -48, 11.5, 2, 15.5, 8); block("00 · Перемичка", -48, 8.5, 2, 3, 4, 4);
+  block(vault, -46, -7, 44, 1, 8); block(vault, -46, 26, 44, 1, 8);
+  block(vault, -2.5, -6, .5, 13.5, 8); block(vault, -2.5, 12.5, .5, 13.5, 8);
+  for (const x of [-38, -28, -18, -9]) for (const y of [2, 18]) {
+    place("00 · Колона", deep(x, y, 4), [1.8, 8, 1.8], dark, "pillar");
+  }
+  place("00 · Двері шлюзу", deep(-47, 10, 2), [.6, 4, 3], "#c87836", "hatch");
+  place("00 · Пульт ліфта", panelPosition(cage), [.85, 1.36, .8], steel, "hoist");
+  for (const y of [25.6, -5.6]) place("00 · Лаз", deep(-12, y, .8), [3, 1.6, .8], "#1d2625", "vent");
+  for (const [x, y, w, h, d] of [[-56.6, 13.6, 2.2, .5, 1], [-57.4, 6.4, .9, 1.9, 1.6], [-50.4, 13.8, 1.4, 1.4, 1.4],
+    [-43, 4, 2.4, 1.1, 1.2], [-41.6, 15.6, 1.4, 1.4, 1.4]]) {
+    place(x < -55 ? "00 · Койка й шафа" : "00 · Ящик", deep(x, y, h/2), [w, h, d], "#7a6a4e", "crate");
+  }
+  // The pit above the shaft: rails on three sides, and the two gaps the lookout rail leaves when it drops.
+  const rail = (x: number, y: number, endX: number, endY: number) => {
+    const sill = place("01 · Огорожа ліфта", at((x + endX)/2, (y + endY)/2, .07), [Math.hypot(endX - x, endY - y), .14, .12], steel, "fence");
+    sill.rotation = [0, Math.atan2(endY - y, endX - x), 0];
+  };
+  rail(-2, 7, 4, 7); rail(-2, 13, 4, 13); rail(-2, 7, -2, 13); rail(3.9, 4, 3.9, 7); rail(3.9, 13, 3.9, 16);
+  for (const [x, y, h, color, intensity, distance] of [[-53, 10, 3.6, "#ffc98a", 60, 16], [-38, 10, 6.6, "#ffb070", 95, 28],
+    [-23, 10, 6.6, "#9fd0ff", 95, 28], [-8, 10, 6.6, "#ffb070", 95, 28]] as const) {
+    objects.push({ id: "gh9-bunker-" + objects.length, name: "00 · Лампа", type: "pointLight", position: deep(x, y, h),
+      rotation: [0, 0, 0], scale: [1, 1, 1], physics: "none", color, intensity, distance });
+  }
+  return objects;
+}
 
 function plan() {
   const environment = presetEnvironment("day");
@@ -156,10 +213,11 @@ function plan() {
   place("07 · Ворота перегону", junction(0, 0, .3), [.4, .6, 7], "#c87836", "barrier");
 
   const stationObjects = objects.slice(firstStationObject);
-  const start = place("01 · Старт", at(11,10), [1,1,1], mint);
+  // The sortie begins in the bunker. Move this marker to the lookout to skip it.
+  const start = place("01 · Старт", BUNKER_START, [1,1,1], mint);
   start.type = "playerStart";
   start.physics = "none";
-  start.rotation[1] = Math.PI;
+  start.rotation[1] = halfTurn;
   for (const kind of ["gardener", "infected"] as const) {
     const guard = kind === "gardener";
     // Stand just off the stripe so the sleeping guard doesn't block the first pass.
@@ -177,8 +235,10 @@ function plan() {
     actor.rotation[1] = Math.PI;
     stationObjects.push(actor);
   }
-  objects.push(...landmarks(railway(), GATE_AT));
-  return { level, stationObjects };
+  const bunkerObjects = bunker();
+  objects.push(...bunkerObjects, ...landmarks(railway(), GATE_AT));
+  level.spawn = [start.position[0], start.position[1] + 1.3, start.position[2]];
+  return { level, stationObjects, bunkerObjects };
 }
 
 export function greenhouse(): LevelDocument {
@@ -190,12 +250,27 @@ export function greenhouse(): LevelDocument {
  * first junction build reused those IDs for the three floors. */
 export function upgradeGreenhouse(level: LevelDocument): LevelDocument {
   if (level.scenery !== "greenhouse" || (level.greenhouseRevision ?? 0) >= REVISION) return level;
+  // Move only the old standard console. A revision 3 copy may already have
+  // a customised cabin, or deliberately removed rooms and landmarks.
+  if (level.greenhouseRevision === 3) {
+    const cage = level.objects.find(o => o.greenhouse === "cage"), old = deep(-3.7, 6.4, .68);
+    const objects = level.objects.map(o => cage && o.greenhouse === "hoist" &&
+      old.every((v,i) => Math.abs(o.position[i] - v) < .001) ? { ...o, position: panelPosition(cage) } : o);
+    return { ...level, objects, greenhouseRevision: REVISION };
+  }
   const template = plan();
   const objects = [...level.objects];
   const ids = new Set(objects.map(o => o.id));
   const parts = new Set(objects.map(o => o.greenhouse));
+  const since = level.greenhouseRevision ?? 0;
   const hasStation = parts.has("yard") || parts.has("hall") || parts.has("office");
-  for (const o of template.stationObjects) {
+  // The start stays where the author has it: move it into the bunker room to begin below.
+  if (!parts.has("vault") && !parts.has("cage")) for (const o of template.bunkerObjects) {
+    while (ids.has(o.id)) o.id += "-b";
+    ids.add(o.id);
+    objects.push(o);
+  }
+  if (since < 2) for (const o of template.stationObjects) {
     const role = o.greenhouse;
     // A station already laid out by the author keeps its own walls, cover and spawns.
     if (role === "barrier" || role === "lock" || role === "key" || role === "medkit" || role === "log") {
@@ -206,7 +281,8 @@ export function upgradeGreenhouse(level: LevelDocument): LevelDocument {
     objects.push(o);
   }
   for (const o of template.level.objects) {
-    if (o.type === "landmark" && !ids.has(o.id)) objects.push(o);
+    // Landmarks deleted from a copy stay deleted. Add only the ones this revision introduced.
+    if (o.type === "landmark" && !ids.has(o.id) && (since < 2 || DEPTH_LANDMARKS.includes(o.landmark!))) objects.push(o);
   }
   return { ...level, objects, greenhouseRevision: REVISION };
 }

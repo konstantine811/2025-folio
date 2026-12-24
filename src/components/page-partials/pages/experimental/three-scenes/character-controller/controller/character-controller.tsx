@@ -38,6 +38,8 @@ type CharacterControllerProps = {
   manageCamera?: boolean;
   cameraMode?: "third-person" | "first-person";
   cameraStart?: FollowCameraStart;
+  /** Optional Rapier scenery query for third-person wall and door clearance. */
+  cameraCollisionGroups?: number;
   constrainCamera?: FollowCameraConstraint;
   guidedMovement?: GuidedMovement;
 
@@ -88,6 +90,7 @@ export function CharacterController({
   manageCamera = true,
   cameraMode = "third-person",
   cameraStart,
+  cameraCollisionGroups,
   constrainCamera,
   guidedMovement,
   minimumGroundY,
@@ -134,6 +137,7 @@ export function CharacterController({
     manageCamera,
     cameraMode,
     cameraStart,
+    cameraCollisionGroups,
     constrainCamera,
     guidedMovement,
     moveSpeed,

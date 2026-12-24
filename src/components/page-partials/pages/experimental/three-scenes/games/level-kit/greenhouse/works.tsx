@@ -1,6 +1,6 @@
 import { CuboidCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type Group } from "three";
 import { playerQuery } from "../../../character-controller/ecs";
 import { ShapeMesh } from "../components/level-object-view";
@@ -9,7 +9,14 @@ import { SCENERY_GROUPS } from "../physics-layers";
 import { usePlaySession } from "../play-session";
 import type { LevelObject } from "../level.types";
 import { Details } from "./details";
-import type { GreenhouseRun } from "./run";
+import { onRailcar, type GreenhouseRun } from "./run";
+import { FLATBED, relative, rideDeck } from "./deck";
+import { VERGE } from "./terrain";
+import { SHORE } from "./landmarks";
+import { Batch } from "./geometry";
+import { RailPack } from "./rail-pack";
+import { BunkerWorks } from "./bunker";
+import type { PlayAudio } from "../audio/level-play-sounds";
 
 const playing = () => {
   const s = usePlaySession.getState();
@@ -18,9 +25,9 @@ const playing = () => {
 
 const UP = new Vector3(0,1,0);
 
-function Mechanics({ run, encounter }: { run: GreenhouseRun; encounter?: Encounter }) {
+function Mechanics({ run, encounter }: { run: GreenhouseRun; encounter: Encounter }) {
   const { world } = useRapier();
-  const seen = useRef({ healed: false, checkpoint: false });
+  const seen = useRef({ healed: false, checkpoint: false, dead: false, vault: false, surface: false });
   useEffect(() => {
     function interact(e: KeyboardEvent) {
       if (e.code !== "KeyE" || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented ||
@@ -36,20 +43,51 @@ function Mechanics({ run, encounter }: { run: GreenhouseRun; encounter?: Encount
     const body = playerQuery.first?.rigidBody;
     if (!body || !playing()) return;
     const p = body.translation();
+    const before = run.pose;
+    const state = seen.current;
+    const alive = useVitals.getState().hp > 0;
+    if (state.dead && alive && run.stage === "ride") {
+      run.onFoot = false;
+      state.vault = false;
+    }
+    state.dead = !alive;
     run.step(world.timestep, p);
+    if (run.stage === "ride") {
+      encounter.checkpoint([run.seatX,1.65,run.seatZ]);
+    }
+    if (run.surface && !seen.current.surface) {
+      seen.current.surface = true;
+      encounter.checkpoint(run.surface);
+    }
     if (run.checkpoint && !seen.current.checkpoint) {
       seen.current.checkpoint = true;
-      encounter?.checkpoint(run.checkpoint);
+      encounter.checkpoint(run.checkpoint);
     }
     if (run.healed && !seen.current.healed) {
       seen.current.healed = true;
       if (useVitals.getState().hp) useVitals.setState({ hp: MAX_HP });
     }
-    // The player's capsule is frictionless. Carry the standing passenger with
-    // the platform while keeping vertical support and foot IK live.
-    if (run.riding) body.setTranslation({ x:run.seatX, y:p.y, z:run.seatZ }, true);
+    if (run.freeDeck) {
+      const vy = body.linvel().y;
+      if (vy > 3) state.vault = true;
+      if (vy <= 0 && p.y < 1.8) state.vault = false;
+      const next = rideDeck(before, run.pose, p, alive && run.canJumpOff && state.vault);
+      if (next) body.setTranslation(next, true);
+      else run.onFoot = true;
+    } else if (run.onFoot) {
+      const {s,side} = run.groundPosition(p);
+      // The walkable strip ends at the lake behind us and at the tree line.
+      // Do not put invisible shot-blocking walls between the pilot and the pack.
+      if (s < run.entrance && (s < SHORE + .6 || Math.abs(side) > VERGE)) {
+        const [x,z] = run.route.beside(Math.max(s,SHORE+.6),Math.max(-VERGE,Math.min(VERGE,side)));
+        body.setTranslation({x,y:p.y,z},true);
+      }
+    } else if (run.riding && run.stage !== "done") {
+      body.setTranslation({ x:run.seatX, y:p.y, z:run.seatZ }, true);
+    }
     const hud = run.hud(p), prev = usePlaySession.getState().greenhouse;
     if (prev?.stage !== hud.stage || prev.action !== hud.action || prev.note !== hud.note ||
+        prev.title !== hud.title || prev.kills !== hud.kills || prev.left !== hud.left || prev.onFoot !== hud.onFoot ||
         prev.distance !== hud.distance || prev.progress !== hud.progress) {
       usePlaySession.setState({ greenhouse:hud, ...(run.stage === "done" ? {playStatus:"finished"} : {}) });
     }
@@ -86,6 +124,8 @@ function Machine({ object, run }: { object: LevelObject; run: GreenhouseRun }) {
   });
   return <RigidBody ref={body} type="kinematicPosition" position={object.position} rotation={object.rotation} colliders={false}>
     {object.physics !== "none" && <CuboidCollider position={[0,tall-h/2,0]} args={[w/2,tall,d/2]} collisionGroups={SCENERY_GROUPS} />}
+    {object === parts.cart && <CuboidCollider position={[FLATBED.center,0,0]}
+      args={[FLATBED.length/2,h/2,FLATBED.width/2]} collisionGroups={SCENERY_GROUPS} />}
     <group scale={object.scale}><ShapeMesh object={object} /></group>
     <Details object={object} />
   </RigidBody>;
@@ -121,34 +161,68 @@ function Token({ object, taken }: { object: LevelObject; taken: () => boolean })
   </group>;
 }
 
-// While the pilot is on foot the line is closed behind the car and beyond the gate.
+// Match the collider to the top bar so a rising grille never blocks a shot
+// while it is still underground.
+const GRILLE_HEIGHT = 3.11;
+const RETRACT = GRILLE_HEIGHT + .1;
+
+// Leave the entrance clear until both the car and the pilot reach the yard.
 function LineStops({ run }: { run: GreenhouseRun }) {
   const body = useRef<RapierRigidBody>(null);
+  const grille = useRef<RapierRigidBody>(null);
+  const screen = useRef<Group>(null);
+  const bars = useMemo(() => {
+    const m = new Batch();
+    for (let i=-7; i<=7; i++) m.box("#223a40",0,1.5,i*.41,.14,3,.11);
+    for (const y of [.18,1.6,3]) m.box("#b76c32",0,y,0,.19,.22,6);
+    for (let i=-5; i<=5; i++) m.box("#ffcc65",0,1.6,i*.52,.2,.22,.26);
+    return m.build();
+  }, []);
+  useEffect(() => () => bars?.dispose(), [bars]);
+  const entry = useMemo(() => run.route.at(run.grille), [run]);
   const stops = useMemo(() => {
     const { barrier } = run.parts;
     const gate = run.route.nearest(barrier.position[0], barrier.position[2]);
-    return [gate - 61, gate + 1.3].map(s => {
-      const { x, z, dx, dz } = run.route.at(s);
-      return { position: [x, 2.5, z] as const, rotation: [0, Math.atan2(-dz, dx), 0] as const };
-    });
-  }, [run]);
+    return [entry, run.route.at(gate + 1.3)].map(({ x, z, dx, dz }, i) => ({
+      position: [x, i === 0 ? GRILLE_HEIGHT/2 : 2.5, z] as const,
+      rotation: [0, Math.atan2(-dz, dx), 0] as const,
+    }));
+  }, [run, entry]);
+  // The bars rise behind the pilot before the trailing camera clears them.
+  // Draw them only from the yard side, after the orbit has updated.
+  useFrame(({ camera }) => {
+    if (screen.current) screen.current.visible = run.secured > 0 && relative(camera.position,entry).along > .2;
+  }, 1);
   useBeforePhysicsStep(() => {
-    body.current?.setNextKinematicTranslation({ x:0, y:run.riding ? -40 : 0, z:0 });
+    grille.current?.setNextKinematicTranslation({ x:0, y:(run.secured-1)*RETRACT, z:0 });
+    body.current?.setNextKinematicTranslation({ x:0, y:onRailcar(run.stage) ? -40 : 0, z:0 });
   });
-  return <RigidBody ref={body} type="kinematicPosition" position={[0,-40,0]} colliders={false}>
-    {stops.map((stop, i) => <CuboidCollider key={i} {...stop} args={[.2,2.6,3.6]} collisionGroups={SCENERY_GROUPS} />)}
-  </RigidBody>;
+  return <>
+    <RigidBody ref={grille} type="kinematicPosition" position={[0,-RETRACT,0]} colliders={false}>
+      <CuboidCollider {...stops[0]} args={[.12,GRILLE_HEIGHT/2,3]} collisionGroups={SCENERY_GROUPS} />
+      {bars && <group ref={screen} {...stops[0]} userData={{ camExcludeCollision: true }}>
+        <mesh position={[0,-GRILLE_HEIGHT/2,0]} geometry={bars} castShadow>
+          <meshStandardMaterial vertexColors />
+        </mesh>
+      </group>}
+    </RigidBody>
+    <RigidBody ref={body} type="kinematicPosition" position={[0,-40,0]} colliders={false}>
+      <CuboidCollider {...stops[1]} args={[.2,2.6,3.6]} collisionGroups={SCENERY_GROUPS} />
+    </RigidBody>
+  </>;
 }
 
-export function GreenhouseWorks({ run, encounter }: { run: GreenhouseRun; encounter?: Encounter }) {
+export function GreenhouseWorks({ run, encounter, audio }: { run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio> }) {
   const { water, cart, gate, shutter, lift, module, barrier, key, medkit, exitRail } = run.parts;
   return <>
     <Mechanics run={run} encounter={encounter} />
+    <Suspense fallback={null}><RailPack run={run} encounter={encounter} audio={audio} /></Suspense>
     {[water,cart,gate,shutter,lift,module,barrier,exitRail].map(object => object && <Machine key={object.id} object={object} run={run} />)}
     <Token object={key} taken={() => run.hasKey} />
     {medkit && <Token object={medkit} taken={() => run.healed} />}
     <SafetyRail run={run} />
     <LineStops run={run} />
+    <BunkerWorks run={run} />
   </>;
 }
 

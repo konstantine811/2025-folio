@@ -1,0 +1,110 @@
+import { useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import { useBeforePhysicsStep, useRapier } from "@react-three/rapier";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { Vector3 } from "three";
+import { playerQuery } from "../../../character-controller/ecs";
+import { registerTarget, TARGET_GROUP } from "../../../character-controller/rifle/rifle-targets";
+import type { PlayAudio } from "../audio/level-play-sounds";
+import { useHitMarker, type Encounter } from "../enemies/level-combat";
+import { STALKER_URL } from "../enemies/stalker-rig";
+import { groups, LAYER } from "../physics-layers";
+import { usePlaySession } from "../play-session";
+import { packMesh } from "./pack-mesh";
+import type { GreenhouseRun } from "./run";
+
+// Only shot queries see these sensors. They cannot lift the pilot, push the
+// train, or jam the station doorway as the train pulls in.
+const SHOT_TARGET = groups(TARGET_GROUP,[LAYER.player]);
+
+export function RailPack({ run, encounter, audio }: {
+  run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio>;
+}) {
+  const { scene, animations } = useGLTF(STALKER_URL);
+  const { world, rapier } = useRapier();
+  const visuals = useMemo(() => packMesh(scene,animations), [scene,animations]);
+  useEffect(() => () => visuals.dispose(), [visuals]);
+  const { pursuit } = run;
+  const sync = useRef<(() => void)[]>([]);
+  const scratch = useMemo(() => new Vector3(), []);
+  const beat = useRef(0);
+
+  useEffect(() => {
+    const slots = pursuit.pack.map(r => {
+      const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased().setEnabled(false));
+      const sensor = world.createCollider(rapier.ColliderDesc.capsule(.65,.4)
+        .setCollisionGroups(SHOT_TARGET).setSensor(true),body);
+      let id = 0, height = 0, release: (() => void) | undefined;
+      function update() {
+        if (!r.targetable) {
+          if (id) { id = 0; release?.(); body.setEnabled(false); }
+          return;
+        }
+        if (id !== r.id) {
+          // A delayed tracer must never damage the next occupant of this slot.
+          release?.();
+          id = r.id;
+          const target = "gh9-pack-"+id;
+          body.userData = {target};
+          release = registerTarget(target, ({ point,normal,damage }) => {
+            const killed = r.wound(damage ?? 10);
+            if (killed === undefined) return;
+            const headshot = point.y - r.position.y > (1.91-.85*r.crouch)*r.size;
+            if (killed) ++run.kills;
+            useHitMarker.setState(s => ({count:s.count+1,kind:killed ? "kill" : headshot ? "head" : "body"}));
+            audio.current.sfx?.pain(r,"stalker",killed ? "death" : headshot ? "heavy" : "hit",point);
+            return { point,normal,headshot };
+          });
+          sensor.setRadius(.49*r.size);
+          body.setEnabled(true);
+        }
+        const half = (.77-.48*r.crouch)*r.size;
+        if (height !== half) { height = half; sensor.setHalfHeight(half); }
+        const ahead = (r.swing ? .15 : .37+.13*r.crouch)*r.size;
+        scratch.copy(r.position);
+        scratch.x += Math.sin(r.yaw)*ahead;
+        scratch.z += Math.cos(r.yaw)*ahead;
+        scratch.y += half + .48*r.size;
+        body.setNextKinematicTranslation(scratch);
+      }
+      return { update, dispose() {
+        release?.();
+        // Physics can reset its world before our cleanup in the editor.
+        // Handles may already belong to bodies in the next Play session.
+        if (world.getRigidBody(body.handle) === body) world.removeRigidBody(body);
+      } };
+    });
+    sync.current = slots.map(s => s.update);
+    return () => { sync.current = []; slots.forEach(s => s.dispose()); };
+  }, [pursuit,run,world,rapier,scratch,audio]);
+
+  const live = useRef(false);
+  useBeforePhysicsStep(() => {
+    const { playStatus,playMenu } = usePlaySession.getState();
+    const body = playerQuery.first?.rigidBody;
+    if (!body || playMenu || playStatus !== "ready") return;
+    if (!run.packLive && !live.current) return;
+    live.current = run.packLive;
+    const p = body.translation(), dt = world.timestep;
+    const below = run.horde && run.stage !== "ride";
+    const hit = (r: (typeof pursuit.pack)[number], damage: number) => {
+      const direction = scratch.copy(p).sub(r.position).setY(0).normalize();
+      if (encounter.hit(body,damage,{ heavy: below || run.onFoot, side:r.flank },direction))
+        audio.current.sfx?.stalker(r.position,"hit");
+    };
+    // The hall under the lookout and the line share the slots, never the moment.
+    if (below) run.horde!.step(p,dt,run.stage !== "wake",hit,run.lift);
+    else pursuit.step(run,p,dt,hit);
+    for (const advance of sync.current) advance();
+    if ((beat.current -= dt) <= 0) {
+      const nearest = pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 100);
+      if (nearest) audio.current.sfx?.stalker(nearest.position,"step");
+      beat.current = .14;
+    }
+  });
+  useFrame(({camera}) => {
+    visuals.group.visible = live.current;
+    if (live.current) visuals.draw(camera,pursuit.pack,run.onFoot || run.stage !== "ride" ? playerQuery.first?.rigidBody?.translation() : undefined);
+  });
+  return <primitive object={visuals.group} />;
+}

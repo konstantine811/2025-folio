@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { Color, Group, MeshStandardMaterial, Vector3, type Mesh, type Object3D } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { trackGroundSpeed } from "../../../character-controller/character-animation/ground-speed";
 import { PackTurns } from "../../../character-controller/character-animation/pack-turns";
 import type { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { useLocomotionAnimationDriver } from "../../../character-controller/character-animation/useLocomotionAnimationDriver";
@@ -33,7 +34,8 @@ export type ObriiPilotRig = { head: Object3D; hips: Object3D; sockets: Vector3[]
 
 /** The model, inside the controller's moving body. Hands its rig to `onRig`
  *  so the cables can be simulated in world space outside that body. */
-export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, corrections, outfit }: {
+export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, corrections, outfit, sprintSpeed = obriiPilotRig.runSpeed }: {
+  sprintSpeed?: number;
   outfit?: FieldOutfit;
   corrections?: PoseLayer;
   controllerState: CharacterControllerState;
@@ -109,14 +111,10 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
 
   // Sample the horizontal travel after physics and before the animation mixer.
   // This also covers acceleration, uphill motion and braking against a wall.
-  const last = useMemo(() => new Vector3(NaN, 0, NaN), []);
-  const soles = useMemo(() => new Vector3(), []);
+  const groundSpeed = useMemo(trackGroundSpeed, []);
   useFrame((_, dt) => {
     const { runSpeed, walkMultiplier, travel } = obriiPilotRig;
-    model.getWorldPosition(soles);
-    const metres = Math.hypot(soles.x - last.x, soles.z - last.z);
-    last.copy(soles);
-    const speed = dt > 0 && metres <= runSpeed * dt + .1 ? Math.min(runSpeed, metres / dt) : 0;
+    const speed = groundSpeed(model, dt, sprintSpeed);
     const walk = actions.Walk, run = actions.Run;
     if (!walk || !run) return;
     walk.paused = run.paused = speed === 0;
@@ -140,6 +138,7 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   // field, so the soles' height is the floor near the body.
   const root = useRef<Group>(null);
   const floor = useRef(0);
+  const soles = useMemo(() => new Vector3(), []);
   useFrame(() => {
     if (outfit || !root.current || !controllerState.isGrounded) return;
     root.current.getWorldPosition(soles);
