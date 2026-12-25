@@ -221,7 +221,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     const cue = brain.cue;
     if (robot?.mount?.weapon === "saw") audio.current.sfx?.saw(brain, robot.mount.swingTime, p);
     else if (cue && cue !== "takeoff") audio.current.sfx?.stalker(p, cue);
-    if (cue && kind === "stalker") audio.current.sfx?.growl(brain, p);
+    if (cue && kind === "stalker") audio.current.sfx?.growl(brain, p, "monster", cue === "windup");
     if (tracks && "feet" in rig && ENEMY_KINDS[kind].footprints) leavePrints(tracks, rig.feet, brain, player, terrain.ground);
     if (!strike || !contact) return;
 

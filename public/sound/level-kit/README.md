@@ -12,9 +12,19 @@ The Freesound sources below use [CC0 1.0](https://creativecommons.org/publicdoma
 | `contacts.flac` | 8 × 0.64 | Three [metal drops by serøutōnin--deprivəd](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/677157/) stand in for the magazine striking the ground. Three [sand impacts by Elements-Library](https://freesound.org/people/Elements-Library/sounds/683788/) and two stone impacts by Sheyvan ([1](https://freesound.org/people/Sheyvan/sounds/569497/), [5](https://freesound.org/people/Sheyvan/sounds/569501/)) provide surface foley. |
 | `dry-wind.m4a` | 28 s stereo AAC | [fran_marenco, desert wind](https://freesound.org/people/fran_marenco/sounds/796194/). Crossfaded stereo loop at 48 kHz. |
 
-## Grenade, flamethrower and infected
+## Monster and infected voices
 
-`grenade.flac`, `flamethrower.flac` (seamless loop), `zombie-growl.flac` and `claw-hit.flac` are placeholder ElevenLabs Sound Effects v3 takes, trimmed and levelled at 48 kHz. The author plans to replace them. Keep the file name, start each one-shot on its first audible sample, and no code change is needed.
+`monster-voice.flac` and `infected-voice.flac` are layered from CC0 Freesound recordings of animals and actors, 48 kHz mono. Slowed layers follow the loudness of the lead throat so each take reads as one animal. The takes and their offsets are listed in `THROATS` in `level-sfx.ts`: idle growls first, attack roars after them.
+
+- [craigsmith, Lions Roaring](https://freesound.org/people/craigsmith/sounds/437980/): lead of the monster's roars
+- [craigsmith, Panther growl slowed down](https://freesound.org/people/craigsmith/sounds/675503/): chest of the monster
+- [FALL-E, tiger, roar, growl, wild](https://freesound.org/people/FALL-E/sounds/696476/)
+- [TheAcidRomance, Pig Squealing](https://freesound.org/people/TheAcidRomance/sounds/260640/): the tearing top of every roar
+- [Xfrtrex, zombie-growls](https://freesound.org/people/Xfrtrex/sounds/769200/) and [ToxicFilmzSRsounds, Zombie Vocals 2](https://freesound.org/people/ToxicFilmzSRsounds/sounds/732390/): infected
+
+## Grenade, flamethrower and claws
+
+`grenade.flac`, `flamethrower.flac` (seamless loop) and `claw-hit.flac` are placeholder ElevenLabs Sound Effects v3 takes, trimmed and levelled at 48 kHz. The author plans to replace them. Keep the file name, start each one-shot on its first audible sample, and no code change is needed.
 
 ## Hit reactions
 

@@ -121,17 +121,36 @@ console.log("PASS AK sound slices, reload timing, reflections, burst variation a
   }
   assert.equal(cues.voices.size,0);
   const shots = [];
-  cues.play = buffer => { shots.push(buffer.name); return { source: new EventTarget(), level: {} }; };
-  for (const name of ["grenade", "growl", "claw"]) clips.set(name, { name });
+  const slices = [];
+  cues.play = (buffer, o) => {
+    shots.push(buffer.name);
+    slices.push(o);
+    return { source: Object.assign(new EventTarget(), { stop() {} }), level: { gain: { setTargetAtTime() {} } } };
+  };
+  for (const name of ["grenade", "infected", "monster", "claw"]) clips.set(name, { name });
   cues.cries = new Map();
-  cues.nextGrowl = 0;
+  cues.nextGrowl = cues.nextRoar = 0;
+  cues.lastTake = new Map();
   cues.listenerPosition = new Vector3();
   cues.blast(new Vector3());
   cues.stalker(new Vector3(), "claw");
   cues.growl({}, new Vector3(50, 0, 0));
   cues.growl({}, new Vector3());
   cues.growl({}, new Vector3());
-  assert.deepEqual(shots,["grenade","claw","growl"],"far and overlapping growls stay silent");
+  assert.deepEqual(shots,["grenade","claw","infected"],"far and overlapping growls stay silent");
+  const beast = {};
+  cues.growl(beast, new Vector3(40, 0, 0), "monster", true);
+  cues.growl(beast, new Vector3(), "monster", true);
+  assert.equal(shots.pop(),"monster","an attack roars over the idle growl, once");
+  for (let i=0;i<3;i++) {
+    cues.cries.clear();
+    cues.ctx.currentTime += 20;
+    cues.growl(beast, new Vector3(), "monster", true);
+    assert.equal(shots.pop(),"monster","a single take can repeat");
+  }
+  cues.ctx.currentTime = 1;
+  assert.equal(shots.length,3);
+  assert.ok(slices.at(-1).offset>=3.119 && slices.at(-1).gain>slices[2].gain);
   cues.muted=true;
   cues.blast(new Vector3());
   cues.siren();

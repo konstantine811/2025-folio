@@ -13,7 +13,8 @@ const FILES = {
   ignition: "/sound/wizard-game/fire.mp3",
   jet: BASE + "flamethrower.flac",
   grenade: BASE + "grenade.flac",
-  growl: BASE + "zombie-growl.flac",
+  monster: BASE + "monster-voice.flac",
+  infected: BASE + "infected-voice.flac",
   claw: BASE + "claw-hit.flac",
   pain: BASE + "pain.wav",
   sawIdle: BASE + "saw-idle.wav",
@@ -37,6 +38,20 @@ const PAIN = {
   hit: { offset: 0, size: 0.6, count: 4, gain: 0.76 },
   heavy: { offset: 2.4, size: 1.2, count: 3, gain: 0.91 },
   death: { offset: 6, size: 2.4, count: 2, gain: 0.97 },
+};
+/** Takes in the voice banks as [start, seconds]. `pause` is the silence after
+ * an idle growl, `rage` the one after a roar, `range` how far the throat carries, in metres. */
+const THROATS: Record<"monster" | "infected", {
+  range: number; pause: [number, number]; rage: [number, number]; takes: Record<"growl" | "roar", [number, number][]>;
+}> = {
+  monster: { range: 45, pause: [1.4, 3.6], rage: [2.4, 5], takes: {
+    growl: [[0, 3.059]],
+    roar: [[3.119, 2.071]],
+  } },
+  infected: { range: 28, pause: [0.9, 3], rage: [0.3, 1.5], takes: {
+    growl: [[0, 1.463]],
+    roar: [[1.523, 1.667]],
+  } },
 };
 const REV_SLOT = 0.56;
 const REV_TAKES = 3;
@@ -91,6 +106,7 @@ export class LevelSfx {
   private readonly listenerPosition = new Vector3();
   private lastShot = -Infinity;
   private nextGrowl = 0;
+  private nextRoar = 0;
   private disposed = false;
   muted = false;
 
@@ -127,7 +143,7 @@ export class LevelSfx {
 
   stopEffects() {
     this.lastShot = -Infinity;
-    this.nextGrowl = 0;
+    this.nextGrowl = this.nextRoar = 0;
     this.flame(false);
     this.stopSaws();
     for (const source of this.voices) source.stop();
@@ -209,6 +225,7 @@ export class LevelSfx {
 
   /** Pick a different recording even on consecutive rounds of a burst. */
   private take(name: string, count: number) {
+    if (count < 2) return 0;
     const last = this.lastTake.get(name);
     let i = Math.floor(Math.random() * (last === undefined ? count : count - 1));
     if (last !== undefined && i >= last) i++;
@@ -516,14 +533,24 @@ export class LevelSfx {
     });
   }
 
-  /** One infected voice at a time, spaced out so a horde does not become a
-   * chorus. Pain or death of the same body cuts the growl short. */
-  growl(owner: object, at: Vector3) {
-    const clip = this.clips.get("growl"), now = this.ctx.currentTime;
-    if (!clip || now < this.nextGrowl || !this.ready() || this.cries.has(owner)
-      || at.distanceToSquared(this.listenerPosition) > 28 ** 2) return;
-    this.nextGrowl = now + rand(2.2, 4.6);
-    const voice = this.play(clip, { gain: rand(.7, .95), rate: rand(.8, 1.16), at });
+  /** One idle voice at a time, spaced out so a horde does not become a
+   * chorus. An attack roars over it. Pain or death of the same body cuts
+   * either short. */
+  growl(owner: object, at: Vector3, who: keyof typeof THROATS = "infected", attack = false) {
+    const clip = this.clips.get(who), now = this.ctx.currentTime;
+    const { range, takes, pause, rage } = THROATS[who], mood = attack ? "roar" : "growl";
+    if (!clip || now < (attack ? this.nextRoar : this.nextGrowl) || !this.ready()
+      || at.distanceToSquared(this.listenerPosition) > range ** 2) return;
+    const current = this.cries.get(owner);
+    if (current && (!attack || current.priority > 0)) return;
+    if (current) {
+      current.level.gain.setTargetAtTime(0, now, 0.02);
+      current.source.stop(now + 0.1);
+    }
+    const [offset, duration] = takes[mood][this.take(who + mood, takes[mood].length)];
+    this.nextGrowl = now + duration + rand(...pause);
+    if (attack) this.nextRoar = now + duration + rand(...rage);
+    const voice = this.play(clip, { offset, duration, gain: attack ? rand(.74, .86) : rand(.46, .6), rate: rand(.9, 1.08), at });
     this.cries.set(owner, { priority: 0, ...voice });
     voice.source.addEventListener("ended", () => {
       if (this.cries.get(owner)?.source === voice.source) this.cries.delete(owner);

@@ -115,6 +115,8 @@ export function RailPack({ run, encounter, audio, blood }: {
     if ((beat.current -= dt) <= 0) {
       const nearest = pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 100);
       if (nearest) audio.current.sfx?.stalker(nearest.position,"step");
+      const striker = pursuit.pack.find(r => r.alive && r.swing > 0 && r.position.distanceToSquared(p) < 100);
+      if (striker) audio.current.sfx?.growl(striker,striker.position,"infected",true);
       const voice = nearest ?? pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 625);
       if (voice) audio.current.sfx?.growl(voice,voice.position);
       beat.current = .14;
