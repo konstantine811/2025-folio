@@ -14,7 +14,6 @@ import {
   positionWorld,
   smoothstep,
   uniform,
-  vec2,
 } from "three/tsl";
 
 type EditorGridProps = {
@@ -69,7 +68,8 @@ export function EditorGrid({
     };
     const cellA = lineAlpha(u.cell, u.cellWidth);
     const sectionA = lineAlpha(u.section, u.sectionWidth);
-    const dist = vec2(positionWorld.x.sub(cameraPosition.x), positionWorld.z.sub(cameraPosition.z)).length();
+    // Include camera height so the snap grid fades in plan view, too.
+    const dist = positionWorld.sub(cameraPosition).length();
     const fade = float(1).sub(smoothstep(u.fade.mul(0.35), u.fade, dist));
 
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide });

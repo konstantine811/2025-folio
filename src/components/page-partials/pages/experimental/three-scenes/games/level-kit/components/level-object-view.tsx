@@ -1,3 +1,4 @@
+import { BLOCKOUT } from "../blockout";
 import { useGLTF } from "@react-three/drei";
 import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -119,15 +120,15 @@ export function isShape(object: LevelObject) {
 }
 
 /** A primitive shape in unit space; parent applies the scale. */
-export function ShapeMesh({ object, selected = false }: { object: LevelObject; selected?: boolean }) {
+export function ShapeMesh({ object, selected = false, moving = false }: { object: LevelObject; selected?: boolean; moving?: boolean }) {
   const ground = useGroundMesh(object.physics !== "dynamic" && (object.steps || object.type));
   return (
     <mesh ref={ground} castShadow receiveShadow>
       <ShapeGeometry object={object} />
       {object.gridTexture === false ? (
-        <meshStandardMaterial color={object.color ?? "#a5b4fc"} roughness={0.8} metalness={0.05} />
+        <meshStandardMaterial color={object.color ?? BLOCKOUT.color} roughness={0.8} metalness={0.05} />
       ) : (
-        <primitive object={gridMaterial(object.color ?? "#a5b4fc")} attach="material" />
+        <primitive object={gridMaterial(object.color ?? BLOCKOUT.color, moving || object.physics === "dynamic")} attach="material" />
       )}
       {selected && <SelectionEdges threshold={20} />}
     </mesh>

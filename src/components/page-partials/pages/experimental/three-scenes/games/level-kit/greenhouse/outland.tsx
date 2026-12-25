@@ -1,6 +1,7 @@
 import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
+import { BatchGeometry } from "./batch-geometry";
 import { DoubleSide, FogExp2 } from "three";
 import { SCENERY_GROUPS } from "../physics-layers";
 import type { Vec3 } from "../level.types";
@@ -310,14 +311,18 @@ export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; sele
   const geometry = useMemo(() => buildLandmark(landmark), [landmark]);
   // Fungus, portholes and crystals light themselves in the dark of the shaft.
   const lights = useMemo(() => buildLandmark(landmark, true), [landmark]);
-  useEffect(() => () => geometry?.dispose(), [geometry]);
-  useEffect(() => () => lights?.dispose(), [lights]);
   if (!geometry) return null;
-  return <>{lights && <mesh geometry={lights} raycast={ignore}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>}<mesh geometry={geometry} receiveShadow castShadow={!landmark?.startsWith("grove-")}
-    {...(selected === undefined && { raycast: ignore })}>
-    <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
-      emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />
-  </mesh></>;
+  return <>
+    {lights && <mesh raycast={ignore}>
+      <BatchGeometry source={lights} />
+      <meshBasicMaterial vertexColors toneMapped={false} />
+    </mesh>}
+    <mesh receiveShadow castShadow={!landmark?.startsWith("grove-")} {...(selected === undefined && { raycast: ignore })}>
+      <BatchGeometry source={geometry} />
+      <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
+        emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />
+    </mesh>
+  </>;
 }
 
 // Keep the fixed track in short sections for frustum culling.
@@ -342,8 +347,6 @@ export function GreenhouseOutland({ run, fog }: { run?: GreenhouseRun; fog?: num
   const chunks = useMemo(buildLine, []);
   const slope = useMemo(shoulders, []);
   const triangles = useMemo(() => new Uint32Array(slope.index!.array), [slope]);
-  useEffect(() => () => slope.dispose(), [slope]);
-  useEffect(() => () => chunks.forEach(g => g?.dispose()), [chunks]);
   useFrame(({ scene }, dt) => {
     // Below ground the bunker owns the haze.
     if (!run || !fog || !(scene.fog instanceof FogExp2) || underground(run.stage)) return;
@@ -359,10 +362,12 @@ export function GreenhouseOutland({ run, fog }: { run?: GreenhouseRun; fog?: num
     return list;
   }, []);
   return <group userData={{ camExcludeCollision: true }}>
-    <mesh geometry={slope} raycast={ignore} receiveShadow>
+    <mesh raycast={ignore} receiveShadow>
+      <BatchGeometry source={slope} />
       <meshStandardMaterial vertexColors roughness={.98} />
     </mesh>
-    {chunks.map((geometry, i) => geometry && <mesh key={i} geometry={geometry} raycast={ignore} receiveShadow>
+    {chunks.map((geometry, i) => geometry && <mesh key={i} raycast={ignore} receiveShadow>
+      <BatchGeometry source={geometry} />
       <meshStandardMaterial vertexColors roughness={.82} metalness={.08} />
     </mesh>)}
     {run && <RigidBody type="fixed" colliders={false}>

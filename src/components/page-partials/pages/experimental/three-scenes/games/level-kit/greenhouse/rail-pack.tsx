@@ -4,6 +4,8 @@ import { useBeforePhysicsStep, useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Vector3 } from "three";
 import { playerQuery } from "../../../character-controller/ecs";
+import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
+import { blockMelee } from "../../../character-controller/rifle/rifle-store";
 import { registerTarget, TARGET_GROUP } from "../../../character-controller/rifle/rifle-targets";
 import type { PlayAudio } from "../audio/level-play-sounds";
 import { useHitMarker, type Encounter } from "../enemies/level-combat";
@@ -17,12 +19,12 @@ import type { GreenhouseRun } from "./run";
 // train, or jam the station doorway as the train pulls in.
 const SHOT_TARGET = groups(TARGET_GROUP,[LAYER.player]);
 
-export function RailPack({ run, encounter, audio }: {
-  run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio>;
+export function RailPack({ run, encounter, audio, blood }: {
+  run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio>; blood: RefObject<BloodFx|null>;
 }) {
   const { scene, animations } = useGLTF(STALKER_URL);
   const { world, rapier } = useRapier();
-  const visuals = useMemo(() => packMesh(scene,animations), [scene,animations]);
+  const visuals = useMemo(() => packMesh(scene,animations,{world,rapier}), [scene,animations,world,rapier]);
   useEffect(() => () => visuals.dispose(), [visuals]);
   const { pursuit } = run;
   const sync = useRef<(() => void)[]>([]);
@@ -45,16 +47,27 @@ export function RailPack({ run, encounter, audio }: {
           release?.();
           id = r.id;
           const target = "gh9-pack-"+id;
+          const generation=id;
+          let fragments: ReturnType<typeof visuals.shatter>;
           body.userData = {target};
-          release = registerTarget(target, ({ point,normal,damage }) => {
-            const killed = r.wound(damage ?? 10);
+          release = registerTarget(target, ({ point,normal,damage,dir }) => {
+            const killed = r.wound(damage ?? 10,dir,point);
             if (killed === undefined) return;
             const headshot = point.y - r.position.y > (1.91-.85*r.crouch)*r.size;
-            if (killed) ++run.kills;
+            if (killed) {
+              if (r.ground === undefined) ++run.railKills;
+              fragments=visuals.shatter(r,dir,point,damage ?? 10);
+              blood.current?.rupture(point,dir);
+            }
             useHitMarker.setState(s => ({count:s.count+1,kind:killed ? "kill" : headshot ? "head" : "body"}));
             audio.current.sfx?.pain(r,"stalker",killed ? "death" : headshot ? "heavy" : "hit",point);
             return { point,normal,headshot };
-          });
+          }, undefined, points=>{
+            if (fragments) return fragments(points) ? "pieces" : false;
+            if (r.id!==generation || !r.alive) return false;
+            visuals.firePoints(r,points);
+            return "alive";
+          }, dir => r.id === generation && r.shove(dir));
           sensor.setRadius(.49*r.size);
           body.setEnabled(true);
         }
@@ -76,7 +89,7 @@ export function RailPack({ run, encounter, audio }: {
     });
     sync.current = slots.map(s => s.update);
     return () => { sync.current = []; slots.forEach(s => s.dispose()); };
-  }, [pursuit,run,world,rapier,scratch,audio]);
+  }, [pursuit,run,world,rapier,scratch,audio,blood,visuals]);
 
   const live = useRef(false);
   useBeforePhysicsStep(() => {
@@ -86,11 +99,14 @@ export function RailPack({ run, encounter, audio }: {
     if (!run.packLive && !live.current) return;
     live.current = run.packLive;
     const p = body.translation(), dt = world.timestep;
+    if (live.current) visuals.step(dt,blood.current);
+    else visuals.clear();
     const below = run.horde && run.stage !== "ride";
     const hit = (r: (typeof pursuit.pack)[number], damage: number) => {
+      if (blockMelee(p,r.position)) return;
       const direction = scratch.copy(p).sub(r.position).setY(0).normalize();
       if (encounter.hit(body,damage,{ heavy: below || run.onFoot, side:r.flank },direction))
-        audio.current.sfx?.stalker(r.position,"hit");
+        audio.current.sfx?.stalker(r.position,"claw");
     };
     // The hall under the lookout and the line share the slots, never the moment.
     if (below) run.horde!.step(p,dt,run.stage !== "wake",hit,run.lift);
@@ -99,6 +115,8 @@ export function RailPack({ run, encounter, audio }: {
     if ((beat.current -= dt) <= 0) {
       const nearest = pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 100);
       if (nearest) audio.current.sfx?.stalker(nearest.position,"step");
+      const voice = nearest ?? pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 625);
+      if (voice) audio.current.sfx?.growl(voice,voice.position);
       beat.current = .14;
     }
   });

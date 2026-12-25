@@ -64,6 +64,25 @@ function checkReactions(model, kind) {
   const grip = () => at("LeftHand").distanceTo(at("RightHand"));
   const separation = grip();
   const reaction = new HitReaction();
+  function wound(bone) {
+    const response = new HitReaction();
+    const dir = model.getWorldDirection(new Vector3()).negate();
+    response.start(dir, false, bone === "Head", kind === "stalker", "mixamorig"+bone);
+    response.apply(model,.09);
+    const sample = {
+      drop: hips.y-at("Hips").y,
+      shoulders: at("LeftArm").sub(at("RightArm")).dot(dir),
+      neck: model.getObjectByName("mixamorigNeck").quaternion.clone(),
+    };
+    assert.ok(Math.abs(grip()-separation)<1e-5);
+    assert.ok(at("LeftFoot").distanceTo(foot)<1e-5 && at("RightFoot").distanceTo(right)<1e-5);
+    response.reset();
+    return sample;
+  }
+  const torso=wound("Spine2"), leg=wound("LeftLeg"), skull=wound("Head");
+  assert.ok(leg.drop>torso.drop+.065,kind+" catches weight at the knees");
+  assert.ok(skull.neck.angleTo(torso.neck)>.09,kind+" distinct response to a head hit");
+  assert.ok(wound("LeftArm").shoulders>wound("RightArm").shoulders+.045,kind+" struck shoulder yields first");
   for (const [dir, moving, clip] of [
     [new Vector3(0, 0, -1), false, "front"],
     [new Vector3(0, 0, 1), false, "back"],

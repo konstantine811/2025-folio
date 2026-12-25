@@ -5,6 +5,7 @@ import {
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { adaptMixamoClip, spreadArms } from "../three-scenes/character-controller/character-animation/adapt-mixamo-clip";
 import { boneId, editableBone, GRIP, ITEM, PoseLayer, type Motion, type PoseId, type PoseSet } from "../three-scenes/character-controller/character-animation/pose-corrections";
+import type { GeneratedMotion } from "../three-scenes/character-controller/character-animation/generated-motion";
 import { FLASHLIGHT_SCALE } from "../three-scenes/character-controller/character-attachment/flashlight-model";
 import { HandGripSolver } from "../three-scenes/character-controller/character-attachment/hand-grip-core";
 import { buildRig, NAMES, sampleRifle } from "../three-scenes/character-controller/rifle/rifle-animation";
@@ -68,6 +69,7 @@ function locomotion(model: Object3D, character: PlayCharacter, clips: AnimationC
  * No controller, physics world or input side effects are needed in Studio. */
 export function buildPreview(
   character: PlayCharacter, id: PoseId, source: Group, clips: AnimationClip[], fbxs: Group[], prop?: Group, attachment: Gear = gearOf(id),
+  motion?: GeneratedMotion,
 ) {
   const root = new Group(), stage = new Group();
   root.name = "studio-character";
@@ -124,7 +126,11 @@ export function buildPreview(
   }
   let duration: number;
   let pose: (time: number, phase: number) => void;
-  if (gear === "rifle") {
+  if (motion) {
+    duration = (motion.frames - 1) / 30;
+    // PoseLayer samples the generated bones immediately before manual offsets.
+    pose = () => {};
+  } else if (gear === "rifle") {
     const r = buildRig(root, fbxs);
     if (!r) throw new Error("Скелет не підтримує хват AK");
     rifleGrip = r.grip;
@@ -183,7 +189,7 @@ export function buildPreview(
     target.set(0, 1.4 + 80 * Math.sin(angle), 80 * Math.cos(angle));
     pose(phase * duration, phase);
     layer.poses = edits;
-    const socket = layer.apply(root, id, phase, gear === "free" ? undefined : item);
+    const socket = layer.apply(root, id, phase, gear === "free" ? undefined : item, motion);
     if (kit && rifleGrip) poseMagazine(kit, rifleGrip, root, name === "reload" ? phase : -1);
     return socket;
   }

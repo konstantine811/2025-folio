@@ -182,6 +182,10 @@ export function buildRifleGrip(bones: Map<string, Object3D>, rig: "player" | "ro
     right: front, left: sawSocket(left, false, rig === "robot"), scale: scale * SAW_SCALE,
     holder: handMount(front.wrist, front.rotation, localScale * SAW_SCALE),
   };
+  // A short blade is gripped at its own origin, with the support hand
+  // mirrored on a separate hilt instead of sharing the long sword's shaft.
+  const offhand = handMount(saw.left.wrist.clone().add(new Vector3(0,0,.06)),
+    saw.left.rotation,localScale*SAW_SCALE);
   const magazine = {
     wrist: left.wrist.clone().sub(RIFLE_POINTS.handguard).applyQuaternion(TO_MAGAZINE)
       .add(new Vector3(0.005, 0.032, -0.018)),
@@ -191,7 +195,7 @@ export function buildRifleGrip(bones: Map<string, Object3D>, rig: "player" | "ro
     thumb: bones.has("lefthandmiddle1") ? angles([60, -22, 27])
       : bones.has("leftfingerindex1") ? angles([-103, 0, -13]) : undefined,
   };
-  return { right, left, scale, holder, saw, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
+  return { right, left, scale, holder, saw, offhand, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
 }
 
 export type RifleGrip = NonNullable<ReturnType<typeof buildRifleGrip>>;

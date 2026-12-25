@@ -1,0 +1,96 @@
+// node_modules/.bin/esbuild scripts/level-kit-blades.test.mjs --bundle --platform=node --format=esm --external:@dimforge/rapier3d-compat | node --input-type=module
+import assert from "node:assert/strict";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { Vector3 } from "three";
+import { bladeContacts } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/blade-contact.ts";
+import { rifleRuntime as r, useRifle, pressTrigger, equipWeapon, stepRifle, bladeMove, blockMelee, setSawGuard } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
+import { registerTarget } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
+import { loaded } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
+import { usePlaySession } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/play-session.ts";
+import { selectGear, useLoadout, resetLoadout } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/player-loadout.ts";
+import { Runner } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
+import { levelDemo } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-demos.ts";
+import { migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
+
+const hand = useRifle.getState;
+usePlaySession.setState({playStatus:"ready"});
+resetLoadout("ak",true);
+equipWeapon({weapon:"ak",ammo:9});
+useLoadout.setState({near:true});
+selectGear("Digit4");
+useRifle.setState({ammo:5});
+selectGear("Digit6");
+selectGear("Digit7");
+assert.equal(hand().weapon,"dual");
+selectGear("Digit7");
+assert.equal(hand().weapon,"pistol");
+assert.equal(hand().ammo,5);
+selectGear("Digit4");
+assert.equal(hand().ammo,9);
+assert.equal(migrateLevel(JSON.parse(JSON.stringify(levelDemo("swords")))).objects.find(o=>o.type==="playerStart").blade,"sword");
+console.log("PASS switch styles, preserve both magazines and reload PlayerStart");
+
+await RAPIER.init();
+const world = new RAPIER.World({x:0,y:-9.81,z:0});
+const p=new Vector3(0,1,0), front=new Vector3(0,0,1);
+const ray = new RAPIER.Ray(p,front);
+const runner = new Runner();
+Object.assign(runner,{active:true,hp:20,swing:.22});
+for(const [target,x,z] of [["front",0,1.28],["rear",0,-1.28],["left",1.36,0],["covered",-1.35,0]]) {
+  const body=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x,1,z));
+  body.userData={target};
+  world.createCollider(RAPIER.ColliderDesc.capsule(.65,.25),body);
+  registerTarget(target,()=>{},undefined,undefined,dir=>runner.shove(dir));
+}
+world.createCollider(RAPIER.ColliderDesc.cuboid(.08,1,.54).setTranslation(-.7,1,0));
+world.step();
+for(const fps of [10,30,60,120]) for(const style of ["sword","dual"]) {
+  const hit=[];
+  equipWeapon(loaded(style));
+  const tick=()=>{
+    stepRifle(1/fps);
+    if(hand().firing) bladeContacts(world,ray,0xffffffff,p,front,style,r,h=>hit.push(h));
+  };
+  const move=technique=>{
+    bladeMove(technique);
+    tick();
+    assert.ok(hand().firing);
+    for(let i=0;hand().firing && i<2*fps;i++)tick();
+    assert.equal(hand().firing,false);
+  };
+  move("spin");
+  assert.deepEqual(hit.splice(0).map(h=>h.target).sort(),["front","left","rear"]);
+  move("heavy");
+  assert.deepEqual(hit.splice(0).map(h=>h.target),["front"]);
+  for(const expected of [0,1,2]){
+    move("light");
+    assert.equal(r.attack,expected);
+    assert.equal(hit.pop().target,"front");
+  }
+  assert.equal(r.shots,0);
+  setSawGuard(true);
+  stepRifle(.12);
+  assert.equal(blockMelee(p,new Vector3(0,1,-1)),false);
+  assert.ok(blockMelee(p,front));
+  assert.ok(hand().counterReady);
+  pressTrigger();
+  r.trigger=false;
+  for(let i=0;i<fps;i++)tick();
+  assert.equal(hit.length,1);
+  assert.ok(r.blades.riposte);
+  assert.ok(hit[0].damage>=50);
+  setSawGuard(true);
+  stepRifle(.34);
+  assert.ok(blockMelee(p,front));
+  assert.equal(hand().counterReady,false);
+  setSawGuard(false);
+  stepRifle(.17);
+  move("kick");
+  assert.equal(runner.swing,0);
+  assert.equal(runner.hp,20);
+  let dist=0;
+  while(runner.shoveTime)dist+=runner.pushDistance(1/fps);
+  assert.ok(Math.abs(dist-1.85)<.001);
+}
+world.free();
+console.log("PASS combos, spin once per target, cover, front guard, counter timing and push kick at 10/30/60/120 Hz");

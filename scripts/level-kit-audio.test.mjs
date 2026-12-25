@@ -120,15 +120,27 @@ console.log("PASS AK sound slices, reload timing, reflections, burst variation a
     tone.onended();
   }
   assert.equal(cues.voices.size,0);
+  const shots = [];
+  cues.play = buffer => { shots.push(buffer.name); return { source: new EventTarget(), level: {} }; };
+  for (const name of ["grenade", "growl", "claw"]) clips.set(name, { name });
+  cues.cries = new Map();
+  cues.nextGrowl = 0;
+  cues.listenerPosition = new Vector3();
   cues.blast(new Vector3());
-  assert.deepEqual(played.map(p=>p.name),["reports","reports","contacts"]);
+  cues.stalker(new Vector3(), "claw");
+  cues.growl({}, new Vector3(50, 0, 0));
+  cues.growl({}, new Vector3());
+  cues.growl({}, new Vector3());
+  assert.deepEqual(shots,["grenade","claw","growl"],"far and overlapping growls stay silent");
   cues.muted=true;
   cues.blast(new Vector3());
   cues.siren();
   cues.radio(true);
   assert.equal(tones.length,7);
-  assert.equal(played.length,3);
-  played.length = 0;
+  cues.stalker(new Vector3(), "claw");
+  cues.ctx.currentTime += 10;
+  cues.growl({}, new Vector3());
+  assert.equal(shots.length,3);
 }
 console.log("PASS Arah siren, radio, explosion slices, cleanup and mute");
 
@@ -167,6 +179,28 @@ sound.ctx.createBufferSource = () => ({
   playbackRate: param(), connect() { return this; }, start() { starts++; }, stop() { stops++; },
 });
 sound.ctx.createGain = () => ({ gain: param(), connect() {} });
+{
+  const ignition=readFileSync("public/sound/wizard-game/fire.mp3");
+  const blast=readFileSync("public/sound/level-kit/flamethrower.flac");
+  assert.ok(ignition.length>10000 && blast.length>100000);
+  clips.set("ignition",{name:"fire",duration:1});
+  clips.set("jet",{name:"jet",duration:5.58});
+  played.length=0;
+  for (let i=0;i<80;i++) sound.flame(true);
+  assert.equal(starts,1);
+  assert.deepEqual(played.map(p=>p.name),["fire"]);
+  assert.equal(sound.fireVoice.source.loop,true);
+  sound.flame(false,.5);
+  assert.ok(sound.fireVoice.level.gain.value>0 && sound.fireVoice.level.gain.value<.3);
+  sound.muted=true;
+  sound.flame(true);
+  assert.equal(stops,1);
+  assert.equal(sound.fireVoice,undefined);
+  sound.muted=false;
+  starts=stops=0;
+  played.length=0;
+}
+console.log("PASS single wizard ignition and sustained jet, quieter burning tail, mute releases loop");
 sound.saw(owner, Infinity);
 const { idle, drive } = sound.motors.get(owner);
 assert.ok(idle.level.gain.value > 0 && drive.level.gain.value === 0);

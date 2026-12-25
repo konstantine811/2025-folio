@@ -1,9 +1,9 @@
-import { MathUtils, type Vector3 } from "three";
-import { RIFLE, RIFLE_MODEL } from "./rifle-config";
+import { MathUtils, Vector3 } from "three";
+import { RIFLE, RIFLE_MODEL, RIFLE_POINTS } from "./rifle-config";
 
 type WeaponSpec = {
   name: string;
-  url: string;
+  url: string | null;
   /** Rounds per magazine. Zero for a weapon without ammo. */
   magazine: number;
   /** Rounds, or melee swings, per second. */
@@ -45,13 +45,21 @@ export function swordWeight(t: number, action: SawPose) {
  * Only the AK's magazine drop and the saw's chain depend on their models. */
 export const WEAPONS = {
   ak: { name: "AK", url: RIFLE_MODEL, magazine: RIFLE.magazine, fireRate: RIFLE.fireRate, damage: 10, melee: false, heavy: false },
+  sword: { name: "Довгий меч", url: null, magazine: 0, fireRate: 1.55, damage: 32, melee: true, heavy: false },
+  dual: { name: "Парні мечі", url: null, magazine: 0, fireRate: 2.3, damage: 20, melee: true, heavy: false },
   saw: { name: "Ланцюгова пила", url: "/3d-models/props/chainsword.glb", magazine: 0, fireRate: 1 / SAW_PERIOD, damage: 45, melee: true, heavy: false },
   machineGun: { name: "Кулемет", url: "/3d-models/props/machine-gun.glb", magazine: 60, fireRate: 12, damage: 14, melee: false, heavy: true },
+  flamethrower: { name: "Вогнемет", url: null, magazine: 80, fireRate: 10, damage: 2, melee: false, heavy: true },
+  pistol: { name: "Пістолет", url: null, magazine: 12, fireRate: 5, damage: 18, melee: false, heavy: false },
 } as const satisfies Record<string, WeaponSpec>;
 export type Weapon = keyof typeof WEAPONS;
+export type Blade = "sword" | "dual";
+export const isBlade = (weapon: unknown): weapon is Blade => weapon === "sword" || weapon === "dual";
+const pistolTip = new Vector3(.0015, .19, .045);
+export const muzzleOf = (weapon: Weapon) => weapon === "pistol" ? pistolTip : RIFLE_POINTS.muzzle;
 /** Robots carry these. PlayerStart can start with one instead of the AK. */
-export type RobotWeapon = Exclude<Weapon, "ak">;
-export const ROBOT_WEAPONS = (Object.keys(WEAPONS) as Weapon[]).filter((w): w is RobotWeapon => w !== "ak");
+export type RobotWeapon = "saw" | "machineGun";
+export const ROBOT_WEAPONS: RobotWeapon[] = ["saw", "machineGun"];
 export type Loadout = { weapon: Weapon; ammo: number };
 
 export function isRobotWeapon(value: unknown): value is RobotWeapon {

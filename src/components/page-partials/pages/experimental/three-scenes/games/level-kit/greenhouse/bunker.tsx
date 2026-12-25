@@ -1,7 +1,7 @@
-import { CuboidCollider, RigidBody, useBeforePhysicsStep, type RapierRigidBody } from "@react-three/rapier";
+import { CuboidCollider, RigidBody, useAfterPhysicsStep, useBeforePhysicsStep, type RapierRigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Color, DirectionalLight, FogExp2, HemisphereLight, type MeshBasicMaterial, type Scene } from "three";
+import { Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, type MeshBasicMaterial, type PointLight, type Scene } from "three";
 import { playerQuery } from "../../../character-controller/ecs";
 import { ShapeMesh } from "../components/level-object-view";
 import { SCENERY_GROUPS } from "../physics-layers";
@@ -9,6 +9,8 @@ import type { LevelObject } from "../level.types";
 import { Details } from "./details";
 import { liftThreshold } from "./cabin";
 import { Batch } from "./geometry";
+import { BatchGeometry } from "./batch-geometry";
+import { Armory } from "./armory";
 import { underground, type GreenhouseRun } from "./run";
 
 /** A part of the level that slides vertically in Play from its stored place. */
@@ -20,7 +22,7 @@ function Slider({ object, rise, tall, children }: {
   useBeforePhysicsStep(() => body.current?.setNextKinematicTranslation({ x, y:y+rise(), z }));
   return <RigidBody ref={body} type="kinematicPosition" position={object.position} rotation={object.rotation} colliders={false}>
     <CuboidCollider position={[0,half-h/2,0]} args={[w/2,half,d/2]} collisionGroups={SCENERY_GROUPS} />
-    <group scale={object.scale}><ShapeMesh object={object} /></group>
+    <group scale={object.scale}><ShapeMesh object={object} moving /></group>
     <Details object={object} />
     {children}
   </RigidBody>;
@@ -34,7 +36,7 @@ function Sill({ vault, cage }: { vault: LevelObject; cage: LevelObject }) {
   return <RigidBody type="fixed" colliders={false}
     position={[(hallEdge+deckEdge)/2, vault.position[1]+vault.scale[1]/2-.1, z]}>
     <CuboidCollider args={[gap/2,.1,width/2]} collisionGroups={SCENERY_GROUPS} />
-    <mesh receiveShadow><boxGeometry args={[gap,.2,width]} /><meshStandardMaterial color="#384c52" /></mesh>
+    <mesh receiveShadow><boxGeometry args={[gap,.2,width]} /><meshStandardMaterial color="#505050" /></mesh>
   </RigidBody>;
 }
 
@@ -42,7 +44,7 @@ function LiftPanel({ object, run }: { object: LevelObject; run: GreenhouseRun })
   const light = useRef<MeshBasicMaterial>(null);
   const [w,h,d] = object.scale;
   useFrame(() => {
-    light.current?.color.set(run.stage === "purge" || run.stage === "wake" ? "#ff5836" : "#64ffbd");
+    light.current?.color.set(run.stage === "purge" || run.stage === "wake" ? "#59190e" : "#46be86");
   });
   return <Slider object={object} rise={() => run.lift}>
     <mesh position={[0,h/2-.1,0]}>
@@ -56,6 +58,13 @@ function LiftPanel({ object, run }: { object: LevelObject; run: GreenhouseRun })
 function Cage({ object, run }: { object: LevelObject; run: GreenhouseRun }) {
   const [w,h,d] = object.scale, [x,y,z] = object.position;
   const gate = useRef<RapierRigidBody>(null);
+  const lamp = useRef<PointLight>(null);
+  const bulb = useRef<MeshBasicMaterial>(null);
+  useFrame(() => {
+    const power = MathUtils.smoothstep(run.lift, .1, 2);
+    if (lamp.current) lamp.current.intensity = 95*power;
+    bulb.current?.color.set("#fff0c8").multiplyScalar(power);
+  });
   const last = useRef(0);
   const bars = useMemo(() => {
     const m = new Batch();
@@ -64,14 +73,16 @@ function Cage({ object, run }: { object: LevelObject; run: GreenhouseRun }) {
     for (const level of [.08,1.05,2.95]) m.box("#b76c32",0,level,0,.08,.08,d);
     return m.build();
   }, [d]);
-  useEffect(() => () => bars?.dispose(), [bars]);
   useBeforePhysicsStep(() => {
-    const climbed = run.lift - last.current;
-    last.current = run.lift;
     const shut = run.stage === "ascent" || run.lift > 0;
     gate.current?.setNextKinematicTranslation({ x:x-w/2-.12, y:shut ? y+h/2+run.lift : y-200, z });
+  });
+  // The capsule floats on a spring over the deck. Lift it together with the deck, once the
+  // step has moved it: carried any earlier, the spring pulls the pilot back to the old height.
+  useAfterPhysicsStep(() => {
+    const climbed = run.lift - last.current;
+    last.current = run.lift;
     if (climbed <= 0) return;
-    // The capsule floats on a spring. Lift it with the deck so a fast start cannot leave it behind.
     const body = playerQuery.first?.rigidBody;
     if (!body) return;
     const p = body.translation();
@@ -81,12 +92,15 @@ function Cage({ object, run }: { object: LevelObject; run: GreenhouseRun }) {
   });
   return <>
     <Slider object={object} rise={() => run.lift}>
-      <pointLight position={[0,3.3,0]} color="#ffe2b0" intensity={95} distance={34} decay={2} />
-      <mesh position={[0,3.42,0]}><boxGeometry args={[.9,.12,.9]} /><meshBasicMaterial color="#fff0c8" toneMapped={false} /></mesh>
+      <pointLight ref={lamp} position={[0,3.3,0]} color="#ede8e2" intensity={0} distance={34} decay={2} />
+      <mesh position={[0,3.42,0]}><boxGeometry args={[.9,.12,.9]} /><meshBasicMaterial ref={bulb} color="black" toneMapped={false} /></mesh>
     </Slider>
     <RigidBody ref={gate} type="kinematicPosition" position={[x-w/2-.12,y-200,z]} colliders={false}>
       <CuboidCollider position={[0,1.5,0]} args={[.08,1.5,d/2]} collisionGroups={SCENERY_GROUPS} />
-      {bars && <mesh geometry={bars} userData={{ camExcludeCollision: true }}><meshStandardMaterial vertexColors /></mesh>}
+      {bars && <mesh userData={{ camExcludeCollision: true }}>
+        <BatchGeometry source={bars} />
+        <meshStandardMaterial vertexColors />
+      </mesh>}
     </RigidBody>
   </>;
 }
@@ -124,14 +138,14 @@ function Gloom({ run }: { run: GreenhouseRun }) {
   };
   useEffect(() => restore, []);
   useFrame(({ scene, camera }, dt) => {
-    if (!(scene.fog instanceof FogExp2) || !(scene.background instanceof Color)) return;
+    if (!(scene.background instanceof Color)) return;
     if (!rig.current) {
       let hemi: HemisphereLight | undefined, sun: DirectionalLight | undefined;
       scene.traverse(o => {
         if (o instanceof HemisphereLight) hemi ??= o;
         if (o instanceof DirectionalLight) sun ??= o;
       });
-      rig.current = { scene, sky: scene.background.clone(), fog: scene.fog.density, env: scene.environmentIntensity,
+      rig.current = { scene, sky: scene.background.clone(), fog: scene.fog instanceof FogExp2 ? scene.fog.density : 0, env: scene.environmentIntensity,
         hemi, sun, hemiBase: hemi?.intensity ?? 0, sunBase: sun?.intensity ?? 0 };
     }
     const r = rig.current;
@@ -140,10 +154,14 @@ function Gloom({ run }: { run: GreenhouseRun }) {
       if (r.scene.environmentIntensity !== r.env) restore();
       return;
     }
-    if (r.hemi) r.hemi.intensity = r.hemiBase * (1 - .84*k);
+    // Leave just enough reflected light for outlines. Once the cabin
+    // climbs, the shaft returns to its usual fill and then to daylight.
+    const dark = run.horde ? 1-MathUtils.smoothstep(run.lift,0,5) : 0;
+    if (r.hemi) r.hemi.intensity = r.hemiBase * MathUtils.lerp(1,MathUtils.lerp(.16,.016,dark),k);
     if (r.sun) r.sun.intensity = r.sunBase * (1 - k);
-    scene.environmentIntensity = r.env * (1 - .92*k);
+    scene.environmentIntensity = r.env * MathUtils.lerp(1,MathUtils.lerp(.08,.006,dark),k);
     scene.background.copy(r.sky).lerp(DARK, k);
+    if (!(scene.fog instanceof FogExp2)) return;
     scene.fog.color.copy(scene.background);
     const density = r.fog + (.017 - r.fog) * k;
     scene.fog.density += (density - scene.fog.density) * Math.min(1, dt*3);
@@ -159,6 +177,7 @@ export function BunkerWorks({ run }: { run: GreenhouseRun }) {
     {cage && <Cage object={cage} run={run} />}
     {hoist && <LiftPanel object={hoist} run={run} />}
     {run.horde && <Sill vault={run.horde.site.vault} cage={run.horde.site.cage} />}
+    {run.horde && <Armory cell={run.horde.site.cell} />}
     {cage && <Shaft cage={cage} doorway={8} />}
     {headRail && <Slider object={headRail} tall={2} rise={() => depth ? -4.5*Math.max(0, Math.min(1, (run.lift-depth+3)/3)) : 0} />}
     {cage && <Gloom run={run} />}

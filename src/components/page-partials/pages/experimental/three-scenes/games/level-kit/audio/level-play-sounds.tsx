@@ -2,6 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Vector3 } from "three";
+import { isBlade } from "../../../character-controller/rifle/weapons";
 import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { usePlaySession } from "../play-session";
 import { useVitals } from "../enemies/level-combat";
@@ -45,6 +46,7 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
   }, [sound, desert]);
 
   const previous = useRef(-1);
+  const swing = useRef(rifleRuntime.blades.serial);
   const clashes = useRef(rifleRuntime.clashes);
   useFrame(({ camera }) => {
     const sfx = sound.current;
@@ -55,9 +57,15 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
     if (playMenu || playStatus !== "ready") sfx.stopSaws();
     else if (armed && weapon === "saw") sfx.saw(rifleRuntime, rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot);
     else sfx.stopSaw(rifleRuntime);
+    if (armed && isBlade(weapon) && !playMenu && rifleRuntime.sinceShot>=.18 &&
+        rifleRuntime.sinceShot<.67 && swing.current!==rifleRuntime.blades.serial) {
+      swing.current=rifleRuntime.blades.serial;
+      sfx.swordSwing(weapon==="dual",rifleRuntime.attack,!!rifleRuntime.kick);
+    }
     if (clashes.current !== rifleRuntime.clashes) {
       clashes.current = rifleRuntime.clashes;
       if (!playMenu && armed && weapon === "saw") sfx.sawBlock();
+      if (!playMenu && armed && isBlade(weapon)) sfx.bladeClash();
     }
     const phase = rifleRuntime.reload;
     if (phase >= 0) sfx.reload(previous.current, phase);

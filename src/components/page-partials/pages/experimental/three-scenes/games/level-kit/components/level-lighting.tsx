@@ -20,6 +20,8 @@ function FollowSun({ direction, mode, color, intensity }: {
     const light = new DirectionalLight();
     light.castShadow = enabled;
     const shadows = enabled ? new SunShadows(light, mode) : null;
+    // The first render can allocate the maps before passive effects run.
+    shadows?.setQuality(useRenderQuality.getState().level);
     return { light, shadows };
   }, [mode, enabled]);
   const quality = useRenderQuality(s => s.level);

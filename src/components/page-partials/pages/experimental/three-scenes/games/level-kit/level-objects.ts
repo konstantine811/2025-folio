@@ -1,6 +1,7 @@
+import { BLOCKOUT } from "./blockout";
 import { readPoses } from "../../character-controller/character-animation/pose-corrections";
 import { FLASHLIGHT_HEAD_RADIUS, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "../../character-controller/character-attachment/flashlight-model";
-import { isRobotWeapon } from "../../character-controller/rifle/weapons";
+import { isBlade, isRobotWeapon } from "../../character-controller/rifle/weapons";
 import { ENEMY_KIND_LIST, ENEMY_KINDS } from "./enemies/enemy-kinds";
 import { newRockSeed, rockSettings, rockShapeKeys, rockShapes } from "./landscape/rocks";
 import { desertDefaults, desertScale, sandColor } from "./landscape/desert";
@@ -50,21 +51,21 @@ const base = {
 };
 
 export const CONTENT_ITEMS: ContentItem[] = [
-  { key: "cube", label: "Cube", category: "Shapes", icon: "◼", make: () => ({ ...base, type: "box", name: "Cube", scale: [1, 1, 1], color: "#a5b4fc" }) },
-  { key: "cylinder", label: "Cylinder", category: "Shapes", icon: "⬤", make: () => ({ ...base, type: "cylinder", name: "Cylinder", scale: [1, 1, 1], color: "#fca5a5" }) },
-  { key: "sphere", label: "Sphere", category: "Shapes", icon: "●", make: () => ({ ...base, type: "sphere", name: "Sphere", scale: [1, 1, 1], color: "#fde68a" }) },
-  { key: "ramp", label: "Ramp", category: "Shapes", icon: "◢", make: () => ({ ...base, type: "ramp", name: "Ramp", scale: [2, 1, 3], color: "#86efac" }) },
+  { key: "cube", label: "Cube", category: "Shapes", icon: "◼", make: () => ({ ...base, type: "box", name: "Cube", scale: [1, 1, 1], ...BLOCKOUT }) },
+  { key: "cylinder", label: "Cylinder", category: "Shapes", icon: "⬤", make: () => ({ ...base, type: "cylinder", name: "Cylinder", scale: [1, 1, 1], ...BLOCKOUT }) },
+  { key: "sphere", label: "Sphere", category: "Shapes", icon: "●", make: () => ({ ...base, type: "sphere", name: "Sphere", scale: [1, 1, 1], ...BLOCKOUT }) },
+  { key: "ramp", label: "Ramp", category: "Shapes", icon: "◢", make: () => ({ ...base, type: "ramp", name: "Ramp", scale: [2, 1, 3], ...BLOCKOUT }) },
 
   { key: "foundry", label: "Фабрика роботів", category: "Building", icon: "◉",
     make: () => ({ ...base, type: "foundry", name: "Фабрика роботів", scale: [1, 1, 1], banners: true, robotLimit: 12, waveSeconds: 4 }) },
   { key: "banner", label: "Прапор", category: "Building", icon: "⚐",
     make: () => ({ ...base, type: "banner", name: "Прапор", scale: [1, 1, 1], physics: "none" }) },
-  { key: "floor", label: "Floor 4×4", category: "Building", icon: "▭", make: () => ({ ...base, type: "box", name: "Floor", scale: [4, 0.2, 4], color: "#d4d4d8" }) },
-  { key: "wall", label: "Wall 4×3", category: "Building", icon: "▯", make: () => ({ ...base, type: "box", name: "Wall", scale: [4, 3, 0.2], color: "#e5e7eb" }) },
-  { key: "pillar", label: "Pillar", category: "Building", icon: "▮", make: () => ({ ...base, type: "box", name: "Pillar", scale: [0.5, 3, 0.5], color: "#cbd5e1" }) },
-  { key: "stairs", label: "Stairs", category: "Building", icon: "▟", make: () => ({ ...base, type: "stairs", name: "Stairs", scale: [2, 2, 4], steps: 8, color: "#fdba74" }) },
-  { key: "platform", label: "Platform", category: "Building", icon: "▬", make: () => ({ ...base, type: "box", name: "Platform", scale: [3, 0.4, 3], color: "#93c5fd" }) },
-  { key: "crate", label: "Physics crate", category: "Building", icon: "▣", make: () => ({ ...base, type: "box", name: "Crate", scale: [0.8, 0.8, 0.8], color: "#b45309", physics: "dynamic" }) },
+  { key: "floor", label: "Floor 4×4", category: "Building", icon: "▭", make: () => ({ ...base, type: "box", name: "Floor", scale: [4, 0.2, 4], ...BLOCKOUT }) },
+  { key: "wall", label: "Wall 4×3", category: "Building", icon: "▯", make: () => ({ ...base, type: "box", name: "Wall", scale: [4, 3, 0.2], ...BLOCKOUT }) },
+  { key: "pillar", label: "Pillar", category: "Building", icon: "▮", make: () => ({ ...base, type: "box", name: "Pillar", scale: [0.5, 3, 0.5], ...BLOCKOUT }) },
+  { key: "stairs", label: "Stairs", category: "Building", icon: "▟", make: () => ({ ...base, type: "stairs", name: "Stairs", scale: [2, 2, 4], steps: 8, ...BLOCKOUT }) },
+  { key: "platform", label: "Platform", category: "Building", icon: "▬", make: () => ({ ...base, type: "box", name: "Platform", scale: [3, 0.4, 3], ...BLOCKOUT }) },
+  { key: "crate", label: "Physics crate", category: "Building", icon: "▣", make: () => ({ ...base, type: "box", name: "Crate", scale: [0.8, 0.8, 0.8], ...BLOCKOUT, physics: "dynamic" }) },
 
   {
     key: "desert", label: "Desert", category: "Landscape", icon: "◒",
@@ -185,6 +186,10 @@ export function spawnFromLevel(level: LevelDocument): Vec3 {
 /** Old drafts had no PlayerStart object — create one from `spawn`. */
 export function migrateLevel(level: LevelDocument): LevelDocument {
   level = upgradeGreenhouse(level);
+  const validBlade = (o:LevelObject) => o.blade === undefined || (o.type === "playerStart" && isBlade(o.blade));
+  if (level.objects.some(o => !validBlade(o))) {
+    level = {...level,objects:level.objects.map(o=>validBlade(o) ? o : {...o,blade:undefined})};
+  }
   // Drop weapons this build no longer knows.
   if (level.objects.some(o => o.weapon !== undefined && !isRobotWeapon(o.weapon))) {
     level = { ...level, objects: level.objects.map(o =>

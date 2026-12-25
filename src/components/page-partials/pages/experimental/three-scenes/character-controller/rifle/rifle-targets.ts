@@ -20,15 +20,25 @@ type Aim = {
   canKick?: () => boolean;
   proneTorso?: () => { center: Object3D; ends: Object3D[] } | undefined;
 };
-const targets = new Map<string, { onHit: (hit: TargetHit) => TargetWound; aim?: Aim }>();
+type FirePoints = (points: Vector3[]) => "alive" | "pieces" | false;
+export const FIRE_JOINTS = ["Spine2","LeftArm","RightArm","Head","LeftHand","RightHand","Hips","Spine"];
+export function fireJoints(root:Object3D):FirePoints {
+  const joints=FIRE_JOINTS.map(name=>root.getObjectByName("mixamorig"+name) ?? root);
+  return points=>{
+    points.forEach((p,i)=>joints[i].getWorldPosition(p));
+    return "alive";
+  };
+}
+const targets = new Map<string, { onHit: (hit: TargetHit) => TargetWound; aim?: Aim; firePoints?: FirePoints; shove?: (dir:Vector3)=>boolean }>();
+export const rifleTarget = (id:string) => targets.get(id);
 
 export function livingTargets() {
   return targets.entries();
 }
 
 /** A body takes rounds under the id in its RigidBody's `userData.target`. */
-export function registerTarget(id: string, onHit: (hit: TargetHit) => TargetWound, aim?: Aim) {
-  targets.set(id, { onHit, aim });
+export function registerTarget(id: string, onHit: (hit: TargetHit) => TargetWound, aim?: Aim, firePoints?: FirePoints, shove?: (dir:Vector3)=>boolean) {
+  targets.set(id, { onHit, aim, firePoints, shove });
   return () => {
     if (targets.get(id)?.onHit === onHit) targets.delete(id);
   };

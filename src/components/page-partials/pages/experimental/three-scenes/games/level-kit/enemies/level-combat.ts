@@ -4,7 +4,7 @@ import { create } from "zustand";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { Vector3, type Object3D } from "three";
 import { CameraRecoil } from "../../../character-controller/rifle/camera-recoil";
-import { blockMelee } from "../../../character-controller/rifle/rifle-store";
+import { blockMelee, equipWeapon, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import type { StalkerBrain } from "./stalker-brain";
 import type { EnemyBrain } from "./enemy-brain";
@@ -14,6 +14,7 @@ import { EnemyExperience } from "./enemy-learning";
 
 export const MAX_HP = 100;
 export const HIT_DAMAGE = 10;
+export const RESPAWN_DELAY = 2.35;
 
 export function enemyStartingHealth(value?: number) {
   if (typeof value !== "number") return MAX_HP;
@@ -78,7 +79,8 @@ export class Encounter {
   readonly fallen = new Set<EnemyFall>();
   readonly experience: EnemyExperience;
   private elapsed = 0;
-  private countdown = 0;
+  readonly fatalDirection = new Vector3();
+  deathTime = 0;
   private player: RapierRigidBody | null = null;
   private grace = 0;
   private readonly start: Vector3;
@@ -112,7 +114,7 @@ export class Encounter {
     useHitMarker.setState(useHitMarker.getInitialState());
     useVitals.setState(INITIAL);
     this.player = null;
-    this.countdown = this.grace = 0;
+    this.deathTime = this.grace = 0;
   }
 
   hit(body: RapierRigidBody, damage = HIT_DAMAGE, splash?: MeleeSplash, direction?: Vector3) {
@@ -125,17 +127,26 @@ export class Encounter {
     if (direction) {
       const { x, z } = direction;
       if (x || z) bearing = Math.atan2(x * this.view.z - z * this.view.x, -x * this.view.x - z * this.view.z);
-      const v = body.linvel();
-      this.reaction.start(direction, Math.hypot(v.x, v.z) > 0.65, damage >= 20 || !hp);
+      if (hp) {
+        const v = body.linvel();
+        this.reaction.start(direction, Math.hypot(v.x, v.z) > 0.65, damage >= 20);
+      }
     }
     if (!this.reduceMotion) this.recoil.hurt(bearing, state.hp - hp);
-    useVitals.setState({ hp, bearing, hit: state.hit + 1, splash: splash ?? state.splash });
     if (!hp) {
       this.player = body;
-      this.countdown = 0.85;
+      this.deathTime = 0;
+      this.fatalDirection.copy(direction ?? this.view).setY(0).normalize();
+      this.reaction.reset();
+      // Release a held trigger, saw or reload without replacing the loadout.
+      const { weapon, ammo, armed } = useRifle.getState();
+      equipWeapon({ weapon, ammo }, armed);
     }
+    useVitals.setState({ hp, bearing, hit: state.hit + 1, splash: splash ?? state.splash });
     return true;
   }
+
+  get down() { return !!this.player; }
 
   /** Down, or just back on their feet and still protected: no blow can land, so none should be thrown. */
   get untouchable() {
@@ -158,7 +169,10 @@ export class Encounter {
   update(dt: number) {
     this.elapsed += dt;
     if (this.grace > 0 && (this.grace -= dt) <= 0) useVitals.setState({ protected: false });
-    if (!this.player || (this.countdown -= dt) > 0) return;
+    if (!this.player) return;
+    this.deathTime += dt;
+    if (this.deathTime < RESPAWN_DELAY) return;
+    this.deathTime = 0;
     this.reaction.reset();
     // A death during the escape must not teleport the pilot to extraction.
     const checkpoint = this.run?.progress.getState().phase === "escape"

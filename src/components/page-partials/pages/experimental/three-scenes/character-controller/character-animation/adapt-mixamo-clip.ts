@@ -27,6 +27,8 @@ export type AdaptMixamoClipOptions = {
   clipName?: string;
   /** Source bone units → target bone units; default 1 for Blender/Mixamo exports. */
   translationScale?: number;
+  /** Retain travel relative to the first frame, e.g. while falling to the floor. */
+  keepTravel?: boolean;
   /**
    * Drop tracks for bones the target lacks (e.g. a 5-finger clip on a rig with
    * only thumb + index) instead of throwing.
@@ -42,7 +44,7 @@ export type AdaptMixamoClipOptions = {
  *
  * useMemo(() => adaptMixamoClip({ source: walkFBX, target: model.scene, name: "walk" }), [walkFBX, model.scene])
  */
-export function adaptMixamoClip({ source, target, name, clipName, translationScale = 1, skipMissingBones = false }: AdaptMixamoClipOptions): AnimationClip {
+export function adaptMixamoClip({ source, target, name, clipName, translationScale = 1, keepTravel = false, skipMissingBones = false }: AdaptMixamoClipOptions): AnimationClip {
   const clip = clipName
     ? source.animations.find(animation => animation.name === clipName)
     : source.animations.length === 1 ? source.animations[0] : undefined;
@@ -77,8 +79,10 @@ export function adaptMixamoClip({ source, target, name, clipName, translationSca
     if (!targetBone) throw new Error(`Mixamo: missing target bone "${key}" for "${name}"`);
     track.name = `${targetBone.name}.${property}`;
     if (key === "hips" && property === "position") {
+      const x = track.values[0], z = track.values[2];
       for (let i = 0; i < track.values.length; i += 3) {
-        displacement.set(0, (track.values[i + 1] - sourceHipsHeight) * translationScale, 0)
+        displacement.set(keepTravel ? track.values[i] - x : 0, track.values[i + 1] - sourceHipsHeight,
+          keepTravel ? track.values[i + 2] - z : 0).multiplyScalar(translationScale)
           .applyQuaternion(correction).add(targetHips.position).toArray(track.values, i);
       }
     } else if (key === "hips" && property === "quaternion") {

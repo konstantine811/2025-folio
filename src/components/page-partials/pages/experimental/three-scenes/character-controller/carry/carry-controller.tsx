@@ -13,6 +13,8 @@ type CarryControllerProps = {
   sequence: PickupSequence;
   /** false while the scene owns the controls (a terminal, a cutscene) */
   enabled?: boolean;
+  /** G on its own throws a grenade in missions with an arsenal. */
+  shiftToToss?: boolean;
   /** E pressed: the pick-up starts */
   onPick?: (id: string) => void;
   /** the item is in hand and the pose is back to normal */
@@ -43,7 +45,7 @@ const WALL_CLEARANCE = 0.12;
  * E and G are taken in the capture phase, ahead of the scene's own keys: while
  * an item is offered, E is the item's.
  */
-export function CarryController({ items, sequence, enabled = true, onPick, onTaken, onThrow }: CarryControllerProps) {
+export function CarryController({ items, sequence, enabled = true, shiftToToss, onPick, onTaken, onThrow }: CarryControllerProps) {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const physics = useRapier();
@@ -149,7 +151,7 @@ export function CarryController({ items, sequence, enabled = true, onPick, onTak
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typing(e)) return;
       if (gameMenu.open) return;
-      const used = e.code === "KeyE" ? pickFocus() : e.code === "KeyG" ? tossHeld() : false;
+      const used = e.code === "KeyE" ? pickFocus() : e.code === "KeyG" && (!shiftToToss || e.shiftKey) ? tossHeld() : false;
       if (used) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -160,7 +162,7 @@ export function CarryController({ items, sequence, enabled = true, onPick, onTak
       window.removeEventListener("keydown", onKey, { capture: true });
       carryActions.pick = carryActions.toss = () => {};
     };
-  }, [items, sequence, enabled, onPick, onTaken, onThrow, camera, scene, physics]);
+  }, [items, sequence, enabled, shiftToToss, onPick, onTaken, onThrow, camera, scene, physics]);
 
   return null;
 }

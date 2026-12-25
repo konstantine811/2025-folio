@@ -1,15 +1,16 @@
 import {
-  BufferAttribute, BufferGeometry, DataArrayTexture, DataUtils, HalfFloatType, Quaternion, Vector3,
+  BufferAttribute, BufferGeometry, DataArrayTexture, DataUtils, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, Quaternion, Vector3,
   type AnimationClip, type Object3D, type SkinnedMesh,
 } from "three";
 import { MeshStandardNodeMaterial, type Node, type NodeBuilder } from "three/webgpu";
-import { attribute, If, int, ivec2, mix, normalLocal, positionLocal, smoothstep, textureLoad,
-  varyingProperty, vec4, vertexIndex } from "three/tsl";
+import { attribute, If, int, ivec2, mix, normalLocal, positionLocal, rotate, smoothstep, textureLoad,
+  varyingProperty, vec3, vec4, vertexIndex } from "three/tsl";
 import { placeElbow, rotateBoneWorld, setBoneWorldQuaternion } from "../../../character-controller/character-animation/ik-utils";
 import { clawFrame, SPRINT_CYCLE } from "../enemies/stalker-motion";
 import { stalkerRig } from "../enemies/stalker-rig";
 import { CRAWL_STRIDE } from "./crawlway";
 import { SWIPE } from "./pursuit";
+import { FIRE_JOINTS } from "../../../character-controller/rifle/rifle-targets";
 
 export const poses = {
   sprint: { first:0, count:18 },
@@ -84,8 +85,28 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[]) {
   geometry.setAttribute("position",points);
   geometry.setIndex(skin.geometry.index);
   const v = new Vector3(), half = DataUtils.toHalfFloat;
+  // Retain the skin weights of the two branches in the spare W channels.
+  // A hand beside the hip still travels with its shoulder, not the leg.
+  const { skinIndex,skinWeight } = skin.geometry.attributes;
+  const torso = new Uint16Array(count), head = new Uint16Array(count);
+  const bones = skin.skeleton.bones.map(b => b.name.replace("mixamorig",""));
+  // Joint trajectories for the particle emitters. No extra animated rig per runner.
+  const joints = FIRE_JOINTS
+    .map(name=>rig.model.getObjectByName("mixamorig"+name)!);
+  const anchors = new Float32Array(layers*joints.length*3);
+  for (let i=0; i<count; i++) {
+    let chest = 0, neck = 0;
+    for (let j=0; j<4; j++) {
+      const name = bones[skinIndex.getComponent(i,j)], w = skinWeight.getComponent(i,j);
+      if (/Spine|Arm|Shoulder|Hand|Neck|Head/.test(name)) chest += w*(name==="Spine" ? .55 : 1);
+      if (/Neck|Head/.test(name)) neck += w*(name==="Neck" ? .45 : 1);
+    }
+    torso[i] = half(chest);
+    head[i] = half(neck);
+  }
   function save(frame: number) {
     rig.model.updateMatrixWorld(true);
+    joints.forEach((joint,j)=>v.setFromMatrixPosition(joint.matrixWorld).toArray(anchors,(frame*joints.length+j)*3));
     for (let i=0; i<count; i++) {
       skin.getVertexPosition(i,v).applyMatrix4(skin.matrixWorld);
       points.setXYZ(i,v.x,v.y,v.z);
@@ -94,7 +115,9 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[]) {
     const normals = geometry.attributes.normal;
     for (let i=0, k=frame*WIDTH*height*4; i<count; i++,k+=8) {
       data[k]=half(points.getX(i)); data[k+1]=half(points.getY(i)); data[k+2]=half(points.getZ(i));
+      data[k+3]=torso[i];
       data[k+4]=half(normals.getX(i)); data[k+5]=half(normals.getY(i)); data[k+6]=half(normals.getZ(i));
+      data[k+7]=head[i];
     }
   }
   for (const [clip,range,cycle] of [
@@ -107,7 +130,6 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[]) {
       save(range.first+i);
     }
   }
-  rig.pose("Idle",0,1);
   const crawl = scramble(rig.model);
   for (let i=0; i<poses.crawl.count; i++) {
     crawl(i/poses.crawl.count);
@@ -118,8 +140,16 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[]) {
   const atlas = new DataArrayTexture(data,WIDTH,height,layers);
   atlas.type = HalfFloatType;
   atlas.needsUpdate = true;
-  return atlas;
+  return {atlas,anchors};
 }
+
+// Each pass uses the same four instance attributes, including the detached
+// parts. The second half of the tunnel attribute carries the neck rotation.
+export function poseBuffers(count: number) {
+  const vector = () => new InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(DynamicDrawUsage);
+  return { poseA:vector(), poseB:vector(), tunnel:vector(), impact:vector() };
+}
+export type PoseBuffers = ReturnType<typeof poseBuffers>;
 
 // Interpolate in model space, before Three applies the instance transform.
 // Most vertices only need two poses. A change of gait blends two pairs.
@@ -132,18 +162,32 @@ export class PackMaterial extends MeshStandardNodeMaterial {
     const index = int(vertexIndex).mul(2);
     const y = index.div(int(WIDTH)), x = index.sub(y.mul(int(WIDTH)));
     const point = (frame: Node, offset: number) =>
-      textureLoad(this.atlas,ivec2(x.add(int(offset)),y)).depth(int(frame)).xyz;
+      textureLoad(this.atlas,ivec2(x.add(int(offset)),y)).depth(int(frame));
     const base = attribute("poseA","vec4"), next = attribute("poseB","vec4");
     const sample = (pose: typeof base, offset: number) => mix(point(pose.x,offset),point(pose.y,offset),pose.z);
-    positionLocal.assign(sample(base,0));
-    normalLocal.assign(sample(base,1));
+    const p = sample(base,0).toVar(), n = sample(base,1).toVar();
+    positionLocal.assign(p.xyz);
+    normalLocal.assign(n.xyz);
     If(next.w.greaterThan(0), () => {
-      positionLocal.assign(mix(positionLocal,sample(next,0),next.w));
-      normalLocal.assign(mix(normalLocal,sample(next,1),next.w));
+      positionLocal.assign(mix(positionLocal,sample(next,0).xyz,next.w));
+      normalLocal.assign(mix(normalLocal,sample(next,1).xyz,next.w));
+    });
+    const impact = attribute("impact","vec4"), tunnel = attribute("tunnel","vec4");
+    If(impact.w.greaterThan(0), () => {
+      // TSL rotate uses inverse Euler angles. Bend in the local frame
+      // from the neck down, moving the normals with the same joints.
+      const nod = vec3(tunnel.z,0,tunnel.w).negate(), turn = impact.xyz.negate();
+      const collar = vec3(0,2.08,.32), waist = vec3(0,1.46,.07);
+      positionLocal.assign(mix(positionLocal,rotate(positionLocal.sub(collar),nod).add(collar),n.w));
+      normalLocal.assign(mix(normalLocal,rotate(normalLocal,nod),n.w));
+      positionLocal.assign(mix(positionLocal,rotate(positionLocal.sub(waist),turn).add(waist),p.w));
+      normalLocal.assign(mix(normalLocal,rotate(normalLocal,turn),p.w));
+      const load = smoothstep(.23,1.48,positionLocal.y).toVar();
+      positionLocal.z.addAssign(load.mul(load.oneMinus()).mul(impact.w).mul(3));
+      positionLocal.y.subAssign(load.mul(impact.w));
     });
     // Fade each claw, the head and the torso out of black at their own
     // depth. The plane at the back of the tunnel must not slice a lit face.
-    const tunnel = attribute("tunnel","vec2");
     this.light.assign(smoothstep(.08,1.45,positionLocal.z.mul(tunnel.y).add(tunnel.x)));
     return super.setupPosition(builder);
   }

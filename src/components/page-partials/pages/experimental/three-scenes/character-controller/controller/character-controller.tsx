@@ -55,6 +55,7 @@ type CharacterControllerProps = {
   jumpHeight?: number;
   /** Third-person camera shift to the right (m), e.g. over the shoulder while aiming. */
   cameraShoulderOffset?: number;
+  cameraTargetDrop?: number;
   /** True turns in place beyond a threshold. "always" also faces the view while strafing. */
   turnToCamera?: boolean | "always";
   /** Animated turn in place (see TurnInPlaceDriver). */
@@ -101,6 +102,7 @@ export function CharacterController({
   jumpForce,
   jumpHeight,
   cameraShoulderOffset,
+  cameraTargetDrop,
   turnToCamera,
   turnDriver,
   jumpStartDelay,
@@ -146,6 +148,7 @@ export function CharacterController({
     jumpForce,
     jumpHeight,
     cameraShoulderOffset,
+    cameraTargetDrop,
     turnToCamera,
     turnDriver,
     jumpStartDelay,

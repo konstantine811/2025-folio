@@ -7,7 +7,7 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { URLS } from "../../../character-controller/rifle/rifle-animation";
 import { RIFLE_MODEL, RIFLE_POINTS } from "../../../character-controller/rifle/rifle-config";
-import { registerTarget, targetOf } from "../../../character-controller/rifle/rifle-targets";
+import { fireJoints, registerTarget, targetOf } from "../../../character-controller/rifle/rifle-targets";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { ENEMY_BODY, ENEMY_SHOT } from "../physics-layers";
 import { EnemyLife, isPlayerBody, simulating, type EnemyActorProps } from "./enemy-actor";
@@ -95,7 +95,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
         injury.kick(brain, dir);
         audio.current.sfx?.pain(brain, "guard", "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
-      } });
+      } }, fireJoints(rig.root));
     return () => {
       release();
       injury.dispose();

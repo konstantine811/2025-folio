@@ -25,6 +25,7 @@ import { ViewportBoundary, type Transport } from "./StudioViewport";
 import FingerOverlay, { type ProjectFingers } from "./FingerOverlay";
 import { gearOf, isFinger, type EditMode, type Focus, type Gear } from "./level-poses";
 import { buildPreview } from "./level-preview";
+import type { GeneratedMotion } from "../three-scenes/character-controller/character-animation/generated-motion";
 
 const identity = new Quaternion();
 const pack = sampleHubConfig.locomotionPack;
@@ -34,6 +35,7 @@ type Props = {
   character: PlayCharacter;
   field: boolean;
   pose: PoseId;
+  motion?: GeneratedMotion;
   edits: PoseSet;
   selected: string;
   focus: { view: Focus };
@@ -70,8 +72,8 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
     animations, walkAnimationNames: PILOT_STABLE, stableBoneTracks: sciFiCharacterConfig.stableWalkBoneTracks,
   });
   const rig = useMemo(() => buildPreview(character, pose, asset.scene,
-    character === "hub" ? asset.animations : stable, fbxs, prop?.scene, attachment),
-  [character, pose, asset, stable, fbxs, prop, attachment]);
+    character === "hub" ? asset.animations : stable, fbxs, prop?.scene, attachment, props.motion),
+  [character, pose, asset, stable, fbxs, prop, attachment, props.motion]);
   const invalidate = useThree(state => state.invalidate);
   useLayoutEffect(() => { invalidate(); });
   const helper = useMemo(() => new SkeletonHelper(rig.stage), [rig]);
@@ -138,6 +140,8 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
     const hand = view === "right" || view === "left";
     const reload = view === "upper" && pose === "rifle.reload";
     const h = character === "hub" ? 2.47 : 1.8;
+    // Leave room for raised hands above the head, below the viewport controls.
+    const fullMotion = view === "body" && props.motion;
     if (hand) {
       const wrist = rig.nodes.get(view + "hand")!;
       // Focus on the actual folded hand. Keep that point in wrist space so
@@ -150,6 +154,7 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
       }
       wrist.localToWorld(frame.point.copy(frame.handCenter));
     }
+    else if (fullMotion) frame.point.set(0, h * .55, 0);
     else if (reload) frame.point.set(h * 0.05, h * 0.735, h * 0.14);
     else frame.point.set(0, h * (view === "body" ? 0.49 : 0.75), view === "body" ? 0 : h * (attachment === "rifle" ? 0.165 : 0.09));
     const controls = orbit.current;
@@ -160,7 +165,7 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
       if (frame.reset) {
         controls.target.copy(frame.point);
         const close = character === "hub" && gear === "rifle" && view === "left" && pose !== "rifle.reload";
-        const distance = (hand ? (close ? 0.38 : 0.435) : h * (view === "body" ? 1.98 : reload ? 1.04 : 0.78)) * fit;
+        const distance = (hand ? (close ? 0.38 : 0.435) : h * (fullMotion ? 2.30 : view === "body" ? 1.98 : reload ? 1.04 : 0.78)) * fit;
         if (reload) {
           // Frame the whole exchange from the side with the spare magazine.
           camera.position.set(1, 0.14, 0.68);

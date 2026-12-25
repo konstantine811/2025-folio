@@ -11,7 +11,7 @@ import { buildDesert } from "../src/components/page-partials/pages/experimental/
 import { DesertTracks, DesertTrail } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert-tracks.ts";
 import { StalkerTracks } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/stalker-tracks.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
-import { Encounter, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
+import { Encounter, RESPAWN_DELAY, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
 import { SPRINT_STRIDE, SPRINT_CYCLE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-motion.ts";
 import { STALKER_URL, stalkerRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
@@ -456,7 +456,7 @@ const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
 for (let i = 0; i < 5; i++) encounter.melee(body, new Vector3(0, 0, -1), false, 0.9);
 assert.equal(useVitals.getState().hp, 0);
 assert.deepEqual(useVitals.getState().splash, { heavy: false, side: 0.9 });
-encounter.update(1);
+encounter.update(RESPAWN_DELAY);
 assert.equal(useVitals.getState().hp, 100);
 assert.equal(body.translation().z, 4);
 assert.equal(encounter.melee(body, new Vector3(0, 0, 2), true), false);

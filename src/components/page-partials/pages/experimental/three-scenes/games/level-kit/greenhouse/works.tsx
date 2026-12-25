@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type Group } from "three";
 import { playerQuery } from "../../../character-controller/ecs";
+import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { ShapeMesh } from "../components/level-object-view";
 import { MAX_HP, useVitals, type Encounter } from "../enemies/level-combat";
 import { SCENERY_GROUPS } from "../physics-layers";
@@ -14,8 +15,10 @@ import { FLATBED, relative, rideDeck } from "./deck";
 import { VERGE } from "./terrain";
 import { SHORE } from "./landmarks";
 import { Batch } from "./geometry";
+import { BatchGeometry } from "./batch-geometry";
 import { RailPack } from "./rail-pack";
 import { BunkerWorks } from "./bunker";
+import { PumpAssembly } from "./pump-assembly";
 import type { PlayAudio } from "../audio/level-play-sounds";
 
 const playing = () => {
@@ -54,6 +57,10 @@ function Mechanics({ run, encounter }: { run: GreenhouseRun; encounter: Encounte
     run.step(world.timestep, p);
     if (run.stage === "ride") {
       encounter.checkpoint([run.seatX,1.65,run.seatZ]);
+    } else if (run.stage === "ascent") {
+      // A pursuer can board before the gate closes. Respawn on the moving deck.
+      const cage = run.parts.cage!;
+      encounter.checkpoint([cage.position[0],cage.position[1]+cage.scale[1]/2+run.lift+1.3,cage.position[2]]);
     }
     if (run.surface && !seen.current.surface) {
       seen.current.surface = true;
@@ -88,7 +95,7 @@ function Mechanics({ run, encounter }: { run: GreenhouseRun; encounter: Encounte
     const hud = run.hud(p), prev = usePlaySession.getState().greenhouse;
     if (prev?.stage !== hud.stage || prev.action !== hud.action || prev.note !== hud.note ||
         prev.title !== hud.title || prev.kills !== hud.kills || prev.left !== hud.left || prev.onFoot !== hud.onFoot ||
-        prev.distance !== hud.distance || prev.progress !== hud.progress) {
+        prev.endless !== hud.endless || prev.distance !== hud.distance || prev.progress !== hud.progress) {
       usePlaySession.setState({ greenhouse:hud, ...(run.stage === "done" ? {playStatus:"finished"} : {}) });
     }
     if (run.stage === "done" && document.pointerLockElement) document.exitPointerLock();
@@ -126,7 +133,7 @@ function Machine({ object, run }: { object: LevelObject; run: GreenhouseRun }) {
     {object.physics !== "none" && <CuboidCollider position={[0,tall-h/2,0]} args={[w/2,tall,d/2]} collisionGroups={SCENERY_GROUPS} />}
     {object === parts.cart && <CuboidCollider position={[FLATBED.center,0,0]}
       args={[FLATBED.length/2,h/2,FLATBED.width/2]} collisionGroups={SCENERY_GROUPS} />}
-    <group scale={object.scale}><ShapeMesh object={object} /></group>
+    <group scale={object.scale}><ShapeMesh object={object} moving /></group>
     <Details object={object} />
   </RigidBody>;
 }
@@ -178,7 +185,6 @@ function LineStops({ run }: { run: GreenhouseRun }) {
     for (let i=-5; i<=5; i++) m.box("#ffcc65",0,1.6,i*.52,.2,.22,.26);
     return m.build();
   }, []);
-  useEffect(() => () => bars?.dispose(), [bars]);
   const entry = useMemo(() => run.route.at(run.grille), [run]);
   const stops = useMemo(() => {
     const { barrier } = run.parts;
@@ -201,7 +207,8 @@ function LineStops({ run }: { run: GreenhouseRun }) {
     <RigidBody ref={grille} type="kinematicPosition" position={[0,-RETRACT,0]} colliders={false}>
       <CuboidCollider {...stops[0]} args={[.12,GRILLE_HEIGHT/2,3]} collisionGroups={SCENERY_GROUPS} />
       {bars && <group ref={screen} {...stops[0]} userData={{ camExcludeCollision: true }}>
-        <mesh position={[0,-GRILLE_HEIGHT/2,0]} geometry={bars} castShadow>
+        <mesh position={[0,-GRILLE_HEIGHT/2,0]} castShadow>
+          <BatchGeometry source={bars} />
           <meshStandardMaterial vertexColors />
         </mesh>
       </group>}
@@ -212,11 +219,13 @@ function LineStops({ run }: { run: GreenhouseRun }) {
   </>;
 }
 
-export function GreenhouseWorks({ run, encounter, audio }: { run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio> }) {
+export function GreenhouseWorks({ run, encounter, audio, blood }: {
+  run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio>; blood: RefObject<BloodFx|null>;
+}) {
   const { water, cart, gate, shutter, lift, module, barrier, key, medkit, exitRail } = run.parts;
   return <>
     <Mechanics run={run} encounter={encounter} />
-    <Suspense fallback={null}><RailPack run={run} encounter={encounter} audio={audio} /></Suspense>
+    <Suspense fallback={null}><RailPack run={run} encounter={encounter} audio={audio} blood={blood} /></Suspense>
     {[water,cart,gate,shutter,lift,module,barrier,exitRail].map(object => object && <Machine key={object.id} object={object} run={run} />)}
     <Token object={key} taken={() => run.hasKey} />
     {medkit && <Token object={medkit} taken={() => run.healed} />}
@@ -229,7 +238,11 @@ export function GreenhouseWorks({ run, encounter, audio }: { run: GreenhouseRun;
 export function StaticDetails({ object }: { object: LevelObject }) {
   const [w,,d] = object.scale;
   return <group position={object.position} rotation={object.rotation}>
-    <Details object={object} />
+    {object.greenhouse === "pump" && object.asset
+      ? <Suspense fallback={<Details object={object} />}>
+        <PumpAssembly asset={object.asset} baseHeight={object.scale[1]} />
+      </Suspense>
+      : <Details object={object} />}
     {(object.greenhouse === "fence" || object.greenhouse === "grate") && <RigidBody type="fixed" colliders={false}>
       <CuboidCollider position={[0,1.94,0]} args={[w/2,2,d/2]} collisionGroups={SCENERY_GROUPS} />
     </RigidBody>}

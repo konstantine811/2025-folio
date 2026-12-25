@@ -22,6 +22,8 @@ import { boneLabel, canAim, gearOf, isFinger, poseChoices, resetFingers, sideOf,
 import LevelPoseViewport from "./LevelPoseViewport";
 import PoseInspector from "./PoseInspector";
 import PoseTimeline from "./PoseTimeline";
+import KimodoPanel from "./KimodoPanel";
+import { isMotionId, type GeneratedMotion } from "../three-scenes/character-controller/character-animation/generated-motion";
 import "./level-pose-studio.css";
 
 const EMPTY = {};
@@ -55,14 +57,17 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   const [future, setFuture] = useState<Snapshot[]>([]);
   const last = useRef({ id: "", at: 0 });
   const [currentPose, setPose] = useState<PoseId>(() => store().studioPose);
-  const pose = character === "hub" && currentPose.endsWith(".walk") ? currentPose.replace(".walk", ".run") as PoseId : currentPose;
-  const [bone, setSelected] = useState("righthand");
+  const clips = poses.motions?.[character] ?? [];
+  const motion = clips.find(clip => clip.id === currentPose);
+  const pose = isMotionId(currentPose) && !motion ? "free.idle"
+    : character === "hub" && currentPose.endsWith(".walk") ? currentPose.replace(".walk", ".run") as PoseId : currentPose;
+  const [bone, setSelected] = useState(motion ? "hips" : "righthand");
   const pilot = character === "obrii";
   // Another studio tab may have changed the active character.
   const selected = pilot ? bone.replace("finger", "hand") : bone.replace(/hand(?=middle|ring|pinky)/, "finger");
   const [mode, setMode] = useState<EditMode>("rotation");
   const [keyed, setKeyed] = useState(false);
-  const [focus, setFocus] = useState<{view: Focus}>({ view: "upper" });
+  const [focus, setFocus] = useState<{view: Focus}>({ view: motion ? "body" : "upper" });
   const [original, setOriginal] = useState(false);
   const [showFingers, setShowFingers] = useState(true);
   const handView = focus.view === "right" || focus.view === "left";
@@ -134,7 +139,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     last.current.id = "";
   }
   function chooseGear(next: Gear) {
-    if (gear !== next) choose(next === "rifle" ? "rifle.aimIdle" : next === "torch" ? "lit.idle" : "free.idle");
+    if (gear !== next || motion) choose(next === "rifle" ? "rifle.aimIdle" : next === "torch" ? "lit.idle" : "free.idle");
   }
   function select(name: string) {
     setPanel("inspector");
@@ -186,6 +191,40 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   }
   function change(next?: PoseTrack, merge = "") {
     commit(setTrack(poses, character, pose, selected, next), merge);
+  }
+  function previewMotion(clip: GeneratedMotion) {
+    choose(clip.id);
+    setFocus({ view: "body" });
+    setGizmo(false);
+    setSelected("hips");
+    setKeyed(false);
+    setTrial(null);
+    setOriginal(false);
+    transport.current.time = 0;
+    transport.current.playing = true;
+    setTime(0);
+    setPlaying(true);
+  }
+  function createMotion(clip: GeneratedMotion) {
+    let index = clips.length + 1;
+    while (clips.some(c => c.name === "Kimodo " + index)) index++;
+    const next = { ...clip, name: "Kimodo " + index };
+    commit({ ...poses, motions: { ...poses.motions, [character]: [next, ...clips] } });
+    previewMotion(next);
+    setNotice({ message: "Рух додано до чернетки. Save збереже його в рівні." });
+  }
+  function deleteMotion() {
+    if (!motion) return;
+    const motions = { ...poses.motions, [character]: clips.filter(c => c !== motion) };
+    const edits = { ...poses[character] };
+    delete edits[motion.id];
+    if (!motions[character]?.length) delete motions[character];
+    const library: PoseLibrary = { ...poses, [character]: edits, motions };
+    if (!Object.keys(motions).length) delete library.motions;
+    if (!Object.keys(edits).length) delete library[character];
+    commit(library);
+    choose("free.idle");
+    setNotice({ message: "Рух видалено. Ctrl/⌘ Z відновить його." });
   }
   function copyBase() {
     if (!track.base) return;
@@ -268,6 +307,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     const handle = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey) {
         if (e.code === "KeyS") { e.preventDefault(); save(); }
+        if ((e.target as HTMLElement)?.matches("textarea, input[type=text], input:not([type]), [contenteditable]")) return;
         if (e.code === "KeyZ" || e.code === "KeyY") { e.preventDefault(); travel(e.shiftKey || e.code === "KeyY"); }
         return;
       }
@@ -291,7 +331,8 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     } as CSSProperties}>
     <EditorToolbar
       navigation={{ onLevel: () => leave(onLevel), beforeLabs: () => !dirty || save() }}
-      onCharacter={next => choose(next === "hub" && pose.endsWith(".walk") ? pose.replace(".walk", ".run") as PoseId : pose, next)}
+      onCharacter={next => choose(motion && heroRig(next) !== character ? "free.idle"
+        : next === "hub" && pose.endsWith(".walk") ? pose.replace(".walk", ".run") as PoseId : pose, next)}
       onPlay={() => leave(() => { store().setMode("play", pose); onLevel(); })}
       actions={<>
         <span className="ps-status" role="status">{dirty ? "Є зміни" : <><Check />Збережено</>}</span>
@@ -323,6 +364,10 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
       <EditorTab active={panel === "inspector"} onClick={() => setPanel("inspector")}>Кістки та ключі</EditorTab>
     </div>
     <aside className="ps-library ps-side" aria-label="Бібліотека поз">
+      <KimodoPanel key={character} rig={character} clips={clips} selected={motion} onCreate={createMotion}
+        onSelect={previewMotion} onDelete={deleteMotion} onRename={name => commit({ ...poses,
+          motions: { ...poses.motions, [character]: clips.map(c => c === motion ? { ...c, name } : c) },
+        })} />
       <div className="ps-group">
         <h2>Набір поз</h2>
         <div className="ps-equipment">
@@ -404,7 +449,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
         </div>}
         {notice && <span className="ps-notice" role={notice.error ? "alert" : "status"}>{notice.message}</span>}
       </div>
-      <LevelPoseViewport field={hero === "arah"} character={character} pose={pose} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
+      <LevelPoseViewport field={hero === "arah"} character={character} pose={pose} motion={motion} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
         focus={focus} pitch={pitch} visible={visible} attachment={attachment} fingers={fingers} skeleton={skeleton} gizmo={gizmo && !original && !!duration}
         mode={mode} keyed={keyed} value={value} transport={transport} sound={sound} onGripLimited={setGripLimited} onDuration={setDuration} onTime={setTime} onSelect={select}
         onPause={pause} onChange={adjust} />
@@ -421,7 +466,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
     <Splitter orientation="horizontal" className="ps-split-time" style={{ top: -4 }}
       onStart={() => { dragStart.current = window.innerHeight - stage.current!.getBoundingClientRect().bottom; }}
       onDrag={(_, dy) => layout.set({ bottomHeight: clampLayout("bottomHeight", dragStart.current - dy) })} />
-    <PoseTimeline clip={choices.find(c => c.id === pose)?.label ?? ""} target={boneLabel(selected, pilot, item)}
+    <PoseTimeline clip={motion?.name ?? choices.find(c => c.id === pose)?.label ?? ""} target={boneLabel(selected, pilot, item)}
       playing={playing} time={time} duration={duration} keys={track.keys} speed={speed} onToggle={toggle} onSeek={seek}
       onStep={step} onSpeed={changeSpeed} onAdd={addKey} onRemove={removeKey} onMove={moveKey} onKeyed={setKeyed} />
     <PoseInspector gripLimited={gripLimited} fingers={fingers} selected={selected} pilot={pilot} item={trial ? "" : item} edit={edit} mode={mode} keyed={keyed} phase={phase} value={value}

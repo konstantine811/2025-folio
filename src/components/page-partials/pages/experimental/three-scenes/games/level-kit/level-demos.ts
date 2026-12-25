@@ -1,5 +1,6 @@
 import { loadArah } from "../arah/level";
 import { greenhouse } from "./greenhouse/layout";
+import { presetEnvironment } from "./level-environment";
 import { contentItemByKey, createObject } from "./level-objects";
 import { createStalkerPreview } from "./default-level";
 import { desertSettings, duneSampler } from "./landscape/desert";
@@ -91,6 +92,23 @@ export const LEVEL_DEMOS = {
   stalker: () => createStalkerPreview("stalker"),
   robot: () => createStalkerPreview("robot"),
   weapons: robotWeapons,
+  swords: (): LevelDocument => {
+    const level = createStalkerPreview("robot");
+    level.hero = "arah";
+    level.id = "swords-preview";
+    level.name = "Ближній бій";
+    level.enemyHealth = 60;
+    level.objects.find(o=>o.type==="desert")!.scale[1] = .8;
+    const start = level.objects.find(o=>o.type==="playerStart")!;
+    start.blade = "sword";
+    const robot = level.objects.find(o=>o.type==="enemy")!;
+    robot.position = [3,1,3];
+    robot.weapon = "saw";
+    robot.rotation[1] = Math.PI;
+    for (const side of [-1,1]) level.objects.push({...robot,id:crypto.randomUUID(),
+      position:[3+side*3,1,side>0 ? 9 : 11],rotation:[0,Math.atan2(-side*3,-16),0]});
+    return level;
+  },
   rocks: rockPass,
   snow: snowField,
   arah: loadArah,
@@ -120,6 +138,33 @@ export const LEVEL_DEMOS = {
 type DemoName = keyof typeof LEVEL_DEMOS;
 
 export function levelDemo(name: string | null): LevelDocument | null {
+  if (name === "wall") {
+    // A separate, lit copy of the 10 m airlock. No mission triggers or saved draft.
+    const environment = presetEnvironment("night");
+    Object.assign(environment, {
+      sunIntensity: 0, ambientSky: "#96bbc0", ambientGround: "#676460", ambientIntensity: .16,
+      skyColor: "#1b2729", envIntensity: .17, fogDensity: .055, exposure: .92,
+    });
+    environment.particles.enabled = false;
+    return {
+      version: 1, id: "gh9-wall-review", name: "Теплиця №9 · Шлюз Б-1",
+      hero: "arah", updatedAt: new Date().toISOString(), environment, spawn: [0, 1.3, 5.78],
+      objects: [{ id: "start", type: "playerStart", weapon: "machineGun", position: [0, 0, 5.78], rotation: [0, 0, 0],
+        scale: [1,1,1], physics: "none" }],
+    };
+  }
+  // Review both versions from the same spot without touching a saved world.
+  if (name === "pump" || name === "pump-base") {
+    const level = greenhouse();
+    const pump = level.objects.find(o => o.greenhouse === "pump")!;
+    const start = level.objects.find(o => o.type === "playerStart")!;
+    const [x,,z] = pump.position;
+    start.position = [x, 0, z + 7];
+    start.rotation[1] = Math.PI;
+    level.spawn = [x, 1.3, z + 7];
+    if (name === "pump") pump.asset = "/3d-models/greenhouse-9/pump.glb";
+    return level;
+  }
   const known = (Object.keys(LEVEL_DEMOS) as DemoName[]).find(demo => demo === name);
   return known ? LEVEL_DEMOS[known]() : null;
 }

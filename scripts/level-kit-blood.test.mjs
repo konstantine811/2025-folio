@@ -101,4 +101,19 @@ const under = (x, y, z) => { ray.origin = { x, y: y + .05, z }; return world.cas
   assert.equal(sample(7, 4), 0, "detached layer no longer receives hits");
   console.log("PASS snow keeps the pool after 4096 impacts, isolates scenes and batches uploads");
 }
+{
+  const at=new Vector3(2,.2,1);
+  assert.equal(fx.landing(at.clone().setY(2),.18),false,"no floating pools");
+  assert.ok(fx.landing(at,.18));
+  const page=fx.group.getObjectByName("Blood · fragment pools");
+  assert.equal(page.geometry.instanceCount,1);
+  assert.ok(fx.landing(at,.18));
+  assert.equal(page.geometry.instanceCount,1,"same patch absorbs more blood without extra geometry");
+  fx.rupture(new Vector3(3,1,1),new Vector3(1,0,0));
+  assert.ok(fx.drops.some(d=>d.life>0) && fx.splashes.length>=5);
+  for(let i=0;i<180;i++) fx.step(1/60,camera);
+  assert.ok(fx.next.spray>0);
+  assert.equal(page.geometry.instanceCount,1);
+  console.log("PASS rupture spray and persistent, surface-supported fragment pools");
+}
 fx.dispose();

@@ -3,8 +3,7 @@ import { Quaternion, Vector3, Matrix4, type Camera, type DirectionalLight } from
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 
 const RANGE = { play: 56, editor: 88 };
-// Render quality levels from render-quality.ts: near and far map sizes and
-// how often the far cascade is redrawn. Three resizes the maps on their next update.
+// Initial cascade sizes and live far-cascade refresh intervals per quality level.
 const QUALITY = [
   { maps: [1536, 768], far: 1/15 },
   { maps: [1024, 512], far: 1/8 },
@@ -20,6 +19,7 @@ export class SunShadows extends CSMShadowNode {
   private lastRotation = new Quaternion();
   private lastSun = new Vector3();
   private level = 0;
+  private mapLevel?: number;
 
   constructor(light: DirectionalLight, mode: keyof typeof RANGE) {
     super(light, {
@@ -39,12 +39,16 @@ export class SunShadows extends CSMShadowNode {
   override updateFrustums() {
     super.updateFrustums();
     this.projection.copy(this.camera!.projectionMatrix);
+    // Three r177 caches WebGPU bindings to both shadow textures. Resizing
+    // a live map destroys them while draw commands still reference them.
+    // Lock both sizes together before the first draw, including on FOV changes.
+    const maps = QUALITY[this.mapLevel ??= this.level].maps;
     this.lights.forEach(({shadow}, i) => {
       if (!shadow) return;
       shadow.camera.layers.mask = LEVEL_SHADOW_MASK;
       shadow.autoUpdate = i === 0;
       shadow.needsUpdate = true;
-      const size = QUALITY[this.level ?? 0].maps[i];
+      const size = maps[i];
       shadow.mapSize.setScalar(size);
       const texel = (shadow.camera.right - shadow.camera.left) / size;
       shadow.normalBias = Math.min(.08, Math.max(.012, texel * .7));
@@ -55,7 +59,6 @@ export class SunShadows extends CSMShadowNode {
     level = Math.max(0, Math.min(QUALITY.length - 1, level));
     if (level === this.level) return;
     this.level = level;
-    if (this.camera) this.updateFrustums();
   }
 
   syncCamera(camera: Camera, delta = 0) {
@@ -64,8 +67,20 @@ export class SunShadows extends CSMShadowNode {
       this.camera = camera;
       this.updateFrustums();
     }
+    const near = this.lights[0]?.shadow;
     const far = this.lights[1]?.shadow;
-    if (!far) return;
+    if (!near || !far) return;
+    // Gloom fades the sun to zero inside the bunker. Keep both allocated
+    // textures bound, but stop rendering casters until daylight returns.
+    if (this.light.intensity === 0 && near.map && far.map) {
+      near.autoUpdate = false;
+      near.needsUpdate = far.needsUpdate = false;
+      return;
+    }
+    if (!near.autoUpdate) {
+      near.autoUpdate = true;
+      near.needsUpdate = far.needsUpdate = true;
+    }
     // Reuse both the depth texture and its original light matrix between
     // updates. Refresh immediately on a camera cut or a change in sunlight.
     this.elapsed += delta;

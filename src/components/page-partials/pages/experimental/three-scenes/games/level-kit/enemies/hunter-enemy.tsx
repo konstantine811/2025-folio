@@ -9,7 +9,7 @@ import { MathUtils, Vector3, type Group, type Mesh, type Vector3Like } from "thr
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { BodySurface } from "../../../character-controller/rifle/body-surface";
 import { WEAPONS } from "../../../character-controller/rifle/weapons";
-import { registerTarget } from "../../../character-controller/rifle/rifle-targets";
+import { fireJoints, registerTarget } from "../../../character-controller/rifle/rifle-targets";
 import type { StalkerTracks } from "../landscape/stalker-tracks";
 import { ENEMY_BODY, ENEMY_SHOT } from "../physics-layers";
 import { BurstGun } from "./burst-gun";
@@ -142,7 +142,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
         injury.kick(brain, dir);
         audio.current.sfx?.pain(brain, kind, "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
-      } });
+      } }, kind === "stalker" ? fireJoints(rig.model) : undefined);
     return () => {
       release();
       injury.dispose();
@@ -179,7 +179,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       if (flash.current) flash.current.visible = false;
       const victim = injury.pursue(dt, brain, terrain, player, body.current);
       life.reaction.apply(rig.model, dt, injury.crawling ? 0.24 : 0.65);
-      if (victim && encounter.melee(victim, p, false, 0, 10)) audio.current.sfx?.stalker(p, "hit");
+      if (victim && encounter.melee(victim, p, false, 0, 10)) audio.current.sfx?.stalker(p, kind === "stalker" ? "claw" : "hit");
       return;
     }
     const upper = encounter.sight.upperBody;
@@ -216,6 +216,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     const cue = brain.cue;
     if (robot?.mount?.weapon === "saw") audio.current.sfx?.saw(brain, robot.mount.swingTime, p);
     else if (cue && cue !== "takeoff") audio.current.sfx?.stalker(p, cue);
+    if (cue && kind === "stalker") audio.current.sfx?.growl(brain, p);
     if (tracks && "feet" in rig && ENEMY_KINDS[kind].footprints) leavePrints(tracks, rig.feet, brain, player, terrain.ground);
     if (!strike || !contact) return;
 
@@ -234,7 +235,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       brain.connected();
       blood.current?.slash(contact, direction, heavy);
       if (weapon === "saw") audio.current.sfx?.sawHit(brain, contact, false);
-      else audio.current.sfx?.stalker(contact, "hit");
+      else audio.current.sfx?.stalker(contact, kind === "stalker" ? "claw" : "hit");
     }
   });
 

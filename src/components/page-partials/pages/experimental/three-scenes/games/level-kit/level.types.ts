@@ -1,4 +1,4 @@
-import type { RobotWeapon } from "../../character-controller/rifle/weapons";
+import type { Blade, RobotWeapon } from "../../character-controller/rifle/weapons";
 import type { EnemyKind } from "./enemies/enemy-kinds";
 import type { PoseLibrary } from "../../character-controller/character-animation/pose-corrections";
 import type { RockSettings } from "./landscape/rocks";
@@ -55,6 +55,8 @@ export type LevelObject = {
   pickup?: "flashlight";
   /** Default is claws for robots, a holstered AK for the player. */
   weapon?: RobotWeapon;
+  /** Optional sword drawn over the primary weapon at PlayerStart. */
+  blade?: Blade;
   /** Missing in older saves and on the default rifle guard. */
   enemyKind?: EnemyKind;
   /** Foundry controls. Spawned units belong to Play only. */
@@ -102,7 +104,7 @@ export type LevelDocument = {
   hero?: LevelHero;
   /** The architecture and sky can be reused without the scripted mission. */
   scenery?: "arah" | "greenhouse";
-  /** Only unversioned greenhouse copies need the extension added on load. */
+  /** Latest greenhouse template revision applied to this copy. */
   greenhouseRevision?: number;
   version: 1;
   id: string;

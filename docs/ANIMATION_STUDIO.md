@@ -1,6 +1,20 @@
 # Animation Studio
 
-Open **Майстерня → Games → Animation Studio · Mixamo**, or `/animation-studio`.
+## Level Kit motion generation
+
+Open **Level Kit → Анімації → Рух за описом** on localhost, or go directly to `/animation-studio`. Start Vite with `npm run dev -- --host 127.0.0.1`. The local macOS generator reuses the Python environment, SOMA-RP v1.2 weights, example poses and retargeting tools installed by Forma. Keep the configured model drive connected. Forma itself can stay closed.
+
+- **За позами** parses up to four short actions in Ukrainian or English. Try “Помахай правою рукою” or “Присядь, потім кивни головою”. The parser in `scripts/kimodo/commands.mjs` selects actions and sides. `poses.py` constructs sparse SOMA keyframes. `generate.py` runs Kimodo with empty text conditioning. The requested duration covers the entire sequence. Detailed timing, arbitrary directions and step counts require further editing.
+- **Вільний опис** appears automatically once Forma reports that Llama 3 and its adapters are installed. Complete Meta’s access steps and download the weights in Forma. The editor polls the local installation every 15 seconds while the panel is open. English descriptions go to Forma’s `gen.py`. For Ukrainian input, **Перекласти й створити** uses the browser’s [on-device Translator API](https://developer.chrome.com/docs/ai/translator-api). On first use the browser may need a language pack. Enter English directly if translation is unavailable.
+- Choose 2–10 seconds and click **Створити рух** or press Ctrl/⌘ Enter. Each result becomes a new draft in **Мої рухи**. Scrub, rename, add bone offsets and keys, or undo. **Save** writes the library to the current level and its JSON. **Play** from the selected clip rehearses it while standing empty-handed. Movement restores normal locomotion. Use **До пози** to return.
+- The Vite middleware accepts same-origin loopback generation requests only. It deletes temporary jobs and NPZ files on completion or cancellation. The level holds 30 Hz rotations and local hip translations. Forma removes net travel before playback. Equipment grips, fingers, and exact ground contact may require manual adjustment. Production builds can read saved clips without the local model.
+- For custom installations, `FORMA_APP` points at the directory containing `lib/motion.mjs` and `kimodo/gen.py`, `FORMA_DATA` at Forma’s settings directory, `FORMA_KIMODO` at its Python environment and repository parent, and `FORMA_WEIGHTS` at the checkpoint parent. Default paths follow Forma’s storage settings.
+
+Run `node_modules/.bin/esbuild scripts/level-kit-kimodo.test.mjs --bundle --platform=node --format=esm | node --input-type=module` without model weights. For an end-to-end check, generate a gesture, save, reload, add a key and compare the timeline with Play. Run browser checks muted.
+
+## Mixamo file import and export
+
+Open **Імпорт і експорт Mixamo** from the standalone studio.
 
 1. Import a Mixamo character as FBX Binary **With Skin**, GLB, or glTF. Select external textures and `.bin` alongside glTF files.
 2. Add one or more animation files. Mixamo FBX **Without Skin** is supported. Imported clips are matched by bone names (including Mixamo namespace variants), with rest-orientation correction and scaled hip displacement. Incompatible skeletons are rejected instead of silently dropping animated bones.

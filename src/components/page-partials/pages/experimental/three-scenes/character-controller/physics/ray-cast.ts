@@ -1,5 +1,6 @@
 import type { RapierRigidBody } from "@react-three/rapier";
 import type { useRapier } from "@react-three/rapier";
+import type { Collider } from "@dimforge/rapier3d-compat";
 
 /** Surfaces with normal.y above this are walkable (≈ 50°); steeper ones are walls. */
 export const WALKABLE_NORMAL_Y = 0.64;
@@ -7,7 +8,7 @@ export const WALKABLE_NORMAL_Y = 0.64;
 export const FLAT_NORMAL_Y = 0.997;
 
 export type Vec3Like = { x: number; y: number; z: number };
-export type RayHit = { distance: number; normal: Vec3Like; point: Vec3Like };
+export type RayHit = { distance: number; normal: Vec3Like; point: Vec3Like; collider?: Collider };
 /** Cast a ray (unit `dir`) up to `length`; null when nothing is hit. */
 export type CastRay = (origin: Vec3Like, dir: Vec3Like, length: number) => RayHit | null;
 
@@ -38,6 +39,7 @@ export function createRayCaster(
       distance: d,
       normal: hit.normal,
       point: { x: origin.x + dir.x * d, y: origin.y + dir.y * d, z: origin.z + dir.z * d },
+      collider: hit.collider,
     };
   };
 }

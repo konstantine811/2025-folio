@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { InstancedMesh } from "three";
 import { gameMenu } from "../hud/use-game-menu";
 import { createSawChain } from "./saw-chain";
+import { fieldGeometry, type FieldProp } from "./field-models";
 import { WEAPONS, type Weapon } from "./weapons";
 
 type Props = {
@@ -12,8 +13,22 @@ type Props = {
   swingTime?: () => number | null;
 };
 
-export function WeaponModel({ weapon, swingTime }: Props) {
-  const { scene } = useGLTF(WEAPONS[weapon].url);
+export function FieldModel({ prop }: {prop: FieldProp}) {
+  const geometry = useMemo(() => fieldGeometry(prop),[prop]);
+  return <mesh castShadow receiveShadow>
+    <bufferGeometry key={geometry.uuid} attributes={geometry.attributes} index={geometry.index} />
+    <meshStandardMaterial vertexColors metalness={.32} roughness={.59} />
+  </mesh>;
+}
+
+export function WeaponModel(props: Props) {
+  const { weapon } = props;
+  if (weapon === "sword" || weapon === "dual" || weapon === "flamethrower" || weapon === "pistol") return <FieldModel prop={weapon} />;
+  return <ImportedWeapon {...props} url={WEAPONS[weapon].url} />;
+}
+
+function ImportedWeapon({ weapon, swingTime, url }: Props & {url:string}) {
+  const { scene } = useGLTF(url);
   const model = useMemo(() => {
     const copy = scene.clone(true);
     copy.traverse(o => { o.castShadow = o.receiveShadow = true; });

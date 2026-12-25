@@ -3,7 +3,9 @@ import { BufferAttribute, BufferGeometry, Object3D, SkinnedMesh, Vector3 } from 
 /**
  * Cape cloth (no React): a Verlet particle grid whose top row is pinned in an
  * arc around the neck of a Mixamo rig and that collides with capsules on the
- * torso and legs. Everything is simulated in world space, sized from the rig.
+ * torso and legs. Sized from the rig. World axes, but positions are relative to
+ * the neck: the wearer moves every frame and the cloth only in whole steps, so
+ * in world space it would trail a moving body by the part of a step still due.
  */
 
 export type CapeOptions = {
@@ -108,9 +110,14 @@ export class CapeSim {
   private lastH = STEP;
   private time = 0;
   private ready = false;
-  private lastCenter = new Vector3();
-  /** how far the body (neck) moves per simulation step this frame */
-  private bodyStep = new Vector3();
+  /** laid out fresh: takes up the wearer's speed as it is, without a jerk */
+  private fresh = true;
+  /** The neck in world space. Draw the geometry from here. */
+  readonly origin = new Vector3();
+  private lastOrigin = new Vector3();
+  /** velocity of the body (neck), now and during the previous step */
+  private speed = new Vector3();
+  private lastSpeed = new Vector3();
   private t = {
     up: new Vector3(),
     right: new Vector3(),
@@ -177,7 +184,7 @@ export class CapeSim {
     this.geometry.setIndex(index);
   }
 
-  /** Read the rig's bones (world space) and rebuild the body frame + colliders. */
+  /** Read the rig's bones (from the neck) and rebuild the body frame + colliders. */
   private readRig(root: Object3D): boolean {
     if (!this.bones) {
       const found = findBones(root, [...BONES]);
@@ -185,10 +192,8 @@ export class CapeSim {
       this.bones = found as Partial<Record<BoneName, Object3D>>;
     }
     root.updateWorldMatrix(true, true);
-    for (const name of BONES) {
-      const bone = this.bones[name];
-      if (bone) bone.getWorldPosition(this.w[name]);
-    }
+    this.bones.Neck!.getWorldPosition(this.origin);
+    for (const name of BONES) this.bones[name]?.getWorldPosition(this.w[name]).sub(this.origin);
     const w = this.w;
     if (!this.bones.Spine2) w.Spine2.lerpVectors(w.Hips, w.Neck, 0.7);
     if (!this.bones.Spine1) w.Spine1.lerpVectors(w.Hips, w.Neck, 0.4);
@@ -239,7 +244,6 @@ export class CapeSim {
       this.pins[c * 3 + 1] = el.y * a + ctrl.y * b + er.y * d;
       this.pins[c * 3 + 2] = el.z * a + ctrl.z * b + er.z * d;
     }
-    this.t.center.copy(w.Neck);
     return true;
   }
 
@@ -269,7 +273,7 @@ export class CapeSim {
         for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best)) best = k;
         const c = owner[skinIndex.getComponent(i, best)];
         if (c === undefined || c < 0) continue;
-        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).sub(this.origin);
         const { a, b } = this.capsules[c];
         ab.subVectors(b, a);
         const len2 = ab.lengthSq();
@@ -318,8 +322,8 @@ export class CapeSim {
       const a = k[j * 2] * 3, b = k[j * 2 + 1] * 3;
       this.rest[j] = Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2]);
     }
-    this.lastCenter.copy(this.t.center);
-    this.ready = true;
+    this.accumulator = 0;
+    this.ready = this.fresh = true;
   }
 
   /**
@@ -386,11 +390,14 @@ export class CapeSim {
       const aft = Math.max(-.14, x * back.x + z * back.z) * speed + .28 * this.opts.wind;
       wx = right.x * across + back.x * aft;
       wz = right.z * across + back.z * aft;
-      lift = Math.min(6, .18 * speed + .78 * Math.hypot(this.bodyStep.x, this.bodyStep.z) / h);
+      lift = Math.min(6, .18 * speed + .78 * Math.hypot(this.speed.x, this.speed.z));
     }
     wx *= h * h;
     wz *= h * h;
-    const body = [this.bodyStep.x, this.bodyStep.y, this.bodyStep.z];
+    // how far the body moves in this step, now and at its previous speed
+    const body = this.speed.toArray().map((v) => v * h);
+    const before = this.lastSpeed.toArray().map((v) => v * h);
+    this.lastSpeed.copy(this.speed);
     for (let k = cols; k < n; k++) {
       const i = k * 3;
       const drop = Math.floor(k / cols) / (this.rows - 1);
@@ -404,9 +411,9 @@ export class CapeSim {
         // swinging relative to the body dies out fast (heavy cloth settles);
         // moving along with the body only meets the light air drag
         const b = body[a];
-        const v = (b + ((x - prev[i + a]) * ratio - b) * settle) * damping;
+        const v = (b + ((x - prev[i + a]) * ratio + before[a] - b) * settle) * damping;
         prev[i + a] = x;
-        pos[i + a] = x + v + (a === 1 ? gravity : a === 0 ? wx * flutter + back.x * ripple : wz * flutter + back.z * ripple);
+        pos[i + a] = x + v - b + (a === 1 ? gravity : a === 0 ? wx * flutter + back.x * ripple : wz * flutter + back.z * ripple);
       }
     }
     // pins follow the bones, interpolated across the substeps
@@ -444,23 +451,29 @@ export class CapeSim {
   /** Advance the cloth to the rig's current pose. Call after animation + IK. */
   update(root: Object3D, delta: number) {
     this.pinsPrev.set(this.pins);
+    this.lastOrigin.copy(this.origin);
     if (!this.readRig(root)) return;
     // first frame or teleport (respawn, Play start): lay it out fresh
-    if (!this.ready || this.t.center.distanceTo(this.lastCenter) > 2) this.reset();
-
-    this.accumulator = Math.min(this.accumulator + Math.min(delta, 0.1), MAX_STEPS * MAX_H);
-    let steps = Math.floor(this.accumulator / STEP), h = STEP;
-    if (steps > MAX_STEPS) {
-      steps = MAX_STEPS;
-      h = Math.min(MAX_H, this.accumulator / MAX_STEPS);
+    if (!this.ready || this.origin.distanceTo(this.lastOrigin) > 2) this.reset();
+    else if (delta > 0) {
+      // The true speed, also when the frame was longer than the cloth simulates.
+      this.speed.subVectors(this.origin, this.lastOrigin).divideScalar(delta);
+      if (this.fresh) this.lastSpeed.copy(this.speed);
+      this.fresh = false;
+      this.accumulator = Math.min(this.accumulator + Math.min(delta, 0.1), MAX_STEPS * MAX_H);
+      let steps = Math.floor(this.accumulator / STEP), h = STEP;
+      if (steps > MAX_STEPS) {
+        steps = MAX_STEPS;
+        h = Math.min(MAX_H, this.accumulator / MAX_STEPS);
+      }
+      for (let s = 0; s < steps; s++) {
+        this.time += h;
+        this.step((s + 1) / steps, h, steps < MAX_STEPS ? ITERATIONS : SLOW_ITERATIONS);
+      }
+      this.accumulator = Math.max(0, this.accumulator - steps * h);
+      // Between two steps the shoulders still move: keep the top row on them.
+      if (!steps) this.pos.set(this.pins);
     }
-    this.bodyStep.subVectors(this.t.center, this.lastCenter).divideScalar(Math.max(1, steps));
-    this.lastCenter.copy(this.t.center);
-    for (let s = 0; s < steps; s++) {
-      this.time += h;
-      this.step((s + 1) / steps, h, steps < MAX_STEPS ? ITERATIONS : SLOW_ITERATIONS);
-    }
-    this.accumulator = Math.max(0, this.accumulator - steps * h);
 
     const attr = this.geometry.getAttribute("position") as BufferAttribute;
     attr.needsUpdate = true;

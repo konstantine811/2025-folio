@@ -1,0 +1,54 @@
+import { useFrame } from "@react-three/fiber";
+import { useMemo } from "react";
+import { AdditiveBlending, BufferAttribute, DoubleSide, Vector3, type Group } from "three";
+import { rifleRuntime as r } from "./rifle-store";
+
+/** World-space afterimage of the last 95 ms of the cutting edge. */
+export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;left?:boolean}) {
+  const strip = useMemo(()=>{
+    const samples = Array.from({length:16},()=>({point:new Vector3(),base:new Vector3(),age:1}));
+    const positions = new BufferAttribute(new Float32Array(samples.length*9),3);
+    const colors = new BufferAttribute(new Float32Array(samples.length*9),3);
+    const index:number[]=[];
+    for(let i=0;i<samples.length-1;i++) for(const a of [3*i,3*i+1]) index.push(a,a+1,a+3,a+3,a+1,a+4);
+    return {samples,positions,colors,index:new BufferAttribute(new Uint16Array(index),1),serial:0};
+  },[]);
+  useFrame((_,dt)=>{
+    const {samples,positions,colors}=strip;
+    for(const sample of samples) sample.age+=dt;
+    if(strip.serial!==r.blades.serial) {
+      for(const sample of samples) sample.age=1;
+      strip.serial=r.blades.serial;
+    }
+    const active = !pair || (left ? r.attack===1 : r.attack===0 || r.attack===2) || r.attack>=3;
+    if (active && socket.visible && !r.kick && r.sinceShot>.17 && r.sinceShot<.78) {
+      const head = samples.pop()!;
+      head.age=0;
+      socket.localToWorld(head.point.set(0,0,pair ? .95+(left ? 0 : .06) : 1.38));
+      socket.localToWorld(head.base.set(0,0,pair ? .42 : .61));
+      samples.unshift(head);
+    }
+    if(samples[0].age>.095+dt) return;
+    for (let i=0;i<samples.length;i++) {
+      const s = samples[i], k=i*3;
+      const intensity = Math.max(0,1-s.age/.095)**2;
+      if (i && !intensity) {
+        s.base.copy(samples[i-1].base);
+        s.point.copy(samples[i-1].point);
+      }
+      const a=s.base,b=s.point;
+      positions.setXYZ(k,a.x,a.y,a.z);
+      positions.setXYZ(k+1,.1*a.x+.9*b.x,.1*a.y+.9*b.y,.1*a.z+.9*b.z);
+      positions.setXYZ(k+2,b.x,b.y,b.z);
+      colors.setXYZ(k,0,0,0);
+      colors.setXYZ(k+1,.09*intensity,.17*intensity,.22*intensity);
+      colors.setXYZ(k+2,.72*intensity,.81*intensity,.85*intensity);
+    }
+    positions.needsUpdate=colors.needsUpdate=true;
+  });
+  return <mesh frustumCulled={false} raycast={()=>{}}>
+    <bufferGeometry attributes={{position:strip.positions,color:strip.colors}} index={strip.index}/>
+    <meshBasicMaterial transparent vertexColors depthWrite={false} side={DoubleSide} fog={false}
+      blending={AdditiveBlending} toneMapped={false}/>
+  </mesh>;
+}

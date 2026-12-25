@@ -12,6 +12,10 @@ The Freesound sources below use [CC0 1.0](https://creativecommons.org/publicdoma
 | `contacts.flac` | 8 × 0.64 | Three [metal drops by serøutōnin--deprivəd](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/677157/) stand in for the magazine striking the ground. Three [sand impacts by Elements-Library](https://freesound.org/people/Elements-Library/sounds/683788/) and two stone impacts by Sheyvan ([1](https://freesound.org/people/Sheyvan/sounds/569497/), [5](https://freesound.org/people/Sheyvan/sounds/569501/)) provide surface foley. |
 | `dry-wind.m4a` | 28 s stereo AAC | [fran_marenco, desert wind](https://freesound.org/people/fran_marenco/sounds/796194/). Crossfaded stereo loop at 48 kHz. |
 
+## Grenade, flamethrower and infected
+
+`grenade.flac`, `flamethrower.flac` (seamless loop), `zombie-growl.flac` and `claw-hit.flac` are placeholder ElevenLabs Sound Effects v3 takes, trimmed and levelled at 48 kHz. The author plans to replace them. Keep the file name, start each one-shot on its first audible sample, and no code change is needed.
+
 ## Hit reactions
 
 `pain.wav` contains four banks of edited CC0 vocal recordings at 24 kHz mono. Each 10.8 s bank holds four short reactions (0.6 s each), three strong reactions (1.2 s) and two death cries (2.4 s). Player and guard have separate short voices. The Stalker layers detuned throat registers, and robot voices use ring modulation and short resonant delays. The game varies playback speed slightly, plays enemies in 3D and lets a stronger reaction interrupt a weaker one.

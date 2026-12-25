@@ -17,6 +17,7 @@ import { EntityType } from "./ecs";
 import { recoverBelowFloor } from "./physics/ground-support";
 import { cameraClearance } from "./physics/camera-clearance";
 import { floatSupport, sampleGroundLine } from "./physics/float-support";
+import { PlatformRise, platformOf } from "./physics/platform";
 import { brakeAtWall, createRayCaster, FLAT_NORMAL_Y, isWalkable, slideAlongSteep } from "./physics/ray-cast";
 import { findStepUp, probeGround } from "./physics/classic-ground";
 import { VisualStepSmoother } from "./physics/visual-step-smoother";
@@ -93,6 +94,7 @@ type UseCharacterControllerPhysicsParams = {
   jumpHeight?: number;
   /** Third-person camera shift to the right (m), smoothed — over the shoulder. */
   cameraShoulderOffset?: number;
+  cameraTargetDrop?: number;
   /**
    * Aiming: while standing, turn the character to face the camera once it
    * looks more than TURN_TO_CAMERA_DEADZONE away (moving still faces the
@@ -150,6 +152,7 @@ export function useCharacterControllerPhysics({
   jumpForce = 2.5,
   jumpHeight,
   cameraShoulderOffset = 0,
+  cameraTargetDrop = 0,
   turnToCamera = false,
   turnDriver,
   jumpStartDelay = 0,
@@ -165,7 +168,7 @@ export function useCharacterControllerPhysics({
   const supportDistance = capsuleHalfHeight + capsuleRadius;
   const setPlayerPosition = usePlayerPositionStore((s) => s.setPosition);
 
-  const { rapier, world } = useRapier();
+  const { rapier, world, rigidBodyStates } = useRapier();
   const resolveCamera = useMemo(() => cameraCollisionGroups === undefined ? undefined :
     cameraClearance({ rapier, world }, cameraCollisionGroups), [rapier, world, cameraCollisionGroups]);
 
@@ -202,6 +205,8 @@ export function useCharacterControllerPhysics({
   /** True from the jump impulse until landing — only then may vy hide "grounded". */
   const jumpActiveRef = useRef(false);
   const wasGroundedRef = useRef(true);
+  /** The platform underfoot when it moves by itself, such as a lift. */
+  const platformRef = useRef<Object3D | null>(null);
   /** seconds spent "in the air" without actually falling (see `resting`) */
   const restTimeRef = useRef(0);
   /** seconds since the ground rays last found support (see `FOOTING_GRACE`) */
@@ -232,9 +237,11 @@ export function useCharacterControllerPhysics({
   const shoulderShift = useMemo(() => new Vector3(), []);
   const lookTarget = useMemo(() => new Vector3(), []);
   const shoulderRef = useRef(0);
+  const dropRef = useRef(0);
   const cameraStarted = useRef(false);
   const renderBodyPos = useMemo(() => new Vector3(), []);
   const stepSmoother = useMemo(() => new VisualStepSmoother(), []);
+  const platformRise = useMemo(() => new PlatformRise(), []);
   const raycastFilter = useMemo(
     () => interactionGroups(raycastMembershipGroup, [...raycastFilterGroups]),
     [raycastMembershipGroup, raycastFilterGroups],
@@ -249,6 +256,7 @@ export function useCharacterControllerPhysics({
     const body = playerRef.current?.rigidBody;
     if (!body) return;
 
+    const rise = platformRise.update(platformRef.current);
     const smoothGroup = stepSmoothRef?.current;
     const bodyGroup = smoothGroup?.parent;
     if (smoothGroup && bodyGroup && delta > 0) {
@@ -259,6 +267,7 @@ export function useCharacterControllerPhysics({
         Math.hypot(v.x, v.z),
         walking,
         delta,
+        rise,
       );
       smoothGroup.position.set(0, offset, 0);
     }
@@ -276,6 +285,9 @@ export function useCharacterControllerPhysics({
     if (cameraStart && !followCam.parent) return;
     const snap = !cameraStarted.current && cameraStart?.snap;
     const follow = snap ? 1 : 1 - Math.exp(-11 * delta);
+    // The view rides a lift with the pilot. Trailing it, the picture would jump
+    // whenever a frame takes longer.
+    pivot.position.y += rise;
     pivot.position.lerp(pivotPosition, follow);
 
     if (!manageCamera) return;
@@ -292,6 +304,8 @@ export function useCharacterControllerPhysics({
       } else shoulderShift.set(0, 0, 0);
       followCamPosition.add(shoulderShift);
       lookTarget.copy(pivot.position).add(shoulderShift);
+      dropRef.current += (cameraTargetDrop - dropRef.current) * (1 - Math.exp(-3 * delta));
+      lookTarget.y -= dropRef.current;
       if (constrainCamera || resolveCamera) {
         // Start from the requested zoom every frame. A collision may shorten
         // the rendered view, but must never feed back into the next orbit.
@@ -390,6 +404,7 @@ export function useCharacterControllerPhysics({
       floatHoldVy = result.holdVy;
     }
     wasGroundedRef.current = isGrounded;
+    platformRef.current = isGrounded ? platformOf(support?.collider, rigidBodyStates) : null;
 
     let linvel = body.linvel();
     let steppedUp = false;

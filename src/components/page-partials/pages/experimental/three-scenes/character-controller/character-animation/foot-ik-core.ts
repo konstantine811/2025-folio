@@ -1,4 +1,5 @@
 import { Bone, MathUtils, Object3D, Quaternion, Vector3 } from "three";
+import { PlatformRise } from "../physics/platform";
 import { WALKABLE_NORMAL_Y } from "../physics/ray-cast";
 import { rotateBoneWorld, solveTwoBone } from "./ik-utils";
 
@@ -8,7 +9,11 @@ import { rotateBoneWorld, solveTwoBone } from "./ik-utils";
  * game (rapier rays) and in offline tests (analytic ground).
  */
 
-export type GroundHit = { y: number; nx: number; ny: number; nz: number };
+export type GroundHit = {
+  y: number; nx: number; ny: number; nz: number;
+  /** the lift this ground belongs to; `y` is its height as drawn */
+  platform?: Object3D | null;
+};
 /** Vertical ray down from (x, fromY, z), `length` long → walkable hit or null. */
 export type GroundQuery = (x: number, z: number, fromY: number, length: number) => GroundHit | null;
 /** Height of each joint above a flat sole, in world metres. */
@@ -34,6 +39,8 @@ export type Leg = {
   support: number;
   /** filtered ground height under this foot (null until first hit) */
   ground: number | null;
+  /** moves that height along with a lift */
+  ride: PlatformRise;
   /** smoothed sole tilt toward the ground normal */
   tilt: Quaternion;
 };
@@ -167,6 +174,7 @@ export class FootIKSolver {
         plant: 1,
         support: 0,
         ground: null,
+        ride: new PlatformRise(),
         tilt: new Quaternion(),
       });
       this.rig = { hips, legs: [leg(l), leg(r)] };
@@ -256,12 +264,14 @@ export class FootIKSolver {
 
       this.tiltTarget.identity();
       if (raw) {
+        const rise = leg.ride.update(raw.platform);
         if (leg.ground === null) leg.ground = raw.y;
         // A swinging foot travels with the body, so carry its ground estimate
         // along with the root (no lag running up/down a slope — a world-space
         // filter lagged ~0.5 m downhill and the foot landed on air). A planted
-        // foot stays put in the world, so its estimate does too.
-        leg.ground += rootDy * (1 - leg.plant);
+        // foot stays put in the world, so its estimate does too, unless it
+        // stands on a lift.
+        leg.ground += rootDy * (1 - leg.plant) + rise * leg.plant;
         // A swinging foot crossing a step edge sees the ground jump by a whole
         // step — follow that a bit slower; a planted foot follows fast.
         const rate = MathUtils.lerp(raw.y > leg.ground ? 18 : 12, 30, contact);

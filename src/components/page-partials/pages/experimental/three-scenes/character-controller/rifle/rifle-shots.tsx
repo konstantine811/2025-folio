@@ -21,13 +21,14 @@ import {
 } from "three";
 import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
 import { crowdKick, sawContact } from "./saw-contact";
-import { WEAPONS } from "./weapons";
+import { bladeContacts } from "./blade-contact";
+import { isBlade, muzzleOf, WEAPONS } from "./weapons";
 import { LOOSE_ITEM_GROUP } from "../carry/carry-store";
 import { useAimZoom } from "./aim-zoom";
 import { CameraRecoil } from "./camera-recoil";
 import { BloodFx } from "./rifle-blood";
 import { createCasings, type CasingContact } from "./rifle-casings";
-import { RIFLE, RIFLE_POINTS } from "./rifle-config";
+import { RIFLE } from "./rifle-config";
 import { resistSawCut, rifleRuntime, useRifle } from "./rifle-store";
 import { hitTarget, TARGET_GROUP, targetOf } from "./rifle-targets";
 
@@ -56,7 +57,7 @@ const SPARKS = 96;
 const HOLES = 160;
 
 export type Surface = "sand" | "floor" | "wall";
-type Impact = { saw?: boolean; damage: number; at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
+type Impact = { blade?: boolean; saw?: boolean; damage: number; at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
 type Tracer = { mesh: Mesh; from: Vector3; dir: Vector3; length: number; start: number };
 type Puff = { mesh: Mesh; material: MeshStandardMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number };
 type Particle = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; color: Color; gravity: number };
@@ -131,16 +132,18 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, bloodRef, cameraRecoil }: {
+export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, onFracture, onSawHit, bloodRef, cameraRecoil }: {
   cameraRecoil?: CameraRecoil;
   bloodRef?: Ref<BloodFx>;
   /** Set once the play camera, lights and rifle are ready. */
   onPrepared?: () => void;
   onShot?: (muzzle: Vector3, end: Vector3) => void;
+  onFlame?: (muzzle: Vector3, end: Vector3) => void;
   onCasing?: CasingContact;
   onSawHit?: (point: Vector3, metal: boolean) => void;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
   onImpact?: (surface: Surface, point: Vector3, moved: boolean) => void;
+  onFracture?: (point: Vector3, normal: Vector3) => boolean;
 } = {}) {
   const { world, rapier } = useRapier();
   const scene = useThree((s) => s.scene);
@@ -292,14 +295,16 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
     if (hit.target) {
       const wound = hitTarget(hit.target, hit);
       if (!wound) return;
-      if (hit.saw) {
+      if (hit.blade) {
+        rifleRuntime.bite = .037;
+      } else if (hit.saw) {
         resistSawCut();
         onSawHit?.(wound.point, "metal" in wound);
       }
       if ("metal" in wound) {
-        spawnParticles(fx.sparks, "spark", hit.saw ? 32 : 21, wound.point, wound.normal, SPARK,
+        spawnParticles(fx.sparks, "spark", hit.saw || hit.blade ? 32 : 21, wound.point, wound.normal, SPARK,
           { speed: 9, spread: 1.25, life: 0.24, size: 0.019, gravity: 6 });
-      } else if (hit.saw) {
+      } else if (hit.saw || hit.blade) {
         blood.cut(wound, hit.dir);
       } else blood.hit({ ...wound, dir: hit.dir });
       return;
@@ -310,6 +315,11 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
       for (let i = 0; i < 4; i++) spawnPuff(point, normal, i % 2 ? SAND : SAND_DARK, 0.35, 1.4, 1.4, 0.75);
       spawnPuff(point, normal, SAND, 0.18, 0.5, 3.5, 0.9);
       spawnParticles(fx.grains, "grain", 14, point, normal, SAND, { speed: 4.5, spread: 0.6, life: 0.9, size: 0.025, gravity: 9.8 });
+      return;
+    }
+    if (surface === "wall" && hit.decal && onFracture?.(point, normal)) {
+      for (let i=0;i<5;i++) spawnPuff(point,normal,DUST,.37,1.45,1.65,.49);
+      spawnParticles(fx.grains,"grain",13,point,normal,CHIP,{speed:5,spread:.9,life:.89,size:.023,gravity:9.8});
       return;
     }
     if (hit.decal) placeHole(point, normal);
@@ -323,8 +333,8 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
     const holder = (state.current.holder?.parent ? state.current.holder : null) ?? scene.getObjectByName("rifle-holder") ?? null;
     state.current.holder = holder;
     if (!holder) return;
-    const muzzle = holder.localToWorld(v1.copy(RIFLE_POINTS.muzzle));
-    casings.eject(holder);
+    const { weapon } = useRifle.getState();
+    const muzzle = holder.localToWorld(v1.copy(muzzleOf(weapon)));
 
     // where the crosshair is, from in front of the player (as the arms aim)
     const origin = camera.getWorldPosition(new Vector3());
@@ -336,6 +346,11 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
     ray.dir = dir;
     const hit = world.castRayAndGetNormal(ray, RIFLE.aimRange, true, undefined, SHOT_FILTER);
     const target = origin.clone().addScaledVector(dir, hit?.timeOfImpact ?? RIFLE.aimRange);
+    if (weapon === "flamethrower") {
+      onFlame?.(muzzle,target);
+      return;
+    }
+    casings.eject(holder);
     onShot?.(muzzle, target);
 
     // the round flies from the muzzle to that point
@@ -374,6 +389,12 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
           { speed: 4.4, spread: 1.45, life: 0.16, size: 0.012, gravity: 7 });
       }
     }
+    const {weapon,firing} = useRifle.getState();
+    if (isBlade(weapon) && firing) {
+      const player = usePlayerPositionStore.getState().position;
+      if (player) bladeContacts(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1), weapon, rifleRuntime,
+        hit => impact({...hit, blade:true, at:now, surface:"wall", decal:false}));
+    }
     if (rifleRuntime.cut) {
       rifleRuntime.cut = false;
       const player = usePlayerPositionStore.getState().position;
@@ -389,7 +410,7 @@ export function RifleShots({ onPrepared, onShot, onCasing, onImpact, onSawHit, b
     while (st.shots < rifleRuntime.shots) {
       st.shots++;
       fire(camera);
-      recoil.fire(useRifle.getState().aiming);
+      if (useRifle.getState().weapon !== "flamethrower") recoil.fire(useRifle.getState().aiming);
     }
 
     casings.step(delta, onCasing);

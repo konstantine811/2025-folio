@@ -217,11 +217,57 @@ export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weig
   for (const finger of saw.left.fingers) finger.bone.quaternion.slerp(finger.rotation, weight);
 }
 
+/** Paired blades use two independent wrist paths. Take the turning frame
+ * from the shoulders for the spin so the arms follow the recorded pivot. */
+export function solveDualGrip(root:Object3D, grip:RifleGrip, time:number, weight:number, action:SawPose) {
+  root.getWorldQuaternion(body);
+  const spin = action.attack === 4 && !action.kick;
+  const heavy = action.attack === 3 || !!action.groundCut;
+  const slash = MathUtils.smoothstep(time,0,.24) - MathUtils.smoothstep(time,.69,1.1);
+  if (spin && slash) {
+    from.subVectors(grip.left.arm.getWorldPosition(leftShoulder),grip.right.arm.getWorldPosition(rightShoulder));
+    const yaw = Math.atan2(-from.z,from.x);
+    body.slerp(turn.setFromAxisAngle(UP,yaw),slash);
+  }
+  for(const side of [-1,1]) {
+    const arm = side<0 ? grip.right : grip.left;
+    const socket = side<0 ? grip.saw.right : grip.saw.left;
+    const lead = (action.attack === 1 ? 1 : -1) === side;
+    const active = action.kick ? 0 : lead || heavy || spin ? slash : 0;
+    const cross = MathUtils.smoothstep(time,.24,.67);
+    const extend = 1-MathUtils.smoothstep(Math.abs(time-CUT_TIME),0,.24);
+    const guard = action.guard;
+    const thrust = action.attack === 2;
+    let yaw = side*(.69 + (spin ? .97 : thrust || heavy ? -.62 : .94-2.88*cross)*active);
+    let pitch = -.46 + (heavy ? -1.05+2.36*cross : .17+.59*cross)*active;
+    let lift = -.63 + active*(heavy ? 1.24-1.35*cross : .42+.19*side*(1-2*cross));
+    let out = .27 + active*(spin ? .56 : .22-.84*cross);
+    let reach = .54 + active*(spin ? -.18 : .4*extend);
+    if (action.kick) { out += .5*slash; reach -= .47*slash; pitch += slash; }
+    if (action.groundCut) { pitch += .67*extend; lift -= .65*extend; }
+    yaw = MathUtils.lerp(yaw,-side*.9,guard);
+    pitch = MathUtils.lerp(pitch,-.86-.18*action.deflect,guard);
+    lift = MathUtils.lerp(lift,-.39,guard);
+    out = MathUtils.lerp(out,-.1,guard);
+    reach = MathUtils.lerp(reach,.77+side*.12-.09*action.deflect,guard);
+    sawRotation.copy(body).multiply(turn.setFromAxisAngle(UP,yaw))
+      .multiply(turn.setFromAxisAngle(X,pitch)).multiply(teethDown)
+      .multiply(turn.setFromAxisAngle(from.set(0,0,1),side*(heavy ? .1 : active*1.1)));
+    pivot.set(side*out,lift,reach).multiplyScalar(arm.upper+arm.lower).applyQuaternion(body)
+      .add(arm.arm.getWorldPosition(shoulder));
+    pivot.add(local.copy(socket.wrist).setZ(socket.wrist.z+side*.06)
+      .multiplyScalar(grip.saw.scale).applyQuaternion(sawRotation));
+    placeArm(arm,pivot,weight,turn.copy(sawRotation).multiply(socket.rotation),weight,
+      pole.set(side*.88,-1,-.24).applyQuaternion(body));
+    for(const finger of socket.fingers) finger.bone.quaternion.slerp(finger.rotation,weight);
+  }
+}
+
 /** The left hand can release the weapon during reload. The right stays
  * seated, and both poses are expressed in the same moving rifle frame. */
 export function solveRifleGrip(
   root: Object3D, grip: RifleGrip, target: Vector3 | null, aim: number, armed: number, reload: number,
-  reloadPhase?: number, heavy = false,
+  reloadPhase?: number, heavy = false, pistol = false,
 ) {
   const { right, left, scale, chest } = grip;
   const exchange = reloadPhase !== undefined && grip.hips && reload > 0;
@@ -256,6 +302,7 @@ export function solveRifleGrip(
     // and farther forward to leave room for the helmet.
     pivot.set(-depth, (heavy ? -0.105 : 0.03) * scale, depth + (heavy ? 0.065 * scale : 0))
       .applyQuaternion(aimRotation).add(shoulder);
+    if (pistol) pivot.add(from.set(.14,-.02,.16).multiplyScalar(scale).applyQuaternion(aimRotation));
     // Converge from the shifted bore, including on nearby targets.
     aimRotation.setFromRotationMatrix(basis.lookAt(target, pivot, UP));
     barrel.slerp(aimRotation, aim);
@@ -263,7 +310,12 @@ export function solveRifleGrip(
     rightWrist.lerp(to, aim);
   }
   leftWrist.subVectors(left.wrist, right.wrist);
-  if (heavy) {
+  // On a compact sidearm the support palm cups the trigger hand.
+  if (pistol) {
+    leftWrist.z -= .265;
+    leftWrist.y -= .092;
+    leftWrist.x += .022;
+  } else if (heavy) {
     leftWrist.y -= 0.055;
     leftWrist.z -= 0.035;
   }

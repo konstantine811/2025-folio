@@ -11,17 +11,17 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 
 // Run the same support, ray and step code used by Level Kit and Obrii.
 const physicsModules = {};
-for (const name of ['ground-support', 'ray-cast', 'classic-ground', 'float-support', 'visual-step-smoother']) {
+for (const name of ['ground-support', 'ray-cast', 'classic-ground', 'float-support', 'visual-step-smoother', 'camera-clearance', 'platform']) {
   const path = '../src/components/page-partials/pages/experimental/three-scenes/character-controller/physics/';
   const code = ts.transpileModule(readFileSync(new URL(path + name + '.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(code, { exports, require: dep => physicsModules[dep.replace('./', './physics/')] });
+  vm.runInNewContext(code, { exports, require: dep => dep === 'three' ? THREE : physicsModules[dep.replace('./', './physics/')] });
   physicsModules['./physics/' + name] = exports;
 }
 
-function mountController(world, body, options) {
+function mountController(world, body, options, rigidBodyStates = new Map()) {
   const pivot = new THREE.Object3D();
   const followCam = new THREE.Object3D();
   followCam.position.z = -5;
@@ -47,7 +47,7 @@ function mountController(world, body, options) {
     },
     '@react-three/fiber': { useFrame: fn => { frame = fn; } },
     '@react-three/rapier': {
-      useRapier: () => ({ rapier: RAPIER, world }),
+      useRapier: () => ({ rapier: RAPIER, world, rigidBodyStates }),
       useAfterPhysicsStep: fn => { afterPhysics = fn; },
       useBeforePhysicsStep: fn => { physics = fn; },
       interactionGroups: () => 0xffffffff,
@@ -134,6 +134,31 @@ function mountController(world, body, options) {
   }
   world.free();
   console.log("PASS: Custom orbit collision has no follow spring or stale zoom");
+}
+
+{
+  const world = new RAPIER.World({x:0,y:-9.81,z:0});
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0,.89,0).lockRotations());
+  world.createCollider(RAPIER.ColliderDesc.capsule(.6,.29),body);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(10,.5,10).setTranslation(0,-.5,0));
+  const options = {
+    capsuleHalfHeight:.6, capsuleRadius:.29, cameraCollisionGroups:0xffffffff, cameraTargetDrop:.96,
+    guidedMovement:(_,facing)=>({vx:0,vz:0,facing}),
+  };
+  const player = mountController(world,body,options);
+  player.controls.jump = player.controls.forward = true;
+  const look = () => player.camera.getWorldDirection(new THREE.Vector3()).y;
+  for (let i=0;i<120;i++) { player.step(); player.frame(1/60); }
+  assert.ok(Math.abs(body.translation().z)<.005 && Math.abs(body.translation().y-.89)<.025);
+  assert.ok(look()<-.16,"keep a fallen pilot in view without moving the capsule");
+  player.controls.jump=false;
+  options.cameraTargetDrop=0;
+  options.guidedMovement=undefined;
+  player.render();
+  for (let i=0;i<80;i++) { player.step(); player.frame(1/60); }
+  assert.ok(body.translation().z>1 && Math.abs(look())<.01,"movement and camera recover");
+  world.free();
+  console.log("PASS grounded fall, lowered camera and recovery with forward held");
 }
 
 {

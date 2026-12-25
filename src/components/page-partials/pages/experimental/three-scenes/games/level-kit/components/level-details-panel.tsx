@@ -1,4 +1,4 @@
-import { ROBOT_WEAPONS, WEAPONS } from "../../../character-controller/rifle/weapons";
+import { isBlade, ROBOT_WEAPONS, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { Folder, Lock, Ungroup, Unlock, Group as GroupIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Row, ScrubField, Section } from "./details-ui";
@@ -391,9 +391,14 @@ function WeaponDetails({ object }: { object: LevelObject }) {
   return (
     <Section title={player ? "Стартова зброя" : "Зброя робота"}>
       <select aria-label="Озброєння" className="w-full rounded border border-border/30 bg-background p-1.5 text-xs"
-        value={object.weapon ?? ""}
-        onChange={e => patchSelected({ weapon: (e.target.value || undefined) as LevelObject["weapon"] })}>
+        value={(player && object.blade) || object.weapon || ""}
+        onChange={e => {
+          const weapon = e.target.value;
+          patchSelected(player && isBlade(weapon) ? { blade:weapon,weapon:undefined }
+            : { blade:undefined,weapon:(weapon || undefined) as LevelObject["weapon"] });
+        }}>
         <option value="">{player ? "AK" : "Кігті"}</option>
+        {player && <><option value="sword">Довгий меч</option><option value="dual">Парні мечі</option></>}
         {ROBOT_WEAPONS.map(weapon => <option key={weapon} value={weapon}>{WEAPONS[weapon].name}</option>)}
       </select>
       {!player && object.weapon && (

@@ -1,13 +1,14 @@
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { SRGBColorSpace } from "three";
 import type { LevelObject } from "../level.types";
 import { SCENERY_GROUPS } from "../physics-layers";
 import { useLevelSource } from "../play-session";
 import { crawlway, JAMB, TUNNEL } from "./crawlway";
 import { trim, type Sign } from "./trim";
+import { BatchGeometry } from "./batch-geometry";
 
-function Plate({ sign }: { sign: Sign }) {
+export function Plate({ sign, dim=false }: { sign: Sign; dim?:boolean }) {
   const [text, position, width, yaw, accent, lit] = sign;
   const plate = useMemo(() => {
     const canvas = document.createElement("canvas");
@@ -38,7 +39,7 @@ function Plate({ sign }: { sign: Sign }) {
   // effect cleanup while the sign is still visible to WebGPU.
   return <mesh position={position} rotation={[0,yaw,0]}>
     <planeGeometry args={[width,width*144/768]} />
-    <meshBasicMaterial toneMapped={false}>
+    <meshBasicMaterial toneMapped={false} color={dim ? lit ? "#090908" : "#414547" : "#ffffff"}>
       <canvasTexture attach="map" args={[plate]} anisotropy={4} colorSpace={SRGBColorSpace} />
     </meshBasicMaterial>
   </mesh>;
@@ -54,8 +55,6 @@ function Passage({ object, editor, children }: { object: LevelObject; editor: bo
       <planeGeometry args={[w,h]} />
       <meshBasicMaterial color="black" />
     </mesh>}
-    {!editor && <pointLight position={[0,h/2+.12,depth+TUNNEL+.94]}
-      color="#ffcb97" intensity={9} distance={5.5} decay={2} />}
     {!editor && object.physics !== "none" && <RigidBody type="fixed" colliders={false}>
       {[-1,1].map(s => <CuboidCollider key={s} position={[s*(w-JAMB)/2,0,mid]}
         args={[JAMB/2,h/2,TUNNEL/2]} collisionGroups={SCENERY_GROUPS} />)}
@@ -68,13 +67,13 @@ function Passage({ object, editor, children }: { object: LevelObject; editor: bo
 // already carries the object's scale, unlike the physics body in Play.
 export function Details({ object, editor = false }: { object: LevelObject; editor?: boolean }) {
   const { geometry, signs } = useMemo(() => trim(object, editor), [object, editor]);
-  useEffect(() => () => geometry?.dispose(), [geometry]);
   const [w,h,d] = object.scale;
   const fittings = <group scale={editor ? [1/w,1/h,1/d] : undefined} userData={{ camExcludeCollision: true }}>
-    {geometry && <mesh geometry={geometry} receiveShadow castShadow>
+    {geometry && <mesh receiveShadow castShadow>
+      <BatchGeometry source={geometry} />
       <meshStandardMaterial vertexColors roughness={.69} metalness={.16} />
     </mesh>}
-    {signs.map((s,i) => <Plate key={i} sign={s} />)}
+    {signs.map((s,i) => <Plate key={i} sign={s} dim={!editor && object.id.startsWith("gh9-bunker-")} />)}
   </group>;
   return object.greenhouse === "vent" ? <Passage object={object} editor={editor}>{fittings}</Passage> : fittings;
 }

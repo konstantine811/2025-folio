@@ -11,20 +11,137 @@ import { greenhouseDrive, isMover } from "../src/components/page-partials/pages/
 import { aboard, relative, rideDeck } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/deck.ts";
 import { FIRST_WAVE, PACK_LIMIT } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
 import { crawlway, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
-import { EXIT_INTERVAL, REINFORCEMENTS, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
-import { DataUtils, Group, Matrix4, PerspectiveCamera, Vector3 } from "three";
+import { EXIT_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
+import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Vector3 } from "three";
+import { startRoom } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/start-room.ts";
+import { Fracture, MasonryField, masonry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/fracture.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { STALKER_URL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
 import { packMesh } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-mesh.ts";
 import { poses } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-poses.ts";
 import { at, deep, gardenerRoute, GATE_AT, junction, railway } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/layout.ts";
-import { GREENHOUSE_SPRINT, startGreenhouse } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/run.ts";
-import { migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
+import { bunkerBlackout, GREENHOUSE_SPRINT, startGreenhouse } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/run.ts";
+import { CONTENT_ITEMS, migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
+import { createDefaultLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/default-level.ts";
+import { trim } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/trim.ts";
 import { levelDemo } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-demos.ts";
+import { bead, channels, outletY, fallingDrop } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/runoff.ts";
 import { fromTemplate } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/world-templates.ts";
 import { validWorld } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/worlds.ts";
 
 const demo = levelDemo("greenhouse");
+{
+  const review = levelDemo("wall");
+  assert.equal(startGreenhouse(review), undefined);
+  assert.notEqual(review.id, demo.id);
+  assert.equal(review.objects.length,1);
+  assert.equal(review.objects[0].weapon,"machineGun");
+  assert.equal(startGreenhouse(demo).stage, "wake");
+  for (const [i,channel] of channels.entries()) {
+    let prev = bead(i,0);
+    for (let step=1;step<=240;step++) {
+      const drop = bead(i,step*channel.period/240);
+      assert.equal(drop.x,channel.at(drop.y));
+      assert.ok(drop.y>=.08 && drop.y<=channel.top);
+      if (drop.age>=prev.age) assert.ok(drop.y<=prev.y);
+      prev = drop;
+    }
+  }
+  const hit = Math.sqrt(2*outletY/9.81);
+  assert.ok(fallingDrop(0,hit-.01).y>0);
+  assert.ok(fallingDrop(0,hit+.01).impact>0);
+  assert.equal(fallingDrop(0,hit+.01).y,0);
+  console.log("PASS isolated airlock, wall channels and falling water impact");
+}
+{
+  const field = new MasonryField();
+  const pillar = demo.objects.find(o=>o.greenhouse==="pillar");
+  assert.ok(masonry(pillar));
+  assert.equal(masonry(demo.objects.find(o=>o.greenhouse==="hatch")),false);
+  const panel = new Fracture(pillar.scale);
+  const mesh = new Mesh(panel.geometry);
+  mesh.scale.set(...pillar.scale);
+  mesh.position.set(...pillar.position);
+  mesh.rotation.y=Math.PI/2;
+  const impact=mesh.localToWorld(new Vector3(0,-.26,.5));
+  let pieces=0;
+  field.onDebris=()=>pieces++;
+  field.faces.add({mesh,size:pillar.scale,hit:panel.strike.bind(panel)});
+  assert.equal(field.shoot(impact,new Vector3(0,1,0)),false);
+  assert.equal(field.shoot(impact.clone().addScalar(2),new Vector3(1,0,0)),false);
+  const {spall,position,normal}=panel.geometry.attributes;
+  const damaged=()=>spall.array.filter(x=>x>0).length;
+  assert.equal(damaged(),0);
+  assert.ok(field.shoot(impact,new Vector3(1,0,0)));
+  const count=damaged();
+  assert.ok(count>0);
+  for(let i=1;i<60;i++)field.shoot(impact,new Vector3(1,0,0));
+  assert.ok(damaged()>count);
+  assert.equal(pieces,60);
+  assert.ok(normal.array.every(Number.isFinite));
+  for(let i=0;i<position.count;i++)if(spall.getX(i)>0) {
+    const depth=(.5-position.getZ(i))*pillar.scale[2];
+    assert.ok(depth>0 && depth<=.16001);
+  }
+  const wall = new Fracture([10,5,0]);
+  wall.strike(new Vector3(0,0,0),"z",1);
+  assert.ok(wall.geometry.attributes.position.array.some((n,i)=>i%3===2&&n<0));
+  assert.equal(new Fracture([1,1,0]).geometry.attributes.spall.array.some(Boolean),false);
+  console.log("PASS rotated pillar, accumulating craters, solid core and fresh restart");
+}
+{
+  for (const size of [[.6,5,11.2],[12,8,1],[10,5,0]]) {
+    const panel = new Fracture(size);
+    const g = panel.geometry;
+    const {position,normal,spall} = g.attributes;
+    for (const axis of size[2] ? ["x","z"] : ["z"]) for (const sign of size[2] ? [1,-1] : [1]) {
+      const side = new Vector3();
+      side[axis] = sign*.5;
+      for(const [along,height] of [[.19,.13],[.18,.11],[-.487,.48],[.47,-.48]]) {
+        const p = side.clone();
+        p[axis==="x" ? "z" : "x"]=along;
+        p.y=height;
+        const old=position.array.slice();
+        const oldNormals=normal.array.slice();
+        for(const a of [position,normal,spall]) a.clearUpdateRanges();
+        panel.strike(p,axis,sign);
+        // A local edit must include every changed vertex in the GPU upload.
+        for(const [attr,before] of [[position,old],[normal,oldNormals]]) {
+          const [range] = attr.updateRanges;
+          assert.ok(range && range.count<attr.array.length/2);
+          for(let i=0;i<attr.array.length;i++) if(before[i]!==attr.array[i]) {
+            assert.ok(i>=range.start && i<range.start+range.count);
+            if(attr===position && size[2] && i%3===(axis==="x"?0:2))
+              assert.ok(sign*(before[i]-attr.array[i])>0);
+          }
+        }
+      }
+    }
+    const reference=g.clone();
+    reference.computeVertexNormals();
+    assert.ok(normal.array.every((n,i)=>Math.abs(n-reference.attributes.normal.array[i])<1e-5));
+  }
+  console.log("PASS local wall damage matches full normals on both sides and bounds GPU uploads");
+}
+{
+  const review = levelDemo("pump"), baseline = levelDemo("pump-base");
+  assert.deepEqual(review.spawn, baseline.spawn);
+  const run = startGreenhouse(review);
+  assert.equal(run.stage, "pump");
+  assert.equal(startGreenhouse(demo).stage, "wake");
+  assert.equal(startGreenhouse(baseline).parts.pump.asset, undefined);
+  const { asset, ...pump } = run.parts.pump;
+  assert.deepEqual(pump, startGreenhouse(baseline).parts.pump);
+  const binary = readFileSync("public" + asset);
+  assert.equal(binary.toString("ascii",0,4), "glTF");
+  const [x,,z] = pump.position;
+  const p = { x, y:.89, z:z+3.4 };
+  assert.ok(run.interact(p));
+  run.step(1.5,p);
+  assert.equal(run.hud(p).progress, 50);
+  run.step(1.5,p);
+  assert.equal(run.stage,"power");
+}
 const level = JSON.parse(JSON.stringify(fromTemplate("greenhouse","obrii")));
 assert.ok(validWorld({level}));
 assert.notEqual(level.id,demo.id);
@@ -35,7 +152,76 @@ assert.deepEqual(exported.level.objects,demo.objects);
 assert.equal(exported.level.greenhouseRevision,level.greenhouseRevision);
 assert.equal(new Set(level.objects.map(o=>o.id)).size, level.objects.length);
 const part = name => level.objects.find(o=>o.greenhouse===name);
-assert.deepEqual(level.spawn,deep(-51.4,10,1.3));
+{
+  const isBlock = o => ["box","ramp","stairs","cylinder","sphere"].includes(o.type);
+  const accents = ["key","water","medkit"];
+  const pieces = level.objects.filter(o => isBlock(o) && !accents.includes(o.greenhouse));
+  const swatch = part("gallery").color;
+  assert.match(swatch, /^#([0-9a-f]{2})\1\1$/i);
+  for (const o of [...pieces, ...createDefaultLevel().objects.filter(isBlock),
+    ...CONTENT_ITEMS.map(item => item.make()).filter(isBlock)]) {
+    assert.equal(o.gridTexture,true,o.name);
+    assert.equal(o.color,swatch,o.name);
+  }
+  for (const role of accents) assert.equal(part(role).gridTexture,false);
+  // The old coloured cladding covered the actual grid even after a material change.
+  for (const editor of [true,false]) {
+    const wall = part("wall"), { geometry } = trim(wall,editor);
+    const positions = geometry.getAttribute("position");
+    for (let i=0; i<positions.count; i++) {
+      const height = Math.abs(positions.getY(i));
+      assert.ok(height>wall.scale[1]/2-.15);
+      assert.ok(Math.abs(height-wall.scale[1]/2)>.005, "avoid coplanar caps");
+    }
+    geometry.dispose();
+  }
+  const old = structuredClone(level);
+  old.greenhouseRevision = 4;
+  const restore = (object,color) => Object.assign(object,{ color, gridTexture:false });
+  const find = role => old.objects.find(o => o.greenhouse===role);
+  restore(find("vault"),"#4c5957");
+  restore(find("gallery"),"#608fac");
+  restore(find("wall"),"#294349");
+  restore(find("crate"),"#b03035");
+  const [roomLight,hallLight] = old.objects.filter(o=>o.type==="pointLight");
+  roomLight.color="#ffc98a";
+  hallLight.color="#ffaaaa";
+  find("wall").position[1] += .25;
+  old.objects.push({...find("wall"),id:"custom-wall"});
+  old.objects = old.objects.filter(o=>o.greenhouse!=="vent" && o.landmark!=="hull");
+  const before = structuredClone(old), revised = migrateLevel(old);
+  assert.deepEqual(old,before);
+  const stock = [find("gallery"),find("wall"),find("vault")];
+  assert.deepEqual(revised.objects,old.objects.map(o=>{
+    if (o===roomLight) return level.objects.find(original=>original.id===o.id);
+    return stock.includes(o) ? {...o,color:swatch,gridTexture:true} : o;
+  }));
+  assert.equal(revised.greenhouseRevision,level.greenhouseRevision);
+  assert.deepEqual(migrateLevel(revised),revised);
+}
+console.log("PASS neutral blockout, clear wall faces, preserved pickups and revision 4 custom materials");
+assert.deepEqual(level.spawn,deep(-53.78,10,1.3));
+{
+  const room = startRoom(part("cell"),level.objects);
+  assert.deepEqual(room.origin,deep(-48,10));
+  assert.equal(room.walls.length,6);
+  assert.equal(room.replaced.size,9);
+  assert.ok(!room.replaced.has(part("hatch")));
+  assert.ok(!room.replaced.has(part("cell")));
+  const start = doc => doc.objects.find(o=>o.type==="playerStart");
+  assert.equal(start(level).rotation[1],-Math.PI/2);
+  const saved = structuredClone(level);
+  saved.greenhouseRevision = 5;
+  start(saved).position = deep(-51.4,10);
+  start(saved).rotation[1] = Math.PI/2;
+  saved.spawn = deep(-51.4,10,1.3);
+  const migrated = migrateLevel(saved);
+  assert.deepEqual(start(migrated),start(level));
+  assert.deepEqual(migrated.spawn,level.spawn);
+  start(saved).position[0] += .6;
+  assert.deepEqual(start(migrateLevel(saved)),start(saved));
+  console.log("PASS mission starts facing window, working doorway, stock and edited revision 5 spawns");
+}
 for (const [id, x, y, w, d, h] of [
   ["lookout",11,10,14,12,0], ["depot",34,21,24,18,0], ["gallery",52,54,48,8,2],
   ["service",62,8,48,8,0], ["lift",76,24,8,8,-4], ["shortcut",55,24,18,4,0], ["exit",92,24,8,8,0],
@@ -369,17 +555,21 @@ for (const hz of [30,60,120]) {
 }
 console.log("PASS escape on foot at the pilot's sprint speed at 30/60/120 Hz");
 
+await RAPIER.init();
 {
   const loader = new GLTFLoader();
   loader.register(() => ({ name:"PackTest", loadTexture:async () => null }));
   const bytes = readFileSync("public"+STALKER_URL);
   const { scene, animations } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),"");
-  const mesh = packMesh(scene,animations);
+  const world=new RAPIER.World({x:0,y:-9.81,z:0});
+  world.createCollider(RAPIER.ColliderDesc.cuboid(50,.1,50).setTranslation(0,-.1,0).setCollisionGroups(SCENERY_GROUPS));
+  const mesh = packMesh(scene,animations,{world,rapier:RAPIER});
   const camera = new PerspectiveCamera(75,1.5,.1,100);
   const pack = startGreenhouse(surface).pursuit.pack;
   for(let i=0;i<pack.length;i++){
     const r=pack[i];
     r.active = !i;
+    r.hp = 20;
     r.age = 2;
     r.position.set(i%9-4,0,-9-Math.floor(i/9));
   }
@@ -442,7 +632,7 @@ console.log("PASS escape on foot at the pilot's sprint speed at 30/60/120 Hz");
   const {data,width,height,depth}=batch.material.atlas.image;
   assert.ok(data.every(v=>(v&0x7c00)!==0x7c00),"non-finite vertex in the pose atlas");
   const opening=part("vent").scale[1];
-  for(let layer=poses.crawl.first;layer<depth;layer++) {
+  for(let layer=poses.crawl.first;layer<poses.crawl.first+poses.crawl.count;layer++) {
     let bottom=Infinity,top=-Infinity;
     for(let j=0;j<batch.geometry.attributes.position.count;j++) {
       const y=DataUtils.fromHalfFloat(data[4*width*height*layer+8*j+1]);
@@ -450,7 +640,113 @@ console.log("PASS escape on foot at the pilot's sprint speed at 30/60/120 Hz");
     }
     assert.ok(Math.abs(bottom)<.035 && top*.93<opening,"crawl clears the lintel and stays on the floor");
   }
+  assert.equal(depth,poses.crawl.first+poses.crawl.count);
+  const {impact,tunnel} = batch.geometry.attributes;
+  q.passage = Infinity;
+  q.yaw = 0;
+  function hit(x,y) {
+    q.impact.reset();
+    q.hp = 20;
+    q.swing = .29;
+    assert.equal(q.wound(10,new Vector3(0,0,-1),q.position.clone().add(new Vector3(x,y,.2))),false);
+    assert.equal(q.swing,0);
+    q.impact.step(.08);
+    mesh.draw(camera,pack);
+    batch.getMatrixAt(0,matrix);
+    near(matrix.elements[5],q.size);
+    return {pitch:impact.getX(0), twist:impact.getY(0), load:impact.getW(0), nod:tunnel.getZ(0)};
+  }
+  const left=hit(.36,1.6),right=hit(-.36,1.6),leg=hit(0,.5),head=hit(0,2.1);
+  assert.ok(left.twist>.2 && right.twist<-.2 && left.pitch<-.2);
+  assert.ok(leg.load>2*head.load && head.nod<-.25 && left.nod>0);
+  const first = q.impact.chest.clone();
+  const direction = new Vector3(1,0,0);
+  const point = q.position.clone().add(new Vector3(.15,1.1,.15));
+  assert.equal(q.wound(10,direction,point),true);
+  assert.ok(first.equals(q.impact.chest),"the killing shot preserves the current pose");
+  const anchors=Array.from({length:8},()=>new Vector3());
+  mesh.firePoints(q,anchors);
+  assert.ok(anchors.every(p=>Number.isFinite(p.length()) && p.distanceTo(q.position)<3));
+  assert.ok(anchors[3].y>anchors[6].y && anchors[1].distanceTo(anchors[2])>.2);
+  const fragmentsOnFire=mesh.shatter(q,direction,point,10);
+  assert.ok(fragmentsOnFire(anchors));
+  const initialHead=anchors[3].clone();
+  mesh.draw(camera,pack);
+  assert.equal(batch.geometry.instanceCount,1,"no intact body under the pieces");
+  const fragments=mesh.group.getObjectByName("Greenhouse · fragments").children;
+  const pieces=fragments.length;
+  assert.ok(pieces>=9 && pieces<=12);
+  const faces=g=>{
+    const all=[];
+    for (let j=0;j<g.index.count;j+=3) all.push(g.index.getX(j)+"/"+g.index.getX(j+1)+"/"+g.index.getX(j+2));
+    return all;
+  };
+  assert.deepEqual(fragments.flatMap(m=>faces(m.geometry)).sort(),faces(batch.geometry).sort());
+  for (const m of fragments) {
+    assert.equal(m.geometry.instanceCount,1);
+    assert.equal(m.material.atlas,batch.material.atlas);
+    near(m.geometry.attributes.impact.getX(0),first.x);
+    m.getMatrixAt(0,matrix);
+    assert.ok(new Vector3().setFromMatrixPosition(matrix).distanceTo(q.position)<1e-5);
+    near(matrix.elements[5],q.size);
+  }
+  const bodies=()=>{const live=[]; world.forEachRigidBody(body=>live.push(body)); return live;};
+  const before=bodies().map(b=>new Vector3().copy(b.translation()));
+  assert.equal(before.length,pieces);
+  assert.ok(bodies().every(b=>b.angvel().x!==0 && b.linvel().y>0));
+  assert.ok(bodies().reduce((n,b)=>n+b.linvel().x,0)>pieces*1.5,"momentum follows the shot");
+  for(let i=0;i<24;i++){ world.step(); mesh.step(1/60); }
+  mesh.draw(camera,pack);
+  const displacements=bodies().map((b,i)=>new Vector3().copy(b.translation()).sub(before[i]));
+  assert.ok(fragmentsOnFire(anchors) && anchors[3].distanceTo(initialHead)>.2);
+  assert.ok(displacements.some(d=>d.distanceTo(displacements[0])>1.2),"independent flight");
+  const deposits=[];
+  const blood={landing(at,radius){ deposits.push([at.clone(),radius]); return true; }};
+  for (let i=0;i<180;i++){ world.step(); mesh.step(1/60,blood); }
+  assert.equal(deposits.length,pieces,"each settled part leaves one wet mark");
+  assert.ok(bodies().every(b=>b.translation().y>0 && b.translation().y<.9),"the floor catches the pieces");
+  // Reuse the same slot while its previous pieces are still settling.
+  q.id++;
+  q.hp=10;
+  q.passage=.35;
+  q.impact.reset();
+  q.wound(115,direction,point);
+  mesh.shatter(q,direction,point,115);
+  mesh.step(1.2);
+  assert.equal(fragmentsOnFire(anchors),false);
+  mesh.draw(camera,pack);
+  assert.equal(bodies().length,pieces);
+  assert.equal(fragments[0].geometry.instanceCount,2,"a second kill preserves settled remains");
+  assert.ok(fragments[0].geometry.attributes.poseA.getX(1)>=poses.crawl.first,"a killed crawler stays low");
+  fragments[0].getMatrixAt(0,matrix);
+  const final=matrix.clone();
+  assert.ok(new Vector3().setFromMatrixScale(final).x>.5);
+  for(let i=0;i<330;i++){world.step();mesh.step(1/60);}
+  mesh.draw(camera,pack);
+  fragments[0].getMatrixAt(0,matrix);
+  assert.ok(matrix.equals(final),"retiring physics never shrinks or moves settled parts");
+  assert.equal(bodies().length,0);
+  const archive=mesh.group.getObjectByName("Greenhouse · settled remains");
+  for(let i=0;i<PACK_LIMIT;i++) { q.id++; mesh.shatter(q,direction,point,15); }
+  mesh.draw(camera,pack);
+  assert.equal(bodies().length,pieces*PACK_LIMIT,"the whole pack can fly before compaction");
+  assert.ok(fragments[0].geometry.instanceCount<=fragments[0].count);
+  assert.ok(archive.children[0].geometry.instanceCount>=pieces,"older remains still have visible geometry");
+  for(let i=0;i<354;i++){world.step();mesh.step(1/60);}
+  mesh.step(600);
+  mesh.draw(camera,pack);
+  assert.equal(bodies().length,0);
+  assert.ok(fragments.every(m=>m.geometry.instanceCount===50 && m.visible));
+  assert.ok(archive.children[0].geometry.instanceCount>=pieces);
+  mesh.clear();
+  mesh.draw(camera,pack);
+  assert.equal(archive.children.length,0);
+  assert.ok(fragments.every(m=>m.geometry.instanceCount===0 && !m.visible));
+  mesh.shatter(q,direction,point,15);
   mesh.dispose();
+  assert.equal(bodies().length,0);
+  world.free();
+  console.log("PASS directional hits, exact skin partition, independent bullet and blast fragments, floor and cleanup");
 }
 console.log("PASS crowd capacity, camera fade, interpolated walk and full-size crawl under the lintel");
 
@@ -471,6 +767,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
   for (const rate of [30,60,120]) {
     const r = startGreenhouse(level), dt = 1/rate, pack = r.pursuit.pack;
     assert.equal(r.stage,"wake");
+    assert.ok(bunkerBlackout(r.stage));
     assert.equal(r.depth,72);
     assert.equal(pack.filter(q => q.alive).length,16);
     assert.equal(r.horde.remaining,40);
@@ -508,6 +805,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     }
     assert.equal(r.stage,"hoist");
     assert.equal(kills,40);
+    assert.ok(bunkerBlackout(r.stage));
     assert.equal(r.horde.remaining,0);
     assert.ok(peak >= 16 && peak <= 28 && shots >= 50, "peak "+peak+", shots "+shots);
     assert.equal(r.doorOpen,1);
@@ -526,6 +824,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     const deck = new Vector3(...deep(1,10,1.2));
     assert.equal(r.hud(deck).action,"Запустити ліфт");
     assert.equal(r.interact(deck),true);
+    assert.equal(bunkerBlackout(r.stage),false,"cabin power returns at launch");
     assert.equal(r.interact(deck),false);
     let climb = 0, top = 0;
     for (; climb < 60 && r.stage === "ascent"; climb += dt) {
@@ -536,6 +835,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     }
     assert.equal(r.stage,"pump");
     assert.equal(r.lift,72);
+    assert.equal(bunkerBlackout(r.stage),false,"surface light restored");
     assert.ok(climb > 26 && climb < 40, "climb of "+climb+" s");
     assert.ok(Math.abs(top-2.6) < 1e-9);
     assert.deepEqual(r.surface,[-41,1.4,26]);
@@ -557,6 +857,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
   assert.equal(r.stage,"purge");
   assert.match(r.hud(new Vector3(...deep(1,10,1.2))).note,/Ліфт заблоковано/);
   assert.equal(r.hud(open).left,40);
+  assert.equal(r.hud(open).endless,true);
 }
 console.log("PASS bunker door, hall horde, lift and hand-over at 30/60/120 Hz");
 
@@ -642,7 +943,7 @@ for (const hz of [30,60,120]) {
   const visits = new Map(), times = [];
   run.interact(p);
   // No shots. The tunnel clock starts with the open hatch, not a kill count.
-  for (let i=0;i<(REINFORCEMENTS*EXIT_INTERVAL+3)*hz;i++) {
+  for (let i=0;i<46*EXIT_INTERVAL*hz;i++) {
     run.step(dt,p);
     hall.step(p,dt,true,()=>{});
     assert.equal(hall.remaining,40);
@@ -666,16 +967,17 @@ for (const hz of [30,60,120]) {
     }
     for (const q of hall.pack) if (!Number.isFinite(q.passage)) visits.delete(q.id);
   }
-  assert.equal(times.length,REINFORCEMENTS);
-  assert.equal(hall.alive,40);
+  assert.equal(times.length,46);
+  assert.equal(hall.alive,SLEEPERS+46);
   times.forEach((t,i)=>near(t,i*EXIT_INTERVAL,dt+1e-6));
-  assert.equal(visits.size,0);
+  assert.ok(visits.size>0,"another runner already entering");
 }
 {
   const noVents = {...level,objects:level.objects.filter(o=>o.greenhouse!=="vent")};
   const r = startGreenhouse(noVents), p = new Vector3(...deep(-49,10,1.2));
   r.interact(p);
   assert.equal(r.horde.remaining,16);
+  assert.equal(r.hud(p).endless,false);
   r.horde.pack.filter(q=>q.alive).forEach(q=>q.wound(99));
   r.horde.step(p,1/60,true,()=>{});
   r.step(1/60,p);
@@ -708,7 +1010,7 @@ for (const hz of [30,60,120]) {
   const h=startGreenhouse(edited).horde, p=new Vector3(...deep(-49,10,1.2));
   h.pack.filter(q=>q.alive).forEach(q=>q.wound(99));
   const seen = new Set();
-  for(let i=0;i<60*(REINFORCEMENTS*EXIT_INTERVAL+2);i++) {
+  for(let i=0;i<60*42*EXIT_INTERVAL;i++) {
     h.step(p,1/60,true,()=>{});
     for(const q of h.pack) if(q.alive && q.crouch) {
       near(q.position.x,one.position[0]);
@@ -716,9 +1018,75 @@ for (const hz of [30,60,120]) {
       seen.add(q.id);
     }
   }
-  assert.equal(seen.size,REINFORCEMENTS);
+  assert.equal(seen.size,42);
 }
 console.log("PASS continuous timed exits, blocked and edited openings, and no spawns without vents");
+
+{
+  const run=startGreenhouse(level), hall=run.horde, p=new Vector3(...deep(-49,10,1.2));
+  run.interact(p);
+  // Several minutes, well beyond both the former total and the live capacity.
+  const dt=1/30, exits=new Set();
+  for(let frame=0;frame<30*245;frame++) {
+    run.step(dt,p);
+    hall.step(p,dt,true,()=>{});
+    for(const q of hall.pack) {
+      if (q.alive && q.crouch) exits.add(q.id);
+      if (q.targetable && !q.crouch) q.wound(100);
+    }
+  }
+  assert.equal(exits.size,Math.ceil(245/EXIT_INTERVAL));
+  assert.ok(run.kills>200 && run.stage==="hoist");
+  assert.equal(hall.remaining,0);
+  assert.equal(run.hud(p).left,undefined);
+  assert.equal(run.hud(p).endless,true);
+  assert.equal(run.hud(p).kills,hall.kills);
+  assert.equal(hall.pack.length,PACK_LIMIT);
+  // Crowd saturation cannot make a living enemy disappear. After a kill,
+  // one new occupant starts at the dark end of a tunnel without a catch-up burst.
+  for(let i=0;i<30*110;i++) hall.step(p,dt,true,()=>{});
+  assert.equal(hall.alive,PACK_LIMIT);
+  const last=Math.max(...hall.pack.map(q=>q.id));
+  for(let i=0;i<5;i++) hall.pack[i].wound(100);
+  hall.step(p,dt,true,()=>{});
+  assert.equal(hall.pack.filter(q=>q.id>last).length,1);
+  assert.ok(hall.pack.find(q=>q.id>last).passage<-1.5);
+  for(let i=0;i<30;i++) hall.step(p,dt,true,()=>{});
+  assert.equal(hall.pack.filter(q=>q.id>last).length,1);
+  const deck=new Vector3(...deep(1,10,1.2));
+  assert.ok(run.interact(deck));
+  assert.equal(run.hud(deck).endless,false);
+  for(let frame=0;frame<30*35 && run.stage==="ascent";frame++) {
+    run.step(dt,deck);
+    if(run.stage!=="ascent") break;
+    deck.y=-72+run.lift+1.2;
+    hall.step(deck,dt,true,()=>assert.fail("attack through the shut gate"),run.lift);
+    assert.ok(hall.pack.every(q=>q.id<=last+1));
+  }
+  assert.equal(run.stage,"pump");
+  assert.ok(hall.pack.every(q=>!q.active));
+}
+console.log("PASS unlimited reinforcements beyond lift unlock, bounded occupancy, release and closed gate");
+
+{
+  const run=startGreenhouse(level), h=run.horde, deck=new Vector3(...deep(1,10,1.2));
+  for(const r of h.pack) if (r.alive) r.wound(1);
+  for(let i=0;i<900;i++) h.step(deck,1/60,true,()=>{});
+  const aboard=new Set(h.pack.filter(r=>r.alive && r.position.x>=-50));
+  assert.ok(aboard.size>0 && aboard.size<h.alive);
+  let hits=0;
+  for(let i=1;i<=180;i++) {
+    const lift=i/35;
+    deck.y=-72+lift+1.2;
+    h.step(deck,1/60,true,r=>{ assert.ok(aboard.has(r)); hits++; },lift);
+    for (const r of h.pack) if (r.alive) {
+      near(r.position.y,aboard.has(r) ? -72+lift : -72);
+      assert.equal(r.position.x>=-50,aboard.has(r));
+    }
+  }
+  assert.ok(hits>0,"only pursuers already in the cabin can attack during ascent");
+}
+console.log("PASS lift carries the boarded infected and isolates the hall");
 
 // A copy saved before the bunker gains it once. Its start and its deletions stay as the author left them.
 {
@@ -767,7 +1135,6 @@ console.log("PASS revision 2 copy gains the bunker, keeps its start and its dele
 console.log("PASS revision 3 console moves inside, keeping authored edits and deletions");
 
 // The shaft and moving gate have physical walls with no corresponding solid mesh.
-await RAPIER.init();
 for (const hz of [30,60,120]) {
   const world=new RAPIER.World({x:0,y:0,z:0});
   const dt=1/hz, resolve=cameraClearance({world,rapier:RAPIER},SCENERY_QUERY);

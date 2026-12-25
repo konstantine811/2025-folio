@@ -1,7 +1,7 @@
 import { Group, MathUtils, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import type { Rig } from "./rifle-animation";
 import { EQUIP } from "./rifle-config";
-import type { Weapon } from "./weapons";
+import { WEAPONS, type Weapon } from "./weapons";
 
 export const BACK_MOUNT = "BackMount";
 
@@ -10,6 +10,10 @@ export const BACK_MOUNT = "BackMount";
 const sockets = {
   ak: new Vector3(.019, .207, -.018),
   machineGun: new Vector3(.081, .203, -.018),
+  flamethrower: new Vector3(.072, .198, -.055),
+  pistol: new Vector3(.023, .175, -.084),
+  sword: new Vector3(0,.016,.49),
+  dual: new Vector3(0,.016,.34),
   saw: new Vector3(-.045, .022, .41),
 };
 const firearm = new Quaternion(0, Math.SQRT1_2, -Math.SQRT1_2, 0);
@@ -66,7 +70,7 @@ export class BackMount extends Group {
   carry(rig: Rig, holder: Group, weapon: Weapon, progress: number) {
     const grip = rig.grip;
     const hand = grip.right.hand;
-    const saw = weapon === "saw";
+    const saw = WEAPONS[weapon].melee;
     const inHand = saw ? grip.saw.holder : grip.holder;
     const held = progress >= EQUIP.swap + EQUIP.blend;
     this.progress = progress;

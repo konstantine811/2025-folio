@@ -3,8 +3,8 @@ import { useEffect } from "react";
 import { gameMenu, typing } from "../hud/use-game-menu";
 import { useCarry } from "../carry/carry-store";
 import { RIFLE } from "./rifle-config";
-import { pressTrigger, rifleRuntime, resetRifle, setSawGuard, startReload, toggleRifle, useRifle } from "./rifle-store";
-import { WEAPONS } from "./weapons";
+import { bladeMove, pressTrigger, rifleRuntime, resetRifle, setSawGuard, startReload, toggleRifle, useRifle } from "./rifle-store";
+import { isBlade, WEAPONS } from "./weapons";
 
 /** Melee weapons have no sights. */
 const canAim = () => !WEAPONS[useRifle.getState().weapon].melee;
@@ -16,11 +16,13 @@ const canAim = () => !WEAPONS[useRifle.getState().weapon].melee;
  * Without pointer lock a left drag still turns the camera, so it never
  * fires. Mount inside the Canvas.
  */
-export function useRifleControls(enabled: boolean) {
+export function useRifleControls(enabled: boolean, suspended = false, selectBlade?: (code: 'Digit6'|'Digit7') => boolean) {
   const canvas = useThree((s) => s.gl.domElement);
 
+  // A short interruption (e.g. respawn) keeps the player's weapon and ammo.
+  useEffect(() => enabled ? resetRifle : undefined, [enabled]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || suspended) return;
     const doc = canvas.ownerDocument;
     const locked = () => doc.pointerLockElement === canvas;
     /** when the right button went down; the aim held on after a short click or Q */
@@ -30,12 +32,16 @@ export function useRifleControls(enabled: boolean) {
 
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typing(e) || gameMenu.open) return;
-      if (e.code === "Digit1") {
+      if (e.code === "Digit6" || e.code === "Digit7") {
+        if (!useCarry.getState().busy && selectBlade?.(e.code) && !locked()) void canvas.requestPointerLock?.()?.catch(() => {});
+      } else if (e.code === "Digit1") {
         if (useCarry.getState().busy) return;
         toggleRifle();
         // a key press is a user activation: the look follows the mouse at once
         if (useRifle.getState().armed && !locked()) void canvas.requestPointerLock?.()?.catch(() => {});
         if (!useRifle.getState().armed && locked()) doc.exitPointerLock();
+      } else if (isBlade(useRifle.getState().weapon) && ["KeyX","KeyV","KeyR"].includes(e.code)) {
+        bladeMove(e.code === "KeyX" ? "heavy" : e.code === "KeyV" ? "kick" : "spin");
       } else if (e.code === "KeyR") {
         startReload();
       } else if (e.code === "KeyQ" && !canAim()) {
@@ -90,10 +96,13 @@ export function useRifleControls(enabled: boolean) {
     const onLock = () => {
       if (!locked()) {
         rifleRuntime.trigger = false;
+        rifleRuntime.blades.request = undefined;
+        if (useRifle.getState().weapon === "pistol") rifleRuntime.queued = false;
         setSawGuard(false);
       }
     };
     const onBlur = () => {
+      rifleRuntime.blades.request = undefined;
       rifleRuntime.trigger = false;
       setSawGuard(false);
       aimLatched = false;
@@ -116,7 +125,6 @@ export function useRifleControls(enabled: boolean) {
       window.removeEventListener("mouseup", onUp);
       doc.removeEventListener("pointerlockchange", onLock);
       window.removeEventListener("blur", onBlur);
-      resetRifle();
     };
-  }, [enabled, canvas]);
+  }, [enabled, suspended, canvas, selectBlade]);
 }

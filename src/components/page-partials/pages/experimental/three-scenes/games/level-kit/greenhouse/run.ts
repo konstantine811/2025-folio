@@ -12,7 +12,7 @@ import { spawnFromLevel } from "../level-objects";
 
 const objective = {
   wake: "Відчини двері шлюзу",
-  purge: "Зачисти залу",
+  purge: "Розблокуй ліфт",
   hoist: "Увімкни ліфт",
   ascent: "Підйом на поверхню",
   pump: "Знайди насос у насосній",
@@ -37,8 +37,9 @@ const objective = {
 };
 export type Stage = keyof typeof objective;
 /** Before the lift reaches the lookout. The greenhouse above is still asleep. */
-export const underground = (stage?: Stage) =>
-  stage === "wake" || stage === "purge" || stage === "hoist" || stage === "ascent";
+export const bunkerBlackout = (stage?: Stage) =>
+  stage === "wake" || stage === "purge" || stage === "hoist";
+export const underground = (stage?: Stage) => bunkerBlackout(stage) || stage === "ascent";
 export const onRailcar = (stage?: Stage) =>
   stage === "travel" || stage === "load" || stage === "exit" || stage === "ride" || stage === "onward" || stage === "done";
 const actions = {
@@ -62,8 +63,9 @@ export type GreenhouseHud = {
   note?: string;
   onFoot?: boolean;
   kills?: number;
-  /** Infected still between the pilot and the lift. */
+  /** Kills still needed to unlock the lift. The tunnels keep feeding the hall. */
   left?: number;
+  endless?: boolean;
   distance?: number;
   progress?: number;
 };
@@ -95,7 +97,8 @@ export class GreenhouseRun {
   laden = false;
   onFoot = false;
   secured = 0;
-  kills = 0;
+  railKills = 0;
+  get kills() { return (this.horde?.kills ?? 0) + this.railKills; }
   readonly pursuit = new Pursuit();
   /** The bunker door, 0 shut to 1 raised, and metres the lift has climbed. */
   doorOpen = 0;
@@ -207,7 +210,9 @@ export class GreenhouseRun {
     switch (action) {
       case "wake":
         this.enter("purge");
-        this.say("Міра  /  У залі рух. Багато. Ліфт у дальньому кінці, пробивайся. Двері за спиною тримають вузький прохід.", 8);
+        this.say(this.horde?.hasTunnels
+          ? "Міра  /  Із тунелів лізуть без упину. Тримай прохід, потім проривайся до ліфта в кінці зали."
+          : "Міра  /  Зачисти залу. Ліфт у дальньому кінці.", 8);
         break;
       case "hoist":
         this.enter("ascent");
@@ -273,7 +278,7 @@ export class GreenhouseRun {
       case "purge":
         if (!this.horde!.remaining) {
           this.enter("hoist");
-          this.say("Міра  /  Чисто. Пульт усередині ліфта, праворуч від входу.", 6);
+          this.say("Міра  /  Ліфт розблоковано! Пульт у кабіні, праворуч від входу.", 6);
         }
         break;
       case "ascent": {
@@ -386,13 +391,14 @@ export class GreenhouseRun {
     let note = this.radio > 0 ? this.message : undefined;
     if (this.horde && underground(this.stage)) {
       const aboard = this.aboardLift(p);
-      if (this.stage === "wake" && !note) note = "1 · зброя    ПКМ · приціл    ЛКМ · вогонь    R · перезарядка";
+      if (this.stage === "wake" && !note) note = "Шлюз навпроти вікна. Підійди до дверей і натисни E.";
       if (this.stage === "purge" && aboard) note = "Ліфт заблоковано. Заражені можуть забігти в кабіну!";
       if (this.stage === "hoist" && aboard && !action) note = "Підійди до пульта в кабіні.";
       const title = this.stage === "hoist" && !aboard ? "Зайди в ліфт" : objective[this.stage];
       return { stage: this.stage, title, action: action && actions[action], note,
         kills: this.stage === "wake" ? undefined : this.kills,
         left: this.stage === "purge" ? this.horde.remaining : undefined,
+        endless: this.horde.hasTunnels && (this.stage === "purge" || this.stage === "hoist"),
         distance: this.stage === "ascent" ? Math.ceil(this.depth - this.lift) :
           fixture && this.stage !== "purge" ? Math.ceil(this.reach(p, fixture)) : undefined };
     }

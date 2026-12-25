@@ -18,8 +18,8 @@ export type BunkerParts = {
   pillars: LevelObject[]; vents: LevelObject[];
 };
 
-/** The hall is already occupied. The rest follow one another as soon as the hatch opens. */
-export const SLEEPERS = 16, REINFORCEMENTS = 24, EXIT_INTERVAL = 1.2;
+/** The lift unlocks at this score. It never drains the tunnels. */
+export const SLEEPERS = 16, LIFT_KILLS = 40, EXIT_INTERVAL = 1.2;
 const BODY = .55, WALK_STRIDE = .492*STALKER_SCALE;
 const APPROACH = 1.65, EXIT_SPEED = 2.85;
 type Mind = {
@@ -31,7 +31,9 @@ type Mind = {
  * They read the room, hall, door and pillars from the level, so an edited
  * plan keeps working. */
 export class Horde {
-  remaining: number;
+  kills = 0;
+  get hasTunnels() { return this.vents.length > 0; }
+  get remaining() { return Math.max(0,(this.hasTunnels ? LIFT_KILLS : SLEEPERS)-this.kills); }
   private readonly random = randomSequence(5113);
   private readonly hall: Rect;
   private readonly cell: Rect;
@@ -43,7 +45,6 @@ export class Horde {
   private readonly floor: number;
   private readonly mind = new Map<Runner, Mind>();
   private readonly vents: Crawlway[];
-  private queued: number;
   private nextVent = 0;
   private delay = 0;
   private nextClaw = 0;
@@ -65,9 +66,6 @@ export class Horde {
       const x = v.x + CLEAR*v.dx, z = v.z + CLEAR*v.dz;
       return inside(this.hall,x,z) && !this.blocks.some(b => inside(b,x,z));
     });
-    // Removing all passages must not lock the lift.
-    this.queued = this.vents.length ? REINFORCEMENTS : 0;
-    this.remaining = SLEEPERS + this.queued;
     for (let i = 0; i < SLEEPERS; i++) {
       // Leave the first metres past the door clear: the pilot needs a moment to take the room in.
       let x = 0, z = 0;
@@ -84,7 +82,8 @@ export class Horde {
     const rand = this.random;
     r.id = 100000 + ++this.born;
     r.active = true;
-    r.swing = r.rest = r.fall = r.recoil = r.side = 0;
+    r.swing = r.rest = r.recoil = r.shoveTime = r.side = 0;
+    r.impact.reset();
     r.age = 0;
     r.gait = vent ? 2 : 0;
     r.passage = vent ? -APPROACH : Infinity;
@@ -100,14 +99,15 @@ export class Horde {
   }
 
   private reinforce(dt: number) {
-    if (!this.queued) return;
-    this.delay -= dt;
+    if (!this.hasTunnels) return;
+    // The first tick already launches a crawler at t=0.
+    if (this.delay > 0) this.delay -= dt;
     if (this.delay > 1e-8) return;
     const r = this.pack.find(q => !q.active);
+    // A full hall waits for room. Don't bank a burst or teleport a live runner.
     if (!r) { this.delay = 0; return; }
     const vent = this.vents[this.nextVent++ % this.vents.length];
     this.wake(r, vent.x-vent.dx*APPROACH, vent.z-vent.dz*APPROACH, vent);
-    --this.queued;
     // Carry the fractional step so the cadence is independent of the frame rate.
     this.delay += EXIT_INTERVAL;
   }
@@ -182,22 +182,25 @@ export class Horde {
   /** `open`: the door is up. Until then the hall only shuffles in the dark. */
   step(p: Vector3Like, dt: number, open: boolean, hit: Contact, lift = 0) {
     this.nextClaw -= dt;
-    if (open) this.reinforce(dt);
+    // Fragments have their own lifetime. Free the target immediately and
+    // assign the next occupant a fresh id, even in a completely full hall.
+    for (const r of this.mind.keys()) {
+      if (r.hp) continue;
+      this.kills++;
+      this.noise += 3;
+      r.active = false;
+      this.mind.delete(r);
+    }
+    if (open && !lift) this.reinforce(dt);
     const alive = this.alive;
-    this.remaining = alive + this.queued;
     const pilotInCell = p.x < this.pass.x1;
     const doorZ = (this.pass.z0 + this.pass.z1) / 2;
     for (let i = 0; i < this.pack.length; i++) {
       const r = this.pack[i], mind = this.mind.get(r);
       if (!r.active || !mind) continue;
-      if (!r.hp) {
-        if (!r.fall) this.noise += 3;
-        if (lift && insideCabin(this.site.cage,r.position.x,r.position.z,0))
-          r.ground = r.position.y = this.floor + lift;
-        r.fall += dt;
-        if (r.fall > 4) { r.active = false; this.mind.delete(r); }
-        continue;
-      }
+      r.impact.step(dt);
+      const riding = lift > 0 && insideCabin(this.site.cage,r.position.x,r.position.z,0);
+      if (riding) r.ground = r.position.y = this.floor + lift;
       r.age += dt;
       r.rest -= dt;
       r.recoil = Math.max(0, r.recoil - dt);
@@ -234,7 +237,7 @@ export class Horde {
         }
         // Build speed over the first stride, including the push out of a crawl.
         speed = Math.min(r.footSpeed, mind.speed + 34*dt, Math.max(0, (range - 1.05) * 6));
-        if (!turnCorner && !r.swing && !r.recoil && r.rest <= 0 && this.nextClaw <= 0 && range < 2.05 && Math.abs(p.y - q.y) < 2.6) {
+        if ((!lift || riding) && !turnCorner && !r.swing && !r.recoil && r.rest <= 0 && this.nextClaw <= 0 && range < 2.05 && Math.abs(p.y - q.y) < 2.6) {
           r.swing = dt;
           this.nextClaw = .85;
         }
@@ -257,10 +260,11 @@ export class Horde {
       mind.speed = speed;
       const length = Math.hypot(u, v);
       const f = length > .001 ? speed / length * (r.recoil ? .3 : 1) * dt : 0;
-      q.x += u * f; q.z += v * f;
+      if (r.shoveTime) q.addScaledVector(r.shoveDirection,r.pushDistance(dt));
+      else { q.x += u * f; q.z += v * f; }
       for (let j = 0; j < i; j++) {
         const other = this.pack[j];
-        if (!other.alive || other.crouch || !this.mind.has(other)) continue;
+        if (!other.alive || other.crouch || !this.mind.has(other) || (lift && other.ground !== r.ground)) continue;
         const x = q.x - other.position.x, z = q.z - other.position.z, d2 = x*x + z*z;
         if (d2 >= .86 * .86) continue;
         const push = (.86 / Math.sqrt(d2 + .0001) - 1) * .49;
@@ -268,12 +272,12 @@ export class Horde {
         other.position.x -= x * push; other.position.z -= z * push;
       }
       this.confine(r);
-      q.y = this.floor;
+      q.y = r.ground!;
       const facing = mind.alert && (r.swing || range < 2.4) ? Math.atan2(dx, dz) : length > .05 && speed ? Math.atan2(u, v) : r.yaw;
       const turn = Math.atan2(Math.sin(facing - r.yaw), Math.cos(facing - r.yaw));
       r.yaw += Math.max(-dt * 9, Math.min(dt * 9, turn));
       if (r.swing) {
-        if (r.swing <= CLAW_IMPACT && r.swing + dt > CLAW_IMPACT && Math.hypot(p.x - q.x, p.z - q.z) < 1.95
+        if ((!lift || riding) && r.swing <= CLAW_IMPACT && r.swing + dt > CLAW_IMPACT && Math.hypot(p.x - q.x, p.z - q.z) < 1.95
           && Math.abs(p.y - q.y) < 2.6) hit(r, 12);
         r.swing += dt;
         if (r.swing >= SWIPE) { r.swing = 0; r.rest = .5; }
@@ -286,7 +290,7 @@ export class Horde {
       // Reserve aiming room after all neighbours have had a chance to push.
       const q = r.position;
       const gx = q.x - p.x, gz = q.z - p.z, gap = Math.hypot(gx, gz);
-      if (gap < 1.14 && Math.abs(p.y - q.y) < 2.6) {
+      if ((!lift || q.y>this.floor) && gap < 1.14 && Math.abs(p.y - q.y) < 2.6) {
         q.x = p.x + 1.14 * (gap ? gx / gap : r.flank);
         q.z = p.z + 1.14 * (gap ? gz / gap : 0);
       }
@@ -301,6 +305,8 @@ export class Horde {
         this.confine(r,mind);
         moved = Math.hypot(q.x-mind.lastX,q.z-mind.lastZ);
       }
+      // Lock each side of the doorway when the moving gate shuts.
+      if (lift) q.x = q.y>this.floor ? Math.max(q.x,this.cabin.x0) : Math.min(q.x,this.sill.x0);
       mind.lastX = q.x;
       mind.lastZ = q.z;
       const gait = moved < dt*.18 ? 0 : moved < dt*1.8 ? 1 : 2;

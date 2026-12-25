@@ -19,8 +19,17 @@ const CREATURE_JOLT = 2.3;
 const damping = 30; // peak displacement about 33 ms after a round
 const impulse = new Vector3(), axis = new Vector3();
 const up = new Vector3(0, 1, 0);
-const forward = new Vector3();
+const forward = new Vector3(), bend = new Vector3();
 const delta = new Quaternion(), next = new Quaternion(), roll = new Quaternion();
+
+// Exact critically damped step. Velocities add during a burst, positions
+// remain continuous when the next round hits a different body part.
+export function spring(position: Vector3, velocity: Vector3, rate: number, step: number) {
+  const decay = Math.exp(-rate * step);
+  impulse.copy(velocity).addScaledVector(position, rate);
+  position.addScaledVector(impulse, step).multiplyScalar(decay);
+  velocity.addScaledVector(impulse, -rate * step).multiplyScalar(decay);
+}
 
 /** Layer impact motion over the posed rig, preserving foot contacts,
  * the weapon grip and controller movement. */
@@ -41,6 +50,9 @@ export class HitReaction {
   private sinceHit = Infinity;
   private readonly tilt = new Vector3();
   private readonly speed = new Vector3();
+  // Signed shoulder torque, neck extension and extra knee compression.
+  private readonly contact = new Vector3();
+  private readonly kick = new Vector3();
   private pulseSide = 1;
   private power = 1;
   private head = false;
@@ -52,6 +64,10 @@ export class HitReaction {
     // wound deflects the torso in world space, even after the clip ends.
     const head = /head|neck/i.test(bone);
     const side = /left/i.test(bone) ? 1 : /right/i.test(bone) ? -1 : 0;
+    if (/leg|foot|toe/i.test(bone)) this.kick.z = Math.min(6, this.kick.z + 4.2);
+    else if (head) this.kick.y = Math.min(12, this.kick.y + 9);
+    else if (side) this.kick.x = MathUtils.clamp(this.kick.x + side * 9, -13, 13);
+    else if (bone) this.kick.y = Math.max(-6, this.kick.y - 3.5);
     // Let a heavy melee blow take over a lighter reaction.
     const repeated = this.sinceHit < burstGap && (!heavy || head || this.power > 1);
     this.sinceHit = 0;
@@ -93,6 +109,8 @@ export class HitReaction {
   reset() {
     this.restore();
     this.age = this.sinceHit = Infinity;
+    this.contact.setScalar(0);
+    this.kick.setScalar(0);
     this.shift.setScalar(0);
     this.fromShift.setScalar(0);
     this.tilt.setScalar(0);
@@ -115,12 +133,11 @@ export class HitReaction {
     this.age += step;
     this.sinceHit += step;
     if (this.age >= duration && this.sinceHit >= burstGap) return this.reset();
-    // Exact critically damped spring step. Overlapping rounds add velocity,
-    // never a permanent rotation or a queue of delayed reactions.
-    const decay = Math.exp(-damping * step);
-    impulse.copy(this.speed).addScaledVector(this.tilt, damping);
-    this.tilt.addScaledVector(impulse, step).multiplyScalar(decay);
-    this.speed.addScaledVector(impulse, -damping * step).multiplyScalar(decay);
+    spring(this.tilt, this.speed, damping, step);
+    spring(this.contact, this.kick, 13, step);
+    model.getWorldDirection(forward);
+    bend.crossVectors(up, this.direction);
+    const twist = -forward.dot(this.direction) * MathUtils.clamp(this.contact.x, -.42, .42) * amount;
     const angle = this.tilt.length();
     if (angle) axis.copy(this.tilt).divideScalar(angle);
     // Stretch the first two frames after impact. The head continues to
@@ -135,9 +152,10 @@ export class HitReaction {
     // first hit gets one compression, with no oscillating squat on bursts.
     const catchWeight = MathUtils.smoothstep(this.age, 0.075, 0.2) * (1 - MathUtils.smoothstep(this.age, 0.24, duration));
     if (grounded && !model.userData.injured) {
-      const depth = (this.moving ? 0.055 : 0.12) * (this.creature ? 1.7 : 1) * strength * catchWeight;
+      const depth = (this.moving ? 0.055 : 0.12) * (this.creature ? 1.7 : 1) * strength * catchWeight
+        + Math.min(this.contact.z, this.moving ? .075 : .145) * amount;
       this.shift.copy(this.direction).multiplyScalar(0.36).setY(-1).multiplyScalar(depth)
-        .lerp(this.fromShift, 1 - MathUtils.smoothstep(this.age, 0, 0.18));
+        .lerp(this.fromShift, 1 - MathUtils.smoothstep(this.age, 0, this.contact.z > .01 ? .075 : .18));
       if (this.shift.lengthSq() > 1e-8) {
         if (this.stance?.model !== model) this.stance = hitStance(model);
         this.stance?.apply(this.shift);
@@ -160,6 +178,10 @@ export class HitReaction {
       if (!neck) joint.last.premultiply(next.identity().slerp(roll, share));
       joint.last.slerp(joint.from, 1 - MathUtils.smoothstep(this.age, 0, 0.075));
       if (angle && !neck) joint.last.premultiply(next.setFromAxisAngle(axis, angle * amount * share));
+      // A torso hit leaves the head behind briefly. A direct head hit
+      // drives it along the shot. Both hands follow the struck shoulder.
+      if (neck) joint.last.premultiply(next.setFromAxisAngle(bend, MathUtils.clamp(this.contact.y, -.2, .34) * amount));
+      else joint.last.premultiply(next.setFromAxisAngle(up, twist * share));
       joint.bone = bone;
       joint.saved.copy(bone.quaternion);
       rotateBoneWorld(bone, joint.last);

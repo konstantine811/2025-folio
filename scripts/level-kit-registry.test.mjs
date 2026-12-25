@@ -20,8 +20,9 @@ for (const kind of ENEMY_KIND_LIST) {
   assert.equal("enemyKind" in made, kind !== "guard");
 }
 
-// Robots understand every weapon except the player's AK, and saves keep only those.
-assert.deepEqual(ROBOT_WEAPONS, Object.keys(WEAPONS).filter(w => w !== "ak"));
+// Robots carry the saw and machine gun. The other weapons belong to the player.
+assert.deepEqual(ROBOT_WEAPONS, ["saw", "machineGun"]);
+for (const id of Object.keys(WEAPONS)) assert.equal(isRobotWeapon(id),id==="saw" || id==="machineGun");
 for (const weapon of ROBOT_WEAPONS) assert(ENEMY_WEAPONS[weapon], `ENEMY_WEAPONS lacks ${weapon}`);
 assert(!isRobotWeapon("ak") && !isRobotWeapon("toString") && !isRobotWeapon(undefined));
 const level = migrateLevel({

@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { interactionGroups, useRapier } from "@react-three/rapier";
 import { useMemo, useRef } from "react";
 import { Group } from "three";
+import { drawnHeight, platformOf } from "../physics/platform";
 import { FootIKSolver, type FootRest, type GroundQuery } from "./foot-ik-core";
 
 /**
@@ -26,7 +27,7 @@ export function FootIK({
   /** Optional surface effects sample planted feet after both legs are solved. */
   onPose?: (solver: FootIKSolver, grounded: boolean, query: GroundQuery, delta: number) => void;
 }) {
-  const { world, rapier } = useRapier();
+  const { world, rapier, rigidBodyStates } = useRapier();
   const anchorRef = useRef<Group>(null);
   const solver = useMemo(() => new FootIKSolver(rest), [rest]);
   const filter = useMemo(() => interactionGroups(0, [...rayGroups]), [rayGroups]);
@@ -40,11 +41,13 @@ export function FootIK({
         undefined,
         filter,
       );
-      return hit
-        ? { y: fromY - hit.timeOfImpact, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z }
-        : null;
+      if (!hit) return null;
+      const platform = platformOf(hit.collider, rigidBodyStates);
+      // The rays see a lift up to a whole step ahead of where it is drawn.
+      const ahead = platform ? hit.collider.parent()!.translation().y - drawnHeight(platform) : 0;
+      return { y: fromY - hit.timeOfImpact - ahead, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z, platform };
     },
-    [world, rapier, filter],
+    [world, rapier, rigidBodyStates, filter],
   );
 
   useFrame((_, delta) => {

@@ -1,0 +1,81 @@
+import { CUT_TIME, SAW_PERIOD, WEAPONS, type Blade, type SawPose } from "./weapons";
+
+export type Technique = "light" | "heavy" | "spin" | "kick";
+type Action = SawPose & { cooldown:number; sinceShot:number; trigger:boolean; kickCooldown:number };
+const combo = [0, 1, 2];
+const spinTime = 1.65;
+
+/** Attack indices select the existing Mixamo slash, return, thrust, chop
+ * and full turn. Their shared contact frame stays in clip time. */
+export class BladeCombat {
+  request?: Technique;
+  chain = 0;
+  chainTime = 0;
+  guardAge = 0;
+  counter = 0;
+  special = 0;
+  riposte = false;
+  serial = 0;
+  rate = 1;
+  readonly struck = new Set<string>();
+  swept = 0;
+
+  reset() {
+    this.request = undefined;
+    this.chain = this.chainTime = this.guardAge = this.counter = this.special = this.swept = 0;
+    this.riposte = false;
+    this.struck.clear();
+  }
+
+  queue(move: Technique, r: Action) {
+    if (r.cooldown / this.rate > .24 || (move === "spin" && this.special > .24)
+        || (move === "kick" && r.kickCooldown > .24)) return;
+    if (move !== "light" || !this.request) this.request = move;
+  }
+
+  step(r: Action, weapon: Blade, blocking: boolean, dt: number, delta: number) {
+    this.special = Math.max(0,this.special-dt);
+    this.counter = Math.max(0,this.counter-dt);
+    this.chainTime = Math.max(0,this.chainTime-dt);
+    r.deflect = Math.max(0,r.deflect-dt/.21);
+    const step = Math.min(.16,delta)*this.rate;
+    const before = r.sinceShot;
+    r.sinceShot += step;
+    r.cooldown = Math.max(0,r.cooldown-step);
+    // Keep a hit frame even at low FPS. Never skip a whole stroke on resume.
+    if (before < CUT_TIME && r.sinceShot >= CUT_TIME) {
+      r.sinceShot = CUT_TIME;
+      r.cooldown = SAW_PERIOD - CUT_TIME;
+    }
+    const raising = blocking && !r.cooldown;
+    this.guardAge = raising ? this.guardAge+dt : 0;
+    r.guard = raising ? Math.min(1,r.guard+dt/.11) : Math.max(0,r.guard-dt/.085);
+    if (r.cooldown) return;
+    r.groundCut = undefined;
+    r.kick = undefined;
+    if (blocking || r.guard > 0) return;
+    const move = this.request ?? (r.trigger ? "light" : undefined);
+    if (!move || (move === "spin" && this.special) || (move === "kick" && r.kickCooldown)) return;
+    this.request = undefined;
+    this.struck.clear();
+    this.swept = 0;
+    this.serial++;
+    this.riposte = this.counter > 0 && move === "light";
+    this.counter = 0;
+    if (!this.chainTime || this.riposte || move !== "light") this.chain = 0;
+    const pair = weapon === "dual";
+    r.attack = this.riposte ? 2 : move === "spin" ? 4 : move === "heavy" ? 3 : combo[this.chain];
+    if (move === "kick") {
+      r.kick = "push";
+      r.kickCooldown = 1.05;
+    }
+    if (move === "spin") this.special = spinTime;
+    const seconds = this.riposte ? .43 : r.kick ? .72 : move === "spin" ? (pair ? .93 : 1.12)
+      : move === "heavy" ? (pair ? .76 : .94) : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
+    this.chain = move === "light" && !this.riposte ? (this.chain+1)%combo.length : 0;
+    this.chainTime = seconds + .43;
+    this.rate = SAW_PERIOD/seconds;
+    r.sinceShot = 0;
+    r.cooldown = SAW_PERIOD;
+  }
+}

@@ -19,13 +19,13 @@ for (const coordinateSystem of [WebGPUCoordinateSystem,WebGLCoordinateSystem]) {
     assert.equal(csm.maxFar,mode==="play"?56:88);
     const [near,far]=csm.lights.map(light=>light.shadow);
     assert.deepEqual([near.mapSize.x,far.mapSize.x],[1536,768]);
-    // Lower render quality shrinks both maps and widens the normal bias.
+    // A quality transition in Play must not resize either allocated texture.
     const bias=near.normalBias;
-    csm.setQuality(2);
-    assert.deepEqual([near.mapSize.x,far.mapSize.x],[1024,512]);
-    assert.ok(near.normalBias>bias);
-    csm.setQuality(0);
-    assert.deepEqual([near.mapSize.x,far.mapSize.x],[1536,768]);
+    for (const level of [1,2,0,2,0]) {
+      csm.setQuality(level);
+      csm.updateFrustums();
+      assert.deepEqual([near.mapSize.x,far.mapSize.x],[1536,768]);
+    }
     assert.equal(near.normalBias,bias);
     assert.equal(near.autoUpdate,true);
     assert.equal(far.autoUpdate,false);
@@ -42,6 +42,20 @@ for (const coordinateSystem of [WebGPUCoordinateSystem,WebGLCoordinateSystem]) {
       if (far.needsUpdate) refreshes++;
     }
     assert.equal(refreshes,15);
+    // Pause only after the initial allocation. Returning to sunlight must
+    // refresh both maps even if the camera hasn't moved in the meantime.
+    sun.intensity=0;
+    csm.syncCamera(camera);
+    assert.ok(near.autoUpdate);
+    const map={dispose(){}};
+    near.map=far.map=map;
+    csm.syncCamera(camera,1);
+    assert.ok(!near.autoUpdate && !near.needsUpdate && !far.needsUpdate);
+    sun.intensity=1;
+    csm.syncCamera(camera);
+    assert.ok(near.autoUpdate && near.needsUpdate && far.needsUpdate);
+    assert.ok(near.map===map && far.map===map);
+    near.map=far.map=null;
     for (const change of [
       ()=>camera.position.setZ(5),
       ()=>camera.rotateY(.2),
@@ -74,6 +88,27 @@ for (const coordinateSystem of [WebGPUCoordinateSystem,WebGLCoordinateSystem]) {
     csm.updateBefore();
     assert.equal(scene.children.length,6);
     csm.dispose();
+
+    // Starting a new rig at lower quality still saves texture memory.
+    const low=new SunShadows(sun,mode);
+    low.setQuality(2);
+    low._init({camera,renderer:{coordinateSystem}});
+    const [close,distant]=low.lights.map(light=>light.shadow);
+    assert.deepEqual([close.mapSize.x,distant.mapSize.x],[1024,512]);
+    assert.ok(close.normalBias>near.normalBias);
+    low.syncCamera(camera);
+    distant.needsUpdate=false;
+    low.syncCamera(camera,.12);
+    assert.equal(distant.needsUpdate,false);
+    low.setQuality(0);
+    low.syncCamera(camera,.01);
+    assert.equal(distant.needsUpdate,true,"live far refresh rate follows quality");
+    camera.fov=48;
+    camera.updateProjectionMatrix();
+    low.syncCamera(camera);
+    assert.deepEqual([close.mapSize.x,distant.mapSize.x],[1024,512]);
+    low.updateBefore();
+    low.dispose();
   }
 }
 console.log("PASS: shadow splits, texel snapping, resize, detach and reconnect on both backends");

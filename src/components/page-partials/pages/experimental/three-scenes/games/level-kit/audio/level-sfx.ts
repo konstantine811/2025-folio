@@ -9,6 +9,12 @@ type Point = Pick<Vector3, "x" | "y" | "z">;
 export type Reflection = { distance: number; pan: number };
 const BASE = "/sound/level-kit/";
 const FILES = {
+  slash: "/sound/game-sfx/whoosh_hand.wav",
+  ignition: "/sound/wizard-game/fire.mp3",
+  jet: BASE + "flamethrower.flac",
+  grenade: BASE + "grenade.flac",
+  growl: BASE + "zombie-growl.flac",
+  claw: BASE + "claw-hit.flac",
   pain: BASE + "pain.wav",
   sawIdle: BASE + "saw-idle.wav",
   sawDrive: BASE + "saw-drive.wav",
@@ -68,6 +74,9 @@ export class LevelSfx {
   private readonly voices = new Set<AudioScheduledSourceNode>();
   private readonly abort = new AbortController();
   private wind?: GainNode;
+  private fireVoice?: EngineVoice;
+  private firing=false;
+  private fireLoaded=false;
   private readonly motors = new Map<object, {
     idle: EngineVoice;
     drive: EngineVoice;
@@ -81,6 +90,7 @@ export class LevelSfx {
   private windLevel = 0;
   private readonly listenerPosition = new Vector3();
   private lastShot = -Infinity;
+  private nextGrowl = 0;
   private disposed = false;
   muted = false;
 
@@ -94,7 +104,8 @@ export class LevelSfx {
     this.master.gain.value = VOLUME.master;
     this.master.connect(limiter).connect(this.ctx.destination);
     for (const clip of Object.keys(FILES) as Clip[]) {
-      if (preview && (clip.startsWith("saw") || clip === "pain" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
+      if (clip==="ignition" || clip==="jet") continue;
+      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
       void this.load(clip);
     }
   }
@@ -116,6 +127,8 @@ export class LevelSfx {
 
   stopEffects() {
     this.lastShot = -Infinity;
+    this.nextGrowl = 0;
+    this.flame(false);
     this.stopSaws();
     for (const source of this.voices) source.stop();
     this.voices.clear();
@@ -160,9 +173,8 @@ export class LevelSfx {
   // warnings through the same master bus and mute switch as the weapons.
   blast(at: Point) {
     if (!this.ready()) return;
-    this.slice("reports", REPORT, 0, { gain: 1.38, rate: .42, lowpass: 1100, at });
-    this.slice("reports", REPORT, 1, { gain: .78, rate: .28, lowpass: 380, delay: .092 });
-    this.slice("contacts", CONTACT, 3, { gain: .82, rate: .54, at, delay: .17 });
+    const clip = this.clips.get("grenade");
+    if (clip) this.play(clip, { gain: 1.5, rate: rand(.94, 1.05), at });
   }
 
   private tone(hz: number, end: number, duration: number, delay: number) {
@@ -207,6 +219,28 @@ export class LevelSfx {
   private slice(clip: Clip, size: number, take: number, options: PlayOptions) {
     const buffer = this.clips.get(clip);
     if (buffer) this.play(buffer, { offset: size * take, duration: size, ...options });
+  }
+
+  prepareFire() {
+    if (this.fireLoaded) return;
+    this.fireLoaded=true;
+    void this.load("ignition");
+    void this.load("jet");
+  }
+
+  flame(active:boolean, nearby=0) {
+    if (!this.ready()) { active=false; nearby=0; }
+    const start=this.clips.get("ignition"), jet=this.clips.get("jet");
+    if (active && !this.firing && start) this.play(start,{offset:0,duration:.55,gain:.39,rate:.94});
+    this.firing=active;
+    if (!active && !nearby) {
+      if (this.fireVoice) this.fadeEngine(this.fireVoice);
+      this.fireVoice=undefined;
+    } else if (jet) {
+      const voice=this.fireVoice ??= this.engineLoop(jet,this.master);
+      voice.source.playbackRate.setTargetAtTime(active ? .9 : .69,this.ctx.currentTime,.08);
+      voice.level.gain.setTargetAtTime(active ? .74 : .31*nearby,this.ctx.currentTime,.055);
+    }
   }
 
   private engineLoop(buffer: AudioBuffer, output: AudioNode) {
@@ -303,6 +337,18 @@ export class LevelSfx {
 
   stopSaws() {
     for (const owner of this.motors.keys()) this.stopSaw(owner);
+  }
+
+  swordSwing(pair:boolean,attack:number,kick:boolean) {
+    const clip=this.clips.get("slash");
+    if(!clip || !this.ready()) return;
+    const rate=kick ? .82 : attack===3 ? .9 : pair ? 1.47 : 1.15;
+    this.play(clip,{gain:kick ? .46 : .81,rate:rate*rand(.94,1.05),pan:attack===1 ? -.25 : .25});
+    if (attack===4 && !kick) this.play(clip,{gain:.54,rate:1.25,pan:-.24,delay:.17});
+  }
+
+  bladeClash() {
+    if (this.ready()) this.slice("contacts",CONTACT,this.take("drop",3),{gain:.82,rate:rand(1.1,1.35)});
   }
 
   sawBlock() {
@@ -460,9 +506,28 @@ export class LevelSfx {
     });
   }
 
+  /** One infected voice at a time, spaced out so a horde does not become a
+   * chorus. Pain or death of the same body cuts the growl short. */
+  growl(owner: object, at: Vector3) {
+    const clip = this.clips.get("growl"), now = this.ctx.currentTime;
+    if (!clip || now < this.nextGrowl || !this.ready() || this.cries.has(owner)
+      || at.distanceToSquared(this.listenerPosition) > 28 ** 2) return;
+    this.nextGrowl = now + rand(2.2, 4.6);
+    const voice = this.play(clip, { gain: rand(.7, .95), rate: rand(.8, 1.16), at });
+    this.cries.set(owner, { priority: 0, ...voice });
+    voice.source.addEventListener("ended", () => {
+      if (this.cries.get(owner)?.source === voice.source) this.cries.delete(owner);
+    });
+  }
+
   /** Positional footfalls and a short scrape as the hunter coils. */
-  stalker(at: Vector3, cue: "step" | "land" | "windup" | "hit") {
+  stalker(at: Vector3, cue: "step" | "land" | "windup" | "hit" | "claw") {
     if (!this.ready() || at.distanceToSquared(this.listenerPosition) > 35 ** 2) return;
+    if (cue === "claw") {
+      const clip = this.clips.get("claw");
+      if (clip) this.play(clip, { at, gain: 1.15, rate: rand(.88, 1.12) });
+      return;
+    }
     if (cue === "hit") {
       this.slice("contacts", CONTACT, 6 + this.take("claw", 2), {
         at, gain: 1.05, rate: rand(0.58, 0.68), lowpass: 1250,

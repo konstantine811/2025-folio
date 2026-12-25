@@ -11,14 +11,16 @@ import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/f
 import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
 import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
-import { WEAPONS } from "../../../character-controller/rifle/weapons";
+import { isBlade, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { Debrief, RunHud } from "../../arah/run-hud";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
 import { useLoot } from "../enemies/weapon-loot";
+import { useLoadout } from "../player-loadout";
 import { useLevelSource, usePlaySession } from "../play-session";
 import "./arah.css";
 import { BloodOnScreen } from "./melee-splash";
 import { Delivery, GreenhouseObjective } from "../greenhouse/hud";
+import { bunkerBlackout } from "../greenhouse/run";
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "takeTorch" };
 
@@ -30,13 +32,15 @@ function PickupPrompt() {
   const pickup = focus ? level.objects.find(o => o.id === focus)?.pickup : undefined;
   const drop = useLoot(s => s.focus);
   const weapon = useRifle(s => s.weapon);
+  const primary = useLoadout(s=>s.sheathed?.weapon) ?? weapon;
+  const reserve = useLoadout(s => s.spare?.weapon);
   if (!pickup && !drop) return null;
   return (
     <div className="arah-pickup pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
       <div className="flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
         <kbd className="grid size-6 place-items-center rounded-full bg-foreground text-[11px] font-bold text-background">E</kbd>
         {pickup ? t(PICKUP_LABELS[pickup] ?? "take") : drop && (
-          <span>{t("swap")} · {t(weapon)} → {t(drop.weapon)}
+          <span>{t("swap")} · {t(primary === "pistol" && reserve ? reserve : primary)} → {t(drop.weapon)}
             {!WEAPONS[drop.weapon].melee && ` (${drop.ammo})`}</span>
         )}
       </div>
@@ -59,6 +63,14 @@ const PLAY_KEYS: MenuKey[] = [
   { keys: ["Esc"], label: "esc" },
   { keys: ["Tab"], label: "menu" },
 ];
+
+const BUNKER_KEYS = PLAY_KEYS.flatMap(key => key.label === "throw" ? [
+  { keys: ["Shift + G"], label: "throw" },
+  { keys: ["2", "3"], label: "rackWeapons" },
+  { keys: ["4"], label: "swapPistol" },
+  { keys: ["5"], label: "takeGrenade" },
+  { keys: ["G"], label: "throwGrenade" },
+] : [key]);
 
 function flashDamage(node: HTMLDivElement | null) {
   node?.animate([{ opacity: 1 }, { opacity: 0.82, offset: 0.22 }, { opacity: 0 }], { duration: 520, fill: "forwards" });
@@ -111,9 +123,9 @@ function PlayerHealth({ top }: { top: number }) {
   const { hp, hit, protected: grace, splash, bearing } = useVitals();
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 overflow-hidden" style={{ top }}>
-      {splash && <BloodOnScreen splash={splash} />}
+      {splash && hp > 0 && <BloodOnScreen splash={splash} />}
       {hp === 0 ? (
-        <div className="grid h-full place-items-center bg-black/40 text-sm font-medium text-white" role="status">
+        <div className="absolute inset-x-0 bottom-[12%] mx-auto w-fit rounded-full bg-black/65 px-5 py-2 text-sm font-medium text-white" role="status">
           {t("respawn")}
         </div>
       ) : hit > 0 && !grace && (
@@ -143,13 +155,19 @@ function RifleHud() {
   const name = t(weapon);
   const { magazine, melee } = WEAPONS[weapon];
   const blocking = useRifle(s => s.blocking && !s.firing);
+  const counter = useRifle(s=>s.counterReady);
   const reloading = useRifle((s) => s.reloading);
   const key = (k: string) => (
     <kbd className="grid h-6 min-w-6 place-items-center rounded-full bg-foreground px-1.5 text-[11px] font-bold text-background">{k}</kbd>
   );
   return (
-    <div className="arah-weapon pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
-      {armed && melee ? <>{key(t("left"))}{name}{key(t("right"))}<span className={blocking ? "text-amber-500" : undefined}>{t("block")}</span></> : armed ? (
+    <div className="arah-weapon max-w-[95vw] flex-wrap justify-center pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
+      {armed && isBlade(weapon) ? <>
+        {key("6 ↔ 7")}
+        <span className={counter ? "text-amber-300" : ""}>{counter ? t("riposte") : name}</span>
+        {key(t("left"))}{t("combo")}{key(t("right"))}<span className={blocking ? "text-amber-500" : ""}>{t("block")}</span>
+        {key("X")}{t("chop")}{key("R")}{t("spin")}{key("V")}{t("kick")}
+      </> : armed && melee ? <>{key(t("left"))}{name}{key(t("right"))}<span className={blocking ? "text-amber-500" : undefined}>{t("block")}</span></> : armed ? (
         <>
           {key("R")}
           <span className={ammo === 0 ? "text-destructive" : undefined}>
@@ -174,6 +192,8 @@ function usePlayItems(): MenuItem[] {
   const held = useCarry((s) => s.held);
   const busy = useCarry((s) => s.busy);
   const toggle = usePlaySession.getState().toggleFlashlight;
+  const blackout = usePlaySession(s => bunkerBlackout(s.greenhouse?.stage));
+  if (blackout) return [];
   if (test && /^(torch|lit)\./.test(test) || !test && !pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
   // only what is in hand: an item left lying in the level is not listed
   return pickups.filter((o) => held.includes(o.id)).map((o) => flashlightItem({ id: o.id, light, busy, toggle }));
@@ -182,6 +202,7 @@ function usePlayItems(): MenuItem[] {
 /** Play: Tab opens the game menu; the character stops while it is open. */
 function PlayMenu() {
   const [open, setOpen] = useGameMenu(true);
+  const bunker = useLoadout(s => s.enabled);
   const items = usePlayItems();
   useEffect(() => {
     usePlaySession.setState({ playMenu: open });
@@ -191,7 +212,7 @@ function PlayMenu() {
   return (
     <>
       <GameMenuButton open={open} onClick={() => setOpen(!open)} />
-      <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={PLAY_KEYS} />
+      <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={bunker ? BUNKER_KEYS : PLAY_KEYS} />
     </>
   );
 }
@@ -249,7 +270,8 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   const headerSize = useHeaderSizeStore((s) => game ? 0 : s.size);
   const playStatus = usePlaySession((s) => s.playStatus);
   const hasEnemies = level.objects.some(o => o.type === "enemy" || o.type === "foundry");
-  const flashlightOn = usePlaySession((s) => s.flashlightOn);
+  const down = useVitals(s => s.hp === 0);
+  const flashlightOn = usePlaySession((s) => s.flashlightOn && !bunkerBlackout(s.greenhouse?.stage));
   const armed = useRifle((s) => s.armed);
   const landing = playStatus === "landing";
   useEffect(() => {
@@ -295,11 +317,11 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   return (
     <>
       {playStatus === "ready" ? <>
-        {(flashlightOn || armed) && <Crosshair top={headerSize} />}
-        <PickupPrompt />
+        {!down && (flashlightOn || armed) && <Crosshair top={headerSize} />}
+        {!down && <PickupPrompt />}
         {level.scenery === "greenhouse" && <GreenhouseObjective top={headerSize} />}
         {hasEnemies && <PlayerHealth top={headerSize} />}
-        <RifleHud />
+        {!down && <RifleHud />}
         {level.id === "arah" && <RunHud top={headerSize} />}
       </> : (
         <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>

@@ -8,7 +8,7 @@ import { arahRuins } from "../src/components/page-partials/pages/experimental/th
 import { landingCamera } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/arah-landing.ts";
 import { desertSettings, duneSampler } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert.ts";
 
-import { Encounter, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
+import { Encounter, RESPAWN_DELAY, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { FoundryLine } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/foundry-line.ts";
 
 import { ACCESS_KEYS, EVACUATION, UPLOAD, WARNING, consolePad, extraction, recorder } from "../src/components/page-partials/pages/experimental/three-scenes/games/arah/mission.ts";
@@ -140,7 +140,7 @@ const before = progress();
 let teleported;
 enc.hit({ setTranslation: v => { teleported = v.toArray(); }, setLinvel() {} }, 100);
 assert.equal(useVitals.getState().hp, 0);
-enc.update(1);
+enc.update(RESPAWN_DELAY);
 assert.deepEqual(teleported, scene.spawn);
 assert.equal(useVitals.getState().hp, 100);
 assert.equal(progress(), before, "Respawning retains score and wave");
@@ -195,7 +195,7 @@ for (const fps of [30,60,120]) {
   for (let i=0; i<150; ++i) production.step(.1,enc,terrain,player,()=>{});
   assert.equal(production.units.size,0,"Factory stays down");
   enc.hit({setTranslation:v=>{teleported=v.clone();},setLinvel(){}},100);
-  enc.update(1);
+  enc.update(RESPAWN_DELAY);
   assert.equal(teleported.z,consolePad.z,"A death cannot warp the pilot to the victory trigger");
   moveTo(gate,EVACUATION-2);
   moveTo(home,.25,false);

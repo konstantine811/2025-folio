@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101314">
+  <title>Теплиця №9 · Альбом локацій</title>
+  <link rel="stylesheet" href="album.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header>
+    <svg width="48" height="38" viewBox="0 0 48 38" role="img" aria-label="Купол">
+      <g fill="none" stroke="currentColor" stroke-width="1.7">
+        <path d="M3 30V24a21 21 0 0 1 42 0v6M0 30h48M2 21h44M7 12h34M24 3v27M6 35h36"/>
+        <path d="M24 3C10 10 12 24 12 30M24 3c14 7 12 21 12 27"/>
+      </g>
+    </svg>
+    <div class="brand"><h1>Теплиця №9</h1><span>Обрій &nbsp; / &nbsp; Перша вилазка</span></div>
+    <a class="guide" href="plan.html">План роботи ↗</a>
+    <button id="all" class="outlined"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M0 0h6v6H0zm10 0h6v6h-6zM0 10h6v6H0zm10 0h6v6h-6z"/></svg> Усі кадри</button>
+  </header>
+  <main>
+    <section class="plate" aria-label="Зображення">
+      <a id="full" target="_blank" rel="noopener" title="Відкрити в повному розмірі"><img id="art" alt=""></a>
+      <div class="bar">
+        <div class="choice" role="group" aria-label="Що показати">
+          <button id="after" aria-pressed="true">Концепт</button>
+          <button id="before" aria-pressed="false">Макет</button>
+        </div>
+        <a id="save" download><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 1v12m-5-5 5 5 5-5M3 13v5h14v-5"/></svg><span>Зберегти</span></a>
+        <div class="arrows">
+          <button id="prev" aria-label="Попередній кадр">←</button>
+          <button id="next" aria-label="Наступний кадр">→</button>
+        </div>
+      </div>
+    </section>
+    <article aria-live="polite">
+      <div class="meta"><span id="count"></span><span id="where"></span></div>
+      <h2 id="title"></h2>
+      <dl>
+        <dt>Матеріали</dt><dd id="surface"></dd>
+        <dt>Світло й рух</dt><dd id="light"></dd>
+        <dt>Що врахувати в грі</dt><dd id="play"></dd>
+      </dl>
+    </article>
+  </main>
+  <nav id="strip" aria-label="Маршрут"></nav>
+  <footer>
+    <span>Архівні макети · У грі підвал уже затемнено. <a href="../greenhouse-9-blackout.webp">Бій зі спалахами</a></span>
+    <span class="keys">← → &nbsp; гортати &nbsp; · &nbsp; пробіл &nbsp; порівняти</span>
+  </footer>
+  <dialog aria-label="Кадри за порядком проходження">
+    <header><h2>Маршрут</h2><button id="close" aria-label="Закрити">×</button></header>
+    <div id="grid"></div>
+  </dialog>
+  <script src="frames.js"></script>
+  <script src="album.js"></script>
+</body>
+</html>

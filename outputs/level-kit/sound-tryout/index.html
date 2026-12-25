@@ -1,0 +1,8 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><title>Проба звуків</title>
+<style>body{font:16px system-ui;background:#101a1c;color:#e6efec;max-width:760px;margin:32px auto;padding:0 20px}h2{margin:32px 0 8px}.r{display:flex;align-items:center;gap:16px;margin:8px 0}.r span{width:130px}audio{flex:1}.old{color:#e0a94a}</style>
+<h1>Проба звуків</h1><p>Обери номери, які подобаються. Жовтим — те, що звучить у грі зараз.</p><div id="a"></div>
+<script>
+const S="../../../public/sound/",list=[["Бомба","grenade",0],["Вогнемет (зациклений)","flamethrower",1,"Зараз (сирий запис)",S+"wizard-game/blast.mp3"],["Гарчання зомбі","zombie-growl",0],["Подряпина кігтями","claw-hit",0]];
+document.getElementById("a").innerHTML=list.map(([t,f,l,o,p])=>`<h2>${t}</h2>`+(p?`<div class="r old"><span>${o}</span><audio controls src="${p}"></audio></div>`:"")+[1,2,3,4].map(i=>`<div class="r"><span>Варіант ${i}</span><audio controls ${l?"loop":""} src="${f}-${i}.mp3"></audio></div>`).join("")).join("");
+document.addEventListener("play",e=>document.querySelectorAll("audio").forEach(x=>x!==e.target&&x.pause()),true);
+</script></html>

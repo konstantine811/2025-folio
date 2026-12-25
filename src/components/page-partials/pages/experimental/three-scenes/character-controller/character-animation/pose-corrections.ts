@@ -1,9 +1,10 @@
 import { Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3, type AnimationAction } from "three";
 import { GripMotion } from "./grip-motion";
+import { isMotionId, readMotions, sampleMotion, type GeneratedMotion, type MotionId, type MotionLibrary, type MotionRig } from "./generated-motion";
 import { RIFLE_CLIPS, type RifleClipName } from "../rifle/rifle-config";
 
 export type Motion = "idle" | "walk" | "run" | "air";
-export type PoseId = `rifle.${RifleClipName}` | `${"free" | "torch" | "lit"}.${Motion}`;
+export type PoseId = `rifle.${RifleClipName}` | `${"free" | "torch" | "lit"}.${Motion}` | MotionId;
 export type Triple = [number, number, number];
 export type Offset = { rotation: Triple; shift: Triple };
 /** Normalized clip time. Position in mm, rotation in local XYZ degrees. */
@@ -11,7 +12,7 @@ export type OffsetKey = Offset & { time: number };
 export type PoseTrack = { base?: Offset; keys: OffsetKey[] };
 export type PoseEdit = Record<string, PoseTrack>;
 export type PoseSet = Partial<Record<PoseId, PoseEdit>>;
-export type PoseLibrary = Partial<Record<"hub" | "obrii", PoseSet>>;
+export type PoseLibrary = Partial<Record<MotionRig, PoseSet>> & { motions?: MotionLibrary };
 export const ITEM = "$item";
 export const GRIP = "$grip";
 export const isProp = (name: string) => name === ITEM || name === GRIP;
@@ -22,7 +23,7 @@ const validBone = /^(?:(?:left|right)(?:shoulder|arm|forearm|finger(?:index|midd
 export const editableBone = (name: string) => validBone.test(boneId(name));
 
 function validId(id: string): id is PoseId {
-  return /^(free|lit|torch)\.(idle|walk|run|air)$/.test(id)
+  return isMotionId(id) || /^(free|lit|torch)\.(idle|walk|run|air)$/.test(id)
     || (id.startsWith("rifle.") && Object.prototype.hasOwnProperty.call(RIFLE_CLIPS, id.slice(6)));
 }
 
@@ -33,10 +34,13 @@ const validOffset = (v: Offset) => v && triple(v.rotation, 180) && triple(v.shif
 /** A malformed channel in an imported level must never inject NaNs into a skeleton. */
 export function readPoses(value?: PoseLibrary): PoseLibrary {
   const library: PoseLibrary = {};
+  const motions = readMotions(value?.motions);
+  if (motions) library.motions = motions;
   for (const rig of ["hub", "obrii"] as const) {
     const poses: PoseSet = {};
     for (const id of Object.keys(value?.[rig] ?? {})) {
       if (!validId(id)) continue;
+      if (isMotionId(id) && !motions?.[rig]?.some(clip => clip.id === id)) continue;
       const edit: PoseEdit = value?.[rig]?.[id] ?? {};
       const result: PoseEdit = {};
       for (const name of Object.keys(edit)) {
@@ -56,7 +60,7 @@ export function readPoses(value?: PoseLibrary): PoseLibrary {
   return library;
 }
 
-export function setTrack(library: PoseLibrary, rig: keyof PoseLibrary, id: PoseId, name: string, track?: PoseTrack): PoseLibrary {
+export function setTrack(library: PoseLibrary, rig: MotionRig, id: PoseId, name: string, track?: PoseTrack): PoseLibrary {
   const poses = { ...library[rig] }, edit = { ...poses[id] };
   if (track && (track.base || track.keys.length)) edit[name] = track;
   else delete edit[name];
@@ -170,9 +174,9 @@ export class PoseLayer {
 
   /** When the item also has its own track, return the socket before that
    * final adjustment so Studio can keep the shared gizmo on the grip. */
-  apply(root: Object3D, id: PoseId, phase: number, item?: Object3D) {
+  apply(root: Object3D, id: PoseId, phase: number, item?: Object3D, clip?: GeneratedMotion) {
     const edit = this.poses[id];
-    if (!edit) return;
+    if (!edit && !clip) return;
     if (root !== this.root) {
       this.root = root;
       this.grip = undefined;
@@ -181,6 +185,8 @@ export class PoseLayer {
         if ("isBone" in node) this.bones.set(boneId(node.name), node);
       });
     }
+    if (clip) sampleMotion(clip, phase, this.bones, this.remember);
+    if (!edit) return;
     // The rifle holder is parented to the wrist. Keep its solved world pose
     // while moving the hand relative to it. Apply item and grip edits last.
     if (item && !item.matrixAutoUpdate) {

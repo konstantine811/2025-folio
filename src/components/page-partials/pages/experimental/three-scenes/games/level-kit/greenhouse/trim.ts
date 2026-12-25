@@ -3,7 +3,7 @@ import { Batch, randomSequence } from "./geometry";
 import { FLATBED, TAIL } from "./deck";
 import { JAMB, TUNNEL } from "./crawlway";
 
-const graphite = "#172d34", metal = "#36535a", ice = "#dce9d1", brass = "#db9650";
+const graphite = "#343434", metal = "#646464", ice = "#f0f0f0", brass = "#db9650";
 const cyan = "#00a4ca", mint = "#49e1af", orange = "#ff982a";
 const half = Math.PI/2;
 /** A sign with an empty label and `lit` is a glowing window. */
@@ -68,17 +68,12 @@ export function trim(o: LevelObject, editor = false) {
     for (const side of [-2.16,2.16]) {
       const a = x+Math.cos(yaw)*side, b = z-Math.sin(yaw)*side;
       m.box(graphite,a,top+2.4,b,.32,4.8,.7,yaw);
-      m.box(color,a,top+1,b,.36,1.6,.72,yaw);
+      m.box(color,a,top+1.2,b,.36,.24,.72,yaw);
     }
     m.box(graphite,x,top+4.38,z,4.8,.88,.74,yaw);
     sign(label,x+.38*Math.sin(yaw),top+4.38,z+.38*Math.cos(yaw),4.6,yaw,color);
   };
 
-  // Two-metre plate joints follow the drawing grid without changing editor snapping.
-  if (o.greenhouse && ["lookout","walk","depot","gallery","service","shortcut","exit"].includes(o.greenhouse)) {
-    for (let x=2; x<w; x+=2) m.box(metal,x-w/2,top+.001,0,.014,.002,d);
-    for (let z=2; z<d; z+=2) m.box(metal,0,top+.002,z-d/2,w,.003,.014);
-  }
   switch (o.greenhouse) {
     case "lookout":
       line(1,-1,10,false,mint);
@@ -153,25 +148,14 @@ export function trim(o: LevelObject, editor = false) {
       }
       break;
     case "wall": {
-      const horizontal = w>d, width = Math.max(w,d), yaw = horizontal ? 0 : half;
-      const panel = (x:number,y:number,ww:number,hh:number,dd:number,c:string) =>
-        m.box(c,horizontal?x:0,y,horizontal?0:x,ww,hh,dd,yaw);
-      const count = Math.ceil(width/3.5);
-      for(let j=0;j<count;j++) {
-        const x = -width/2+(j+.5)*width/count;
-        panel(x,.04,width/count-.09,3.18,.55,"#688484");
-        panel(x,-1.20,width/count-.10,.19,.57,brass);
-        panel(x,1.07,width/count-.34,.55,.59,metal);
-        panel(x,1.06,width/count-.47,.36,.60,"#83bab2");
-      }
-      panel(0,1.9,width,.2,.68,graphite);
-      panel(0,-1.82,width,.30,.67,graphite);
+      // Keep the wall face clear so the same metre marks continue across adjacent spans.
+      for (const side of [-1,1]) m.box(metal,0,side*(top-.05),0,w+.04,.12,d+.04);
       break;
     }
     case "fence": {
       const n = Math.ceil(w/2.65);
       for (let j=0;j<=n;j++) m.box(metal,w*(j/n-.5),.56,0,.09,1.12,.105);
-      m.box(brass,0,1.12,0,w+.05,.09,.12);
+      m.box(graphite,0,1.12,0,w+.05,.09,.12);
       for (const y of [.37,.74]) m.box(metal,0,y,0,w,.046,.045);
       break;
     }
@@ -241,8 +225,8 @@ export function trim(o: LevelObject, editor = false) {
       break;
     case "gate":
     case "shutter":
-      for (let i=0;i<10;i++) m.box(i%2 ? metal : graphite,0,-1.82+.4*i,0,.5,.35,3.91);
-      for (const z of [-1.86,1.86]) m.box(brass,0,0,z,.55,4,.21);
+      for (let i=0;i<10;i++) m.box(metal,0,-1.8+.4*i,0,.5,.065,3.91);
+      for (const z of [-1.86,1.86]) m.box(graphite,0,0,z,.55,4,.21);
       for (const s of [-1,1]) sign(o.greenhouse === "gate" ? "ШЛЮЗ   09" : "ВИЇЗД",s*.27,.05,0,3.12,s*half,orange);
       break;
     case "cell":
@@ -256,10 +240,6 @@ export function trim(o: LevelObject, editor = false) {
     case "vault":
       for (let x=-w/2+3; x<w/2; x+=6) m.box(i2(x) ? orange : graphite,x,top+.012,0,3,.02,.3);
       for (const z of [-5,5]) line(0,z,w-4,true,metal);
-      // What the last shift left behind on its way to the lift.
-      for (const [x,z,len,yaw] of [[-12,3,7,.3],[-2,-6,5,1.1],[8,1.5,9,-.2],[15,-3,4,.8],[17,5,3,1.4]]) {
-        m.box("#3d1f1c",x,top+.008,z,len,.012,.8,yaw);
-      }
       sign("ЛІФТ   →   ПОВЕРХНЯ",w/2-.4,top+3.4,-6.6,6.4,-half,mint);
       sign("ЗАЛА   Б-2",-w/2+.1,top+5.2,0,5,half,orange);
       break;
@@ -268,8 +248,8 @@ export function trim(o: LevelObject, editor = false) {
       for (const s of [-1,1]) lamp(s*(w/2+.07),-h/2+2.6,0,1.2,s*half);
       break;
     case "hatch":
-      for (let i=0;i<10;i++) m.box(i%2 ? metal : graphite,0,-1.82+.4*i,0,w+.06,.35,d-.1);
-      for (const z of [-d/2+.1,d/2-.1]) m.box(brass,0,0,z,w+.12,h,.2);
+      for (let i=0;i<10;i++) m.box(metal,0,-top+h*(i+.5)/10,0,w+.06,.065,d-.1);
+      for (const z of [-d/2+.1,d/2-.1]) m.box(graphite,0,0,z,w+.12,h,.2);
       for (const s of [-1,1]) sign("ШЛЮЗ   Б-1",s*(w/2+.06),.4,0,2.5,s*half,orange);
       break;
     case "hoist":
@@ -290,8 +270,8 @@ export function trim(o: LevelObject, editor = false) {
       // An open frame: the pilot looks out between the posts all the way up.
       for (const sx of [-1,1]) for (const sz of [-1,1]) m.box(graphite,sx*(w/2-.1),top+1.75,sz*(d/2-.1),.2,3.5,.2);
       for (const s of [-1,1]) {
-        m.box(brass,0,top+3.5,s*(d/2-.1),w,.18,.2);
-        m.box(brass,s*(w/2-.1),top+3.5,0,.2,.18,d);
+        m.box(metal,0,top+3.5,s*(d/2-.1),w,.18,.2);
+        m.box(metal,s*(w/2-.1),top+3.5,0,.2,.18,d);
         m.box(metal,0,top+1.05,s*(d/2-.1),w,.08,.1);
         // Leave the exit through the centre open when the lookout rail drops.
         m.box(metal,w/2-.1,top+1.05,s*d*.375,.1,.08,d/4);
@@ -332,9 +312,7 @@ export function trim(o: LevelObject, editor = false) {
     }
     case "yard": {
       const random = randomSequence(904);
-      // Expansion joints and weeds in the cracks of the platform.
-      for (let z=-13;z<d/2;z+=5) m.box("#626c61",0,top+.003,z,w,.006,.038);
-      for (let x=-28;x<w/2;x+=6) m.box("#626c61",x,top+.003,5,.038,.006,44);
+      // Weeds along the platform edge.
       for (let i=0;i<140;i++) {
         const x = -29 + random()*57, z = random() > .6 ? -24 - random()*3 : -12 + random()*6;
         m.oval(i%3 ? "#627346" : "#445e39", [x,top,z], [.15+random()*.7,random()*.35,.18+random()*.37]);
@@ -366,7 +344,7 @@ export function trim(o: LevelObject, editor = false) {
         for (let i=0;i<16;i++) for (let j=0;j<4;j++) {
           if (random() < .4 || (i>10 && j<2)) continue;
           const x = i*2 - 15, z = j*7 - 10.5;
-          m.box(i%3 ? "#435657" : "#67564a",x,top+4.69,z,1.99,.14,6.96);
+          m.box(metal,x,top+4.69,z,1.99,.14,6.96);
           for (const offset of [-.9,-.3,.3,.9]) m.box(metal,x+offset,top+4.6,z,.08,.14,6.95);
         }
       }
@@ -412,14 +390,14 @@ export function trim(o: LevelObject, editor = false) {
       break;
     case "rack":
       edges(graphite);
-      for (const y of [-.65,0,.65]) m.box(brass,0,y,0,w+.06,.06,d+.02);
+      for (const y of [-.65,0,.65]) m.box(metal,0,y,0,w+.06,.06,d+.02);
       for (let i=0; i<d-1; i+=1.6) for (const y of [-1,-.33,.33]) {
-        if ((i*7+y*9|0)%3) m.box(i%3 ? "#8a6c48" : "#3f6e73",0,y*1+.42,i-d/2+.9,w+.1,.5,1.1);
+        if ((i*7+y*9|0)%3) m.box("#888888",0,y+.42,i-d/2+.9,w+.1,.5,1.1);
       }
       break;
     case "crate":
       edges(graphite);
-      m.box(brass,0,0,d/2+.01,w*.5,h*.3,.02);
+      m.box(ice,0,0,d/2+.01,w*.36,h*.14,.02);
       break;
     case "grate": {
       const n = Math.round(w/.4);
@@ -459,7 +437,7 @@ export function trim(o: LevelObject, editor = false) {
       m.box(graphite,FLATBED.center,-.035,0,FLATBED.length,.19,FLATBED.width);
       for (let i=0; i<12; ++i) {
         const x = TAIL+.25+i*.5;
-        m.box(i%2 ? "#4c6a72" : "#45636a",x,top-.035,0,.48,.07,FLATBED.width-.22);
+        m.box(metal,x,top-.035,0,.48,.07,FLATBED.width-.22);
         for (const s of [-1,1]) {
           m.box(i%2 ? brass : graphite,x,top+.01,s*1.62,.5,.02,.16);
           m.box(metal,x,top+.008,s*.86,.46,.016,.047);

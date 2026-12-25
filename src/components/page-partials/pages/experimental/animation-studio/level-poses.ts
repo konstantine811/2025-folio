@@ -32,7 +32,7 @@ export function poseChoices(character: PlayCharacter, gear: Gear): { id: PoseId;
 }
 
 export function gearOf(id: PoseId): Gear {
-  return id.startsWith("rifle.") ? "rifle" : id.startsWith("free.") ? "free" : "torch";
+  return id.startsWith("rifle.") ? "rifle" : /^(lit|torch)\./.test(id) ? "torch" : "free";
 }
 
 export const canAim = (id: PoseId) => id.startsWith("lit.") || id.startsWith("rifle.aim") || id === "rifle.fire";

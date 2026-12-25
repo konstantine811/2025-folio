@@ -1,6 +1,6 @@
 import { Vector3, type Vector3Like } from "three";
 import { create } from "zustand";
-import { equipWeapon } from "../../../character-controller/rifle/rifle-store";
+import { replacePrimary } from "../player-loadout";
 import { loaded, type Loadout, type Weapon } from "../../../character-controller/rifle/weapons";
 import type { Terrain } from "./enemy-navigation";
 
@@ -41,7 +41,7 @@ export function nearestDrop(player: Vector3Like, terrain: Pick<Terrain, "clear">
 export function exchange(drop: Drop) {
   const { drops } = useLoot.getState();
   if (!drops.includes(drop)) return;
-  const previous = equipWeapon({ weapon: drop.weapon, ammo: drop.ammo });
+  const previous = replacePrimary({ weapon: drop.weapon, ammo: drop.ammo });
   const replacement = { ...drop, ...previous };
   useLoot.setState({ drops: drops.map(d => d === drop ? replacement : d), focus: replacement });
 }

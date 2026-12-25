@@ -5,6 +5,7 @@ import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
 import glsl from "vite-plugin-glsl";
 import { resolveAppVersion } from "./scripts/app-version.mjs";
+import { localKimodo } from "./scripts/kimodo/server.mjs";
 
 const appVersion = resolveAppVersion();
 
@@ -17,6 +18,7 @@ export default defineConfig({
     include: ["simplex-noise"],
   },
   plugins: [
+    localKimodo(),
     react(),
     tailwindcss(),
     glsl(),

@@ -117,6 +117,42 @@
 .ps-library-end button { width: 100%; white-space: normal }
 .ps-library-end p:first-child { margin: 0 }
 
+.ps-kimodo .ps-kimodo-open, .ps-kimodo .ps-generate {
+  width: 100%;
+  min-height: 32px;
+  border: 1px solid var(--ps-outline);
+  background: var(--ps-active);
+  border-radius: 6px;
+  font-weight: 550;
+}
+.ps-kimodo-open svg:first-child { color: var(--primary) }
+.ps-kimodo-open svg:last-child { margin-left: auto }
+.ps-kimodo-open[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.ps-kimodo .ps-heading { margin: 9px 0 4px }
+.ps-kimodo .ps-heading button { font-size: 10px }
+.ps-kimodo textarea, .ps-take-edit input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--ps-border);
+  border-radius: 5px;
+  background: var(--ps-row);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ps-kimodo textarea { resize: vertical; min-height: 60px; max-height: 180px; margin-top: 6px }
+.ps-kimodo-options, .ps-take-edit { display: flex; gap: 5px; margin: 6px 0 }
+.ps-kimodo-options select:first-child { flex: 1; width: 0 }
+.ps-kimodo-options select:last-child { width: 58px }
+.ps-kimodo progress { width: 100%; accent-color: var(--primary); height: 5px; margin-bottom: 5px }
+.ps-kimodo [role=alert] { color: var(--destructive) }
+.ps-kimodo .ps-take { width: 100%; justify-content: flex-start }
+.ps-take span { text-overflow: ellipsis; overflow: hidden }
+.ps-take small { margin-left: auto }
+.ps-take-edit input { padding: 4px 6px }
+.ps-take-edit .ps-icon:hover { color: var(--destructive) }
+
 /* Viewport overlays use the same translucent surface as the Level Kit shortcuts. */
 .ps-stage { grid-area: stage; position: relative; overflow: hidden; min-width: 0; min-height: 0; container-type: inline-size }
 .ps-views, .ps-stage-foot { position: absolute; left: 12px; right: 12px; pointer-events: none; z-index: 2 }

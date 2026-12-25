@@ -1,5 +1,6 @@
 import { MathUtils, Vector3, type Vector3Like } from "three";
 import { CLAW_IMPACT, SPRINT_CYCLE, SPRINT_STRIDE, CLAW_END } from "../enemies/stalker-motion";
+import { spring } from "../enemies/hit-reaction";
 import { randomSequence } from "./geometry";
 import { SHORE } from "./landmarks";
 import { railFloor } from "./terrain";
@@ -11,6 +12,58 @@ export const PACK_LIMIT = 72;
 export const FIRST_WAVE = 95;
 export const SWIPE = CLAW_END;
 const limit = (x: number, n: number) => Math.min(n, Math.max(-n,x));
+
+/** Two damped responses per slot. The chest takes the shot first, then
+ * the knees give and the head follows. The pack shares one posed mesh. */
+class PackImpact {
+  readonly chest = new Vector3();
+  readonly catch = new Vector3();
+  private readonly push = new Vector3();
+  private readonly follow = new Vector3();
+  time = Infinity;
+  swing = 0;
+
+  start(r: Runner, dir?: Vector3Like, point?: Vector3Like) {
+    const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+    const length = dir && Math.hypot(dir.x,dir.z);
+    const x = dir && length ? (dir.x*c-dir.z*s)/length : 0;
+    const z = dir && length ? (dir.x*s+dir.z*c)/length : -1;
+    const side = point ? limit(((point.x-r.position.x)*c-(point.z-r.position.z)*s)/(.4*r.size),1) : 0;
+    const height = point ? (point.y-r.position.y)/r.size : 1.5;
+    const head = height > 1.91-.85*r.crouch;
+    const leg = height < .94-.44*r.crouch;
+    const force = (leg ? 6 : head ? 15 : 13)*(1-.65*r.crouch);
+    const shoulder = Math.abs(side) > .15 ? side : r.id%2 ? .38 : -.38;
+    this.push.x += z*force;
+    this.push.y -= z*shoulder*12;
+    this.push.z -= x*force+shoulder*7;
+    this.push.clampLength(0,21);
+    this.follow.x += z*(head ? 13 : -5);
+    this.follow.z -= x*(head ? 13 : -5);
+    this.follow.y += (leg ? 5.4 : 2.35)*(1-.74*r.crouch);
+    this.time = 0;
+    this.swing = r.swing;
+  }
+
+  step(dt: number) {
+    if (this.time === Infinity) return;
+    this.time += dt;
+    if (this.time >= .74) return this.reset();
+    spring(this.chest,this.push,13,dt);
+    spring(this.catch,this.follow,9,dt);
+    this.chest.clampLength(0,.56);
+    this.catch.y = Math.min(.24,this.catch.y);
+  }
+
+  reset() {
+    this.time = Infinity;
+    this.swing = 0;
+    this.chest.setScalar(0);
+    this.catch.setScalar(0);
+    this.push.setScalar(0);
+    this.follow.setScalar(0);
+  }
+}
 
 /** A single slot in the pack. Longitudinal and lateral metres follow the
  * railway, so a pack rounding the bend cannot cut through the hillside. */
@@ -33,12 +86,31 @@ export class Runner {
   yaw = 0;
   hp = 0;
   recoil = 0;
-  fall = 0;
+  readonly shoveDirection = new Vector3();
+  shoveTime = 0;
+
+  shove(dir:Vector3) {
+    if (!this.targetable || this.crouch || this.shoveTime) return false;
+    this.shoveDirection.copy(dir).setY(0).normalize();
+    this.shoveTime = .44;
+    this.impact.start(this,dir);
+    this.recoil = .56;
+    this.rest = .85;
+    this.swing = 0;
+    return true;
+  }
+
+  pushDistance(dt:number) {
+    const before = this.shoveTime;
+    this.shoveTime = Math.max(0,before-dt);
+    return 1.85*(before**2-this.shoveTime**2)/(.44**2);
+  }
   swing = 0;
   rest = 0;
   /** Floor height away from the line. Unset, the rail bed decides. */
   ground?: number;
   readonly position = new Vector3();
+  readonly impact = new PackImpact();
 
   // The sprint plants each foot for a quarter cycle. Longer legs cover
   // more ground at the same cadence. Only the railcar chase needs a burst.
@@ -48,8 +120,9 @@ export class Runner {
   get crouch() { return 1 - MathUtils.smoothstep(this.passage, TUNNEL, CLEAR); }
   get targetable() { return this.alive && this.passage > -.65*this.size; }
 
-  wound(damage: number) {
+  wound(damage: number, dir?: Vector3Like, point?: Vector3Like) {
     if (!this.targetable) return;
+    this.impact.start(this,dir,point);
     this.hp = Math.max(0, this.hp - damage);
     this.recoil = .16;
     this.swing = 0;
@@ -76,7 +149,8 @@ export class Pursuit {
     r.gait = 2;
     r.passage = Infinity;
     r.active = true;
-    r.age = r.swing = r.rest = r.fall = r.recoil = 0;
+    r.age = r.swing = r.rest = r.recoil = r.shoveTime = 0;
+    r.impact.reset();
     r.hp = rand() < .32 ? 20 : 10;
     r.size = .72 + rand()*.21;
     r.phase = rand();
@@ -124,12 +198,8 @@ export class Pursuit {
         r.active = false;
         continue;
       }
-      if (!r.hp) {
-        r.fall += dt;
-        r.position.y = Math.max(railFloor(r.side),r.position.y - 19*r.fall*dt);
-        if (r.fall > 4) r.active = false;
-        continue;
-      }
+      r.impact.step(dt);
+      if (!r.hp) { r.active = false; continue; }
       r.age += dt;
       r.rest -= dt;
       r.recoil = Math.max(0,r.recoil-dt);
@@ -167,8 +237,16 @@ export class Pursuit {
 
       const f = Math.min(1,speed/Math.max(.001,Math.hypot(u,v))) * (r.recoil ? .3 : 1);
       const ds = u*f*dt, dv = v*f*dt;
-      r.s += ds;
-      r.side += dv;
+      if (r.shoveTime) {
+        const {dx,dz} = run.route.at(r.s);
+        const {x,z} = r.shoveDirection;
+        const distance = r.pushDistance(dt);
+        r.s += distance*(dx*x+dz*z);
+        r.side += distance*(dz*x-dx*z);
+      } else {
+        r.s += ds;
+        r.side += dv;
+      }
       r.phase = (r.phase + Math.hypot(ds,dv)/(SPRINT_STRIDE*r.size)) % 1;
       // A local separation pass keeps a dense group readable at the tail.
       for (let j=0; j<i; ++j) {

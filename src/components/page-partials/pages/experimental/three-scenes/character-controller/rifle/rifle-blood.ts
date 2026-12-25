@@ -7,6 +7,7 @@ import {
   Group,
   IcosahedronGeometry,
   InstancedBufferAttribute,
+  InstancedBufferGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -55,8 +56,8 @@ const MISTS = 192;
 // fallback often allows 16 KB, and a bigger batch then draws nothing at all.
 // Above 1000 the matrices go into vertex attributes, which have no such limit.
 const DROPS = 1024;
-const STAINS = 1024;
-const SPRAYS = 64;
+const STAINS = 4096;
+const SPRAYS = 192;
 const WOUNDS = 48;
 const POOLS = 8;
 
@@ -245,8 +246,13 @@ const poolX = new Vector3(), poolY = new Vector3(), poolAt = new Vector3(), pool
 type Splash = { at: number; from: Vector3; dir: Vector3; size: number };
 
 function decals(texture: CanvasTexture, count: number, roughness: number, offset: number) {
+  const plane = new PlaneGeometry(1,1);
+  const geometry = new InstancedBufferGeometry();
+  geometry.setIndex(plane.index);
+  for (const [key,attr] of Object.entries(plane.attributes)) geometry.setAttribute(key,attr);
+  geometry.instanceCount = count;
   const mesh = new InstancedMesh(
-    new PlaneGeometry(1, 1),
+    geometry,
     new MeshStandardMaterial({
       map: texture, transparent: true, depthWrite: false, roughness, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset,
@@ -277,6 +283,8 @@ export class BloodFx {
   private readonly dropMesh: InstancedMesh;
   private readonly stains: InstancedMesh;
   private readonly sprays: InstancedMesh;
+  private readonly landings: ReturnType<typeof decals>[] = [];
+  private readonly soaked = new Set<string>();
   private readonly decalGeometry = new PlaneGeometry(1, 1);
   private readonly woundMaterial: MeshStandardMaterial;
   private readonly wounds: Wound[] = [];
@@ -401,6 +409,50 @@ export class BloodFx {
     for (let i = 0; i < 54; i++) {
       this.drop(point, cone(UP, 1.65, v1).multiplyScalar(random(1, 4)), random(0.009, 0.023));
     }
+  }
+
+  /** Also runs for area damage, which does not pass through rifle impacts. */
+  rupture(point: Vector3, dir: Vector3) {
+    this.fan(point, dir, 10, 1.32);
+    for (let i=0;i<5;i++) {
+      const angle = i*2.4 + random(-.4,.4);
+      const spread = new Vector3(Math.sin(angle),random(-1.55,.28),Math.cos(angle)).normalize();
+      this.splashes.push({ at:this.time, from:point.clone(), dir:spread, size:random(.85,1.36) });
+    }
+  }
+
+  /** Persistent wet marks under detached parts. Nearby deposits coalesce,
+   * independently of the rolling budget for individual airborne droplets. */
+  landing(from: Vector3, radius: number) {
+    const hit = this.cast(from, DOWN, radius + .29);
+    if (!hit || hit.normal.y < .55) return false;
+    const point = from.clone().addScaledVector(DOWN, hit.toi);
+    const key = [point.x,point.y,point.z].map(v=>Math.round(v*3)).join("/");
+    if (this.soaked.has(key)) return true;
+    this.soaked.add(key);
+    const angle = random(0,Math.PI*2);
+    orient(hit.normal,v1.set(Math.cos(angle),0,Math.sin(angle)),q1);
+    const size = radius*random(4.3,6.2), width = size*random(1,1.48);
+    const fit = [1,.6,.32].find(k=>this.rests(point,q1,hit.normal,width*k,size*k)) ?? .15;
+    soakBlood(this.scene,point,size*fit*.47);
+    const capacity = 1024;
+    let page = this.landings[this.landings.length-1];
+    if (!page || page.geometry.instanceCount===capacity) {
+      const mesh = decals(this.textures.pool,capacity,.26,-5);
+      mesh.name = "Blood · fragment pools";
+      // Keep mesh.count fixed for Three's instance buffer allocation.
+      mesh.geometry.instanceCount = 0;
+      this.group.add(mesh);
+      this.landings.push(mesh);
+      page = mesh;
+    }
+    m1.compose(point.addScaledVector(hit.normal,.006),q1,s1.set(width*fit,size*fit,1));
+    const i=page.geometry.instanceCount++;
+    page.setMatrixAt(i,m1);
+    page.setColorAt(i,tint.set("#b60911").multiplyScalar(random(.48,1)));
+    page.instanceMatrix.needsUpdate = true;
+    page.instanceColor!.needsUpdate = true;
+    return true;
   }
 
   cut({ point, killed }: Omit<BloodHit, "dir">, dir: Vector3) {
@@ -666,11 +718,13 @@ export class BloodFx {
     for (const w of this.wounds) w.mesh.removeFromParent();
     this.wounds.length = 0;
     for (const t of Object.values(this.textures)) t.dispose();
-    for (const mesh of [this.mistMesh, this.dropMesh, this.stains, this.sprays]) {
+    for (const mesh of [this.mistMesh, this.dropMesh, this.stains, this.sprays, ...this.landings]) {
       mesh.geometry.dispose();
       (mesh.material as MeshStandardMaterial | MeshLambertMaterial).dispose();
       mesh.dispose();
     }
+    this.soaked.clear();
+    this.landings.length = 0;
     this.decalGeometry.dispose();
     for (const pool of this.pools) pool.mesh.geometry.dispose();
     this.woundMaterial.dispose();

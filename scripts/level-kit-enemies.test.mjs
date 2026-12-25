@@ -5,7 +5,7 @@ import { Vector3 } from "three";
 import { EnemyBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-brain.ts";
 import { EnemyExperience } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-learning.ts";
 import { enemyTerrain, RADIUS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
-import { Encounter, hpAfterHit, MAX_HP, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
+import { Encounter, hpAfterHit, MAX_HP, RESPAWN_DELAY, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 
 await RAPIER.init();
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -384,6 +384,11 @@ for (let hits = 1; hits <= 10; hits++) {
 }
 assert.equal(hpAfterHit(guardHp), 0, "health cannot become negative");
 encounter.update(0.9);
+assert.ok(encounter.down && encounter.untouchable);
+assert.equal(encounter.hit(body),false);
+assert.equal(useVitals.getState().hp,0,"wait for the complete fall");
+encounter.update(RESPAWN_DELAY-.9);
+assert.equal(encounter.down,false);
 assert.ok(new Vector3().copy(body.translation()).distanceTo(new Vector3(0, 1.3, 4)) < 0.001);
 assert.equal(body.linvel().x, 0);
 encounter.hit(body);

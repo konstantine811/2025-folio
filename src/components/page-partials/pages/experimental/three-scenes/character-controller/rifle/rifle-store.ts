@@ -1,5 +1,7 @@
 import { Vector3, type Vector3Like } from "three";
 import { create } from "zustand";
+import { BladeCombat, type Technique } from "./blade-combat";
+import { isBlade } from "./weapons";
 import { RIFLE } from "./rifle-config";
 import { CUT_TIME, KICK, READY_SAW, SAW_ATTACKS, SAW_BITE, loaded, WEAPONS, type Loadout } from "./weapons";
 
@@ -10,6 +12,7 @@ type RifleState = Loadout & {
   /** right mouse button held */
   aiming: boolean;
   blocking: boolean;
+  counterReady: boolean;
   /** Keep the body facing the sights through the last shot's recoil. */
   firing: boolean;
   reloading: boolean;
@@ -21,6 +24,7 @@ export const useRifle = create<RifleState>(() => ({
   equipping: false,
   aiming: false,
   blocking: false,
+  counterReady: false,
   firing: false,
   ...loaded("ak"),
   reloading: false,
@@ -50,19 +54,37 @@ export const rifleRuntime = {
   queued: false,
   forward: new Vector3(0, 0, 1),
   clashes: 0,
+  blades: new BladeCombat(),
 };
 
 export function setSawGuard(blocking: boolean) {
   const state = useRifle.getState();
-  if (blocking && (!state.armed || state.weapon !== "saw")) return;
+  if (blocking && (!state.armed || !WEAPONS[state.weapon].melee)) return;
+  if (blocking) rifleRuntime.blades.request = undefined;
   rifleRuntime.queued = false;
   if (state.blocking !== blocking) useRifle.setState({ blocking });
 }
 
+export function bladeMove(move: Technique) {
+  const state = useRifle.getState();
+  if (!state.armed || !isBlade(state.weapon) || state.equipping || state.blocking) return;
+  rifleRuntime.blades.queue(move,rifleRuntime);
+}
+
 export function pressTrigger() {
   const r = rifleRuntime;
-  r.trigger = true;
   const { weapon, blocking } = useRifle.getState();
+  // A quick tap can begin and end between frames. Buffer a single shot,
+  // never repeat it while held or save it through a reload.
+  if (weapon === "pistol") {
+    if (r.reload < 0 && r.cooldown <= .09) r.queued = true;
+    return;
+  }
+  if (isBlade(weapon)) {
+    if (blocking && r.blades.counter > 0) setSawGuard(false);
+    bladeMove("light");
+  }
+  r.trigger = true;
   // Remember a short click in the last quarter of the recovery.
   if (weapon === "saw" && !blocking && r.cooldown <= 0.28) r.queued = true;
 }
@@ -71,10 +93,14 @@ export function pressTrigger() {
 export function blockMelee(player: Vector3Like, source: Vector3Like) {
   const { armed, weapon, blocking } = useRifle.getState();
   const r = rifleRuntime;
-  if (!armed || weapon !== "saw" || !blocking || r.guard < 0.75 || r.cooldown) return false;
+  if (!armed || !WEAPONS[weapon].melee || !blocking || r.guard < 0.75 || r.cooldown) return false;
   const x = source.x - player.x, z = source.z - player.z;
   const distance = Math.hypot(x, z);
   if (!distance || x * r.forward.x + z * r.forward.z < distance * 0.5) return false;
+  if (isBlade(weapon) && r.blades.guardAge <= .23) {
+    r.blades.counter = .78;
+    useRifle.setState({counterReady:true});
+  }
   r.deflect = 1;
   r.clashes++;
   return true;
@@ -82,8 +108,9 @@ export function blockMelee(player: Vector3Like, source: Vector3Like) {
 
 export function equipWeapon(next: Loadout, armed = true): Loadout {
   const { weapon, ammo } = useRifle.getState();
+  rifleRuntime.blades.reset();
   Object.assign(rifleRuntime, { ...READY_SAW, kickCooldown: 0, nextAttack: 0, queued: false, trigger: false, cooldown: 0, sinceShot: Infinity, reload: -1, cut: false, bite: 0 });
-  useRifle.setState({ ...next, armed, equipping: false, aiming: false, blocking: false, firing: false, reloading: false });
+  useRifle.setState({ ...next, armed, counterReady:false, equipping: false, aiming: false, blocking: false, firing: false, reloading: false });
   return { weapon, ammo };
 }
 
@@ -95,16 +122,17 @@ export function resetRifle() {
 export function toggleRifle() {
   const { armed } = useRifle.getState();
   const equipping = rifleRuntime.mounted;
-  rifleRuntime.trigger = false;
+  rifleRuntime.trigger = rifleRuntime.queued = false;
   if (armed) {
-    if (useRifle.getState().weapon === "saw") {
+    if (WEAPONS[useRifle.getState().weapon].melee) {
+      rifleRuntime.blades.reset();
       Object.assign(rifleRuntime, READY_SAW, { nextAttack: 0, queued: false, cooldown: 0 });
     }
     rifleRuntime.reload = -1;
     rifleRuntime.cut = false;
     rifleRuntime.bite = 0;
     rifleRuntime.sinceShot = Infinity;
-    useRifle.setState({ armed: false, equipping, aiming: false, blocking: false, firing: false, reloading: false });
+    useRifle.setState({ armed: false, counterReady:false, equipping, aiming: false, blocking: false, firing: false, reloading: false });
   } else {
     useRifle.setState({ armed: true, equipping });
   }
@@ -114,6 +142,7 @@ export function startReload() {
   const { armed, ammo, weapon, equipping } = useRifle.getState();
   if (!armed || equipping || rifleRuntime.reload >= 0 || ammo >= WEAPONS[weapon].magazine) return;
   rifleRuntime.reload = 0;
+  rifleRuntime.queued = false;
   useRifle.setState({ reloading: true, firing: false });
 }
 
@@ -134,6 +163,13 @@ export function stepRifle(delta: number, chooseKick?: () => string | undefined) 
     const loaded = Math.min(delta, r.bite);
     r.bite -= loaded;
     delta -= loaded * 0.84;
+  }
+  if (isBlade(state.weapon)) {
+    if (!state.armed || state.equipping) return false;
+    r.blades.step(r,state.weapon,state.blocking,dt,delta);
+    const firing = r.cooldown > 0, counterReady = r.blades.counter > 0;
+    if (firing !== state.firing || counterReady !== state.counterReady) useRifle.setState({ firing, counterReady });
+    return false;
   }
   // The grip, motor, contact and authored animation share one playhead.
   if (state.weapon === "saw" && !r.groundCut) delta *= r.kick ? KICK.rate : SAW_ATTACKS[r.attack].rate;
@@ -181,10 +217,11 @@ export function stepRifle(delta: number, chooseKick?: () => string | undefined) 
     }
     return false;
   }
-  if (!r.trigger || r.cooldown > 0) {
+  if (!(r.trigger || (state.weapon === "pistol" && r.queued)) || r.cooldown > 0) {
     if (state.firing && r.sinceShot >= 1.5 / fireRate) useRifle.setState({ firing: false });
     return false;
   }
+  if (state.weapon === "pistol") r.trigger = r.queued = false;
   if (state.ammo <= 0) {
     r.trigger = false;
     startReload();
