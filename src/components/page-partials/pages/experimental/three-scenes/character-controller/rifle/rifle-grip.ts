@@ -161,6 +161,41 @@ function sawSocket(arm: NonNullable<ReturnType<typeof armGrip>>, right: boolean,
   return { wrist: wrist.sub(centre), rotation, fingers };
 }
 
+// Glove joints fitted to the 22 mm wrap, with each thumb opposed to
+// its index finger. The mannequin uses its own shared finger hinge.
+const swordFingers: Record<string, [Angles, Angles, Angles]>[] = [
+  {
+    index: [[12,-8,17],[12,-2,10],[64,-1,2]],
+    middle: [[26,3,25],[31,0,7],[55,0,1]],
+    ring: [[7,-5,20],[52,0,6],[62,0,1]],
+    pinky: [[-4,-7,16],[50,0,7],[43,0,1]],
+    thumb: [[9,6,-2],[18,6,13],[-8,-3,35]],
+  }, {
+    index: [[4,6,-16],[24,0,-6],[46,0,1]],
+    middle: [[32,-6,-26],[33,-1,-4],[27,0,3]],
+    ring: [[36,-3,-21],[42,-2,-5],[38,0,3]],
+    pinky: [[23,2,-13],[40,0,-7],[17,0,0]],
+    thumb: [[15,-36,7],[4,-5,-15],[-19,2,-25]],
+  },
+];
+
+// The sword sits diagonally across the palm. Bring the wrist behind the
+// hilt, pivoting around the curled fingers rather than the wrist joint.
+function bladeSocket(arm: NonNullable<ReturnType<typeof armGrip>>, socket: ReturnType<typeof sawSocket>, right: boolean) {
+  const side = right ? 1 : -1;
+  const centre = new Vector3(0,0,side*.06);
+  const palm = new Vector3(0,1,0).applyQuaternion(socket.rotation);
+  const tilt = new Vector3(palm.y,-palm.x,0).normalize();
+  const fit = angles([0,0,side*84]).multiply(new Quaternion().setFromAxisAngle(tilt,.34));
+  const rotation = fit.clone().multiply(socket.rotation);
+  const wrist = socket.wrist.clone().sub(centre).applyQuaternion(fit).add(centre);
+  const pose = swordFingers[right ? 0 : 1];
+  const fingers = arm.fingers.some(f=>f.name==="middle")
+    ? arm.fingers.map(f=>({bone:f.bone,rotation:angles(pose[f.name][f.joint])}))
+    : socket.fingers;
+  return { wrist, rotation, fingers };
+}
+
 function handMount(wrist: Vector3, rotation: Quaternion, scale: number) {
   const inverse = rotation.clone().invert();
   return new Matrix4().compose(wrist.clone().applyQuaternion(inverse).multiplyScalar(-scale),
@@ -182,10 +217,15 @@ export function buildRifleGrip(bones: Map<string, Object3D>, rig: "player" | "ro
     right: front, left: sawSocket(left, false, rig === "robot"), scale: scale * SAW_SCALE,
     holder: handMount(front.wrist, front.rotation, localScale * SAW_SCALE),
   };
+  const lead = bladeSocket(right,saw.right,true);
+  const blade = {
+    right:lead, left:bladeSocket(left,saw.left,false), scale:saw.scale,
+    holder:handMount(lead.wrist,lead.rotation,localScale*SAW_SCALE),
+  };
   // A short blade is gripped at its own origin, with the support hand
   // mirrored on a separate hilt instead of sharing the long sword's shaft.
-  const offhand = handMount(saw.left.wrist.clone().add(new Vector3(0,0,.06)),
-    saw.left.rotation,localScale*SAW_SCALE);
+  const offhand = handMount(blade.left.wrist.clone().add(new Vector3(0,0,.06)),
+    blade.left.rotation,localScale*SAW_SCALE);
   const magazine = {
     wrist: left.wrist.clone().sub(RIFLE_POINTS.handguard).applyQuaternion(TO_MAGAZINE)
       .add(new Vector3(0.005, 0.032, -0.018)),
@@ -195,7 +235,7 @@ export function buildRifleGrip(bones: Map<string, Object3D>, rig: "player" | "ro
     thumb: bones.has("lefthandmiddle1") ? angles([60, -22, 27])
       : bones.has("leftfingerindex1") ? angles([-103, 0, -13]) : undefined,
   };
-  return { right, left, scale, holder, saw, offhand, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
+  return { right, left, scale, holder, saw, blade, offhand, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
 }
 
 export type RifleGrip = NonNullable<ReturnType<typeof buildRifleGrip>>;

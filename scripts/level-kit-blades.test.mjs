@@ -65,7 +65,9 @@ for(const fps of [10,30,60,120]) for(const style of ["sword","dual"]) {
   for(const expected of [0,1,2]){
     move("light");
     assert.equal(r.attack,expected);
-    assert.equal(hit.pop().target,"front");
+    const contact=hit.pop();
+    assert.equal(contact.target,"front");
+    if (expected<2) assert.equal(Math.sign(contact.dir.x),expected===0 ? 1 : -1);
   }
   assert.equal(r.shots,0);
   setSawGuard(true);
@@ -93,4 +95,39 @@ for(const fps of [10,30,60,120]) for(const style of ["sword","dual"]) {
   assert.ok(Math.abs(dist-1.85)<.001);
 }
 world.free();
+for(const fps of [30,60,120]){
+  const strike=(weapon,technique,metal)=>{
+    equipWeapon(loaded(weapon));
+    bladeMove(technique);
+    stepRifle(1/fps);
+    let t=0, pause=0;
+    for(;hand().firing && t<2;t+=1/fps) {
+      const before=r.sinceShot;
+      stepRifle(1/fps);
+      assert.ok(r.sinceShot>before);
+      if(r.sinceShot===.46 && metal!==undefined){
+        const contact=r.blades.connect(weapon,r.attack,metal);
+        assert.equal(r.blades.connect(weapon,r.attack,metal),undefined);
+        r.bite=pause=contact.pause;
+      }
+    }
+    assert.ok(t<2);
+    return {t,pause};
+  };
+  const miss=strike("sword","heavy");
+  const chop=strike("sword","heavy",true);
+  assert.ok(chop.t-miss.t>.05 && chop.t-miss.t<.14);
+  assert.ok(chop.pause>strike("sword","light",true).pause);
+  assert.ok(strike("sword","light",false).pause>strike("dual","light",false).pause);
+  const victim=new Runner();
+  Object.assign(victim,{active:true,hp:100,swing:.2});
+  victim.wound(32,front,p,true);
+  assert.equal(victim.swing,0);
+  let dist=0;
+  while(victim.shoveTime) dist+=victim.pushDistance(1/fps);
+  assert.ok(Math.abs(dist-.26)<1e-6);
+  victim.wound(10,front,p);
+  assert.equal(victim.shoveTime,0);
+}
+console.log("PASS impact resistance once per strike, misses, directional cuts and stagger");
 console.log("PASS combos, spin once per target, cover, front guard, counter timing and push kick at 10/30/60/120 Hz");

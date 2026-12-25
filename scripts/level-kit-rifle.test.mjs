@@ -13,7 +13,7 @@ import { FieldPack, packModel } from "../src/components/page-partials/pages/expe
 import { buildSawMotion, SAW_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/saw-motion.ts";
 import { EQUIP, RIFLE, RIFLE_CLIPS, RIFLE_POINTS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
 import { buildRifleGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-grip.ts";
-import { solveRifleGrip, solveSawGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-ik.ts";
+import { solveRifleGrip, solveSawGrip, solveDualGrip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-ik.ts";
 import { rifleRuntime, startReload, stepRifle, toggleRifle, useRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
 import { sampleHubConfig } from "../src/components/page-partials/pages/experimental/three-scenes/games/starter-hub/sample-hub.config.ts";
 import { obriiPilotRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/components/obrii-pilot-rig.ts";
@@ -215,6 +215,43 @@ for (const [path, scale, joints] of [
   }
   assert.ok(tips[0].x < tips[1].x && tips[1].x < tips[2].x && tips[1].z > 1, "great sword swing crosses the target");
   console.log("PASS: Great Sword Pack and moving two-handed saw grip on " + path);
+  holder.matrix.copy(rig.grip.blade.holder);
+  const second = new Group();
+  second.matrixAutoUpdate = false;
+  second.matrix.copy(rig.grip.offhand);
+  grip.left.hand.add(second);
+  for (const pair of [false,true]) for (const [attack,{kind}] of SAW_ATTACKS.entries()) {
+    for (let i=0;i<=132;i++) {
+      const t = i>112 ? Infinity : i/100;
+      const action = {attack,guard:Math.max(0,(i-112)/20),deflect:0};
+      sampleRifle(rig,idle,0);
+      const blend=motion(.01,t,1,0,0,true,action,true);
+      if (pair) solveDualGrip(root,rig.grip,t,1,action);
+      else solveSawGrip(root,rig.grip,t,1,blend,0,action,true);
+      const context = [path,pair,kind,i].join(" ");
+      for (const side of ["right","left"]) {
+        const arm=rig.grip[side], socket=rig.grip.blade[side];
+        const mount=pair && side==="left" ? second : holder;
+        const wrist=position(arm.hand);
+        const axis=new Vector3(0,1,0).applyQuaternion(arm.hand.getWorldQuaternion(new Quaternion()));
+        assert.ok(axis.angleTo(wrist.clone().sub(position(arm.fore)))<Math.PI/2, "wrist folded "+side+" "+context);
+        // The round grip permits roll but neither radial slip nor sliding along the hilt.
+        mount.worldToLocal(wrist);
+        assert.ok(Math.abs(Math.hypot(wrist.x,wrist.y)-Math.hypot(socket.wrist.x,socket.wrist.y))<.001,context);
+        assert.ok(Math.abs(wrist.z-socket.wrist.z-(mount===second ? .06 : 0))<.001,context);
+        if(joints===15 && i===46) {
+          const tips=["index","middle","ring","pinky","thumb"].map(name=>{
+            const tip=mount.worldToLocal(position(bones.get(side+"hand"+name+"4")));
+            const radius=Math.hypot(tip.x,tip.y);
+            assert.ok(radius>.026 && radius<.039, "finger "+name+" "+radius+" "+context);
+            return tip.z;
+          });
+          for(let j=1;j<4;j++) assert.ok(tips[j-1]-tips[j]>.013, "finger overlap "+context);
+        }
+      }
+    }
+  }
+  console.log("PASS: sword and dual wrist angles, closed grip and finger clearance on "+path);
   console.log("PASS: rifle grip, aim, recoil and reload on " + path);
 }
 

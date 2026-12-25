@@ -590,6 +590,10 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
             onPrepared={rifleReady ? begin : undefined}
             onImpact={onImpact}
             onFracture={field && ((p,n)=>field.shoot(p,n))}
+            onBladeHit={(point,metal,force,side) => {
+              if (!encounter.reduceMotion) encounter.recoil.blade(force,side);
+              audio.current.sfx?.bladeHit(point,metal,force);
+            }}
             onSawHit={(point, metal) => audio.current.sfx?.sawHit(rifleRuntime, point, metal)}
             onShot={(muzzle, end) => {
               encounter.playerShot(muzzle, end);

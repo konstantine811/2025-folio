@@ -1,7 +1,7 @@
 import { Group, MathUtils, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import type { Rig } from "./rifle-animation";
 import { EQUIP } from "./rifle-config";
-import { WEAPONS, type Weapon } from "./weapons";
+import { WEAPONS, isBlade, type Weapon } from "./weapons";
 
 export const BACK_MOUNT = "BackMount";
 
@@ -71,7 +71,7 @@ export class BackMount extends Group {
     const grip = rig.grip;
     const hand = grip.right.hand;
     const saw = WEAPONS[weapon].melee;
-    const inHand = saw ? grip.saw.holder : grip.holder;
+    const inHand = isBlade(weapon) ? grip.blade.holder : saw ? grip.saw.holder : grip.holder;
     const held = progress >= EQUIP.swap + EQUIP.blend;
     this.progress = progress;
     this.pending = !held && progress > EQUIP.swap - EQUIP.blend ? holder : null;

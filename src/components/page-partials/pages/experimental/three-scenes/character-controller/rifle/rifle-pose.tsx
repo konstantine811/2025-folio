@@ -291,7 +291,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       held.current = mount.carry(r, holder, weapon, progress);
     } else {
       // Characters without a pack hide their holstered weapon.
-      holder.matrix.copy(melee ? r.grip.saw.holder : r.grip.holder);
+      holder.matrix.copy(isBlade(weapon) ? r.grip.blade.holder : melee ? r.grip.saw.holder : r.grip.holder);
       holder.matrixWorldNeedsUpdate = true;
       if (holder.parent !== r.grip.right.hand) r.grip.right.hand.add(holder);
       held.current = wanted;
@@ -425,7 +425,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     }
     if (melee && swordClips.current) {
       sword.current ??= buildSawMotion(root, swordClips.current);
-      b.sawBlend = sword.current(delta, rifleRuntime.sinceShot, b.armed, isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime);
+      b.sawBlend = sword.current(delta, rifleRuntime.sinceShot, b.armed, isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime, isBlade(weapon));
     }
     for (const c of r.channels) if (!c.upper) c.written.copy(c.bone.quaternion);
     p?.written.copy(p.bone.position);
@@ -485,7 +485,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const low = 1 - MathUtils.smoothstep(height, 0.42, 1.4);
       r.root.getWorldDirection(rifleRuntime.forward).setY(0).normalize();
       if (weapon === "dual") solveDualGrip(r.root,r.grip,rifleRuntime.sinceShot,held.current ? 1 : b.armed,rifleRuntime);
-      else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, held.current ? 1 : b.armed, b.sawBlend, low, rifleRuntime);
+      else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, held.current ? 1 : b.armed, b.sawBlend, low, rifleRuntime, weapon==="sword");
     } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed * (1 - b.equip), b.reload, phase >= 0 ? phase : 1, heavy, weapon === "pistol");
 
     for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);

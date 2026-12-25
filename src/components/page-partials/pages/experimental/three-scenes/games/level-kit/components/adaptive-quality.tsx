@@ -3,8 +3,8 @@ import { useEffect, useRef } from "react";
 import { qualityDpr, useRenderQuality, type QualityLevel } from "./render-quality";
 
 const WINDOW = 1000;
-/** Mean frame time that counts as too slow (below ~45 FPS). */
-const SLOW_MS = 22;
+/** Mean frame time that counts as too slow (below ~50 FPS). */
+const SLOW_MS = 20;
 /** Mean frame time that leaves room for a higher level (60 Hz vsync passes). */
 const FAST_MS = 18.5;
 const SLOW_WINDOWS = 2;

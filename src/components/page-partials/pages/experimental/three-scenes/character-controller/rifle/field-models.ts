@@ -35,8 +35,8 @@ export function fieldGeometry(prop: FieldProp) {
     const inset = short ? .053 : .063;
     const handle = (z:number, radius:number, h:number, color:string) =>
       part(new CylinderGeometry(radius,radius,h,10).rotateX(Math.PI/2),color,0,0,z);
-    handle((base+guard)/2,.026,guard-base,rubber);
-    for(let z=base+.012;z<guard;z+=.021) handle(z,.028,.009,"#624334");
+    handle((base+guard)/2,.020,guard-base,"#31201a");
+    for(let z=base+.012;z<guard-.008;z+=.016) handle(z,.022,.013,"#503629");
     for(const z of [base,base+.026,guard-.022,guard+.012]) handle(z,.035,.014,brass);
     handle(base-.021,.041,.035,frame);
     handle(base-.043,.03,.011,brass);

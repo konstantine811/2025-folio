@@ -14,6 +14,16 @@ const { CameraRecoil } = exports;
 
 const deg = (r) => (r * 180) / Math.PI;
 const dt = 1 / 60;
+for (const side of [-1,0,1]) {
+  const pulse=new CameraRecoil();
+  pulse.blade(1.4,side);
+  pulse.update(dt);
+  const o=pulse.offsets();
+  assert.equal(Math.sign(o.roll),side);
+  assert.ok(o.pitch<0 && o.push>0 && o.push<.035);
+  for(let i=0;i<60;i++) pulse.update(dt);
+  assert.equal(pulse.active,false);
+}
 
 function run({ seconds, rate, aimed, record }) {
   const r = new CameraRecoil();

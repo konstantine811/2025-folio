@@ -78,6 +78,14 @@ export class CameraRecoil {
     this.trauma = Math.min(t.max, this.trauma + (aimed ? t.aimed : t.hip));
   }
 
+  /** A single short pulse along the cut. No random gun shake or climb. */
+  blade(force:number, side:number) {
+    const impulse = 2*Math.PI*RECOIL.spring*Math.E*force;
+    this.push.v += .023*impulse;
+    this.dip.v += (side ? .006 : .012)*impulse;
+    this.roll.v += side*.009*impulse;
+  }
+
   /** Incoming hits have a separate downward kick and bank away from
    * the attacker. Never feed them into the weapon's upward spring. */
   hurt(bearing: number | null, damage: number) {

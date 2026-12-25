@@ -8,7 +8,7 @@ import type { BloodHit } from "./rifle-blood";
  */
 export const TARGET_GROUP = 5;
 
-export type TargetHit = { contact?: BodyHit; saw?: boolean; damage?: number; point: Vector3; dir: Vector3; normal: Vector3 };
+export type TargetHit = { contact?: BodyHit; saw?: boolean; blade?: boolean; damage?: number; point: Vector3; dir: Vector3; normal: Vector3 };
 /** The surface chooses the hit effect. Defeated targets return nothing. */
 export type TargetWound = Omit<BloodHit, "dir"> | { metal: true; point: Vector3; normal: Vector3 } | void;
 

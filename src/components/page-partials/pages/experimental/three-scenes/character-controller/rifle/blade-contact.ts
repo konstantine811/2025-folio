@@ -8,6 +8,17 @@ import { CUT_TIME, WEAPONS, type Blade } from "./weapons";
 type Contact = TargetHit & { target:string; damage:number };
 const up = new Vector3(0,1,0);
 
+// The turn accelerates through the first half of the Mixamo pivot.
+// These keys are fractions of a revolution measured at the blade tip.
+function turnProgress(t:number, pair:boolean) {
+  const start = pair ? .18 : .20;
+  const half = pair ? .31 : .36;
+  const threeQuarters = pair ? .405 : CUT_TIME;
+  if(t<half) return .5*(t-start)/(half-start);
+  if(t<threeQuarters) return .5+.25*(t-half)/(threeQuarters-half);
+  return Math.min(1,.75+.25*(t-threeQuarters)/(.63-threeQuarters));
+}
+
 /** Sweep each sector exactly once, including sectors crossed between two
  * frames. A single ray stops at the nearest body or scenery. */
 export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector3Like, facing:Vector3,
@@ -15,10 +26,12 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   const b = r.blades, pair = weapon === "dual", kick = !!r.kick;
   const spin = r.attack === 4 && !kick, narrow = r.attack === 2 || r.attack === 3;
   const t = r.sinceShot;
-  const first = spin ? .19 : CUT_TIME;
+  const slash = !narrow && !spin && !kick && !r.groundCut;
+  const reverse = r.attack===1;
+  const first = spin ? (pair ? .18 : .20) : slash ? (reverse ? .37 : .35) : CUT_TIME;
   if (t < first || b.swept >= 1) return;
   const prev = b.swept;
-  b.swept = spin ? Math.min(1,(t-first)/.54) : 1;
+  b.swept = spin ? turnProgress(t,pair) : slash ? Math.min(1,(t-first)/(pair ? .25 : .21)) : 1;
   const damage = WEAPONS[weapon].damage * (b.riposte ? 2.5 : r.attack === 3 ? 2 : spin ? 1.25 : r.attack === 2 ? 1.4 : 1);
   if (r.groundCut) {
     const hit = groundSawTarget(world,ray,filter,player,facing,r.groundCut.target);
@@ -30,7 +43,7 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   const forward = facing.clone().setY(0).normalize();
   const range = kick ? 1.56 : (pair ? 1.52 : 1.89) + (r.attack === 2 ? .19 : spin ? .14 : 0);
   const arc = kick ? .46 : narrow ? .35 : pair ? 1.03 : .88;
-  const steps = spin ? 64 : 16;
+  const steps = spin ? 64 : slash ? 17 : 16;
   const dir = new Vector3();
   ray.origin = origin;
   // In the paired turn the opposite hand passes a half turn earlier.
@@ -38,8 +51,10 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   const edges = spin && pair ? 2 : 1;
   for (let sample=Math.floor(prev*steps)*edges; sample<Math.floor(b.swept*steps)*edges; sample++) {
     const i = Math.floor(sample/edges);
-    // Test centre first for a focused strike. Spin passes through front at CUT_TIME.
-    const angle = spin ? (i/steps-.5)*2*Math.PI + sample%edges*Math.PI : Math.ceil(i/2)*(i%2 ? 1 : -1)*arc*2/steps;
+    // Sweep in blade order. Thrusts, kicks and chops seek the centre first.
+    const angle = spin ? (i/steps+(pair ? 0 : .25))*2*Math.PI + sample%edges*Math.PI
+      : slash ? (2*i/(steps-1)-1)*arc*(reverse ? -1 : 1)
+      : Math.ceil(i/2)*(i%2 ? 1 : -1)*arc*2/steps;
     dir.copy(forward).applyAxisAngle(up,angle);
     ray.dir = dir;
     const hit = world.castRayAndGetNormal(ray,range,true,undefined,filter);
@@ -56,7 +71,12 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
       }
       continue;
     }
-    apply({saw:spin || r.attack===3 || b.riposte, target, damage, dir:dir.clone(), point:origin.clone().addScaledVector(dir,hit.timeOfImpact),
+    // Keep the contact on the ray, but transfer momentum along the cut.
+    // A return slash pulls the shoulders in the opposite direction.
+    const impulse = dir.clone();
+    if (!narrow) impulse.applyAxisAngle(up,spin ? .76 : r.attack===1 ? -.62 : .62);
+    if (r.attack===3) impulse.setY(-.56).normalize();
+    apply({saw:spin || r.attack===3 || b.riposte, target, damage, dir:impulse, point:origin.clone().addScaledVector(dir,hit.timeOfImpact),
       normal:new Vector3().copy(hit.normal)});
     if (narrow) return;
   }

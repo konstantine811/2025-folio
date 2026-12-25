@@ -232,6 +232,14 @@ assert.equal(played.length, 4);
 sound.saw(owner, CUT_TIME);
 assert.equal(starts, 2);
 console.log("PASS saw idle, rev, repeat swings, metal and organic hits, stop and mute");
+sound.bladeHit(new Vector3(),true,1);
+assert.equal(played.length,4);
+sound.muted=false;
+sound.bladeHit(new Vector3(),false,.68);
+assert.equal(played.length,5);
+sound.bladeHit(new Vector3(),true,1.4);
+assert.deepEqual(played.slice(4),["contacts","contacts","contacts"]);
+console.log("PASS muted, soft and metal blade contacts");
 
 clips.set("sawRevs", revs);
 sound.muted = false;

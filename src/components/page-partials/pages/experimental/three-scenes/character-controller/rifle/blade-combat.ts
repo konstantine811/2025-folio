@@ -19,11 +19,35 @@ export class BladeCombat {
   rate = 1;
   readonly struck = new Set<string>();
   swept = 0;
+  private contact = false;
+  private phase = Infinity;
+  private load = 0;
+
+  // Fast through contact, slower at the top of the backswing and on
+  // recovery. Remap the shared clock so IK, trails and damage agree.
+  private stroke(t:number) {
+    if (!this.load || t >= SAW_PERIOD) return t;
+    const offset = (t-CUT_TIME)/.24;
+    const fade = Math.max(0,1-offset*offset);
+    return t + this.load*.24*offset*fade*fade;
+  }
+
+  // Only a confirmed hit can arrest the edge. A spinning attack can
+  // contact a whole group, but should never stall once per opponent.
+  connect(weapon:Blade, attack:number, metal:boolean) {
+    if (this.contact) return;
+    this.contact = true;
+    const force = (attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
+      * (weapon==="dual" ? .68 : 1);
+    return {force, pause:(metal ? .082 : .064)*force, side:attack===1 ? -1 : attack===2 || attack===3 ? 0 : 1};
+  }
 
   reset() {
     this.request = undefined;
     this.chain = this.chainTime = this.guardAge = this.counter = this.special = this.swept = 0;
-    this.riposte = false;
+    this.riposte = this.contact = false;
+    this.phase = Infinity;
+    this.load = 0;
     this.struck.clear();
   }
 
@@ -40,11 +64,12 @@ export class BladeCombat {
     r.deflect = Math.max(0,r.deflect-dt/.21);
     const step = Math.min(.16,delta)*this.rate;
     const before = r.sinceShot;
-    r.sinceShot += step;
+    this.phase += step;
+    r.sinceShot = this.stroke(this.phase);
     r.cooldown = Math.max(0,r.cooldown-step);
     // Keep a hit frame even at low FPS. Never skip a whole stroke on resume.
     if (before < CUT_TIME && r.sinceShot >= CUT_TIME) {
-      r.sinceShot = CUT_TIME;
+      this.phase = r.sinceShot = CUT_TIME;
       r.cooldown = SAW_PERIOD - CUT_TIME;
     }
     const raising = blocking && !r.cooldown;
@@ -60,6 +85,7 @@ export class BladeCombat {
     this.struck.clear();
     this.swept = 0;
     this.serial++;
+    this.contact = false;
     this.riposte = this.counter > 0 && move === "light";
     this.counter = 0;
     if (!this.chainTime || this.riposte || move !== "light") this.chain = 0;
@@ -75,7 +101,8 @@ export class BladeCombat {
     this.chain = move === "light" && !this.riposte ? (this.chain+1)%combo.length : 0;
     this.chainTime = seconds + .43;
     this.rate = SAW_PERIOD/seconds;
-    r.sinceShot = 0;
+    this.load = r.kick || move==="spin" ? 0 : (move==="heavy" ? .52 : pair ? .2 : .32);
+    this.phase = r.sinceShot = 0;
     r.cooldown = SAW_PERIOD;
   }
 }

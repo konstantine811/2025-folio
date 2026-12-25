@@ -347,6 +347,16 @@ export class LevelSfx {
     if (attack===4 && !kick) this.play(clip,{gain:.54,rate:1.25,pan:-.24,delay:.17});
   }
 
+  bladeHit(at:Point,metal:boolean,force:number) {
+    if (!this.ready()) return;
+    this.slice("contacts", CONTACT, 6+this.take("stone",2), {
+      at, gain:.62*force, rate:1.04-.32*force, lowpass:metal ? 3400 : 1000,
+    });
+    if (metal) this.slice("contacts",CONTACT,this.take("drop",3),{
+      at,gain:.57*force,rate:rand(1.12,1.32),delay:.009,
+    });
+  }
+
   bladeClash() {
     if (this.ready()) this.slice("contacts",CONTACT,this.take("drop",3),{gain:.82,rate:rand(1.1,1.35)});
   }

@@ -50,8 +50,8 @@ export function RailPack({ run, encounter, audio, blood }: {
           const generation=id;
           let fragments: ReturnType<typeof visuals.shatter>;
           body.userData = {target};
-          release = registerTarget(target, ({ point,normal,damage,dir }) => {
-            const killed = r.wound(damage ?? 10,dir,point);
+          release = registerTarget(target, ({ point,normal,damage,dir,blade }) => {
+            const killed = r.wound(damage ?? 10,dir,point,blade);
             if (killed === undefined) return;
             const headshot = point.y - r.position.y > (1.91-.85*r.crouch)*r.size;
             if (killed) {

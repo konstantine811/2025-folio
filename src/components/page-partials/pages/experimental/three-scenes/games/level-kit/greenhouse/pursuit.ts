@@ -88,11 +88,17 @@ export class Runner {
   recoil = 0;
   readonly shoveDirection = new Vector3();
   shoveTime = 0;
+  private pushScale = 0;
+
+  private push(dir:Vector3Like, distance:number, duration:number) {
+    this.shoveDirection.copy(dir).setY(0).normalize();
+    this.pushScale = distance/(duration*duration);
+    this.shoveTime = duration;
+  }
 
   shove(dir:Vector3) {
     if (!this.targetable || this.crouch || this.shoveTime) return false;
-    this.shoveDirection.copy(dir).setY(0).normalize();
-    this.shoveTime = .44;
+    this.push(dir,1.85,.44);
     this.impact.start(this,dir);
     this.recoil = .56;
     this.rest = .85;
@@ -103,7 +109,7 @@ export class Runner {
   pushDistance(dt:number) {
     const before = this.shoveTime;
     this.shoveTime = Math.max(0,before-dt);
-    return 1.85*(before**2-this.shoveTime**2)/(.44**2);
+    return this.pushScale*(before**2-this.shoveTime**2);
   }
   swing = 0;
   rest = 0;
@@ -120,11 +126,16 @@ export class Runner {
   get crouch() { return 1 - MathUtils.smoothstep(this.passage, TUNNEL, CLEAR); }
   get targetable() { return this.alive && this.passage > -.65*this.size; }
 
-  wound(damage: number, dir?: Vector3Like, point?: Vector3Like) {
+  wound(damage: number, dir?: Vector3Like, point?: Vector3Like, blade = false) {
     if (!this.targetable) return;
     this.impact.start(this,dir,point);
     this.hp = Math.max(0, this.hp - damage);
     this.recoil = .16;
+    if (blade && dir && this.hp && !this.crouch && !this.shoveTime) {
+      const force = Math.min(1,damage/64);
+      this.push(dir,.10+.32*force,.10+.11*force);
+      this.recoil += .16*force;
+    }
     this.swing = 0;
     return !this.hp;
   }

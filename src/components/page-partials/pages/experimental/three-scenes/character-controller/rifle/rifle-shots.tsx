@@ -132,7 +132,7 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, onFracture, onSawHit, bloodRef, cameraRecoil }: {
+export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, onFracture, onSawHit, onBladeHit, bloodRef, cameraRecoil }: {
   cameraRecoil?: CameraRecoil;
   bloodRef?: Ref<BloodFx>;
   /** Set once the play camera, lights and rifle are ready. */
@@ -140,6 +140,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
   onShot?: (muzzle: Vector3, end: Vector3) => void;
   onFlame?: (muzzle: Vector3, end: Vector3) => void;
   onCasing?: CasingContact;
+  onBladeHit?: (point:Vector3, metal:boolean, force:number, side:number) => void;
   onSawHit?: (point: Vector3, metal: boolean) => void;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
   onImpact?: (surface: Surface, point: Vector3, moved: boolean) => void;
@@ -296,7 +297,13 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       const wound = hitTarget(hit.target, hit);
       if (!wound) return;
       if (hit.blade) {
-        rifleRuntime.bite = .037;
+        const {weapon}=useRifle.getState();
+        const metal = "metal" in wound;
+        const contact = isBlade(weapon) && rifleRuntime.blades.connect(weapon,rifleRuntime.attack,metal);
+        if (contact) {
+          rifleRuntime.bite = contact.pause;
+          onBladeHit?.(wound.point,metal,contact.force,contact.side);
+        }
       } else if (hit.saw) {
         resistSawCut();
         onSawHit?.(wound.point, "metal" in wound);

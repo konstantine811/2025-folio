@@ -54,7 +54,7 @@ export function buildSawMotion(asset: Object3D, sources: Group[], fullBody = tru
   const target = new Quaternion();
   const sprint = new Quaternion();
   let idle = 0, moving = 0, running = 0, blend = 0, footing = 0;
-  return (dt: number, swing: number, armed: number, speed: number, stride: number, planted = false, action: SawPose = READY_SAW) => {
+  return (dt: number, swing: number, armed: number, speed: number, stride: number, planted = false, action: SawPose = READY_SAW, blade = false) => {
     idle = (idle + dt) % clips[0].duration;
     moving = MathUtils.damp(moving, MathUtils.smoothstep(speed, 0.1, 1.5), 12, dt);
     running = MathUtils.damp(running, MathUtils.smoothstep(speed, 2.2, 4.1), 10, dt);
@@ -103,7 +103,14 @@ export function buildSawMotion(asset: Object3D, sources: Group[], fullBody = tru
       // the FBX spin travels over two metres, while physics owns travel.
       const drive = MathUtils.smoothstep(swing, 0.09, CUT_TIME) - MathUtils.smoothstep(swing, 0.60, 1.01);
       asset.getWorldQuaternion(heading);
-      offset.set(0, floor - ground(), (plant ? 0.08 : 0.14) * drive * legs).applyQuaternion(heading);
+      offset.set(0, floor - ground(), (plant ? 0.08 : 0.14) * drive * legs);
+      if (blade && !action.kick && !spin) {
+        const load = MathUtils.smoothstep(swing,0,.21) - MathUtils.smoothstep(swing,.23,CUT_TIME);
+        const settle = MathUtils.smoothstep(swing,.32,.54) - MathUtils.smoothstep(swing,.66,1.08);
+        offset.z += (.048*settle-.045*load)*legs;
+        offset.y -= (.036*load+.047*settle)*legs;
+      }
+      offset.applyQuaternion(heading);
       if (action.kick) {
         // The right boot supports the entire push from chamber to retraction.
         const support = MathUtils.smoothstep(swing, 0.10, 0.24) - MathUtils.smoothstep(swing, 0.67, 0.80);

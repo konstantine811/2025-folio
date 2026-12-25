@@ -4,6 +4,7 @@ import { WebGPURenderer } from "three/webgpu";
 import type { WebGPURendererParameters } from "three/src/renderers/webgpu/WebGPURenderer.js";
 import LevelExperience from "./experience";
 import { AdaptiveQuality } from "./components/adaptive-quality";
+import { skipFarLights } from "./components/near-lights";
 import { usePlaySession } from "./play-session";
 
 export function LevelCanvas({ editor, children }: { editor?: ReactNode; children?: ReactNode }) {
@@ -22,6 +23,7 @@ export function LevelCanvas({ editor, children }: { editor?: ReactNode; children
           stencil: true,
         });
         await renderer.init();
+        skipFarLights(renderer);
         return renderer;
       }}
       camera={{ position: [9, 7, 11], fov: 60, near: 0.05, far: 400 }}
