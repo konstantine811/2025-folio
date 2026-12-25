@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { AdditiveBlending, BufferAttribute, DoubleSide, Vector3, type Group } from "three";
 import { rifleRuntime as r } from "./rifle-store";
 
-/** World-space afterimage of the last 95 ms of the cutting edge. */
+/** World-space afterimage of the last 95–140 ms of the cutting edge. */
 export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;left?:boolean}) {
   const strip = useMemo(()=>{
     const samples = Array.from({length:16},()=>({point:new Vector3(),base:new Vector3(),age:1}));
@@ -13,6 +13,7 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
     for(let i=0;i<samples.length-1;i++) for(const a of [3*i,3*i+1]) index.push(a,a+1,a+3,a+3,a+1,a+4);
     return {samples,positions,colors,index:new BufferAttribute(new Uint16Array(index),1),serial:0};
   },[]);
+  const life = pair ? .095 : .14;
   useFrame((_,dt)=>{
     const {samples,positions,colors}=strip;
     for(const sample of samples) sample.age+=dt;
@@ -28,10 +29,10 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
       socket.localToWorld(head.base.set(0,0,pair ? .42 : .61));
       samples.unshift(head);
     }
-    if(samples[0].age>.095+dt) return;
+    if(samples[0].age>life+dt) return;
     for (let i=0;i<samples.length;i++) {
       const s = samples[i], k=i*3;
-      const intensity = Math.max(0,1-s.age/.095)**2;
+      const intensity = Math.max(0,1-s.age/life)**2;
       if (i && !intensity) {
         s.base.copy(samples[i-1].base);
         s.point.copy(samples[i-1].point);

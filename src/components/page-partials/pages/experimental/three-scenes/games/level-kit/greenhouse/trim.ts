@@ -307,7 +307,7 @@ export function trim(o: LevelObject, editor = false) {
       for (let i=1; i<8; i++) m.box("#344040",0,-top+.031,back+.2*i,w-2*JAMB,.018,.056);
       m.box(orange,0,top+.14,lip,w+.16,.32,.24);
       for (let i=-2;i<=2;i++) m.box(graphite,i*w/6,top+.14,lip+.124,.18,.31,.018);
-      lamp(0,top+.14,lip+.21,.88,0);
+      if (editor) lamp(0,top+.14,lip+.21,.88,0);
       break;
     }
     case "yard": {

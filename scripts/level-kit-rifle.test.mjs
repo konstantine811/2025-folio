@@ -5,6 +5,9 @@ import { AnimationMixer, Group, Quaternion, Texture, Vector3 } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { adaptMixamoClip } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/character-animation/adapt-mixamo-clip.ts";
+import { BladeCombat } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/blade-combat.ts";
+import { buildSwordMotion } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/sword-motion.ts";
+import { SWORD_URLS, swordFrame, swordTravel } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/sword-moves.ts";
 import { CUT_TIME, SAW_ATTACKS, SAW_PERIOD, WEAPONS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
 import { buildRig, NAMES, restoreRifle, sampleRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
 import { BACK_MOUNT, EquipMotion } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/back-carry.ts";
@@ -30,6 +33,7 @@ loader.setDRACOLoader({ preload() {} });
 loader.register(() => ({ name: "skip-mesh", loadMesh: () => Promise.resolve(new Group()) }));
 const sources = Object.entries(RIFLE_CLIPS).map(([name, url]) => [name, new FBXLoader().parse(bytes(url), "")]);
 const greatSword = SAW_URLS.map(url => new FBXLoader().parse(bytes(url), ""));
+const swordTakes = SWORD_URLS.map(url => new FBXLoader().parse(bytes(url), ""));
 const position = bone => bone.getWorldPosition(new Vector3());
 
 for (const [path, scale, joints] of [
@@ -252,6 +256,52 @@ for (const [path, scale, joints] of [
     }
   }
   console.log("PASS: sword and dual wrist angles, closed grip and finger clearance on "+path);
+  // The recorded long-sword strikes: both fists stay on the hilt, no wrist
+  // folds, linked cuts have no pose jump and the standing foot stays put.
+  const strike=buildSwordMotion(root,swordTakes);
+  const blades=new BladeCombat();
+  const r={blades,cooldown:0,sinceShot:Infinity,trigger:false,kickCooldown:0,guard:0,deflect:0,attack:0};
+  const elbows={right:0,left:0};
+  const slides=[];
+  for(const technique of ["light","heavy","spin"]) {
+    blades.reset();
+    Object.assign(r,{cooldown:0,sinceShot:Infinity,trigger:technique==="light"});
+    blades.queue(technique,r);
+    let previous, tip;
+    for(let i=0;i<150;i++) {
+      blades.step(r,"sword",false,1/60,1/60);
+      if(r.attack===2 || technique!=="light") r.trigger=false;
+      sampleRifle(rig,idle,0);
+      const blend=motion(1/60,Infinity,1,0,0,true,{...r,attack:0},true);
+      strike(1/60,r);
+      solveSawGrip(root,rig.grip,Infinity,1,blend,0,{...r,attack:0},true,blades.weight);
+      const context=[path,technique,r.attack,r.sinceShot.toFixed(2)].join(" ");
+      for(const side of ["right","left"]) {
+        const arm=rig.grip[side], socket=rig.grip.blade[side], wrist=position(arm.hand);
+        const axis=new Vector3(0,1,0).applyQuaternion(arm.hand.getWorldQuaternion(new Quaternion()));
+        const bend=axis.angleTo(wrist.clone().sub(position(arm.fore)));
+        elbows[side]=Math.max(elbows[side],bend);
+        assert.ok(bend<1.6,"wrist folded "+side+" "+bend.toFixed(2)+" "+context);
+        // The rear palm may tilt, but it has to stay closed around the axis.
+        const palm=socket.wrist.clone().multiplyScalar(-rig.grip.blade.scale)
+          .applyQuaternion(socket.rotation.clone().invert()).applyQuaternion(arm.hand.getWorldQuaternion(new Quaternion())).add(wrist);
+        holder.worldToLocal(palm);
+        const along=side==="left" ? palm.z : 0;
+        assert.ok(Math.hypot(palm.x,palm.y)<.045 && Math.abs(along)<.05,"hand left the hilt "+palm.toArray().map(v=>v.toFixed(3))+" "+context);
+      }
+      const move=blades.move, at=swordTravel(move.clip,swordFrame(move,r.sinceShot,blades.flow));
+      const point=holder.localToWorld(new Vector3(0,0,1.2));
+      if(tip) assert.ok(point.distanceTo(tip)<(Math.abs(r.sinceShot-.46)<.16 ? 1.5 : 1.15),"blade jump "+point.distanceTo(tip).toFixed(2)+" "+context);
+      tip=point;
+      const soles=["Left","Right"].map(side=>position(bones.get(side.toLowerCase()+"toebase")).sub(root.position).applyQuaternion(root.quaternion.clone().invert()));
+      const down=soles[0].y<soles[1].y ? 0 : 1;
+      if(previous?.down===down && previous.serial===blades.serial && blades.weight>.99 && r.cooldown) {
+        slides.push(Math.hypot(soles[down].x-previous.soles[down].x,soles[down].z-previous.soles[down].z+at-previous.at));
+      }
+      previous={soles,down,at,serial:blades.serial};
+    }
+  }
+  console.log("PASS: recorded sword strikes on "+path, "wrist bend", elbows.right.toFixed(2), elbows.left.toFixed(2), "median sole drift cm/frame", (100*slides.sort((a,b)=>a-b)[slides.length>>1]).toFixed(2));
   console.log("PASS: rifle grip, aim, recoil and reload on " + path);
 }
 

@@ -399,7 +399,9 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     const {weapon,firing} = useRifle.getState();
     if (isBlade(weapon) && firing) {
       const player = usePlayerPositionStore.getState().position;
-      if (player) bladeContacts(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1), weapon, rifleRuntime,
+      const { yaw } = rifleRuntime.blades;
+      const facing = yaw === undefined ? camera.getWorldDirection(v1) : v1.set(Math.sin(yaw), 0, Math.cos(yaw));
+      if (player) bladeContacts(world, ray, SHOT_FILTER, player, facing, weapon, rifleRuntime,
         hit => impact({...hit, blade:true, at:now, surface:"wall", decal:false}));
     }
     if (rifleRuntime.cut) {

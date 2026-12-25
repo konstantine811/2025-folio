@@ -117,8 +117,17 @@ function clearShoulder(inside: Vector3, offset: Vector3, outside: Vector3, other
 const leading = new Quaternion(), supporting = new Quaternion();
 const shaft = new Vector3(), palmAxis = new Vector3(), alongArm = new Vector3();
 const gripPoint = new Vector3(), radial = new Vector3(), axisCross = new Vector3();
+/** World elbow directions of the recorded strike, blended over the default. */
+const elbows = { clip: 0, right: new Vector3(), left: new Vector3() };
 function swordPole(side:number) {
-  return pole.set(side*.88,-1,-.24).applyQuaternion(body);
+  pole.set(side*.88,-1,-.24).applyQuaternion(body);
+  return elbows.clip ? pole.normalize().lerp(side<0 ? elbows.right : elbows.left, elbows.clip) : pole;
+}
+function recordElbow(arm:Arm, out:Vector3) {
+  arm.arm.getWorldPosition(shoulder);
+  out.subVectors(arm.hand.getWorldPosition(hand), shoulder);
+  elbow.subVectors(arm.fore.getWorldPosition(elbow), shoulder).projectOnPlane(out);
+  out.copy(elbow).normalize();
 }
 
 // Estimate the bend plane with the fist as an extension of the forearm.
@@ -142,8 +151,35 @@ function alignSwordHand(arm:Arm, socket:RifleGrip["blade"]["right"], side:number
   out.setFromAxisAngle(shaft,roll).multiply(sawRotation);
 }
 
+/** Where the elbow would leave the fist bent too far, as with the blade held
+ * behind the back, let the palm tilt on the hilt instead of folding the wrist. */
+const LOOSE = { from: 1.05, most: .7 };
+function loosenWrist(arm:Arm, socket:RifleGrip["blade"]["right"], wrist:Vector3, orientation:Quaternion, scale:number, amount:number) {
+  arm.arm.getWorldPosition(shoulder);
+  gripPoint.copy(socket.wrist).multiplyScalar(scale).applyQuaternion(orientation).negate().add(wrist);
+  shaft.set(0,0,1).applyQuaternion(orientation);
+  gripPoint.addScaledVector(shaft,-.06*scale);
+  let tilt = LOOSE.most;
+  for(let i=0;i<3;i++) {
+    alongArm.subVectors(wrist,shoulder);
+    const length = MathUtils.clamp(alongArm.length(),.001,arm.upper+arm.lower);
+    alongArm.normalize();
+    const upper = MathUtils.clamp((length*length+arm.upper**2-arm.lower**2)/(2*length),-arm.upper,arm.upper);
+    // Forearm direction for this wrist, from the solved elbow.
+    radial.copy(swordPole(1)).projectOnPlane(alongArm).normalize().multiplyScalar(-Math.sqrt(Math.max(0,arm.upper**2-upper**2)))
+      .addScaledVector(alongArm,length-upper).normalize();
+    palmAxis.copy(UP).applyQuaternion(socket.rotation).applyQuaternion(orientation);
+    const step = Math.min(tilt,Math.max(0,palmAxis.angleTo(radial)-LOOSE.from)*amount);
+    if(step<.001) return;
+    tilt -= step;
+    turn.setFromAxisAngle(axisCross.crossVectors(palmAxis,radial).normalize(),step);
+    orientation.premultiply(turn);
+    wrist.sub(gripPoint).applyQuaternion(turn).add(gripPoint);
+  }
+}
+
 /** Carry across the torso, lift to the right and cut through centre at CUT_TIME. */
-export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weight: number, authored = 0, low = 0, action: SawPose = READY_SAW, sword = false) {
+export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weight: number, authored = 0, low = 0, action: SawPose = READY_SAW, sword = false, clip = 0) {
   const { right, left } = grip;
   const saw = sword ? grip.blade : grip.saw;
   const stroke = sawStroke(time, action);
@@ -176,7 +212,7 @@ export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weig
     from.subVectors(left.arm.getWorldPosition(leftShoulder), right.arm.getWorldPosition(rightShoulder))
       .applyQuaternion(swing.copy(body).invert());
     const twist = Math.atan2(from.z, from.x) + stroke.shoulder;
-    rotateBoneWorld(grip.chest, turn.setFromAxisAngle(UP, MathUtils.clamp(twist, -0.85, 0.85) * weight * (1 - recorded)));
+    rotateBoneWorld(grip.chest, turn.setFromAxisAngle(UP, MathUtils.clamp(twist, -0.85, 0.85) * weight * (1 - Math.max(recorded, clip))));
     if (pressure) rotateBoneWorld(grip.chest, turn.setFromAxisAngle(local.copy(X).applyQuaternion(body), pressure * 0.34));
   }
   right.arm.getWorldPosition(rightShoulder);
@@ -253,6 +289,18 @@ export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weig
     forward.lerp(path, recorded);
     sawRotation.slerp(wrist, recorded);
   }
+  elbows.clip = clip;
+  if (clip) {
+    // The recorded hands carry the hilt, and the elbows follow the turning
+    // shoulders rather than the heading of the character.
+    const wrist = right.hand.getWorldQuaternion(rotation).multiply(gripFrame);
+    const path = right.hand.getWorldPosition(rightWrist).lerp(left.hand.getWorldPosition(leftWrist), 0.5).sub(pivot);
+    forward.lerp(path, clip);
+    sawRotation.slerp(wrist, clip);
+    body.slerp(turn.setFromAxisAngle(UP, Math.atan2(rightShoulder.z-leftShoulder.z,leftShoulder.x-rightShoulder.x)), clip);
+    recordElbow(right, elbows.right);
+    recordElbow(left, elbows.left);
+  }
   if(sword) {
     local.addVectors(pivot,forward);
     alignSwordHand(right,saw.right,-1,local,saw.scale,false,leading);
@@ -270,9 +318,13 @@ export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weig
   pivot.addScaledVector(forward, limit);
   clearShoulder(leftShoulder, leftWrist, rightShoulder, rightWrist, left.upper + left.lower);
   clearShoulder(rightShoulder, rightWrist, leftShoulder, leftWrist, right.upper + right.lower);
-  placeArm(right, rightWrist.add(pivot), weight, turn.copy(leading).multiply(saw.right.rotation),
+  rightWrist.add(pivot);
+  leftWrist.add(pivot);
+  // The blade is mounted in the right fist, so only the rear hand may loosen.
+  if (elbows.clip) loosenWrist(left, saw.left, leftWrist, supporting, saw.scale, elbows.clip);
+  placeArm(right, rightWrist, weight, turn.copy(leading).multiply(saw.right.rotation),
     weight, sword ? swordPole(-1) : pole.set(-0.85, -1, -0.25).applyQuaternion(body));
-  placeArm(left, leftWrist.add(pivot), weight, turn.copy(supporting).multiply(saw.left.rotation),
+  placeArm(left, leftWrist, weight, turn.copy(supporting).multiply(saw.left.rotation),
     weight, sword ? swordPole(1) : pole.set(0.85, -1, -0.25).applyQuaternion(body));
   for (const finger of saw.right.fingers) finger.bone.quaternion.slerp(finger.rotation, weight);
   for (const finger of saw.left.fingers) finger.bone.quaternion.slerp(finger.rotation, weight);
@@ -282,6 +334,7 @@ export function solveSawGrip(root: Object3D, grip: RifleGrip, time: number, weig
  * from the shoulders for the spin so the arms follow the recorded pivot. */
 export function solveDualGrip(root:Object3D, grip:RifleGrip, time:number, weight:number, action:SawPose) {
   root.getWorldQuaternion(body);
+  elbows.clip = 0;
   const spin = action.attack === 4 && !action.kick;
   const heavy = action.attack === 3 || !!action.groundCut;
   const slash = MathUtils.smoothstep(time,0,.24) - MathUtils.smoothstep(time,.69,1.1);

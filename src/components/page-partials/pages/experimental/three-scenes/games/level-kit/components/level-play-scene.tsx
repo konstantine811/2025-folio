@@ -26,6 +26,8 @@ import { useRifleControls } from "../../../character-controller/rifle/rifle-cont
 import { RiflePose } from "../../../character-controller/rifle/rifle-pose";
 import { RifleShots, type Surface } from "../../../character-controller/rifle/rifle-shots";
 import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
+import { swordDrive } from "../../../character-controller/rifle/sword-lunge";
+import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { isBlade, loaded, swordWeight, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { equipWeapon, rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
@@ -49,6 +51,7 @@ import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK, TERRAIN_SHADOW_MASK } from "../landscape/shadow-layers";
 import { landingCamera } from "./arah-landing";
 import { ArahRuins } from "./arah-ruins";
+import { HallLighting } from "../greenhouse/hall-lamp";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
 import { startRoom } from "../greenhouse/wall/start-room";
 import { masonry, MasonryField } from "../greenhouse/wall/fracture";
@@ -207,6 +210,10 @@ function PlayerDamage({ encounter, grounded, model }: { encounter: Encounter; gr
   return <group ref={anchor} />;
 }
 
+const walkingInput = () => {
+  const { forward, backward, leftward, rightward } = useControlStore.getState();
+  return forward || backward || leftward || rightward;
+};
 const holdPosition = (_position: unknown, facing: number) => ({ vx: 0, vz: 0, facing });
 
 function FreePose({ corrections, motion, clip }: { corrections: PoseLayer; motion: Motion; clip?: GeneratedMotion }) {
@@ -378,6 +385,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
     return {surface,local};
   },[level.objects,field,greenhouse,room]);
   const drive = useMemo(() => greenhouse ? greenhouseDrive(greenhouse, sequence.drive) : sequence.drive, [greenhouse, sequence]);
+  const strikeDrive = useMemo(() => swordDrive(drive, walkingInput), [drive]);
   const chase = useMemo(() => greenhouse && railCamera(greenhouse), [greenhouse]);
   const riding = usePlaySession(s => onRailcar(s.greenhouse?.stage));
   const onFoot = usePlaySession(s => s.greenhouse?.onFoot);
@@ -468,6 +476,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} audio={audio} blood={blood} />}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {scenery.local}
+          {greenhouse?.horde && <HallLighting run={greenhouse} encounter={encounter} objects={level.objects} />}
         </group>
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
@@ -495,7 +504,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           cameraTargetDrop={down && !encounter.reduceMotion ? (pilot ? .96 : 1.27) : 0}
           turnToCamera={!down && (throwing ? "always" : armed ? combatStance && "always" : torchOut && flashlightOn)}
           turnDriver={turnDriver}
-          guidedMovement={down ? holdPosition : drive}
+          guidedMovement={down ? holdPosition : strikeDrive}
           capsuleCollisionGroups={starterHubCollision.player}
           raycastFilterGroups={[1]}
           raycastMembershipGroup={0}

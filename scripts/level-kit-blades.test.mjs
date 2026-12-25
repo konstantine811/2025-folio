@@ -129,5 +129,34 @@ for(const fps of [30,60,120]){
   victim.wound(10,front,p);
   assert.equal(victim.shoveTime,0);
 }
+// One early click per cut links the series without a return to guard. A
+// single click settles back, and the guard interrupts only the recovery.
+for(const fps of [30,60,120]) {
+  equipWeapon(loaded("sword"));
+  bladeMove("light");
+  stepRifle(1/fps);
+  const order=[r.attack];
+  let low=1;
+  for(let i=0;i<4*fps && hand().firing;i++) {
+    const {serial}=r.blades, before=r.sinceShot;
+    if(before>.6 && before<.7 && r.attack<2) bladeMove("light");
+    stepRifle(1/fps);
+    if(r.blades.serial!==serial) order.push(r.attack);
+    if(order.length>1 && order.length<3) low=Math.min(low,r.blades.weight);
+  }
+  assert.deepEqual(order,[0,1,2]);
+  assert.ok(low>.8,"series returned to guard "+low);
+  for(let i=0;i<fps/2;i++) stepRifle(1/fps);
+  assert.equal(r.blades.weight,0);
+  bladeMove("light");
+  stepRifle(1/fps);
+  setSawGuard(true);
+  while(r.sinceShot<.6) { stepRifle(1/fps); assert.ok(r.cooldown); }
+  for(let i=0;i<fps*.35;i++) stepRifle(1/fps);
+  assert.ok(r.guard>.75);
+  setSawGuard(false);
+  for(let i=0;i<fps/2;i++) stepRifle(1/fps);
+}
+console.log("PASS linked series, settling and guard cancel");
 console.log("PASS impact resistance once per strike, misses, directional cuts and stagger");
 console.log("PASS combos, spin once per target, cover, front guard, counter timing and push kick at 10/30/60/120 Hz");

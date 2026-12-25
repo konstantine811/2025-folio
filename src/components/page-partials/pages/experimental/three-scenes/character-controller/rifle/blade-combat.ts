@@ -1,12 +1,16 @@
+import { MathUtils } from "three";
+import { swordMove } from "./sword-moves";
 import { CUT_TIME, SAW_PERIOD, WEAPONS, type Blade, type SawPose } from "./weapons";
 
 export type Technique = "light" | "heavy" | "spin" | "kick";
 type Action = SawPose & { cooldown:number; sinceShot:number; trigger:boolean; kickCooldown:number };
 const combo = [0, 1, 2];
 const spinTime = 1.65;
+// A click during the swing continues the series. Mashing is not required.
+const BUFFER = .5;
 
-/** Attack indices select the existing Mixamo slash, return, thrust, chop
- * and full turn. Their shared contact frame stays in clip time. */
+/** Attack indices select the slash, return, finisher (a thrust for the pair
+ * and for a riposte), chop and full turn. Their contact stays in clip time. */
 export class BladeCombat {
   request?: Technique;
   chain = 0;
@@ -18,6 +22,14 @@ export class BladeCombat {
   serial = 0;
   rate = 1;
   readonly struck = new Set<string>();
+  /** Recorded long-sword move on screen, how much of it the body shows and
+   * whether the series runs on into the next cut. */
+  move = swordMove(0,false);
+  weight = 0;
+  flow = 0;
+  flowing = false;
+  /** World yaw of the strike, locked onto an enemy by sword-lunge.ts. */
+  yaw?: number;
   swept = 0;
   private contact = false;
   private phase = Infinity;
@@ -49,15 +61,31 @@ export class BladeCombat {
     this.phase = Infinity;
     this.load = 0;
     this.struck.clear();
+    this.weight = this.flow = 0;
+    this.flowing = false;
+    this.yaw = undefined;
+  }
+
+  private follow(r: Action, sword: boolean, blocking: boolean, dt: number) {
+    const strike = sword && r.cooldown > 0 && !r.kick && !r.groundCut;
+    this.flowing = strike && !blocking && r.attack < 2 && (r.trigger || this.request === "light");
+    this.flow = MathUtils.damp(this.flow,this.flowing ? 1 : 0,18,dt);
+    const target = strike ? Math.max(this.flow,1-MathUtils.smoothstep(r.sinceShot,.72,1.08)) : 0;
+    this.weight = target > this.weight ? Math.min(target,this.weight+dt/.15) : Math.max(target,this.weight-dt/.16);
   }
 
   queue(move: Technique, r: Action) {
-    if (r.cooldown / this.rate > .24 || (move === "spin" && this.special > .24)
+    if (r.cooldown / this.rate > BUFFER || (move === "spin" && this.special > .24)
         || (move === "kick" && r.kickCooldown > .24)) return;
     if (move !== "light" || !this.request) this.request = move;
   }
 
   step(r: Action, weapon: Blade, blocking: boolean, dt: number, delta: number) {
+    this.advance(r,weapon,blocking,dt,delta);
+    this.follow(r,weapon === "sword",blocking,dt);
+  }
+
+  private advance(r: Action, weapon: Blade, blocking: boolean, dt: number, delta: number) {
     this.special = Math.max(0,this.special-dt);
     this.counter = Math.max(0,this.counter-dt);
     this.chainTime = Math.max(0,this.chainTime-dt);
@@ -72,6 +100,8 @@ export class BladeCombat {
       this.phase = r.sinceShot = CUT_TIME;
       r.cooldown = SAW_PERIOD - CUT_TIME;
     }
+    // The guard may interrupt the recovery, never the cut itself.
+    if (blocking && r.sinceShot > .68) r.cooldown = 0;
     const raising = blocking && !r.cooldown;
     this.guardAge = raising ? this.guardAge+dt : 0;
     r.guard = raising ? Math.min(1,r.guard+dt/.11) : Math.max(0,r.guard-dt/.085);
@@ -96,12 +126,13 @@ export class BladeCombat {
       r.kickCooldown = 1.05;
     }
     if (move === "spin") this.special = spinTime;
-    const seconds = this.riposte ? .43 : r.kick ? .72 : move === "spin" ? (pair ? .93 : 1.12)
-      : move === "heavy" ? (pair ? .76 : .94) : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
+    if (!r.kick) this.move = swordMove(r.attack,this.riposte);
+    const seconds = !pair && !r.kick ? this.move.seconds : this.riposte ? .43 : r.kick ? .72 : move === "spin" ? .93
+      : move === "heavy" ? .76 : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
     this.chain = move === "light" && !this.riposte ? (this.chain+1)%combo.length : 0;
     this.chainTime = seconds + .43;
     this.rate = SAW_PERIOD/seconds;
-    this.load = r.kick || move==="spin" ? 0 : (move==="heavy" ? .52 : pair ? .2 : .32);
+    this.load = r.kick || move==="spin" ? 0 : (move==="heavy" ? (pair ? .52 : .3) : .2);
     this.phase = r.sinceShot = 0;
     r.cooldown = SAW_PERIOD;
   }

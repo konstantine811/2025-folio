@@ -19,6 +19,9 @@ import type { PoseLayer } from "../character-animation/pose-corrections";
 import { LOOSE_ITEM_GROUP, LOOSE_ITEM_GROUPS } from "../carry/carry-store";
 import { AIM_WALK, BASE, buildRig, NAMES, URLS, restoreRifle, sampleRifle, type Rig } from "./rifle-animation";
 import { buildSawMotion, SAW_URLS } from "./saw-motion";
+import { aimBlade } from "./sword-lunge";
+import { buildSwordMotion } from "./sword-motion";
+import { SWORD_URLS } from "./sword-moves";
 import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
 import { TARGET_GROUP } from "./rifle-targets";
 import { crowdKick, groundSawTarget } from "./saw-contact";
@@ -115,8 +118,8 @@ function PoseStep({ update }: { update: RenderCallback }) {
   return null;
 }
 
-function SawClips({ sources }: { sources: RefObject<Group[] | null> }) {
-  const clips = useLoader(FBXLoader, SAW_URLS) as Group[];
+function SawClips({ sources, urls = SAW_URLS }: { sources: RefObject<Group[] | null>; urls?: string[] }) {
+  const clips = useLoader(FBXLoader, urls) as Group[];
   useEffect(() => {
     sources.current = clips;
     return () => { sources.current = null; };
@@ -160,6 +163,8 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const rig = useRef<Rig | null>(null);
   const swordClips = useRef<Group[] | null>(null);
   const sword = useRef<ReturnType<typeof buildSawMotion> | null>(null);
+  const strikeClips = useRef<Group[] | null>(null);
+  const strike = useRef<ReturnType<typeof buildSwordMotion> | null>(null);
   const flash = useRef<Group>(null);
   const light = useRef<PointLight>(null);
   const previousPhase = useRef(-1);
@@ -287,6 +292,10 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       if (groundSawTarget(world, ray, SAW_FILTER, player, facing)) return;
       return crowdKick(world, ray, SAW_FILTER, player, facing)?.target;
     });
+    if (isBlade(weapon)) {
+      const player = usePlayerPositionStore.getState().position;
+      if (player) aimBlade({ world, rapier }, player, camera.getWorldDirection(vA));
+    }
     if (mount) {
       held.current = mount.carry(r, holder, weapon, progress);
     } else {
@@ -425,7 +434,13 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     }
     if (melee && swordClips.current) {
       sword.current ??= buildSawMotion(root, swordClips.current);
-      b.sawBlend = sword.current(delta, rifleRuntime.sinceShot, b.armed, isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime, isBlade(weapon));
+      // A recorded strike covers the carry pose, so the base must not swing too.
+      const recorded = weapon === "sword" && !rifleRuntime.kick && !rifleRuntime.groundCut;
+      b.sawBlend = sword.current(delta, recorded ? Infinity : rifleRuntime.sinceShot, b.armed, isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime, isBlade(weapon));
+    }
+    if (weapon === "sword" && strikeClips.current) {
+      strike.current ??= buildSwordMotion(root, strikeClips.current);
+      strike.current(delta, rifleRuntime);
     }
     for (const c of r.channels) if (!c.upper) c.written.copy(c.bone.quaternion);
     p?.written.copy(p.bone.position);
@@ -485,6 +500,9 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const low = 1 - MathUtils.smoothstep(height, 0.42, 1.4);
       r.root.getWorldDirection(rifleRuntime.forward).setY(0).normalize();
       if (weapon === "dual") solveDualGrip(r.root,r.grip,rifleRuntime.sinceShot,held.current ? 1 : b.armed,rifleRuntime);
+      else if (weapon === "sword" && !rifleRuntime.kick && !rifleRuntime.groundCut)
+        solveSawGrip(r.root, r.grip, Infinity, held.current ? 1 : b.armed, b.sawBlend, 0,
+          { ...rifleRuntime, attack: 0 }, true, strikeClips.current ? rifleRuntime.blades.weight : 0);
       else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, held.current ? 1 : b.armed, b.sawBlend, low, rifleRuntime, weapon==="sword");
     } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed * (1 - b.equip), b.reload, phase >= 0 ? phase : 1, heavy, weapon === "pistol");
 
@@ -540,6 +558,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
         </RigidBody>
       )), worldScene)}
       {melee && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
+      {weapon === "sword" && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
       <group ref={anchor}>
         {weapon === "dual" && createPortal(<WeaponModel weapon="dual" />,offhand)}
         {weapon === "dual" && createPortal(<group position-z={.06}><WeaponModel weapon="dual"/></group>,holder)}

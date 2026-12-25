@@ -106,7 +106,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
   useLayoutEffect(() => {
     const crowd = encounter.hunters;
     crowd.add(brain);
-    const release = registerTarget(object.id, ({ point, normal, dir, damage, saw, contact }) => {
+    const release = registerTarget(object.id, ({ point, normal, dir, damage, saw, blade, contact }) => {
       if (life.fall) return;
       const met = contact ?? actor.surface.locate(point, dir);
       const surface = met ?? { point, normal };
@@ -123,6 +123,11 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       }
       // Every round that lands checks the Stalker's stride for a moment, so each hit is felt.
       if (!fatal && kind === "stalker") flinch.current = FLINCH.time;
+      // A sword cut stops a grounded opponent mid-swing. A leap keeps its momentum.
+      if (!fatal && blade && brain.motion !== "Pounce" && brain.motion !== "Bound") {
+        flinch.current = .11;
+        brain.interruptClaw();
+      }
       if (!fatal) return wound;
       crowd.delete(brain);
       const fall = life.die(body.current, new EnemyFall({ world, rapier }, {

@@ -28,8 +28,50 @@ import { levelDemo } from "../src/components/page-partials/pages/experimental/th
 import { bead, channels, outletY, fallingDrop } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/runoff.ts";
 import { fromTemplate } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/world-templates.ts";
 import { validWorld } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/worlds.ts";
+import { fixtures, hallCircuit, hallPower } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/emergency-power.ts";
+import { hallFittings } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/hall-fittings.ts";
 
 const demo = levelDemo("greenhouse");
+{
+  const slots = demo.objects.filter(o=>o.type==="pointLight" && o.id.startsWith("gh9-bunker-"));
+  assert.deepEqual(slots.map(o=>hallCircuit(o.id)),[undefined,0,1,2]);
+  assert.equal(hallCircuit("gh9-bunker-38-b"),1);
+  const site = startGreenhouse(demo).horde.site;
+  const lamps = fixtures(demo.objects,site);
+  assert.equal(lamps.length,5);
+  assert.ok(lamps.every(l=>l.reach>0 && l.reach<=15));
+  for (const vent of site.vents) {
+    const {x,z,dx,dz} = crawlway(vent,site.vault);
+    const [px,py,pz] = lamps.find(l=>l.id===vent.id).position;
+    assert.ok(py>vent.position[1]+vent.scale[1]/2+.5);
+    assert.ok((px-x)*dx+(pz-z)*dz>TUNNEL);
+  }
+  assert.equal(fixtures(demo.objects,{...site,vents:[]}).length,3);
+  const {ceiling,metal} = hallFittings(site.vault,lamps);
+  assert.ok(ceiling.attributes.normal.getY(0)<-.99);
+  assert.ok(metal.attributes.position.array.every(Number.isFinite));
+  ceiling.dispose();
+  metal.dispose();
+  for (const rate of [30,60,120]) {
+    const dimmed = new Set();
+    for (let frame=rate;frame<=rate*40;frame++) {
+      const t = frame/rate;
+      for (const {circuit:i} of lamps) {
+        const power = hallPower(i,t,0,false);
+        assert.ok(power>.07 && power<=1);
+        if (power<.2) dimmed.add(i);
+        assert.equal(hallPower(i,t,0,true),1);
+        assert.equal(hallPower(i,t,7,false),0);
+      }
+    }
+    assert.equal(dimmed.size,5);
+  }
+  assert.ok(hallPower(0,3,0,false)<.1);
+  assert.ok(hallPower(1,3,0,false)>.9);
+  assert.ok(hallPower(0,3.25,0,false)>.5);
+  assert.ok(hallPower(0,3.5,0,false)<.2);
+  console.log("PASS caged lamps, tunnel clearance, independent flicker, steady reduced motion and lift fade at 30/60/120 Hz");
+}
 {
   const review = levelDemo("wall");
   assert.equal(startGreenhouse(review), undefined);
@@ -775,6 +817,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     // Behind the shut door nothing notices the pilot.
     for (let i=0;i<rate*4;i++) { r.step(dt,cell); r.horde.step(cell,dt,r.stage !== "wake",() => assert.fail("struck through the door")); }
     assert.equal(r.doorOpen,0);
+    assert.equal(hallPower(0,r.hallSeconds,r.lift,false),0);
     assert.equal(r.interact(new Vector3(...deep(-53,6,1.2))),false);
     assert.equal(r.hud(cell).action,"Відчинити двері");
     assert.equal(r.interact(cell),true);
@@ -805,6 +848,7 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     }
     assert.equal(r.stage,"hoist");
     assert.equal(kills,40);
+    assert.ok(Math.abs(r.hallSeconds-seconds)<dt,"power clock continues across the lift unlock");
     assert.ok(bunkerBlackout(r.stage));
     assert.equal(r.horde.remaining,0);
     assert.ok(peak >= 16 && peak <= 28 && shots >= 50, "peak "+peak+", shots "+shots);

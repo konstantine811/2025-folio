@@ -102,6 +102,7 @@ export class GreenhouseRun {
   readonly pursuit = new Pursuit();
   /** The bunker door, 0 shut to 1 raised, and metres the lift has climbed. */
   doorOpen = 0;
+  hallSeconds = 0;
   lift = 0;
   liftSpeed = 0;
   readonly horde?: Horde;
@@ -273,7 +274,10 @@ export class GreenhouseRun {
     this.time += dt;
     this.radio -= dt;
     const t = this.time;
-    if (this.horde && this.stage !== "wake") this.doorOpen = Math.min(1, this.doorOpen + dt/1.5);
+    if (this.horde && this.stage !== "wake" && underground(this.stage)) {
+      this.hallSeconds += dt;
+      this.doorOpen = Math.min(1, this.hallSeconds / 1.5);
+    }
     switch (this.stage) {
       case "purge":
         if (!this.horde!.remaining) {
