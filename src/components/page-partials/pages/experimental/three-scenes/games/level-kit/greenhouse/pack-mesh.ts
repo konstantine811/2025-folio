@@ -8,6 +8,7 @@ import { packFragments, type FragmentWorld } from "./pack-fragments";
 import { bakePoses, PackMaterial, poseBuffers, poses, type PoseBuffers } from "./pack-poses";
 import { ATTACKS, PACK_LIMIT, type Runner } from "./pursuit";
 import { railFloor } from "./terrain";
+import { thrownFrame } from "./thrown-take";
 import { FIRE_JOINTS } from "../../../character-controller/rifle/rifle-targets";
 
 const tints = ["#bad29f","#c68365","#ccccbf","#8eaaa3","#cead77"].map(s => new Color(s));
@@ -51,6 +52,20 @@ function pose(r: Runner, buffers: PoseBuffers, i: number, alpha = 1) {
   let second = r.gait < 1 ? poses.walk : sprint;
   let blend = r.gait < 1 ? r.gait : r.gait-1;
   let next = r.phase;
+  if (r.thrownFor) {
+    // The recorded body bends by itself. An extra lean would tilt it off the floor.
+    impact.setXYZW(i,0,0,0,0);
+    tunnel.setZ(i,0);
+    tunnel.setW(i,0);
+    const frame = thrownFrame(r.thrownFor), k = Math.floor(frame), { first: start } = poses.thrown;
+    a.setXYZW(i,start+k,start+Math.min(k+1,poses.thrown.count-1),frame-k,alpha);
+    const settle = 1-smoothstep(r.thrownFor,0,.1);
+    if (settle) {
+      sample(a,i,r.gait<.5 ? stance : sprint,r.gait<.5 ? idle : r.phase,alpha);
+      b.setXYZW(i,start+k,start+Math.min(k+1,poses.thrown.count-1),frame-k,1-settle);
+    } else b.setW(i,0);
+    return;
+  }
   if (r.call) {
     if (r.call<.78) {
       first = poses.feed;
@@ -100,12 +115,12 @@ function pose(r: Runner, buffers: PoseBuffers, i: number, alpha = 1) {
   }
 }
 
-export function packMesh(scene: Object3D, clips: AnimationClip[], physics: FragmentWorld) {
+export function packMesh(scene: Object3D, clips: AnimationClip[], physics: FragmentWorld, rises: Group[]) {
   const group = new Group();
   group.name = "Greenhouse · pursuit";
   group.userData.camExcludeCollision = true;
   const skin = scene.getObjectByProperty("isSkinnedMesh",true) as SkinnedMesh<BufferGeometry,MeshStandardMaterial>;
-  const {atlas,anchors} = bakePoses(scene,clips);
+  const {atlas,anchors} = bakePoses(scene,clips,physics.rapier,rises);
   const samplePose=poseBuffers(1), first=new Vector3(), second=new Vector3();
   const vertical = new Vector3(0,1,0);
   function firePoints(r: Runner, out: Vector3[]) {

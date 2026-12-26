@@ -75,7 +75,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
     patchObject(object.id, { [field]: next }, key(field));
   };
 
-  const isMarker = object.type === "playerStart" || object.type === "pointLight" || object.type === "enemy" || object.type === "foundry" || object.type === "banner";
+  const isMarker = object.type === "playerStart" || object.type === "pointLight" || object.type === "enemy" || object.type === "foundry" || object.type === "banner" || object.type === "weaponRack";
 
   return (
     <>
@@ -146,7 +146,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
           onChange={e => patchObject(object.id, { banners: e.target.checked }, key("banners"))} /></Row>
         <p className="text-xs text-muted-foreground">По 3 роботи за хвилю. Поворот Y задає напрямок виходу. Залиш вільний майданчик перед воротами.</p>
       </Section>}
-      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "landmark" && object.type !== "rocks" && (
+      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "weaponRack" && object.type !== "landmark" && object.type !== "rocks" && (
         <Section title={object.type === "pointLight" ? "Light" : "Rendering"}>
           {object.type !== "glb" && (
             <Row label="Color">
@@ -417,7 +417,7 @@ function WeaponDetails({ object }: { object: LevelObject }) {
             : { blade:undefined,weapon:(weapon || undefined) as LevelObject["weapon"] });
         }}>
         <option value="">{player ? "AK" : "Кігті"}</option>
-        {player && <><option value="sword">Довгий меч</option><option value="dual">Парні мечі</option></>}
+        {player && <><option value="sword">Клинок</option><option value="dual">Парні клинки</option></>}
         {ROBOT_WEAPONS.map(weapon => <option key={weapon} value={weapon}>{WEAPONS[weapon].name}</option>)}
       </select>
       {!player && object.weapon && (

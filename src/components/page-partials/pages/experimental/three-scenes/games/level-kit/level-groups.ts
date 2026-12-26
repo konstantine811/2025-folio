@@ -4,7 +4,7 @@ import type { LevelDocument, LevelGroup, LevelObject, Vec3 } from "./level.types
 /** Pure helpers for object groups (no store / React). */
 
 /** Lights and PlayerStart never take scale. */
-const UNSCALABLE = new Set(["pointLight", "playerStart", "foundry", "enemy"]);
+const UNSCALABLE = new Set(["pointLight", "playerStart", "foundry", "enemy", "weaponRack"]);
 
 export function groupsOf(level: LevelDocument): LevelGroup[] {
   return level.groups ?? [];

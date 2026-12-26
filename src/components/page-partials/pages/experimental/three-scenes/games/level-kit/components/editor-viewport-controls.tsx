@@ -54,6 +54,8 @@ const vRight = new Vector3();
 const vUp = new Vector3();
 const vMove = new Vector3();
 
+const lockedIds = () => useLevelEditorStore.getState().level.objects.filter((o) => o.locked).map((o) => o.id);
+
 export function EditorViewportControls() {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -114,7 +116,7 @@ export function EditorViewportControls() {
         onSelected:
           kind === "pending" &&
           (() => {
-            const id = pickAt(e.clientX, e.clientY);
+            const id = pickAt(e.clientX, e.clientY, lockedIds());
             return !!id && useLevelEditorStore.getState().selectedIds.includes(id);
           })(),
       };
@@ -194,7 +196,7 @@ export function EditorViewportControls() {
     const endDrag = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
       if (drag.kind === "pending" && e.button === 0) {
-        const id = pickAt(e.clientX, e.clientY);
+        const id = pickAt(e.clientX, e.clientY, lockedIds());
         const additive = e.shiftKey || e.ctrlKey || e.metaKey;
         useLevelEditorStore.getState().select(id, additive);
       }

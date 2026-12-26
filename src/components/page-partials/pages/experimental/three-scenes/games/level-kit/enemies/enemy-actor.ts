@@ -69,7 +69,7 @@ export class EnemyLife {
     const { dir, point, damage, saw, contact } = hit;
     if (this.hp <= 0) return true;
     const missing = injury.missing.size;
-    const amount = saw ? injury.cut(contact?.bone, dir, damage ?? WEAPONS.saw.damage) : damage;
+    const amount = saw ? injury.cut(brain, contact?.bone, dir, damage ?? WEAPONS.saw.damage) : damage;
     if (amount !== undefined && (!Number.isFinite(amount) || amount <= 0)) return false;
     this.hp = hpAfterHit(this.hp, amount);
     const player = usePlayerPositionStore.getState().position;
@@ -80,6 +80,7 @@ export class EnemyLife {
     useHitMarker.setState(s => ({ count: s.count + 1, kind: kindOfHit }));
     audio.sfx?.pain(brain, kind, !this.hp ? "death" : heavy ? "heavy" : "hit", point);
     if (!this.hp) return true;
+    injury.nudge(point, dir, saw ? 3.2 : 1.6);
     // A severed limb already starts a full-body stagger or collapse.
     if (injury.missing.size !== missing) this.reaction.reset();
     else {

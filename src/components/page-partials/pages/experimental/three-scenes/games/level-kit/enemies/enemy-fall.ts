@@ -16,6 +16,8 @@ type Impact = {
   velocity: Vector3;
   kind: EnemyKind;
   bias: number;
+  /** Hips and back turn every way, for a living body. Its owner keeps them in range. */
+  loose?: boolean;
 };
 
 export type Link = {
@@ -24,6 +26,8 @@ export type Link = {
   desc: RigidBodyDesc;
   colliders: ColliderDesc[];
   constraints: { joint: JointData; limits?: [number, number] }[];
+  /** The hinge a loose joint would have had. */
+  range?: { axis: Vector3; low: number; high: number };
   parent?: Link;
   pivot: Vector3;
   initial: Quaternion;
@@ -59,7 +63,7 @@ export class EnemyFall {
   private still = 0;
   readonly settled = () => this.bodies.length === 0;
 
-  constructor({ world, rapier }: Physics, { model, rifle, point, dir, velocity, kind, bias, missing }: Impact) {
+  constructor({ world, rapier }: Physics, { model, rifle, point, dir, velocity, kind, bias, missing, loose }: Impact) {
     this.world = world;
     this.model = model;
     this.kind = kind;
@@ -91,19 +95,21 @@ export class EnemyFall {
         .setTranslation(pivot.x, pivot.y, pivot.z).setLinvel(v.x, v.y, v.z)
         .setGravityScale(1.85).setLinearDamping(0.32).setAngularDamping(3.0).setSoftCcdPrediction(0.09);
       const constraints: Link["constraints"] = [];
+      const free = loose && !!hinge && /Spine1|UpLeg/.test(String(name));
       if (parent) {
         const anchor = difference(pivot, parent.pivot);
         const origin = new Vector3();
         const { JointData, JointAxesMask: axes } = rapier;
         // Hold axial twist at the neck while retaining both swing axes.
-        const spec = hinge ? JointData.revolute(anchor, origin, hinge[0])
+        const spec = hinge && !free ? JointData.revolute(anchor, origin, hinge[0])
           : name === "Neck" ? JointData.generic(anchor, origin, difference(crown, pivot).normalize(),
             axes.LinX | axes.LinY | axes.LinZ | axes.AngX)
           : JointData.spherical(anchor, origin);
-        constraints.push({ joint: spec, limits: hinge && [hinge[1], hinge[2]] });
+        constraints.push({ joint: spec, limits: hinge && !free ? [hinge[1], hinge[2]] : undefined });
       }
       const result: Link = {
         index: this.links.length, desc, colliders: [], constraints,
+        range: free ? { axis: hinge[0].clone(), low: hinge[1], high: hinge[2] } : undefined,
         bone, parent, pivot, rotation: new Quaternion(),
         initial: bone.getWorldQuaternion(new Quaternion()),
         parentInverse: bone.parent!.getWorldQuaternion(new Quaternion()).invert(),
@@ -155,7 +161,14 @@ export class EnemyFall {
       const shin = link(prefix + "Leg", 0.03, thigh, [kneeAxis.normalize(), -bend, 2.12 - bend]);
       shape(shin, knee, ankle, stalker ? 0.088 : 0.078, 4);
       const foot = link(prefix + "Foot", 0, shin, [kneeAxis, -0.85, 0.86]);
-      shape(foot, between(ankle, toe, 0.32), between(ankle, toe, 0.86), stalker ? 0.092 : 0.064, 1.25);
+      const heel = between(ankle, toe, 0.32), ball = between(ankle, toe, 0.86), sole = stalker ? 0.092 : 0.064;
+      if (kind === "dummy") {
+        // It has to stand on this shape. Inside the floor it would tip the toes up.
+        const floor = at(model).y + sole + 0.004;
+        heel.y = Math.max(heel.y, floor);
+        ball.y = Math.max(ball.y, floor);
+      }
+      shape(foot, heel, ball, sole, 1.25);
 
     }
     for (const sign of [-1, 1]) {

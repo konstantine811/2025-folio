@@ -69,6 +69,7 @@ import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
 import { SCENERY_GROUPS, SCENERY_QUERY } from "../physics-layers";
 import type { LevelDocument, LevelObject } from "../level.types";
 import { useLevelSource, usePlaySession } from "../play-session";
+import { WeaponRack } from "./weapon-rack";
 import { DeformableSurface } from "./deformable-surface";
 import { GlbModel, isShape, LevelPointLight, ShapeMesh } from "./level-object-view";
 import { ObriiPilotCables, ObriiPilotCharacter, type ObriiPilotRig } from "./obrii-pilot-character";
@@ -116,6 +117,7 @@ export const PlayObject = memo(function PlayObject({ object, field }: { object: 
   if (object.type === "rocks") {
     return <group position={position} rotation={rotation}><RockMesh object={object} play /></group>;
   }
+  if (object.type === "weaponRack") return <WeaponRack object={object} />;
   if (object.type === "banner") return <group position={position} rotation={rotation} scale={scale}><Banner /></group>;
   // The gorge and the hall draw these together: see `Chasm` and `Barrels`.
   if (isProp(object.landmark)) return null;

@@ -1,6 +1,6 @@
 import {
   Matrix4, DataArrayTexture, DataUtils, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, MathUtils, Quaternion, Vector3,
-  type AnimationClip, type Object3D, type SkinnedMesh,
+  type AnimationClip, type Group, type Object3D, type SkinnedMesh,
 } from "three";
 import { MeshStandardNodeMaterial, type Node, type NodeBuilder } from "three/webgpu";
 import { attribute, If, int, ivec2, mix, normalLocal, positionLocal, rotate, smoothstep, textureLoad,
@@ -10,6 +10,8 @@ import { clawFrame, SPRINT_CYCLE } from "../enemies/stalker-motion";
 import { stalkerRig } from "../enemies/stalker-rig";
 import { CRAWL_STRIDE, GALLOP_STRIDE, HIND_PLANT } from "./crawlway";
 import { ATTACKS, LEAP, SWIPE } from "./pursuit";
+import type { Physics } from "../enemies/enemy-fall";
+import { bakeThrow } from "./thrown-take";
 import { FIRE_JOINTS } from "../../../character-controller/rifle/rifle-targets";
 
 export const poses = {
@@ -29,6 +31,8 @@ export const poses = {
   lean: { first:180, count:8 },
   call: { first:188, count:16 },
   gallop: { first:204, count:24 },
+  // A texture array holds at most 256 layers, and this fills it.
+  thrown: { first:228, count:28 },
 };
 const LAYERS = Math.max(...Object.values(poses).map(p=>p.first+p.count));
 
@@ -365,7 +369,7 @@ function poseSkin(skin:SkinnedMesh) {
 // Each layer is one pose. Two adjacent texels hold the position and normal
 // of a vertex. One shared half-float atlas keeps both draws independent of
 // the number of distinct poses on screen.
-export function bakePoses(scene: Object3D, clips: AnimationClip[]) {
+export function bakePoses(scene: Object3D, clips: AnimationClip[], rapier: Physics["rapier"], rises: Group[]) {
   const rig = stalkerRig(scene,clips);
   const skin = rig.model.getObjectByProperty("isSkinnedMesh",true) as SkinnedMesh;
   const count = skin.geometry.attributes.position.count;
@@ -415,6 +419,7 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[]) {
       save(range.first+i);
     }
   }
+  bakeThrow(rapier,rig,rises,poses.thrown.count,i => save(poses.thrown.first+i));
   const style = runningStyles(rig.model);
   for (const range of [poses.reach,poses.lurch]) {
     for (let i=0; i<range.count; i++) {

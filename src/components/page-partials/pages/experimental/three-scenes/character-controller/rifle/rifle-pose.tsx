@@ -27,6 +27,7 @@ import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore"
 import { TARGET_GROUP } from "./rifle-targets";
 import { crowdKick, groundSawTarget } from "./saw-contact";
 import { BladeTrail } from "./blade-trail";
+import { LeadingEdge } from "./leading-edge";
 import { isBlade, CUT_TIME, muzzleOf, WEAPONS } from "./weapons";
 import { WeaponModel } from "./weapon-model";
 import { BACK_MOUNT, BackMount, EquipMotion } from "./back-carry";
@@ -578,9 +579,10 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       {melee && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
       {weapon === "sword" && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
       <group ref={anchor}>
-        {weapon === "dual" && createPortal(<WeaponModel weapon="dual" />,offhand)}
-        {weapon === "dual" && createPortal(<group position-z={.06}><WeaponModel weapon="dual"/></group>,holder)}
-        {weapon !== "ak" && weapon !== "dual" && createPortal(
+        {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={offhand}><WeaponModel weapon="dual" /></LeadingEdge></Suspense>,offhand)}
+        {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder}><group position-z={.06}><WeaponModel weapon="dual"/></group></LeadingEdge></Suspense>,holder)}
+        {weapon === "sword" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder}><WeaponModel weapon="sword"/></LeadingEdge></Suspense>,holder)}
+        {weapon !== "ak" && !isBlade(weapon) && createPortal(
           <Suspense fallback={null}>
             <WeaponModel weapon={weapon} swingTime={() => held.current ? (rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot) : null} />
           </Suspense>, holder)}

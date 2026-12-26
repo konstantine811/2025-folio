@@ -21,6 +21,7 @@ import { ENEMY_KINDS } from "./enemy-kinds";
 import { RADIUS } from "./enemy-navigation";
 import { EnemyInjury } from "./enemy-injury";
 import { INJURY_URLS } from "./injured-motion";
+import { RISE_URLS } from "./knockdown";
 import { dropWeapon } from "./weapon-loot";
 import { enemyPhase } from "./enemy-tactics";
 
@@ -29,7 +30,7 @@ const { capsule } = ENEMY_KINDS.guard;
 
 // Retarget the shared Mixamo clips once for every guard in the level.
 const clipCache = new WeakMap<Group, ReturnType<typeof enemyClips>>();
-function useGuardAssets() {
+export function useGuardAssets() {
   const hub = useGLTF(sampleHubConfig.modelPath);
   const rifle = useGLTF(RIFLE_MODEL);
   const sources = useLoader(FBXLoader, URLS) as Group[];
@@ -43,6 +44,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
   const { source, rifle, clips } = useGuardAssets();
   const { world, rapier } = useRapier();
   const injuries = useLoader(FBXLoader, INJURY_URLS) as Group[];
+  const rises = useLoader(FBXLoader, RISE_URLS) as Group[];
   const body = useRef<RapierRigidBody>(null);
   const flash = useRef<Mesh>(null);
   const tracer = useRef<Mesh>(null);
@@ -55,12 +57,12 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     rig.root.rotation.y = brain.yaw;
     return {
       torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
-      injury: new EnemyInjury({ world, rapier }, rig.root, rig.surface, injuries),
+      injury: new EnemyInjury({ world, rapier }, rig.root, rig.surface, injuries, "guard", rises),
       brain, rig, life: new EnemyLife(encounter),
       flash: 0, fired: false, onDuty: object.greenhouse !== "gardener",
       ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
     };
-  }, [object, index, source, rifle, clips, rapier, encounter, world, injuries]);
+  }, [object, index, source, rifle, clips, rapier, encounter, world, injuries, rises]);
   const { brain, rig, life, injury } = actor;
 
   useLayoutEffect(() => {
@@ -82,9 +84,10 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       }
       if (!fatal) return wound;
       crowd.delete(brain);
+      const flight = injury.release();
       const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
         model: rig.root, kind: "guard", missing: injury.missing, rifle: injury.missing.size ? undefined : rig.releaseRifle(),
-        point: wound.point, dir, velocity: injury.missing.size ? injury.velocity : brain.velocity, bias: MathUtils.randFloatSpread(2),
+        point: wound.point, dir, velocity: flight ?? (injury.missing.size ? injury.velocity : brain.velocity), bias: MathUtils.randFloatSpread(2),
       }));
       // the pool spreads under the chest once the body is down
       return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
@@ -92,7 +95,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
       kick: dir => {
         life.reaction.reset();
-        injury.kick(brain, dir);
+        injury.kick(brain, dir, injury.missing.size ? injury.velocity : brain.velocity);
         audio.current.sfx?.pain(brain, "guard", "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
       } }, fireJoints(rig.root));
@@ -156,6 +159,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     if (!player || !simulating()) return;
     life.reaction.restore();
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
+      life.reaction.reset();
       actor.fired = false;
       if (flash.current) flash.current.visible = false;
       return;
@@ -177,8 +181,10 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     }
     const canFire = brain.update(dt, player, terrain, encounter.guards, encounter.sight.upperBody);
     body.current?.setNextKinematicTranslation(brain.position);
+    rig.root.position.setScalar(0);
     rig.root.rotation.y = brain.yaw;
     rig.animate(dt, brain.velocity, brain.aiming ? brain.lastKnown : null, actor.fired, brain.reload, terrain.ground);
+    injury.recover(dt);
     life.reaction.apply(rig.root, dt);
     if (canFire) rig.holder.localToWorld(rig.muzzle.copy(RIFLE_POINTS.muzzle));
     actor.fired = false;

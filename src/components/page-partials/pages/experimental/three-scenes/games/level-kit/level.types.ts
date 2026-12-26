@@ -21,6 +21,7 @@ export type LevelObjectType =
   | "deformable"
   | "foundry"
   | "banner"
+  | "weaponRack"
   | "landmark"
   | "enemy"
   | "playerStart";
@@ -49,6 +50,8 @@ export type LevelObject = {
   dummy?: Partial<DummySettings>;
   /** Hidden only inside the editor viewport (Unreal "H"). */
   hidden?: boolean;
+  /** Cannot be selected in the editor until it is unlocked in the Outliner. */
+  locked?: boolean;
   /** Desert uses scale for width, dune height and depth in metres. */
   desert?: DesertSettings;
   rock?: RockSettings;

@@ -36,7 +36,8 @@ function PickupPrompt() {
   const weapon = useRifle(s => s.weapon);
   const primary = useLoadout(s=>s.sheathed?.weapon) ?? weapon;
   const reserve = useLoadout(s => s.spare?.weapon);
-  if (!pickup && !drop) return null;
+  const offer = useLoadout(s => s.offer?.weapon);
+  if (!pickup && !drop && !offer) return null;
   return (
     <div className="arah-pickup pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
       <div className="flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
@@ -45,6 +46,7 @@ function PickupPrompt() {
           <span>{t("swap")} · {t(primary === "pistol" && reserve ? reserve : primary)} → {t(drop.weapon)}
             {!WEAPONS[drop.weapon].melee && ` (${drop.ammo})`}</span>
         )}
+        {!pickup && !drop && offer && <span>{t("take")} · {t(offer)}</span>}
       </div>
     </div>
   );

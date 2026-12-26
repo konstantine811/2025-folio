@@ -9,7 +9,7 @@ import { cameraClearance } from "../src/components/page-partials/pages/experimen
 import { SCENERY_GROUPS, SCENERY_QUERY, ENEMY_BODY } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/physics-layers.ts";
 import { greenhouseDrive, isMover } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/railcar.ts";
 import { aboard, relative, rideDeck } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/deck.ts";
-import { ATTACKS, FIRST_WAVE, LEAP, PACK_LIMIT } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
+import { ATTACKS, FIRST_WAVE, LEAP, PACK_LIMIT, Runner } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
 import { crawlway, GALLOP_STRIDE, HIND_PLANT, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
 import { CRY_LEAD, EXIT_INTERVAL, HALL_KILLS, RUSH_COUNT, RUSH_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
 import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Ray, Vector3 } from "three";
@@ -18,6 +18,9 @@ import { carved, CARVED, GORGE, HANGED, NEAR, openAir, outcrops, pitFloor, weld 
 import { startRoom } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/start-room.ts";
 import { Fracture, MasonryField, masonry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/fracture.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { RISE_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/knockdown.ts";
+import { thrown } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/thrown-take.ts";
 import { STALKER_URL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
 import { packMesh } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-mesh.ts";
 import { poses } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-poses.ts";
@@ -614,7 +617,40 @@ await RAPIER.init();
   const { scene, animations } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),"");
   const world=new RAPIER.World({x:0,y:-9.81,z:0});
   world.createCollider(RAPIER.ColliderDesc.cuboid(50,.1,50).setTranslation(0,-.1,0).setCollisionGroups(SCENERY_GROUPS));
-  const mesh = packMesh(scene,animations,{world,rapier:RAPIER});
+  const rises = RISE_URLS.map(url => {
+    const b = readFileSync("public"+decodeURI(url));
+    return new FBXLoader().parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),"");
+  });
+  const baking = performance.now();
+  const mesh = packMesh(scene,animations,{world,rapier:RAPIER},rises);
+  if (process.env.LOG) console.log("bake ms",performance.now()-baking);
+  { // A boot throws a runner of the pack: it flies back, lies down and gets up elsewhere.
+    const r = new Runner(), points = Array.from({length:8},()=>new Vector3());
+    Object.assign(r,{active:true,hp:20,size:.8,ground:0,yaw:.4,age:2,swing:.2,gait:1});
+    const dir = new Vector3(-Math.sin(.4),0,-Math.cos(.4));
+    assert.ok(r.shove(dir));
+    assert.ok(!r.shove(dir) && !r.swing);
+    let low = 9, high = 0, fast = 0, seconds = 0, before;
+    while (r.shoveTime && seconds<6) {
+      r.position.addScaledVector(r.shoveDirection,r.pushDistance(1/60));
+      seconds += 1/60;
+      if (!r.thrownFor) break;
+      mesh.firePoints(r,points);
+      const top = Math.max(...points.map(p=>p.y));
+      low = Math.min(low,top); if (seconds<.5) high = Math.max(high,Math.min(...points.map(p=>p.y)));
+      if (before && seconds>.12) fast = Math.max(fast,...points.map((p,i)=>p.distanceTo(before[i])*60));
+      before = points.map(p=>p.clone());
+      assert.ok(points.every(p=>Number.isFinite(p.x) && p.y>-.06));
+    }
+    const moved = r.position.dot(dir);
+    if (process.env.LOG) console.log("thrown",JSON.stringify({moved,low,high,fast,seconds,yaw:r.yaw,times:thrown.times.map(t=>+t.toFixed(2)),low2:thrown.low}));
+    assert.ok(moved>1.7 && moved<5 && low<.6 && seconds>2 && seconds<4.5);
+    assert.ok(high>.2,"off the floor");
+    assert.ok(fast<14,"no jump between the poses "+fast);
+    assert.ok(!r.thrownFor && r.targetable);
+    mesh.firePoints(r,points);
+    assert.ok(Math.max(...points.map((p,i)=>p.distanceTo(before[i])))<.45,"stands up into its idle pose");
+  }
   const camera = new PerspectiveCamera(75,1.5,.1,100);
   const pack = startGreenhouse(surface).pursuit.pack;
   for(let i=0;i<pack.length;i++){

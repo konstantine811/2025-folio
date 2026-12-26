@@ -7,6 +7,7 @@ import { StalkerBrain } from "../src/components/page-partials/pages/experimental
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
 import { EnemyInjury } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-injury.ts";
 import { INJURY_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/injured-motion.ts";
+import { RISE_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/knockdown.ts";
 import { BodySurface } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/body-surface.ts";
 import { hpAfterHit } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { hitTarget, registerTarget } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
@@ -220,8 +221,13 @@ function checkSawFinish(rapier, kind, make) {
     const b = readFileSync("public" + decodeURI(url));
     return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), "");
   });
+  const rises = RISE_URLS.map(url => {
+    const b = readFileSync("public" + decodeURI(url));
+    return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), "");
+  });
   const surface = new BodySurface(model);
-  const injury = new EnemyInjury({ world, rapier }, model, surface, sources);
+  const injury = new EnemyInjury({ world, rapier }, model, surface, sources, kind, rises);
+  const hipsNode = model.getObjectByName("mixamorigHips"), hipsAt = hipsNode.position.clone();
   const pose = name => model.getObjectByName("mixamorig" + name);
   const at = name => pose(name).getWorldPosition(new Vector3());
   const indices = () => model.getObjectsByProperty("isSkinnedMesh", true)
@@ -238,22 +244,70 @@ function checkSawFinish(rapier, kind, make) {
   body.userData = { target: kind };
   world.step();
   const shove = kind === "guard" ? new EnemyBrain(p, 0, 0) : new StalkerBrain(p.clone(), 0, 0);
-  for (const mode of ["flat", "wall", "ledge"]) {
+  const standing = at("Head").y, held = new Map();
+  model.traverse(node => held.set(node, node.quaternion.clone()));
+  for (const mode of ["flat", "wall", "ledge", "killed"]) {
     const stage = new rapier.World({ x: 0, y: -9.81, z: 0 });
-    stage.createCollider(rapier.ColliderDesc.cuboid(4, 0.1, 4).setTranslation(p.x, -0.1, p.z + (mode === "ledge" ? 3.1 : 0)));
-    if (mode === "wall") stage.createCollider(rapier.ColliderDesc.cuboid(3, 2, 0.08).setTranslation(p.x, 1, p.z - 1.2));
+    stage.numSolverIterations = 8;
+    const ledge = mode === "ledge";
+    const scenery = desc => stage.createCollider(desc.setCollisionGroups(0x00020007));
+    scenery(rapier.ColliderDesc.cuboid(9, 0.1, 9).setTranslation(p.x, -0.1, p.z + (ledge ? 8.2 : 0)));
+    if (ledge) scenery(rapier.ColliderDesc.cuboid(12, 0.1, 12).setTranslation(p.x, -2.1, p.z));
+    if (mode === "wall") scenery(rapier.ColliderDesc.cuboid(5, 2, 0.08).setTranslation(p.x, 2, p.z - 1.2));
     stage.step();
-    const nav = enemyTerrain({ world: stage, rapier }, 0xffffffff);
+    const thrown = new EnemyInjury({ world: stage, rapier }, model, surface, sources, kind, rises);
+    const nav = enemyTerrain({ world: stage, rapier }, 0x00010002);
     shove.position.copy(p);
+    shove.home?.copy(p);
+    shove.yaw = 0;
     if ("motion" in shove) shove.motion = "Claw";
-    assert.ok(injury.canKick(shove));
-    injury.kick(shove, dir);
-    assert.ok(!injury.canKick(shove));
+    assert.ok(thrown.canKick(shove));
+    thrown.kick(shove, dir, new Vector3());
+    assert.ok(!thrown.canKick(shove));
     if ("motion" in shove) assert.equal(shove.motion, "Idle");
-    for (let i = 0; i < 60; i++) injury.stepKick(1 / 60, shove, nav, body);
+    let air = 0, low = 9, deep = 9, fast = 0, seconds = 0, before = at("Head"), prone = false, worst;
+    while (seconds < 8) {
+      stage.step();
+      if (!thrown.stepKick(1 / 60, shove, nav, body)) break;
+      seconds += 1 / 60;
+      const floor = seconds < 0.8 && ledge ? 0 : shove.position.y;
+      air = Math.max(air, Math.min(at("LeftFoot").y, at("RightFoot").y));
+      low = Math.min(low, at("Head").y - floor);
+      for (const part of ["Head", "Hips", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]) {
+        const y = at(part).y - (ledge ? -2 : 0);
+        if (y < deep) { deep = y; worst = part + " " + seconds.toFixed(2); }
+      }
+      if (process.env.DBG && mode === "flat" && thrown.knock.rising >= 0 && Math.round(seconds * 60) % 5 === 0) console.log("RISE", kind, thrown.knock.side, thrown.knock.rising.toFixed(2), ["Hips", "Head", "LeftHand", "RightHand", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot"].map(n => n + " " + at(n).y.toFixed(2)).join(" "));
+      const head = at("Head");
+      if (thrown.knock.rising > 0) fast = Math.max(fast, head.distanceTo(before) * 60);
+      before = head;
+      prone ||= !!thrown.proneTorso();
+      if (mode === "killed" && seconds > 0.3) {
+        const speed = thrown.release();
+        assert.ok(speed.z < -2 && stage.bodies.len() === 0, "a death in the air keeps the flight");
+        break;
+      }
+    }
     const moved = p.z - shove.position.z;
-    assert.ok(mode === "flat" ? Math.abs(moved - 1.85) < 1e-4 : moved > 0.5 && moved < 0.91, kind + " " + mode + " push " + moved);
-    assert.ok(injury.canKick(shove));
+    if (process.env.LOG) console.log(kind, mode, JSON.stringify({ worst, moved, air, low, deep, fast, seconds, y: shove.position.y, head: at("Head").y - shove.position.y, standing }));
+    if (mode !== "killed") {
+      assert.ok(prone && low < (mode === "wall" ? 1.05 : 0.6), kind + " " + mode + " falls down " + low);
+      assert.ok(mode === "wall" ? moved < 0.8 : moved > 1.7 && moved < 7, kind + " " + mode + " flight " + moved);
+      assert.ok(air > (mode === "wall" ? 0.12 : 0.25), kind + " leaves the floor " + air);
+      assert.ok(deep > -0.08, kind + " " + mode + " stays above the floor " + deep);
+      assert.ok(Math.abs(shove.position.y - (ledge ? -2 : 0)) < 0.05, "stands where it landed");
+      assert.ok(at("Head").y - shove.position.y > 0.75 * standing && seconds < 5.5, kind + " " + mode + " gets up " + seconds);
+      assert.ok(fast < 9, kind + " rises without a jump " + fast);
+      assert.ok(thrown.canKick(shove) && stage.bodies.len() === 0);
+      // The pose that the enemy's own mixer left comes back exactly.
+      for (const [node, pose] of held) assert.ok(node === model || node.quaternion.angleTo(pose) < 1e-3, `${kind} ${node.type} ${node.name} ${node.parent?.name} ${node.quaternion.angleTo(pose)}`);
+    }
+    thrown.release();
+    for (const [node, pose] of held) node.quaternion.copy(pose);
+    hipsNode.position.copy(hipsAt);
+    model.position.setScalar(0);
+    model.rotation.y = 0.72;
+    parent.updateMatrixWorld(true);
     stage.free();
   }
   model.position.setScalar(0);
@@ -274,11 +328,11 @@ function checkSawFinish(rapier, kind, make) {
     aim.clone().sub(camera).normalize(), camera), undefined, "cover blocks aimed cuts");
   world.removeCollider(wall, true);
   release();
-  assert.equal(injury.cut(pose("Spine2"), dir, 45), 45);
+  assert.equal(injury.cut(brain, pose("Spine2"), dir, 45), 45);
   assert.equal(indices(), count);
-  assert.equal(injury.cut(pose("LeftHand"), dir, 45), 18);
+  assert.equal(injury.cut(brain, pose("LeftHand"), dir, 45), 18);
   assert.deepEqual([...injury.missing], ["LeftArm"]);
-  assert.equal(injury.cut(pose("LeftForeArm"), dir, 45), 45);
+  assert.equal(injury.cut(brain, pose("LeftForeArm"), dir, 45), 45);
   assert.equal(injury.group.children.length, 1);
   const first = indices();
   assert.ok(first < count && first > count * 0.4);
@@ -293,7 +347,7 @@ function checkSawFinish(rapier, kind, make) {
   };
   for (let i = 0; i < 95; i++) step();
   assert.ok(at("Head").y > 1.1 && p.z > 4.5, "still upright and walking " + at("Head").toArray());
-  assert.equal(injury.cut(pose("RightLeg"), dir, 45), 18);
+  assert.equal(injury.cut(brain, pose("RightLeg"), dir, 45), 18);
   assert.deepEqual([...injury.missing], ["LeftArm", "RightUpLeg"]);
   assert.ok(!injury.canKick(shove), "crawl gets a ground cut rather than a kick");
   assert.ok(indices() < first && injury.group.children.length === 2);
@@ -344,7 +398,7 @@ function checkSawFinish(rapier, kind, make) {
   world.step();
   let hp = 100 - 2 * 18;
   const unregister = registerTarget(kind, hit => {
-    hp = hpAfterHit(hp, injury.cut(hit.contact.bone, hit.dir, hit.damage));
+    hp = hpAfterHit(hp, injury.cut(brain, hit.contact.bone, hit.dir, hit.damage));
   }, { surface, feet: p, alive: () => hp > 0, proneTorso: injury.proneTorso });
   target.y = 1.21;
   const ray = new rapier.Ray(target, dir);

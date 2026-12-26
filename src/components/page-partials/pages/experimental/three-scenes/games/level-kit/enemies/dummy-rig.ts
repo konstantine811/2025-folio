@@ -6,40 +6,38 @@ import { installHubFingers } from "../../starter-hub/hub-fingers";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { desertOutfit, dressPilot, fieldModel } from "../../arah/field-armor";
 import { obriiPilotRig } from "../components/obrii-pilot-rig";
-import type { DummyLook } from "./dummy-settings";
+import type { DummyLook, DummyRole } from "./dummy-settings";
 import { prepareEnemyMesh } from "./enemy-mesh";
+import { RISE, RISE_URLS } from "./knockdown";
 
 const PACK = "/3d-models/animations-pack/";
-export const DUMMY_URLS = ["Locomotion Pack/idle", "Not So Scary Zombie Pack/zombie stand up", "Not So Scary Zombie Pack/zombie stand up (3)"]
-  .map(name => encodeURI(PACK + name + ".fbx"));
+export const DUMMY_URLS = [encodeURI(PACK + "Locomotion Pack/idle.fbx"), ...RISE_URLS];
 
 export const DUMMY_MODELS: Record<DummyLook, string> = { pilot: fieldModel, wood: sampleHubConfig.modelPath };
 
-/** The part of each recording between lying and standing, in seconds. `head`
- * says where the crown points at the start, along the clip's own facing. */
-export const RISE = {
-  back: { clip: 1, from: 0.3, to: 2.75, head: -1 },
-  front: { clip: 2, from: 1.2, to: 3.1, head: 1 },
-} as const;
-
-const skins = new WeakMap<Material, Material>();
-const paint = new Color("#e3a13c");
-function dummySkin(material: Material) {
-  let skin = skins.get(material);
+/** One colour per role, to tell them apart from a distance. */
+export const DUMMY_PAINT: Record<DummyRole, string> = { none: "#e3a13c", guard: "#8fa04e", stalker: "#c4573b", robot: "#5b8fbf" };
+const skins = new WeakMap<Material, Map<DummyRole, Material>>();
+function dummySkin(material: Material, role: DummyRole) {
+  let painted = skins.get(material);
+  if (!painted) skins.set(material, painted = new Map());
+  let skin = painted.get(role);
   if (!skin) {
     skin = material.clone();
-    if (material.name !== "outline") (skin as Material & { color?: Color }).color?.multiply(paint);
-    skins.set(material, skin);
+    if (material.name !== "outline") (skin as Material & { color?: Color }).color?.multiply(new Color(DUMMY_PAINT[role]));
+    painted.set(role, skin);
   }
   return skin;
 }
 
-/** A character of the game at rest, standing on its own origin. */
-export function dummyRig(source: Object3D, sources: Group[], look: DummyLook) {
+export const dummyScale = (look: DummyLook) => look === "wood" ? sampleHubConfig.modelScale : obriiPilotRig.scale;
+
+/** A character of the game at rest, standing on its own origin. `size` 1 is its usual height. */
+export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, role: DummyRole = "none", size = 1) {
   const wood = look === "wood";
   const root = new Group();
   root.userData.camExcludeCollision = true;
-  root.scale.setScalar(wood ? sampleHubConfig.modelScale : obriiPilotRig.scale);
+  root.scale.setScalar(dummyScale(look) * size);
   const model = clone(source);
   if (wood) installHubFingers(model);
   else dressPilot(model, desertOutfit);
@@ -50,7 +48,7 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook) {
       node.frustumCulled = false;
       return;
     }
-    node.material = Array.isArray(node.material) ? node.material.map(dummySkin) : dummySkin(node.material);
+    node.material = Array.isArray(node.material) ? node.material.map(m => dummySkin(m, role)) : dummySkin(node.material, role);
   });
   const surface = new BodySurface(model);
   const updateDetail = wood ? prepareEnemyMesh(model) : () => {};
@@ -58,6 +56,14 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook) {
   root.updateMatrixWorld(true);
 
   const hips = model.getObjectByName("mixamorigHips")!;
+  const rest: { node: Object3D; turn: Quaternion }[] = [];
+  model.traverse(node => { rest.push({ node, turn: node.quaternion.clone() }); });
+  const seat = hips.position.clone();
+  /** Back to the pose the model was built in. */
+  function toRest() {
+    for (const { node, turn } of rest) node.quaternion.copy(turn);
+    hips.position.copy(seat);
+  }
   const clips = sources.map((clip, i) => adaptMixamoClip({ name: DUMMY_URLS[i], target: model, source: clip, skipMissingBones: true }));
   spreadArms(clips[0], model, wood ? 0.13 : 0.08);
   const curve = (clip: number, name: string) => {
@@ -73,13 +79,13 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook) {
   const paths = travel.map(track => track.createInterpolant());
   const standing = hips.getWorldPosition(new Vector3()).y - root.getWorldPosition(new Vector3()).y;
   const scale = standing / travel[0].values[1];
-  const end = [RISE.back, RISE.front].map(({ clip, to }) => new Vector3().fromArray(paths[clip].evaluate(to) as unknown as number[]));
+  const end = [RISE.back, RISE.front].map(({ clip, to }) => new Vector3().fromArray(paths[1 + clip].evaluate(to) as unknown as number[]));
   const q = new Quaternion(), p = new Vector3();
 
+  /** Put the hips at an offset from the root, in metres along its facing. */
   function place(x: number, y: number, z: number) {
-    // Offsets are in the clip's facing, on the ground under the root.
-    p.set(x, y, z).applyQuaternion(root.quaternion).add(root.position);
     root.updateWorldMatrix(true, false);
+    root.localToWorld(p.set(x, y, z).divideScalar(root.scale.x));
     hips.position.copy(hips.parent!.worldToLocal(p));
   }
 
@@ -89,12 +95,12 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook) {
     for (const { joint, curves } of channels) {
       const idle = curves[0]!;
       joint.quaternion.fromArray(idle.evaluate(time % clips[0].duration) as unknown as number[]);
-      const up = range && curves[range.clip];
+      const up = range && curves[1 + range.clip];
       if (up && rise) joint.quaternion.slerp(q.fromArray(up.evaluate(rise.at) as unknown as number[]), rise.weight);
     }
     const y = (paths[0].evaluate(time % clips[0].duration) as unknown as number[])[1] * scale;
     if (!range || !rise) return place(0, y, 0);
-    const at = paths[range.clip].evaluate(rise.at) as unknown as number[];
+    const at = paths[1 + range.clip].evaluate(rise.at) as unknown as number[];
     const stop = end[rise.side === "back" ? 0 : 1];
     place((at[0] - stop.x) * scale * rise.weight, y + (at[1] * scale - y) * rise.weight, (at[2] - stop.z) * scale * rise.weight);
   }
@@ -102,6 +108,6 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook) {
     const suit = model.getObjectByName("ArahOutfit");
     if (suit instanceof Mesh) suit.geometry.dispose();
   }
-  return { root, model, hips, surface, updateDetail, sample, dispose };
+  return { root, model, hips, surface, updateDetail, sample, place, toRest, dispose };
 }
 export type DummyRig = ReturnType<typeof dummyRig>;

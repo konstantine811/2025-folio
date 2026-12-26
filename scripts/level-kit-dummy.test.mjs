@@ -7,12 +7,28 @@ import { BufferAttribute, BufferGeometry, Texture, Vector3 } from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { dummyRig, DUMMY_MODELS, DUMMY_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-rig.ts";
+import { bodyDouble, doubleSize } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/body-double.ts";
+import { guardGuide, hunterGuide } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-guides.ts";
 import { blowOf, dummySettings, kickImpulse, partName } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-settings.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
 import { LiveBody } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/live-body.ts";
 import { SCENERY_GROUPS, SCENERY_QUERY } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/physics-layers.ts";
 import { masonry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/fracture.ts";
 import { contentItemByKey, createObject } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
+
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createEnemyRig, enemyClips } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-animation.ts";
+import { EnemyBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-brain.ts";
+import { robotProfile, robotRig, robotURL, ROBOT_SCALE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/robot-rig.ts";
+import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
+import { STALKER_SCALE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-motion.ts";
+import { stalkerRig, STALKER_URL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
+import { dummyScale } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-rig.ts";
+import { Encounter, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
+import { usePlaySession } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/play-session.ts";
+import { usePlayerPositionStore } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/physics-world/usePlayerPositionStore.ts";
+import { URLS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-animation.ts";
+import { RIFLE_MODEL } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
 
 globalThis.window ??= globalThis;
 await RAPIER.init();
@@ -46,7 +62,7 @@ const loader = new GLTFLoader().setDRACOLoader({
     }
   },
 });
-for (const name of ["skip-textures", "EXT_texture_webp"]) loader.register(() => ({ name, loadTexture: async () => new Texture() }));
+for (const name of ["skip-textures", "EXT_texture_webp", "KHR_texture_basisu"]) loader.register(() => ({ name, loadTexture: async () => new Texture() }));
 const models = {};
 for (const [look, url] of Object.entries(DUMMY_MODELS)) models[look] = (await loader.parseAsync(buffer(url), "")).scene;
 let look;
@@ -81,8 +97,104 @@ const flat = v => Math.hypot(v.x, v.z);
 const report = process.argv.includes("--log") || process.env.LOG;
 const log = (...a) => report && console.log(...a);
 
+/** Sparring partners: each role hunts a still player in its own way and leaves no wound. */
+async function checkRoles() {
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const load = async url => loader.parseAsync(buffer(url), "");
+  const [stalker, robot, rifle] = await Promise.all([STALKER_URL, robotURL(1), RIFLE_MODEL].map(load));
+  const rifles = URLS.map(url => new FBXLoader().parse(buffer(decodeURI(url)), ""));
+  const wood = models.wood, clips = enemyClips(wood, rifles);
+  const roles = {
+    guard: [wood, dummyScale("wood"), (at, rig, st) => { const a = createEnemyRig(wood, rifle.scene, clips, 0.3); return [guardGuide(new EnemyBrain(at, 0, 0.3), a, bodyDouble(wood, a.root, rig), st), a.root]; }],
+    stalker: [stalker.scene, STALKER_SCALE, (at, rig, st) => { const a = stalkerRig(stalker.scene, stalker.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3), a, bodyDouble(stalker.scene, a.model, rig), st), a.model]; }],
+    robot: [robot.scene, ROBOT_SCALE, (at, rig, st) => { const a = robotRig(robot.scene, robot.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3, "", robotProfile), a, bodyDouble(robot.scene, a.model, rig), st), a.model]; }],
+  };
+  usePlaySession.setState({ playStatus: "ready", playMenu: null });
+  const player = new Vector3(0.4, 1.1, 14);
+  for (const [role, [rest, scale, make]] of Object.entries(roles)) {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.numSolverIterations = 8;
+    world.createCollider(RAPIER.ColliderDesc.cuboid(40, 0.1, 40).setTranslation(0, -0.1, 0).setCollisionGroups(SCENERY_GROUPS));
+    world.step();
+    const encounter = new Encounter([0, 1.1, 14]);
+    const terrain = enemyTerrain({ world, rapier: RAPIER }, SCENERY_QUERY, encounter);
+    const size = doubleSize(rest, scale, wood, dummyScale("wood"));
+    const rig = dummyRig(wood, sources, "wood", role, size);
+    const [guide, actor] = make(new Vector3(), rig, { terrain, encounter, sfx: () => null });
+    const live = new LiveBody({ world, rapier: RAPIER }, rig, dummySettings(), new Vector3(), 0, guide);
+    usePlayerPositionStore.getState().setPosition(player);
+    encounter.sight.upperBody = { chest: new Vector3(0.4, 1.35, 14), head: new Vector3(0.4, 1.7, 14) };
+    const spot = (model, name) => model.getObjectByName("mixamorig" + name).getWorldPosition(new Vector3());
+    const seen = new Set(), worst = { hand: 0, sole: 0, low: 9 };
+    let fell = 0, tracked = 0, frames = 0, when, far = 0, top = 0;
+    const tick = () => {
+      live.think(1 / 60, terrain); live.pull(world.timestep); world.step(); live.record(); live.draw(1);
+      assert(Number.isFinite(live.hips.x + live.hips.y));
+      seen.add(guide.brain.motion ?? guide.brain.mode);
+      if (live.mode === "down") fell++;
+    };
+    for (let i = 0; i < 60 * 12; i++) {
+      tick();
+      top = Math.max(top, guide.position.y);
+      far = Math.max(far, Math.hypot(guide.position.x, guide.position.z));
+      if (i < 60) continue;
+      actor.updateMatrixWorld(true);
+      frames++;
+      const pelvis = live.muscles[0], error = live.hipsNow.distanceTo(pelvis.at);
+      if (error > tracked) { tracked = error; when = `${guide.brain.motion} ${(guide.brain.time ?? 0).toFixed(2)}`; }
+      for (const side of ["Left", "Right"]) {
+        // The hands keep the direction of the enemy's, the ankles its place.
+        const gap = spot(rig.root, side + "Foot").distanceTo(spot(actor, side + "Foot"));
+        if (gap > worst.sole) worst.sole = gap;
+        worst.low = Math.min(worst.low, spot(rig.root, side + "ToeBase").y);
+        worst.hand = Math.max(worst.hand, spot(rig.root, side + "Hand").distanceTo(spot(actor, side + "Hand")));
+      }
+    }
+    log("role", role, { size: +size.toFixed(2), seen: [...seen].join(), fell, tracked: +tracked.toFixed(2), when, far: +far.toFixed(1), top: +top.toFixed(2), foot: +worst.sole.toFixed(2), hand: +worst.hand.toFixed(2), lowToe: +worst.low.toFixed(2), hp: useVitals.getState().hp });
+    assert.equal(fell, 0, role + " trips on its own");
+    assert(far > 3, role + " comes for the player");
+    assert.equal(useVitals.getState().hp, 100, role + " does no harm");
+    for (const motion of { guard: ["engage"], stalker: ["Sprint", "Claw"], robot: ["Sprint", "Claw"] }[role]) assert(seen.has(motion), role + " " + motion);
+    // Knocked over it stops thinking, gets up and comes back.
+    const bone = rig.root.getObjectByName("mixamorigSpine2");
+    live.strike(bone, bone.getWorldPosition(new Vector3()), new Vector3(0, 0, -1), 420);
+    let up = 0, deep = 9, part;
+    for (let i = 0; i < 60 * 9; i++) { tick(); if (!up && live.mode === "stand") up = i / 60; for (const n of ["Head", "Hips", "LeftHand", "RightFoot"]) { const { y } = spot(rig.root, n); if (y < deep) { deep = y; part = `${n} at ${(i / 60).toFixed(2)} ${live.mode}`; } } }
+    log("  fall", role, { up, deep: +deep.toFixed(2), part, mode: live.mode, motion: guide.brain.motion ?? guide.brain.mode });
+    assert(up > 1 && live.standing && deep > -0.1, role + " gets up");
+    guide.leave();
+  }
+}
+await checkRoles();
 for (look of Object.keys(models)) {
 log("== " + look);
+{ // The soles stay as flat as in the recording, at once and after getting up.
+  const s = stage();
+  const twin = dummyRig(models[look], sources, look);
+  const pitch = (rig, side) => {
+    const [ankle, toe] = ["Foot", "ToeBase"].map(end => rig.root.getObjectByName("mixamorig" + side + end).getWorldPosition(new Vector3()));
+    return { toe: toe.y, angle: Math.atan2(toe.y - ankle.y, Math.hypot(toe.x - ankle.x, toe.z - ankle.z)) * 180 / Math.PI };
+  };
+  const check = when => {
+    twin.sample(s.live.clock);
+    twin.root.updateMatrixWorld(true);
+    for (const side of ["Left", "Right"]) {
+      const now = pitch(s.rig, side), take = pitch(twin, side);
+      log("soles", when, side, "tilt", (now.angle - take.angle).toFixed(1), "lift", (now.toe - take.toe).toFixed(3), "recorded toe", take.toe.toFixed(3));
+      assert(Math.abs(now.angle - take.angle) < 4, when + ": tilted foot " + (now.angle - take.angle).toFixed(1));
+      assert(Math.abs(now.toe - take.toe) < 0.03, when + ": foot off the floor");
+    }
+  };
+  s.run(2);
+  check("standing");
+  s.hit("Spine2", [0, 0, 1], 400);
+  s.run(8);
+  assert(s.live.standing);
+  check("after a fall");
+  s.hit("Spine1", [0, 0, 1], 150);
+  s.run(4);
+  check("after a step");
+}
 { // Stands on its feet for a while, still and upright.
   const s = stage();
   const tall = s.at("Head").y;
@@ -119,6 +231,8 @@ const bullet = blowOf({ damage: 14 }, "machineGun").impulse;
     s.run(1);
     const y = s.live.hips.y;
     let low = y;
+    // Without the catching steps, which lower the hips by themselves.
+    s.live.stepBack = () => false;
     for (let i = 0; i < 3; i++) { s.hit(part, [0, 0, 1], bullet * 1.5); s.run(0.1, () => { low = Math.min(low, s.live.hips.y); }); }
     s.run(0.6, () => { low = Math.min(low, s.live.hips.y); });
     return y - low;
@@ -127,19 +241,41 @@ const bullet = blowOf({ damage: 14 }, "machineGun").impulse;
   log("drop", { leg, chest });
   assert(leg > chest, "shot knee sags");
 }
-{ // The kick drives it back on its feet; three quick cuts and a push put it down.
+{ // A strong push is caught by steps: some foot always stands still. Then a full series puts it down.
   const s = stage();
   s.run(1);
-  assert(!s.hit("Spine1", [0, 0, 1], kickImpulse(false)));
-  s.run(1.4);
-  log("kick", { back: s.live.hips.z, mode: s.live.mode, head: s.at("Head").y });
-  assert(s.live.hips.z > 0.7 && s.live.hips.z < 2.4 && s.live.standing, "one step back");
+  assert(!s.hit("Spine1", [0, 0, 1], 170));
+  const track = [];
+  s.run(1.4, () => track.push([s.at("LeftFoot").z, s.at("RightFoot").z]));
+  // For a sixth of a second at a time one foot stands and the other passes it.
+  const stood = [0, 0];
+  for (let i = 10; i < 60; i++) {
+    const moved = [0, 1].map(foot => Math.abs(track[i][foot] - track[i - 10][foot]));
+    for (const foot of [0, 1]) if (moved[foot] < 0.06 && moved[1 - foot] > 0.25) stood[foot]++;
+  }
+  log("kick steps", JSON.stringify({ back: s.live.hips.z, stood, mode: s.live.mode, head: s.at("Head").y }));
+  assert(s.live.hips.z > 0.45 && s.live.hips.z < 2 && s.live.standing, "steps back");
+  assert(stood[0] > 1 && stood[1] > 1, "on alternate feet, without sliding");
   s.run(3);
   assert(s.live.standing && s.at("Head").y > 1.4);
   const sword = blowOf({ blade: true, damage: 32 }, "sword").impulse;
   let fell = false;
   for (const impulse of [sword, sword, sword * 1.4 + kickImpulse(true)]) { fell = s.hit("Spine2", [0.4, 0, 1], impulse); s.run(0.6); }
   assert(fell, "a full series knocks it over");
+}
+{ // The boot throws it: off the floor, metres away, down, and up again.
+  const s = stage();
+  s.run(1);
+  assert(s.live.throwOff(new Vector3(0, 0, 1), kickImpulse(false)));
+  let air = 0, rose = 0, deep = 9;
+  s.run(7, t => {
+    if (t < 1) air = Math.max(air, Math.min(s.at("LeftFoot").y, s.at("RightFoot").y));
+    deep = Math.min(deep, s.at("Head").y, s.at("Hips").y);
+    if (!rose && s.live.standing) rose = t;
+  });
+  log("kick throw", JSON.stringify({ air, rose, deep, far: flat(s.live.hips) }));
+  assert(air > 0.25 && flat(s.live.hips) > 1.8 && flat(s.live.hips) < 6 && rose > 2 && deep > -0.05, "flies and gets up");
+  assert(!stage({ mass: 200, balance: 1 }).live.throwOff(new Vector3(0, 0, 1), kickImpulse(false)), "too heavy to throw");
 }
 for (const [name, dir, part] of [["back", [0, 0, 1], "Spine2"], ["face", [0, 0, -1], "Spine2"], ["side", [1, 0, 0], "Head"], ["blast", [0.5, 0.6, 0.5], "Hips"]]) {
   // Falls, lies on the floor, then stands up to its full height, whichever way it fell.
@@ -211,4 +347,4 @@ for (const key of ["cube", "wall", "pillar"]) assert(masonry(make(key)), key);
 for (const key of ["floor", "platform", "crate", "sphere"]) assert(!masonry(make(key)), key);
 assert(!masonry(make("wall", { breakable: false })) && masonry(make("platform", { breakable: true })));
 assert(!masonry(make("wall", { id: "gh9-depot-wall" })), "the greenhouse keeps its own choice");
-console.log("PASS training dummy: stance, blows, steps, falls, getting up, weight, ledge; crumbling blocks");
+console.log("PASS training dummy: roles without harm, stance, blows, steps, falls, getting up, weight, ledge; crumbling blocks");

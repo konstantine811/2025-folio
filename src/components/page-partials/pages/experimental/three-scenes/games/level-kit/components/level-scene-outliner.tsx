@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Folder, FolderOpen, Lock, LockOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { focusSelection } from "../editor-runtime";
 import { ENEMY_KINDS, enemyKindOf } from "../enemies/enemy-kinds";
@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   glb: "Model",
   foundry: "Foundry",
   banner: "Flag",
+  weaponRack: "Зброя",
   landmark: "Декорація",
   desert: "Landscape",
   rocks: "Скелі",
@@ -26,6 +27,24 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   enemy: "Enemy",
   playerStart: "PlayerStart",
 };
+
+/** Closed: neither the viewport nor the list can select it. */
+function LockButton({ ids, locked, name }: { ids: string[]; locked: boolean; name: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={locked}
+      title={locked ? `Розблокувати ${name}` : `Заблокувати ${name}: не вибирається мишею`}
+      className={`px-0.5 hover:text-foreground ${locked ? "text-primary" : "text-muted-foreground/45 group-hover:text-muted-foreground"}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        useLevelEditorStore.getState().setLocked(ids, !locked);
+      }}
+    >
+      {locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
+    </button>
+  );
+}
 
 function ObjectRow({
   object,
@@ -53,6 +72,7 @@ function ObjectRow({
       // a member row selects just that member (exact); the group row selects all
       onClick={(e) => store().select(object.id, e.shiftKey || e.ctrlKey || e.metaKey, true)}
       onDoubleClick={() => {
+        if (object.locked) return;
         store().select(object.id, false, true);
         focusSelection();
       }}
@@ -89,6 +109,7 @@ function ObjectRow({
       <span className="text-[9.5px] text-muted-foreground/80">
         {object.type === "enemy" ? ENEMY_KINDS[enemyKindOf(object)].tag : TYPE_LABEL[object.type]}
       </span>
+      <LockButton ids={[object.id]} locked={!!object.locked} name="об’єкт" />
       <button
         type="button"
         title={object.hidden ? "Показати" : "Сховати (H)"}
@@ -253,6 +274,7 @@ export function LevelSceneOutliner() {
                   </span>
                 )}
                 <span className="text-[9.5px] text-muted-foreground/80">Group · {members.length}</span>
+                <LockButton ids={members.map((m) => m.id)} locked={members.every((m) => m.locked)} name="групу" />
                 <button
                   type="button"
                   title={hidden ? "Показати групу" : "Сховати групу"}

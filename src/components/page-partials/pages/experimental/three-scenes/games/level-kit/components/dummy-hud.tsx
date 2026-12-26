@@ -1,6 +1,6 @@
 import { useDummyBlow } from "../enemies/dummy-settings";
 
-const TONE = { "стоїть": "text-emerald-400", "відступає": "text-amber-300", "падає": "text-red-400", "лежить": "text-red-400" };
+const TONE = { "стоїть": "text-emerald-400", "відступає": "text-amber-300", "відлітає": "text-red-400", "падає": "text-red-400", "лежить": "text-red-400" };
 
 /** The latest blow on a training dummy: where, how hard and what it did. */
 export function DummyHud() {

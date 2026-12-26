@@ -31,12 +31,14 @@ import {
 } from "./level-object-view";
 import { foundryYaw } from "../foundry-shape";
 import { Foundry, Banner } from "./foundry";
+import { WeaponRackModel } from "./weapon-rack";
+import { RACK } from "../weapon-rack";
 import { EnemyMarker } from "../enemies/enemy-marker";
 
 // Brings physics and the textures of the bunker, so it waits for the first visit.
 const BunkerPreview = lazy(() => import("../greenhouse/bunker-preview"));
 
-const UNSCALABLE = new Set(["pointLight", "playerStart", "foundry", "enemy"]);
+const UNSCALABLE = new Set(["pointLight", "playerStart", "foundry", "enemy", "weaponRack"]);
 
 /** The gorge stays out of the plan seen from above, the hills out of the gorge. */
 function placed({ landmark }: LevelObject, below: boolean) {
@@ -92,6 +94,7 @@ const EditorObject = memo(function EditorObject({
       {dressed && selected && !gameView && isShape(object) && <SelectionBox />}
       {object.type === "foundry" && <Foundry object={object} selected={selected && !gameView} />}
       {object.type === "banner" && <Banner />}
+      {object.type === "weaponRack" && <EditorRack selected={selected && !gameView} />}
       {isProp(object.landmark) ? <PropView object={object} selected={selected && !gameView} below={gorge} dressed={dressed} />
         : object.type === "landmark" && <LandmarkMesh landmark={object.landmark} selected={selected && !gameView} gorge={gorge} />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} ground={!object.pickup && object.physics !== "dynamic"} />}
@@ -106,6 +109,13 @@ const EditorObject = memo(function EditorObject({
     </group>
   );
 });
+
+function EditorRack({ selected }: { selected: boolean }) {
+  return <>
+    <WeaponRackModel />
+    {selected && <group position-y={RACK.height / 2} scale={[RACK.width, RACK.height, RACK.depth]}><SelectionBox /></group>}
+  </>;
+}
 
 /** Outline of a unit block whose own faces are not drawn. */
 function SelectionBox() {
@@ -479,6 +489,7 @@ function ContentPreview() {
         {isShape(object) && <ShapeMesh object={object} selected />}
         {object.type === "foundry" && <Foundry object={object} selected />}
         {object.type === "banner" && <Banner />}
+        {object.type === "weaponRack" && <WeaponRackModel />}
         {object.type === "glb" && <GlbModel asset={object.asset} selected />}
         {object.type === "pointLight" && <LightMarker object={object} selected />}
         {object.type === "deformable" && <DeformableBounds selected />}

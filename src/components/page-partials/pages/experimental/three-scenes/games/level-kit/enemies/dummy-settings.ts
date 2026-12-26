@@ -2,12 +2,17 @@ import { create } from "zustand";
 import type { TargetHit } from "../../../character-controller/rifle/rifle-targets";
 import { isBlade, WEAPONS, type Weapon } from "../../../character-controller/rifle/weapons";
 
-/** Who takes the blows: the dressed hero of the game, or a plain wooden figure. */
-export const DUMMY_LOOKS = { pilot: "Герой", wood: "Дерев’яний манекен" } as const;
+/** Who takes the blows: a plain mannequin, or the dressed hero of the game. */
+export const DUMMY_LOOKS = { wood: "Манекен", pilot: "Герой" } as const;
 export type DummyLook = keyof typeof DUMMY_LOOKS;
+
+/** Whose mind and movement a dummy borrows. It carries no weapon and does no harm. */
+export const DUMMY_ROLES = { guard: "Стрілець", stalker: "Піщаний Сталкер", robot: "Робот-скелет", none: "Нікого, стоїть на місці" } as const;
+export type DummyRole = keyof typeof DUMMY_ROLES;
 
 /** What Details offers for a training dummy. */
 export type DummySettings = {
+  role: DummyRole;
   look: DummyLook;
   /** Kilograms. A heavier body moves less from the same blow. */
   mass: number;
@@ -22,9 +27,9 @@ export type DummySettings = {
   blood: boolean;
 };
 
-export const DUMMY: DummySettings = { look: "pilot", mass: 80, balance: 0.5, muscle: 1, force: 1, rise: 1.5, blood: true };
+export const DUMMY: DummySettings = { role: "guard", look: "wood", mass: 80, balance: 0.5, muscle: 1, force: 1, rise: 1.5, blood: true };
 
-export const DUMMY_FIELDS: { key: Exclude<keyof DummySettings, "blood" | "look">; label: string; min: number; max: number; step: number; unit: string; title: string }[] = [
+export const DUMMY_FIELDS: { key: Exclude<keyof DummySettings, "blood" | "look" | "role">; label: string; min: number; max: number; step: number; unit: string; title: string }[] = [
   { key: "mass", label: "Вага", min: 30, max: 200, step: 5, unit: "кг", title: "Важчого важче зрушити й повалити" },
   { key: "balance", label: "Стійкість", min: 0, max: 1, step: 0.05, unit: "", title: "Скільки поштовху витримає, перш ніж упасти" },
   { key: "muscle", label: "М’язи", min: 0.1, max: 2, step: 0.05, unit: "×", title: "Менше: тіло м’яке й довго хитається. Більше: швидко повертається в стійку" },
@@ -34,8 +39,8 @@ export const DUMMY_FIELDS: { key: Exclude<keyof DummySettings, "blood" | "look">
 
 export const dummySettings = (saved?: Partial<DummySettings>): DummySettings => ({ ...DUMMY, ...saved });
 
-const KICK = 230, FOLLOW = 120;
-/** The two heavy cuts already push. The step that follows them adds less. */
+const KICK = 230, FOLLOW = 180;
+/** The two heavy cuts already push. The throw that follows them adds less. */
 export const kickImpulse = (heavyCut: boolean) => heavyCut ? FOLLOW : KICK;
 
 /** Momentum of a blow in newton-seconds, by what delivered it. Larger than
@@ -58,7 +63,7 @@ export function partName(bone = "") {
   return name + side;
 }
 
-export type DummyResult = "стоїть" | "відступає" | "падає" | "лежить";
+export type DummyResult = "стоїть" | "відступає" | "відлітає" | "падає" | "лежить";
 export type DummyBlow = {
   id: string; name: string; weapon: string; part: string;
   damage: number; impulse: number; result: DummyResult;

@@ -1,7 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3, type Group, type Interpolant, type Object3D } from "three";
 import { adaptMixamoClip } from "../../../character-controller/character-animation/adapt-mixamo-clip";
 import type { GroundQuery } from "../../../character-controller/character-animation/foot-ik-core";
-import { placeElbow, rotateBoneWorld } from "../../../character-controller/character-animation/ik-utils";
+import { placeElbow, rotateBoneWorld, solveTwoBone } from "../../../character-controller/character-animation/ik-utils";
 import type { Limb } from "./enemy-limbs";
 
 export const INJURY_URLS = ["zombie reaction hit", "walking", "zombie idle", "zombie stand up (3)", "zombie headbutt"]
@@ -10,35 +10,51 @@ export const INJURY_URLS = ["zombie reaction hit", "walking", "zombie idle", "zo
 const ease = MathUtils.smoothstep;
 export const CRAWL_STRIDE = 0.76;
 
-/** Recoil around the actual push axis. Restore the interrupted pose
- * before every sample so the kick cannot accumulate joint rotations.
- * `lean` scales the bend of the back when physics already supplies one. */
-export function staggerMotion(model: Object3D, direction: Vector3, lean = 1) {
-  const axis = new Vector3(direction.z, 0, -direction.x);
-  const turn = new Quaternion();
-  function bend(name: string) {
-    const joint = model.getObjectByName("mixamorig" + name)!;
-    const source = joint.quaternion.clone();
-    return (angle: number) => {
-      joint.quaternion.copy(source);
-      if (angle) rotateBoneWorld(joint, turn.setFromAxisAngle(axis, angle));
-    };
-  }
-  const chest = bend("Spine1"), neck = bend("Neck");
-  const steps = ["Left", "Right"].map(side => ({
-    hip: bend(side + "UpLeg"), knee: bend(side + "Leg"), ankle: bend(side + "Foot"),
-  }));
-  return (t: number) => {
-    const recoil = ease(t, 0, 0.11) * (1 - ease(t, 0.19, 0.83));
-    chest(0.46 * recoil * lean);
-    neck(0.19 * ease(t, 0.04, 0.16) * (1 - ease(t, 0.16, 0.45)) - 0.17 * recoil);
-    for (const [i, leg] of steps.entries()) {
-      const phase = (t - i * 0.21) / 0.36;
-      const lift = phase > 0 && phase < 1 ? Math.sin(Math.PI * phase) ** 2 : 0;
-      leg.hip(0.48 * lift);
-      leg.knee(-1.04 * lift);
-      leg.ankle(0.46 * lift);
-    }
+const SWING = 0.22;
+/** Catch a push with real steps: one foot stands where it is while the other
+ * swings past it, so nothing slides. Physics supplies the bend of the back.
+ * Build it on the current pose, then call `pose` over the recorded one. */
+export function catchingSteps(model: Object3D, direction: Vector3, distance: number) {
+  const count = 2 + Math.floor(distance / 0.4);
+  const legs = ["Left", "Right"].map(side => {
+    const [hip, knee, ankle] = ["UpLeg", "Leg", "Foot"].map(name => model.getObjectByName("mixamorig" + side + name)!);
+    return { hip, knee, ankle, stand: ankle.getWorldPosition(new Vector3()), from: new Vector3(), swing: -1 };
+  });
+  // The foot already further along the push stays, the other one goes first.
+  const first = legs[0].stand.dot(direction) > legs[1].stand.dot(direction) ? 1 : 0;
+  const goal = new Vector3(), facing = new Vector3();
+  const seconds = count * SWING;
+  const travel = (t: number) => distance * (1 - Math.max(0, 1 - t / seconds) ** 1.7);
+  return {
+    seconds, travel,
+    pose(t: number) {
+      const now = Math.min(count - 1, Math.floor(t / SWING));
+      model.getWorldDirection(facing);
+      // Bent knees let the standing leg reach back.
+      const crouch = 0.055 * ease(t, 0, 0.16) * (1 - ease(t, seconds - 0.25, seconds));
+      const soles = legs.map(leg => leg.ankle.getWorldPosition(new Vector3()));
+      const pelvis = legs[0].hip.parent!;
+      pelvis.getWorldPosition(goal).y -= crouch;
+      pelvis.position.copy(pelvis.parent!.worldToLocal(goal));
+      pelvis.updateMatrixWorld(true);
+      for (const [i, leg] of legs.entries()) {
+        const home = goal.copy(soles[i]);
+        const moving = (now + first) % 2 === i && t < seconds;
+        if (moving) {
+          if (leg.swing !== now) {
+            leg.swing = now;
+            leg.from.copy(leg.stand);
+          }
+          const land = distance * Math.min(1, (now + 1) / (count - 1));
+          const phase = t / SWING - now;
+          home.addScaledVector(direction, land - travel(t));
+          home.set(MathUtils.lerp(leg.from.x, home.x, ease(phase, 0, 1)), home.y + 0.13 * Math.sin(Math.PI * phase),
+            MathUtils.lerp(leg.from.z, home.z, ease(phase, 0, 1)));
+          leg.stand.copy(home);
+        } else home.set(leg.stand.x, home.y, leg.stand.z);
+        solveTwoBone(leg.hip, leg.knee, leg.ankle, home, facing);
+      }
+    },
   };
 }
 

@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const steel = "#677477", frame = "#303b40", rubber = "#161e24", brass = "#eba54f", ceramic = "#e0dbbb";
 const signal = "#e55828", paint = "#72826a";
-export type FieldProp = "flamethrower" | "pistol" | "grenade" | "sword" | "dual";
+export type FieldProp = "flamethrower" | "pistol" | "grenade";
 
 // One vertex-coloured draw per prop. +Z points along the sight line, with
 // the same grip origin as rifle.glb, so carried and displayed items match.
@@ -27,47 +27,7 @@ export function fieldGeometry(prop: FieldProp) {
     part(new RoundedBoxGeometry(w,h,d,1,.004).rotateX(pitch),color,x,y,z);
   const barrel = (color: string, z: number, r: number, length: number, y=.2125, x=.0015) =>
     part(new CylinderGeometry(r,r,length,16).rotateX(Math.PI/2),color,x,y,z);
-  if (prop === "sword" || prop === "dual") {
-    // A forged, double-bevel edge around a darker recessed fuller. The origin
-    // sits halfway between the two knuckle sockets of the Mixamo grip.
-    const short = prop === "dual", length = short ? .85 : 1.21;
-    const guard = short ? .108 : .179, base = short ? -.105 : -.18;
-    const inset = short ? .053 : .063;
-    const handle = (z:number, radius:number, h:number, color:string) =>
-      part(new CylinderGeometry(radius,radius,h,10).rotateX(Math.PI/2),color,0,0,z);
-    handle((base+guard)/2,.020,guard-base,"#31201a");
-    for(let z=base+.012;z<guard-.008;z+=.016) handle(z,.022,.013,"#503629");
-    for(const z of [base,base+.026,guard-.022,guard+.012]) handle(z,.035,.014,brass);
-    handle(base-.021,.041,.035,frame);
-    handle(base-.043,.03,.011,brass);
-    box(frame,0,0,guard,.07,.153,.069);
-    for(const side of [-1,1]) {
-      box(steel,0,side*.101,guard+.015,.044,.131,.036,.32*side);
-      box(brass,0,side*.154,guard+.032,.049,.03,.04,.32*side);
-      box(brass,side*.035,0,guard,.009,.045,.046);
-    }
-    const bands = [-1,-.69,-.25,-.14,.14,.25,.69,1];
-    const thickness = [0,.011,.016,.011,.011,.016,.011,0];
-    const shades = ["#fcf7e9","#aec4ce",steel,"#414959",steel,"#e0e9e9","#ffffff"];
-    const sections = [[0,1],[.105,.99],[.15,.82],[.66,.72],[.88,.55],[1,.001]];
-    for (let j=0;j<7;j++) {
-      const vertices:number[]=[];
-      for (const side of [1,-1]) {
-        const point = (i:number,k:number) => {
-          const [t,w] = sections[i];
-          return [side*thickness[k]*(1-t*.75),inset*bands[k]*w,guard+length*t];
-        };
-        for(let i=1;i<sections.length;i++){
-          const a=point(i-1,j), b=point(i-1,j+1), c=point(i,j+1), d=point(i,j);
-          vertices.push(...(side>0 ? [...a,...b,...c,...a,...c,...d] : [...a,...d,...c,...a,...c,...b]));
-        }
-      }
-      const g=new BufferGeometry();
-      g.setAttribute("position",new Float32BufferAttribute(vertices,3));
-      g.computeVertexNormals();
-      part(g,shades[j],0,0,0);
-    }
-  } else if (prop === "grenade") {
+  if (prop === "grenade") {
     part(new SphereGeometry(.048,12,9).scale(1,1.18,1),paint,0,0,0);
     for (const y of [-.025,0,.025]) part(new CylinderGeometry(y ? .045 : .05,y ? .045 : .05,.006,12),y ? frame : brass,0,y,0);
     part(new CylinderGeometry(.018,.026,.026,12),steel,0,.053,0);

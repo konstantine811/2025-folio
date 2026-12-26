@@ -4,11 +4,16 @@ import type { BodySurface } from "../../../character-controller/rifle/body-surfa
 import type { EnemyAgent } from "./enemy-actor";
 import { EnemyLimbs } from "./enemy-limbs";
 import type { Terrain } from "./enemy-navigation";
-import { CRAWL_STRIDE, injuredMotion, staggerMotion } from "./injured-motion";
+import { layShell } from "./body-shell";
+import { ENEMY_KINDS, type EnemyKind } from "./enemy-kinds";
+import { CRAWL_STRIDE, injuredMotion } from "./injured-motion";
+import { Knockdown } from "./knockdown";
 import { ENEMY_SHOT } from "../physics-layers";
 
 const up = new Vector3(0, 1, 0);
 const LIMB_DAMAGE = 18;
+/** A heavy body flies less far. */
+const POWER = { guard: 1, stalker: 0.94, robot: 0.86 };
 
 export class EnemyInjury extends EnemyLimbs {
   private pose?: ReturnType<typeof injuredMotion>;
@@ -21,34 +26,33 @@ export class EnemyInjury extends EnemyLimbs {
   private readonly direction = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly ray;
-  private readonly shoveDir = new Vector3();
-  private stagger?: ReturnType<typeof staggerMotion>;
-  private shoveTime = Infinity;
+  private readonly knock: Knockdown;
   private readonly head: Object3D;
   private readonly torso: { center: Object3D; ends: Object3D[] };
   readonly velocity = new Vector3();
 
   constructor(private readonly context: Pick<RapierContext, "world" | "rapier">, private readonly root: Object3D,
-    surface: BodySurface, private readonly sources: Group[]) {
+    surface: BodySurface, private readonly sources: Group[],
+    private readonly kind: Exclude<EnemyKind, "dummy">, rises: Group[]) {
     super(context, root, surface);
     const bone = (name: string) => root.getObjectByName("mixamorig" + name)!;
     this.head = bone("Head");
     this.torso = { center: bone("Spine1"), ends: [bone("Hips"), bone("Spine2")] };
+    this.knock = new Knockdown(context, root, kind, rises);
     this.ray = new context.rapier.Ray(this.next, this.direction);
   }
 
-  readonly proneTorso = () => this.down >= 0.45 ? this.torso : undefined;
+  readonly proneTorso = () => this.down >= 0.45 || this.knock.low ? this.torso : undefined;
 
   canKick(brain: EnemyAgent) {
-    return !this.crawling && this.shoveTime === Infinity &&
+    return !this.crawling && !this.knock.active &&
       !("motion" in brain && (brain.motion === "Bound" || brain.motion === "Pounce"));
   }
 
-  kick(brain: EnemyAgent, dir: Vector3) {
+  /** Thrown off its feet: it flies, falls and gets up where it landed. */
+  kick(brain: EnemyAgent, dir: Vector3, velocity: Vector3) {
     if (!this.canKick(brain)) return;
-    this.shoveDir.copy(dir);
-    this.shoveTime = 0;
-    this.stagger = staggerMotion(this.root, dir);
+    this.knock.start(dir, { velocity, missing: this.missing, power: POWER[this.kind] });
     this.attack = Infinity;
     if ("motion" in brain) {
       brain.interruptClaw();
@@ -59,37 +63,52 @@ export class EnemyInjury extends EnemyLimbs {
     }
   }
 
-  /** Kinematic enemies must sweep the push against the same scenery,
-   * edges and neighbours as pursuit. A wall stops travel, not stagger. */
+  /** True while the physics or the rise owns the pose. */
   stepKick(dt: number, brain: EnemyAgent, terrain: Terrain, body: RapierRigidBody) {
-    if (!Number.isFinite(this.shoveTime)) return false;
-    const p = brain.position, dir = this.shoveDir;
-    const before = this.shoveTime;
-    const t = this.shoveTime += dt;
-    const travel = (age: number) => 1.85 * (1 - Math.max(0, 1 - age / 0.46) ** 2);
-    const distance = travel(t) - travel(before);
-    if (distance > 0 && terrain.advance(brain, distance * dir.x, distance * dir.z, this.next)) p.copy(this.next);
-    body.setNextKinematicTranslation(p);
-    this.root.position.copy(p);
-    this.root.parent?.worldToLocal(this.root.position);
-    this.stagger?.(t);
-    this.root.updateMatrixWorld(true);
-    if (t >= 0.94) {
-      this.shoveTime = Infinity;
-      this.stagger = undefined;
+    const { knock } = this;
+    if (!knock.active) {
+      // The motion of a wounded body starts from the pose it has now.
+      if (this.missing.size) knock.release();
+      else knock.restore();
+      return false;
     }
+    const down = knock.step(dt, brain, terrain);
+    body.setNextKinematicTranslation(brain.position);
+    layShell(body, down, ENEMY_KINDS[this.kind].capsule.centre, brain.position, this.torso.ends[0], this.torso.ends[1]);
     return true;
   }
 
-  cut(bone: Object3D | undefined, dir: Vector3, damage: number) {
+  /** Ease from the end of the rise into the enemy's own pose. */
+  recover(dt: number) {
+    this.knock.blend(dt);
+  }
+
+  /** A blow on a body that lies there. */
+  nudge(point: Vector3Like, dir: Vector3, speed: number) {
+    if (this.knock.active) this.knock.nudge(this.next.copy(point), dir, speed);
+  }
+
+  /** Let the last ragdoll take over. Returns the speed of the flight, if any. */
+  release() {
+    const speed = this.knock.velocity;
+    this.knock.release();
+    return speed;
+  }
+
+  dispose() {
+    this.knock.release();
+    super.dispose();
+  }
+
+  cut(brain: Pick<EnemyAgent, "position" | "yaw">, bone: Object3D | undefined, dir: Vector3, damage: number) {
     if (!this.sever(bone, dir)) return damage;
-    if (Number.isFinite(this.shoveTime)) {
-      this.shoveTime = Infinity;
-      this.stagger?.(0);
-      this.stagger = undefined;
+    if (this.crawling && this.down < 0) {
+      this.down = 0;
+      if (this.knock.active) {
+        this.knock.collapse(brain);
+        this.down = 0.5;
+      }
     }
-    this.pose ??= injuredMotion(this.root, this.sources);
-    if (this.crawling && this.down < 0) this.down = 0;
     this.attack = Infinity;
     return Math.min(damage, LIMB_DAMAGE);
   }
@@ -97,6 +116,7 @@ export class EnemyInjury extends EnemyLimbs {
   /** Injured actors cannot use two-handed weapons, leap or sprint. They
    * still have to see the player and pass a physics ray to land a bite. */
   pursue(dt: number, brain: EnemyAgent, terrain: Terrain, player: Vector3Like, body: RapierRigidBody) {
+    this.pose ??= injuredMotion(this.root, this.sources);
     const p = brain.position;
     if ("motion" in brain) {
       brain.motion = "Idle";
@@ -147,7 +167,7 @@ export class EnemyInjury extends EnemyLimbs {
     this.root.position.copy(p);
     this.root.parent?.worldToLocal(this.root.position);
     this.root.rotation.y = brain.yaw;
-    this.pose!(this.elapsed, this.stride, this.walking, this.down, this.attack, this.missing, terrain.ground);
+    this.pose(this.elapsed, this.stride, this.walking, this.down, this.attack, this.missing, terrain.ground);
     this.root.updateMatrixWorld(true);
     const collider = body.collider(0);
     if (this.crawling) {

@@ -368,7 +368,7 @@ export class Horde {
       else { q.x += u * f; q.z += v * f; }
       for (let j = 0; j < i; j++) {
         const other = this.pack[j];
-        if (r.air || other.air || !other.alive || (other.crouch && !other.gallop) || Number.isFinite(other.passage) || this.climbers.has(other) || !this.mind.has(other) || (lift && other.ground !== r.ground)) continue;
+        if (r.air || other.air || r.thrownFor || other.thrownFor || !other.alive || (other.crouch && !other.gallop) || Number.isFinite(other.passage) || this.climbers.has(other) || !this.mind.has(other) || (lift && other.ground !== r.ground)) continue;
         const x = q.x - other.position.x, z = q.z - other.position.z, d2 = x*x + z*z;
         if (d2 >= .86 * .86) continue;
         const push = (.86 / Math.sqrt(d2 + .0001) - 1) * .49;
@@ -381,7 +381,7 @@ export class Horde {
       const facing = mind.alert && (r.swing || range < 2.4) ? Math.atan2(dx, dz) : length > .05 && speed ? Math.atan2(u, v) : r.yaw;
       const turn = Math.atan2(Math.sin(facing - r.yaw), Math.cos(facing - r.yaw));
       const turnStep = dt*(7+4*r.paceVariation);
-      r.yaw += Math.max(-turnStep, Math.min(turnStep, turn));
+      if (!r.thrownFor) r.yaw += Math.max(-turnStep, Math.min(turnStep, turn));
       if (r.swing) {
         const attack = ATTACKS[r.attack], advance = dt*r.attackRate;
         if ((!lift || riding) && r.swing <= attack.hit && r.swing + advance > attack.hit && Math.hypot(p.x - q.x, p.z - q.z) < attack.reach

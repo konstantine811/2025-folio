@@ -5,7 +5,8 @@ import { contentItemByKey, createObject } from "./level-objects";
 import { createStalkerPreview } from "./default-level";
 import { desertSettings, duneSampler } from "./landscape/desert";
 import { rockSettings, type RockSettings } from "./landscape/rocks";
-import type { LevelDocument } from "./level.types";
+import type { DummyRole } from "./enemies/dummy-settings";
+import type { LevelDocument, LevelObject } from "./level.types";
 
 /** Two robots at 40 HP: a saw in melee range and a machine gunner behind it. */
 function robotWeapons(): LevelDocument {
@@ -82,12 +83,18 @@ function snowField(): LevelDocument {
   return level;
 }
 
-/** Three dummies of different weight among concrete blocks that crumble. */
+function weaponRack(position: LevelObject["position"], yaw: number) {
+  const rack = createObject(contentItemByKey("weapon-rack")!.make(), position);
+  rack.rotation = [0, yaw, 0];
+  return rack;
+}
+
+/** One dummy per enemy, and one that stands still, among concrete blocks that crumble. */
 function trainingYard(): LevelDocument {
   const block = (name: string, x: number, z: number, scale: [number, number, number]) =>
     createObject({ ...contentItemByKey("cube")!.make(), name, scale }, [x, scale[1] / 2, z]);
-  const dummy = (name: string, x: number, z: number, mass: number) => {
-    const made = createObject({ ...contentItemByKey("dummy")!.make(), name, dummy: { mass } }, [x, 0, z]);
+  const dummy = (name: string, x: number, z: number, role: DummyRole) => {
+    const made = createObject({ ...contentItemByKey("dummy")!.make(), name, dummy: { role } }, [x, 0, z]);
     made.rotation = [0, Math.PI, 0];
     return made;
   };
@@ -100,12 +107,14 @@ function trainingYard(): LevelDocument {
     objects: [
       createObject({ ...contentItemByKey("cube")!.make(), name: "Підлога", scale: [40, 0.2, 40] }, [0, -0.1, 0]),
       start,
-      dummy("Манекен · 80 кг", 0, 0, 80),
-      dummy("Легкий · 50 кг", -3.5, 1.5, 50),
-      dummy("Важкий · 150 кг", 3.5, 1.5, 150),
-      block("Колона", -6, 6, [1, 4, 1]),
-      block("Стіна", 0, 7, [5, 3, 0.6]),
-      block("Колона", 6, 6, [1, 4, 1]),
+      dummy("Манекен", 0, 0, "none"),
+      dummy("Манекен", -5, 11, "guard"),
+      dummy("Манекен", 2.5, 14, "stalker"),
+      dummy("Манекен", 7, 11, "robot"),
+      block("Колона", 9, 1, [1, 4, 1]),
+      block("Стіна", -9, 2, [0.6, 3, 5]),
+      block("Колона", 9, 5, [1, 4, 1]),
+      weaponRack([-4.2, 0, -3.4], Math.PI / 2 + .35),
     ],
   };
 }
@@ -135,6 +144,7 @@ export const LEVEL_DEMOS = {
     robot.rotation[1] = Math.PI;
     for (const side of [-1,1]) level.objects.push({...robot,id:crypto.randomUUID(),
       position:[3+side*3,1,side>0 ? 9 : 11],rotation:[0,Math.atan2(-side*3,-16),0]});
+    level.objects.push(weaponRack([-1.4, start.position[1] + .1, -5.6], Math.PI / 2 + .3));
     return level;
   },
   dummy: trainingYard,

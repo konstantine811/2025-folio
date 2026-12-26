@@ -10,7 +10,8 @@ import { registerTarget, TARGET_GROUP } from "../src/components/page-partials/pa
 import { pressTrigger, resetRifle, rifleRuntime, startReload, stepRifle, useRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
 import { loaded, WEAPONS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
 import { usePlaySession } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/play-session.ts";
-import { GRENADE_LIMIT, resetLoadout, selectGear, useLoadout } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/player-loadout.ts";
+import { besideRack, rackChoice, RACK_SLOTS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/weapon-rack.ts";
+import { GRENADE_LIMIT, resetLoadout, selectGear, takeWeapon, useLoadout } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/player-loadout.ts";
 import { useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { exchange, useLoot } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/weapon-loot.ts";
 import { areaWeapons, grenade, FUSE, BLAST_RANGE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/area-weapons.ts";
@@ -84,6 +85,28 @@ assert.equal(gear().spare,null);
 assert.equal(gear().grenades,0);
 assert.equal(gear().enabled,false);
 console.log("PASS stowed weapon on loot exchange, grenade limit, restock, throw lock, menu, death and restart");
+
+// The stand holds every weapon of the game, gives whatever it is pointed at, and never runs out.
+assert.deepEqual(RACK_SLOTS.map(o=>o.weapon).sort(),Object.keys(WEAPONS).sort());
+for (const {weapon,at:[x,y]} of RACK_SLOTS) assert.equal(rackChoice({x,y},9),weapon);
+assert.equal(rackChoice(null,1.1),"saw");
+assert.ok(besideRack(0,0,1.2) && !besideRack(0,0,-1) && !besideRack(3,0,1) && !besideRack(0,3,1));
+useVitals.setState({hp:100});
+resetRifle();
+resetLoadout();
+assert.ok(takeWeapon("machineGun"));
+assert.ok(takeWeapon("sword"));
+assert.equal(gear().sheathed.weapon,"machineGun","the sword is drawn over the gun");
+assert.ok(takeWeapon("dual"));
+assert.equal(gear().sheathed.weapon,"machineGun");
+assert.ok(takeWeapon("flamethrower"));
+assert.equal(hand().weapon,"flamethrower");
+assert.equal(hand().ammo,WEAPONS.flamethrower.magazine);
+assert.equal(gear().sheathed,null);
+useVitals.setState({hp:0});
+assert.equal(takeWeapon("ak"),false);
+resetLoadout();
+console.log("PASS weapon stand: every weapon, choice by look, gun kept under a sword");
 
 for (const item of ["pistol","flamethrower","grenade"]) {
   const geo=fieldGeometry(item);

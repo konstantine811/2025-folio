@@ -146,9 +146,10 @@ function firstMeshHit(exclude: string[] = []) {
   return hits.find((h) => (h.object as Mesh).isMesh && h.object.visible) ?? null;
 }
 
-export function pickAt(clientX: number, clientY: number): string | null {
+/** `exclude` lists locked objects: a click goes through them to what is behind. */
+export function pickAt(clientX: number, clientY: number, exclude?: string[]): string | null {
   if (!setRayFromClient(clientX, clientY)) return null;
-  return idOf(firstMeshHit()?.object ?? null);
+  return idOf(firstMeshHit(exclude)?.object ?? null);
 }
 
 /** Surface under the cursor: level meshes first, then the y=0 grid plane. */

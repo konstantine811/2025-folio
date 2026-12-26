@@ -18,10 +18,10 @@ function StalkerPreview() {
 }
 
 function DummyPreview({ dummy }: PreviewProps) {
-  const { look } = dummySettings(dummy);
+  const { look, role } = dummySettings(dummy);
   const { scene } = useGLTF(DUMMY_MODELS[look]);
   const sources = useLoader(FBXLoader, DUMMY_URLS) as Group[];
-  const rig = useMemo(() => dummyRig(scene, sources, look), [scene, sources, look]);
+  const rig = useMemo(() => dummyRig(scene, sources, look, role), [scene, sources, look, role]);
   useEffect(() => {
     rig.sample(0);
     return rig.dispose;

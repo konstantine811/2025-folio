@@ -1,8 +1,9 @@
 import { useGLTF } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useLoader } from "@react-three/fiber";
 import { useBeforePhysicsStep, useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { Vector3 } from "three";
+import { Vector3, type Group } from "three";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { playerQuery } from "../../../character-controller/ecs";
 import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { blockMelee } from "../../../character-controller/rifle/rifle-store";
@@ -10,6 +11,7 @@ import { registerTarget, TARGET_GROUP } from "../../../character-controller/rifl
 import type { PlayAudio } from "../audio/level-play-sounds";
 import { MUSIC } from "../audio/level-music";
 import { useHitMarker, useVitals, type Encounter } from "../enemies/level-combat";
+import { RISE_URLS } from "../enemies/knockdown";
 import { STALKER_URL } from "../enemies/stalker-rig";
 import { groups, LAYER } from "../physics-layers";
 import { usePlaySession } from "../play-session";
@@ -24,8 +26,9 @@ export function RailPack({ run, encounter, audio, blood }: {
   run: GreenhouseRun; encounter: Encounter; audio: RefObject<PlayAudio>; blood: RefObject<BloodFx|null>;
 }) {
   const { scene, animations } = useGLTF(STALKER_URL);
+  const rises = useLoader(FBXLoader,RISE_URLS) as Group[];
   const { world, rapier } = useRapier();
-  const visuals = useMemo(() => packMesh(scene,animations,{world,rapier}), [scene,animations,world,rapier]);
+  const visuals = useMemo(() => packMesh(scene,animations,{world,rapier},rises), [scene,animations,world,rapier,rises]);
   useEffect(() => () => visuals.dispose(), [visuals]);
   const { pursuit } = run;
   const sync = useRef<(() => void)[]>([]);
@@ -76,9 +79,9 @@ export function RailPack({ run, encounter, audio, blood }: {
           sensor.setRadius(.49*r.size);
           body.setEnabled(true);
         }
-        const half = (.77-.48*r.crouch-.09*r.kneel+.09*r.gallop)*r.size;
+        const half = r.flat ? .06*r.size : (.77-.48*r.crouch-.09*r.kneel+.09*r.gallop)*r.size;
         if (height !== half) { height = half; sensor.setHalfHeight(half); }
-        const ahead = (r.swing ? .15 : .37+.13*r.crouch)*r.size;
+        const ahead = r.thrownFor ? 0 : (r.swing ? .15 : .37+.13*r.crouch)*r.size;
         scratch.copy(r.position);
         scratch.x += Math.sin(r.yaw)*ahead;
         scratch.z += Math.cos(r.yaw)*ahead;

@@ -70,8 +70,8 @@ export function Armory({cell}:{cell:LevelObject}) {
     {rack.map(({weapon},i)=><group key={i} position={[weapon==="saw"?-.48:0,1.415-.49*i,.055]} rotation-y={Math.PI/2} scale={1.33}>
       <Suspense fallback={null}><WeaponModel weapon={weapon}/></Suspense>
     </group>)}
-    {[-1,1].map(side=><group key={side} position={[side*.815,1.59,.133]} rotation-x={Math.PI/2}>
-      <FieldModel prop="dual"/>
+    {[-1,1].map(side=><group key={side} position={[side*.86,1.59,.1]} rotation-y={-side*Math.PI/2}>
+      <group rotation-x={Math.PI/2}><Suspense fallback={null}><WeaponModel weapon="dual"/></Suspense></group>
     </group>)}
     {!spare && <group position={[-.32,.46,.075]} rotation-y={Math.PI/2} scale={1.7}><FieldModel prop="pistol"/></group>}
     {Array.from({length:GRENADE_LIMIT},(_,i)=><group key={i} position={[.16+i*.183,.503,.11]} scale={1.5}>

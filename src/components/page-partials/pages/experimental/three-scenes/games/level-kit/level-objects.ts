@@ -31,6 +31,7 @@ export const TYPE_ICON: Record<LevelObjectType, string> = {
   deformable: "❄",
   foundry: "◉",
   banner: "⚐",
+  weaponRack: "⚔",
   landmark: "♧",
   enemy: "☠",
   playerStart: "⚑",
@@ -60,6 +61,8 @@ export const CONTENT_ITEMS: ContentItem[] = [
     make: () => ({ ...base, type: "foundry", name: "Фабрика роботів", scale: [1, 1, 1], banners: true, robotLimit: 12, waveSeconds: 4 }) },
   { key: "banner", label: "Прапор", category: "Building", icon: "⚐",
     make: () => ({ ...base, type: "banner", name: "Прапор", scale: [1, 1, 1], physics: "none" }) },
+  { key: "weapon-rack", label: "Стійка зі зброєю", category: "Items", icon: "⚔",
+    make: () => ({ ...base, type: "weaponRack", name: "Стійка зі зброєю", scale: [1, 1, 1] }) },
   { key: "floor", label: "Floor 4×4", category: "Building", icon: "▭", make: () => ({ ...base, type: "box", name: "Floor", scale: [4, 0.2, 4], ...BLOCKOUT }) },
   { key: "wall", label: "Wall 4×3", category: "Building", icon: "▯", make: () => ({ ...base, type: "box", name: "Wall", scale: [4, 3, 0.2], ...BLOCKOUT }) },
   { key: "pillar", label: "Pillar", category: "Building", icon: "▮", make: () => ({ ...base, type: "box", name: "Pillar", scale: [0.5, 3, 0.5], ...BLOCKOUT }) },
@@ -135,6 +138,7 @@ export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "picku
   switch (object.type) {
     case "foundry":
     case "banner":
+    case "weaponRack":
     case "landmark":
     case "glb":
     case "rocks":

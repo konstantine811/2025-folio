@@ -5,7 +5,7 @@ import { InstancedMesh } from "three";
 import { gameMenu } from "../hud/use-game-menu";
 import { createSawChain } from "./saw-chain";
 import { fieldGeometry, type FieldProp } from "./field-models";
-import { WEAPONS, type Weapon } from "./weapons";
+import { BLADES, isBlade, WEAPONS, type Blade, type Weapon } from "./weapons";
 
 type Props = {
   weapon: Weapon;
@@ -23,8 +23,21 @@ export function FieldModel({ prop }: {prop: FieldProp}) {
 
 export function WeaponModel(props: Props) {
   const { weapon } = props;
-  if (weapon === "sword" || weapon === "dual" || weapon === "flamethrower" || weapon === "pistol") return <FieldModel prop={weapon} />;
+  if (isBlade(weapon)) return <BladeModel blade={weapon} />;
+  if (weapon === "flamethrower" || weapon === "pistol") return <FieldModel prop={weapon} />;
   return <ImportedWeapon {...props} url={WEAPONS[weapon].url} />;
+}
+
+/** One sword, or one of the pair, held at its own origin. */
+export function BladeModel({ blade }: { blade: Blade }) {
+  const { url, scale, roll } = BLADES[blade];
+  const { scene } = useGLTF(url);
+  const model = useMemo(() => {
+    const copy = scene.clone(true);
+    copy.traverse(o => { o.castShadow = o.receiveShadow = true; });
+    return copy;
+  }, [scene]);
+  return <group rotation-z={roll} scale={scale}><primitive object={model} dispose={null} /></group>;
 }
 
 function ImportedWeapon({ weapon, swingTime, url }: Props & {url:string}) {

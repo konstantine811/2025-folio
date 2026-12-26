@@ -7,6 +7,7 @@ import { railFloor } from "./terrain";
 import { relative, TAIL } from "./deck";
 import { CLEAR, TUNNEL } from "./crawlway";
 import type { GreenhouseRun } from "./run";
+import { thrown, thrownPath } from "./thrown-take";
 
 export const PACK_LIMIT = 72;
 export const FIRST_WAVE = 95;
@@ -116,7 +117,14 @@ export class Runner {
   shoveTime = 0;
   private pushScale = 0;
 
+  private flying = false;
+  /** Seconds since a boot threw the body off its feet. Zero while it stands. */
+  get thrownFor() { return this.flying && this.shoveTime ? thrown.seconds-this.shoveTime+.0001 : 0; }
+  /** Lying, or not yet on its feet: rounds must come in low. */
+  get flat() { const t = this.thrownFor; return t > thrown.low[0] && t < thrown.low[1]; }
+
   private push(dir:Vector3Like, distance:number, duration:number) {
+    this.flying = false;
     this.shoveDirection.copy(dir).setY(0).normalize();
     this.pushScale = distance/(duration*duration);
     this.shoveTime = duration;
@@ -125,6 +133,16 @@ export class Runner {
   shove(dir:Vector3) {
     if (!this.targetable || this.crouch || this.shoveTime) return false;
     this.push(dir,1.85,.44);
+    // From behind it only stumbles: the shared take is of a blow to the front.
+    if (thrown.seconds && dir.x*Math.sin(this.yaw)+dir.z*Math.cos(this.yaw) < -.2) {
+      this.flying = true;
+      this.shoveTime = thrown.seconds;
+      this.yaw = Math.atan2(-dir.x,-dir.z);
+      this.impact.reset();
+      this.swing = this.air = 0;
+      this.rest = thrown.seconds+.25;
+      return true;
+    }
     this.impact.start(this,dir);
     this.recoil = .56;
     this.rest = .85;
@@ -135,6 +153,16 @@ export class Runner {
   pushDistance(dt:number) {
     const before = this.shoveTime;
     this.shoveTime = Math.max(0,before-dt);
+    if (this.flying) {
+      const from = thrownPath(thrown.seconds-before), to = thrownPath(thrown.seconds-this.shoveTime);
+      if (!this.shoveTime) {
+        // The take ends facing where the body rolled.
+        this.flying = false;
+        this.yaw += thrown.turn;
+        this.gait = 0;
+      }
+      return (to-from)*this.size;
+    }
     return this.pushScale*(before**2-this.shoveTime**2);
   }
   attack: Attack = "claw";
@@ -311,7 +339,7 @@ export class Pursuit {
       // A local separation pass keeps a dense group readable at the tail.
       for (let j=0; j<i; ++j) {
         const other = this.pack[j];
-        if (!other.alive) continue;
+        if (!other.alive || r.thrownFor || other.thrownFor) continue;
         const x = r.s-other.s, y = r.side-other.side;
         const d2 = x*x + y*y;
         if (d2 >= .86*.86) continue;
@@ -325,7 +353,7 @@ export class Pursuit {
       const pose = run.route.at(r.s);
       const heading = r.swing || (foot && range < 1.5) ? Math.atan2(-across,-lead) : Math.atan2(v,u);
       const yaw = Math.atan2(pose.dx,pose.dz) + heading;
-      r.yaw = r.age === dt ? yaw : r.yaw + limit(Math.atan2(Math.sin(yaw-r.yaw),Math.cos(yaw-r.yaw)),dt*9);
+      if (!r.thrownFor) r.yaw = r.age === dt ? yaw : r.yaw + limit(Math.atan2(Math.sin(yaw-r.yaw),Math.cos(yaw-r.yaw)),dt*9);
     }
     for (const r of this.pack) {
       if (!r.alive) continue;

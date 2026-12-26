@@ -93,7 +93,7 @@ console.log("PASS incoming hit bearing, camera kick, recovery and reduced motion
 const life = new EnemyLife(enc);
 const voices = [];
 const audio = { sfx: { pain(_actor, _kind, cue) { voices.push(cue); } } };
-const hit = (damage, name) => life.hit({ alert() {} }, "robot", { missing: new Set() }, new Vector3(),
+const hit = (damage, name) => life.hit({ alert() {} }, "robot", { missing: new Set(), nudge() {} }, new Vector3(),
   audio, { damage, point: new Vector3(), dir, contact: { bone: { name } } });
 hit(0, "Spine");
 assert.equal(useHitMarker.getState().count, 0);

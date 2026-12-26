@@ -12,8 +12,8 @@ const sockets = {
   machineGun: new Vector3(.081, .203, -.018),
   flamethrower: new Vector3(.072, .198, -.055),
   pistol: new Vector3(.023, .175, -.084),
-  sword: new Vector3(0,.016,.49),
-  dual: new Vector3(0,.016,.34),
+  sword: new Vector3(0,.016,.36),
+  dual: new Vector3(0,.016,.24),
   saw: new Vector3(-.045, .022, .41),
 };
 const firearm = new Quaternion(0, Math.SQRT1_2, -Math.SQRT1_2, 0);

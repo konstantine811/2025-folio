@@ -1,7 +1,11 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
 import { AdditiveBlending, BufferAttribute, DoubleSide, Vector3, type Group } from "three";
+import { edgeTurn } from "./leading-edge";
 import { rifleRuntime as r } from "./rifle-store";
+import { BLADES } from "./weapons";
+
+const HANDLE = new Vector3(0,0,1);
 
 /** World-space afterimage of the last 95–140 ms of the cutting edge. */
 export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;left?:boolean}) {
@@ -25,8 +29,10 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
     if (active && socket.visible && !r.kick && r.sinceShot>.17 && r.sinceShot<.78) {
       const head = samples.pop()!;
       head.age=0;
-      socket.localToWorld(head.point.set(0,0,pair ? .95+(left ? 0 : .06) : 1.38));
-      socket.localToWorld(head.base.set(0,0,pair ? .42 : .61));
+      const [base,tip] = BLADES[pair ? "dual" : "sword"].trail, ahead = pair && !left ? .06 : 0;
+      const turn = edgeTurn(socket);
+      socket.localToWorld(head.point.set(tip[0],tip[1],tip[2]+ahead).applyAxisAngle(HANDLE,turn));
+      socket.localToWorld(head.base.set(base[0],base[1],base[2]+ahead).applyAxisAngle(HANDLE,turn));
       samples.unshift(head);
     }
     if(samples[0].age>life+dt) return;

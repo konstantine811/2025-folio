@@ -14,9 +14,11 @@ type Inventory = {
   sheathed: Loadout | null;
   grenades: number;
   throwing: boolean;
+  /** What the weapon stand beside the player offers on E. */
+  offer: { rack: string; weapon: Weapon } | null;
 };
 export const useLoadout = create<Inventory>(() => ({
-  enabled: false, near: false, rack: [loaded("machineGun"),loaded("flamethrower")], spare: null, sheathed: null, grenades: 0, throwing: false,
+  enabled: false, near: false, rack: [loaded("machineGun"),loaded("flamethrower")], spare: null, sheathed: null, grenades: 0, throwing: false, offer: null,
 }));
 
 export function resetLoadout(start: Weapon = "ak", enabled = false) {
@@ -58,6 +60,21 @@ export function selectBlade(code:"Digit6" | "Digit7") {
   } else {
     const old = equipWeapon(loaded(next));
     if (!isBlade(old.weapon)) useLoadout.setState({sheathed:old});
+  }
+  return true;
+}
+
+/** From a stand that never runs out. A gun goes to the holster and arrives loaded;
+ * a sword is drawn over it. */
+export function takeWeapon(weapon: Weapon) {
+  const session = usePlaySession.getState();
+  const current = useRifle.getState();
+  if (session.playStatus !== "ready" || session.playMenu || useVitals.getState().hp <= 0
+      || useLoadout.getState().throwing || (isBlade(current.weapon) && current.firing)) return false;
+  if (!isBlade(weapon)) replacePrimary(loaded(weapon));
+  else if (current.weapon !== weapon || !current.armed) {
+    const old = equipWeapon(loaded(weapon));
+    if (!isBlade(old.weapon)) useLoadout.setState({ sheathed: old });
   }
   return true;
 }

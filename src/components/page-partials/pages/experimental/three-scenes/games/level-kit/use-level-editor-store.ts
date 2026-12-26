@@ -114,6 +114,8 @@ type LevelEditorState = {
   copySelected: () => void;
   pasteClipboard: () => void;
   hideSelected: () => void;
+  /** A locked object leaves the selection and cannot be selected again. */
+  setLocked: (ids: string[], locked: boolean) => void;
   unhideAll: () => void;
 
   /** Ctrl+G — group the selection around `pivot` (bounds bottom-center). */
@@ -139,6 +141,12 @@ type LevelEditorState = {
 
 export const activeLevel = (state: LevelEditorState) => state.preview ?? state.level;
 
+
+/** Locked objects never enter the selection, on their own or with their group. */
+function selectable(level: LevelDocument, ids: string[]) {
+  const locked = new Set(level.objects.filter((o) => o.locked).map((o) => o.id));
+  return locked.size ? ids.filter((id) => !locked.has(id)) : ids;
+}
 
 function withSpawn(level: LevelDocument): LevelDocument {
   const pruned = pruneGroups(level);
@@ -262,7 +270,8 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
           !!groupId &&
           state.selectedIds.length > 0 &&
           state.selectedIds.every((sid) => state.level.objects.find((o) => o.id === sid)?.groupId === groupId);
-        const ids = exact || insideGroup ? [id] : expandToGroups(state.level, [id]);
+        const ids = selectable(state.level, exact || insideGroup ? [id] : expandToGroups(state.level, [id]));
+        if (!ids.length) return state;
         if (!additive) return { selectedIds: ids, duplicateOffset: null };
         const allIn = ids.every((i) => state.selectedIds.includes(i));
         return allIn
@@ -271,12 +280,13 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       }),
     selectGroup: (groupId, additive = false) =>
       set((state) => {
-        const ids = membersOf(state.level, groupId).map((o) => o.id);
+        const ids = selectable(state.level, membersOf(state.level, groupId).map((o) => o.id));
+        if (!ids.length) return state;
         return { selectedIds: additive ? [...new Set([...state.selectedIds, ...ids])] : ids, duplicateOffset: null };
       }),
     selectMany: (ids, additive = false) =>
       set((state) => {
-        const expanded = expandToGroups(state.level, ids);
+        const expanded = selectable(state.level, expandToGroups(state.level, ids));
         return {
           selectedIds: additive ? [...new Set([...state.selectedIds, ...expanded])] : expanded,
           duplicateOffset: null,
@@ -285,7 +295,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     setDuplicateOffset: (duplicateOffset) => set({ duplicateOffset }),
     selectAll: () =>
       set((state) => ({
-        selectedIds: state.level.objects.filter((o) => !o.hidden).map((o) => o.id),
+        selectedIds: state.level.objects.filter((o) => !o.hidden && !o.locked).map((o) => o.id),
         duplicateOffset: null,
       })),
     setTransformMode: (transformMode) => set({ transformMode }),
@@ -457,6 +467,12 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
         { selectedIds: [] },
       );
     },
+
+    setLocked: (ids, locked) =>
+      commit(
+        (level) => ({ ...level, objects: level.objects.map((o) => (ids.includes(o.id) ? { ...o, locked: locked || undefined } : o)) }),
+        locked ? { selectedIds: get().selectedIds.filter((id) => !ids.includes(id)) } : {},
+      ),
 
     groupSelected: (pivot) => {
       const ids = selectedObjects()

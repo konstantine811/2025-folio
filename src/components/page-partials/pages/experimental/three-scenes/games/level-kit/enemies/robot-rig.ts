@@ -18,7 +18,7 @@ export type RobotLOD = 0 | 1 | 2;
 export const ROBOT_ROOT = "/3d-models/skeleton-robot/";
 export const robotURL = (lod: RobotLOD) => ROBOT_ROOT + "Skeleton-Robot-LOD" + lod + ".glb";
 
-const SCALE = 2.38; // about 2 m in the crouched idle
+export const ROBOT_SCALE = 2.38; // about 2 m in the crouched idle
 const SWIPE = 39, LANDING_HIT = 47;
 const mix = MathUtils.lerp;
 
@@ -26,7 +26,7 @@ const mix = MathUtils.lerp;
 // Chasing at 5–7 m/s played it at 1.7–2.3×, like fast-forwarded film.
 export const robotProfile: HunterProfile = {
   eye: 1.74, chase: 3.6, burst: 4.2, pounceRange: 5.6, prep: 0.32, maxRate: 1.25, turnRate: 7, pivotDuration: 0.6,
-  walkStride: 1.052 * SCALE, sprintStride: 1.04 * SCALE, walkCycle: 43 / 30, sprintCycle: 25 / 30,
+  walkStride: 1.052 * ROBOT_SCALE, sprintStride: 1.04 * ROBOT_SCALE, walkCycle: 43 / 30, sprintCycle: 25 / 30,
   idleCycle: 121 / 30, clawRange: 1.36, clawImpact: 0.48, clawEnd: 1.18,
   clawFrame(t) {
     // Hold the tell, then let the left wrist travel through the target.
@@ -123,7 +123,7 @@ function armRobot(model: Object3D, weapon: RobotWeapon) {
       }
       model.getWorldPosition(origin);
       aim.set(0, 1.35, 6);
-      model.localToWorld(aim.divideScalar(SCALE));
+      model.localToWorld(aim.divideScalar(ROBOT_SCALE));
       if (upper && motion === "Idle") {
         const dx = upper.chest.x - origin.x, dz = upper.chest.z - origin.z;
         const distance = Math.hypot(dx, dz);
@@ -140,7 +140,7 @@ function armRobot(model: Object3D, weapon: RobotWeapon) {
 
 export function robotRig(source: Object3D, clips: AnimationClip[], weapon?: RobotWeapon) {
   const model = clone(source);
-  model.scale.setScalar(SCALE);
+  model.scale.setScalar(ROBOT_SCALE);
   const meshes = meshesOf(model);
   for (const mesh of meshes) {
     mesh.castShadow = mesh.receiveShadow = true;

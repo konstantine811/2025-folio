@@ -5,6 +5,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { EnemyInjury } from "./enemy-injury";
 import { INJURY_URLS } from "./injured-motion";
+import { RISE_URLS } from "./knockdown";
 import { MathUtils, Vector3, type Group, type Mesh, type Vector3Like } from "three";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { BodySurface } from "../../../character-controller/rifle/body-surface";
@@ -71,6 +72,7 @@ function leavePrints(tracks: StalkerTracks, feet: StalkerRig["feet"], brain: Sta
 function HunterEnemy({ object, deployment, index, terrain, audio, blood, encounter, tracks, rig }: EnemyActorProps & { rig: HunterRig }) {
   const { world, rapier } = useRapier();
   const sources = useLoader(FBXLoader, INJURY_URLS) as Group[];
+  const rises = useLoader(FBXLoader, RISE_URLS) as Group[];
   const robot = "detail" in rig ? rig : null;
   const kind = robot ? "robot" : "stalker";
   const { capsule } = ENEMY_KINDS[kind];
@@ -92,11 +94,11 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       brain, direction, velocity: new Vector3(), ray: new rapier.Ray(brain.strikeFrom, direction),
       offset: new Vector3(), chest: rig.model.getObjectByName("mixamorigSpine2")!,
       data: { target: object.id }, life: new EnemyLife(encounter),
-      surface, injury: new EnemyInjury({ world, rapier }, rig.model, surface, sources),
+      surface, injury: new EnemyInjury({ world, rapier }, rig.model, surface, sources, kind, rises),
       torso: rig.model.getObjectByName("mixamorigSpine1")!,
       gun: robot?.mount && !WEAPONS[robot.mount.weapon].melee ? new BurstGun(world, rapier, robot.mount.holder) : null,
     };
-  }, [rig, robot, kind, encounter, object, deployment, index, world, rapier, sources]);
+  }, [rig, robot, kind, encounter, object, deployment, index, world, rapier, sources, rises]);
   const { brain, life, gun, injury } = actor;
   useEffect(() => {
     const stop = () => audio.current.sfx?.stopSaw(brain);
@@ -130,9 +132,10 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       }
       if (!fatal) return wound;
       crowd.delete(brain);
+      const flight = injury.release();
       const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
         model: rig.model, kind, missing: injury.missing, point: wound.point, dir,
-        velocity: injury.missing.size ? injury.velocity : actor.velocity, bias: MathUtils.randFloatSpread(2),
+        velocity: flight ?? (injury.missing.size ? injury.velocity : actor.velocity), bias: MathUtils.randFloatSpread(2),
       }));
       if (deployment) {
         deployment.fall = fall;
@@ -144,7 +147,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
       kick: dir => {
         life.reaction.reset();
-        injury.kick(brain, dir);
+        injury.kick(brain, dir, injury.missing.size ? injury.velocity : actor.velocity);
         audio.current.sfx?.pain(brain, kind, "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
       } }, kind === "stalker" ? fireJoints(rig.model) : undefined);
@@ -175,6 +178,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     const p = brain.position;
     life.reaction.restore();
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
+      life.reaction.reset();
       if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
       if (flash.current) flash.current.visible = false;
       return;
@@ -204,6 +208,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     }
     rig.model.rotation.y = brain.yaw;
     const contact = robot ? robot.pose(brain.motion, brain.time, dt, upper, brain.pivot) : rig.pose(brain.motion, brain.time, dt, upper);
+    injury.recover(dt);
     life.reaction.apply(rig.model, dt, brain.reactionWeight, brain.motion !== "Bound" && brain.motion !== "Pounce");
     if (robot && body.current) {
       // The torso leans well ahead of the feet during a sprint or lunge.
