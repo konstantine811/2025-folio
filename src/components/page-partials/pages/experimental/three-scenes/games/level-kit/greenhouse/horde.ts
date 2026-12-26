@@ -179,6 +179,13 @@ export class Horde {
 
   get alive() { return this.pack.reduce((n, r) => n + (r.alive && this.mind.has(r) ? 1 : 0), 0); }
 
+  /** Someone who has noticed the pilot is close enough to matter. */
+  hunted(p: Vector3Like, reach: number) {
+    for (const [r, mind] of this.mind)
+      if (r.alive && mind.alert && Math.hypot(p.x - r.position.x, p.z - r.position.z) < reach) return true;
+    return false;
+  }
+
   /** `open`: the door is up. Until then the hall only shuffles in the dark. */
   step(p: Vector3Like, dt: number, open: boolean, hit: Contact, lift = 0) {
     this.nextClaw -= dt;

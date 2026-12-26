@@ -8,12 +8,13 @@ import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { blockMelee } from "../../../character-controller/rifle/rifle-store";
 import { registerTarget, TARGET_GROUP } from "../../../character-controller/rifle/rifle-targets";
 import type { PlayAudio } from "../audio/level-play-sounds";
-import { useHitMarker, type Encounter } from "../enemies/level-combat";
+import { MUSIC } from "../audio/level-music";
+import { useHitMarker, useVitals, type Encounter } from "../enemies/level-combat";
 import { STALKER_URL } from "../enemies/stalker-rig";
 import { groups, LAYER } from "../physics-layers";
 import { usePlaySession } from "../play-session";
 import { packMesh } from "./pack-mesh";
-import type { GreenhouseRun } from "./run";
+import { underground, type GreenhouseRun } from "./run";
 
 // Only shot queries see these sensors. They cannot lift the pilot, push the
 // train, or jam the station doorway as the train pulls in.
@@ -30,6 +31,8 @@ export function RailPack({ run, encounter, audio, blood }: {
   const sync = useRef<(() => void)[]>([]);
   const scratch = useMemo(() => new Vector3(), []);
   const beat = useRef(0);
+  // The bunker plays its calm loop until the hall comes for the pilot, or the pilot for the hall.
+  const threat = useRef({ left: 0, calm: 0 });
 
   useEffect(() => {
     const slots = pursuit.pack.map(r => {
@@ -53,6 +56,7 @@ export function RailPack({ run, encounter, audio, blood }: {
           release = registerTarget(target, ({ point,normal,damage,dir,blade }) => {
             const killed = r.wound(damage ?? 10,dir,point,blade);
             if (killed === undefined) return;
+            threat.current.left = MUSIC.hold;
             const headshot = point.y - r.position.y > (1.91-.85*r.crouch)*r.size;
             if (killed) {
               if (r.ground === undefined) ++run.railKills;
@@ -60,7 +64,8 @@ export function RailPack({ run, encounter, audio, blood }: {
               blood.current?.rupture(point,dir);
             }
             useHitMarker.setState(s => ({count:s.count+1,kind:killed ? "kill" : headshot ? "head" : "body"}));
-            audio.current.sfx?.pain(r,"stalker",killed ? "death" : headshot ? "heavy" : "hit",point);
+            audio.current.sfx?.pain(r,"infected",killed ? "death" : headshot ? "heavy" : "hit",point);
+            if (killed) audio.current.sfx?.quip();
             return { point,normal,headshot };
           }, undefined, points=>{
             if (fragments) return fragments(points) ? "pieces" : false;
@@ -90,6 +95,21 @@ export function RailPack({ run, encounter, audio, blood }: {
     sync.current = slots.map(s => s.update);
     return () => { sync.current = []; slots.forEach(s => s.dispose()); };
   }, [pursuit,run,world,rapier,scratch,audio,blood,visuals]);
+
+  useFrame((_, dt) => {
+    const music = audio.current.sfx?.music;
+    if (!music) return;
+    const { playStatus, playMenu } = usePlaySession.getState();
+    const body = playerQuery.first?.rigidBody;
+    if (!run.horde || !underground(run.stage) || playStatus !== "ready") { music.set("off"); return; }
+    if (playMenu || !body) return;
+    const t = threat.current, dead = !useVitals.getState().hp;
+    t.calm = dead ? MUSIC.mourning : t.calm - dt;
+    if (t.calm > 0) t.left = 0;
+    else if (run.stage !== "wake" && run.horde.hunted(body.translation(), MUSIC.threat)) t.left = MUSIC.hold;
+    else t.left -= dt;
+    music.set(t.left > 0 ? "fight" : "calm", dead);
+  });
 
   const live = useRef(false);
   useBeforePhysicsStep(() => {

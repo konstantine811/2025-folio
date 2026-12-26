@@ -5,6 +5,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { Group, Vector3 } from "three";
 import { createCasings } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-casings.ts";
 import { CUT_TIME, SAW_PERIOD } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
+import { LevelMusic, MUSIC, nextBar } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/audio/level-music.ts";
+import { PILOT_LINES, QUIP } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/audio/pilot-lines.ts";
 import { LevelSfx } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/audio/level-sfx.ts";
 
 // Run collision queries against the same shape types used by the level.
@@ -316,7 +318,8 @@ const cries = Object.assign(Object.create(LevelSfx.prototype), {
     return { source, level: { gain: { cancelScheduledValues() {}, setTargetAtTime() {} } } };
   },
 });
-for (const [i, role] of ["player", "guard", "stalker", "robot"].entries()) {
+for (const [i, role] of ["player", "guard", , "robot"].entries()) {
+  if (!role) continue;
   const actor = {}, at = i === 0 ? undefined : new Vector3(2, 1, -3);
   const offset = 10.8 * i;
   for (const [cue, start, count, size] of [["hit", 0, 4, 0.6], ["heavy", 2.4, 3, 1.2], ["death", 6, 2, 2.4]]) {
@@ -345,5 +348,95 @@ for (const [i, role] of ["player", "guard", "stalker", "robot"].entries()) {
 }
 cries.muted = true;
 cries.pain({}, "player", "death");
-assert.equal(events.length, 12);
-console.log("PASS 36 pain takes, spatial playback, burst priority, mute and cleanup");
+assert.equal(events.length, 9);
+// The monster and the infected cry with their own recorded throats.
+for (const [role, throat] of [["stalker", "monster"], ["infected", "infected"]]) {
+  const file = readFileSync(`public/sound/level-kit/${throat}-voice.flac`);
+  // STREAMINFO: 20 bits of sample rate, then 36 bits of length.
+  const seconds = ((file[21] & 15) * 2 ** 32 + file.readUInt32BE(22)) / ((file.readUInt32BE(18) >>> 12));
+  clips.set(throat, { name: throat });
+  cries.muted = false;
+  cries.play = (clip, options) => {
+    assert.equal(clip, clips.get(throat));
+    const source = Object.assign(new EventTarget(), { stop() { this.stopped = true; } });
+    events.push({ source, ...options });
+    return { source, level: { gain: { cancelScheduledValues() {}, setTargetAtTime() {} } } };
+  };
+  const starts = new Set();
+  for (let i = 0; i < 60; i++) for (const cue of ["hit", "heavy", "death"]) {
+    cries.pain(role, role, cue, new Vector3());
+    const { offset, duration } = events.at(-1);
+    starts.add(offset);
+    assert.ok(offset > 3 && offset + duration < seconds, "inside the recorded bank");
+    if (cue === "death") events.at(-1).source.dispatchEvent(new Event("ended"));
+  }
+  assert.equal(starts.size, 9, "every take is used");
+}
+console.log("PASS 27 pain takes, recorded monster and infected cries, spatial playback, burst priority, mute and cleanup");
+
+// The beat enters on a bar line of the calm loop, wraps on whole bars and breaks off at a death.
+{
+  const sources = [];
+  const ctx = {
+    state: "running", currentTime: 10,
+    createGain: () => ({ gain: { value: 0, log: [], setValueAtTime(v, t) { this.log.push([v, t]); }, setTargetAtTime(v, t) { this.log.push([v, t]); } }, connect: o => o }),
+    createBufferSource() {
+      const s = { connect(level) { s.level = level; return level; }, start(t) { s.at = t; }, stop(t) { s.end = t; } };
+      sources.push(s);
+      return s;
+    },
+  };
+  const music = new LevelMusic(ctx, {}, new AbortController().signal);
+  music.load = () => {};
+  music.set("calm");
+  assert.equal(sources.length, 0, "silent until both loops are decoded");
+  music.loops.set("calm", { duration: 48.2 }).set("fight", { duration: 48.244 });
+  music.set("calm");
+  const [calm] = sources;
+  for (const wait of [0.2, 3.7, 1.5, 0.01]) {
+    ctx.currentTime += wait;
+    music.set("fight");
+    music.set("fight");
+    const fight = sources.at(-1), bars = (fight.at - calm.at) / MUSIC.bar;
+    assert.ok(Math.abs(bars - Math.round(bars)) < 1e-6 && fight.at > ctx.currentTime && fight.at < ctx.currentTime + MUSIC.bar + 0.07);
+    assert.ok(Math.abs(fight.loopEnd - fight.loopStart - 48) < 1e-6);
+    ctx.currentTime += 5;
+    music.set("calm", true);
+    assert.ok(fight.end < ctx.currentTime + 0.3, "a death cuts the beat");
+    assert.equal(calm.end, undefined, "the calm loop keeps time");
+  }
+  assert.equal(sources.length, 5);
+  music.set("off");
+  assert.ok(calm.end > ctx.currentTime);
+  assert.ok(nextBar(3, 0) > 3 && nextBar(2.9, 0) === 3);
+}
+console.log("PASS music enters on the bar, loops whole bars, breaks off and stops");
+
+// The pilot talks only while the beat is on, on the beat, and goes through every line before repeating one.
+{
+  const said = [];
+  const sfx = Object.assign(Object.create(LevelSfx.prototype), {
+    clips: new Map([["lines", {}]]), lastTake: new Map(), quips: [], nextQuip: 0, ctx: { currentTime: 1, state: "running" },
+    music: { beatIn: undefined },
+    play(_, o) { said.push(o); return {}; },
+  });
+  for (let i = 0; i < 50; i++, sfx.ctx.currentTime += 5) sfx.quip();
+  assert.equal(said.length, 0, "silent without a fight");
+  sfx.music.beatIn = 0.3;
+  const times = [];
+  for (let i = 0; i < 24000 && said.length < PILOT_LINES.length * 3; i++, sfx.ctx.currentTime += 0.5) {
+    const n = said.length;
+    sfx.quip();
+    if (said.length > n) times.push(sfx.ctx.currentTime);
+  }
+  const lineOf = o => PILOT_LINES.findIndex(takes => takes.some(([s]) => s === o.offset));
+  const order = said.map(lineOf);
+  const round = PILOT_LINES.length;
+  assert.equal(said.length, round * 3);
+  for (let i = 0; i < said.length; i += round) assert.equal(new Set(order.slice(i, i + round)).size, round, "every line once a round");
+  assert.ok(order.every((l, i) => l !== order[i - 1]) && times.every((t, i) => !i || t - times[i - 1] >= QUIP.silence[0]));
+  assert.ok(said.every(o => o.delay === 0.3 && !o.at));
+  const all = PILOT_LINES.flat().sort((a, b) => a[0] - b[0]);
+  assert.ok(all.every(([s, d], i) => d > 0.5 && (!i || s >= all[i - 1][0] + all[i - 1][1])), "takes do not overlap");
+}
+console.log("PASS pilot lines on the beat, spaced out and without repeats");

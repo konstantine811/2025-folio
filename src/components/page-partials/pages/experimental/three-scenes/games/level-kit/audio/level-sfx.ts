@@ -1,6 +1,8 @@
 import { Vector3, type Camera } from "three";
 import { CUT_TIME, SAW_BITE } from "../../../character-controller/rifle/weapons";
 import { sawThrottle } from "../../../character-controller/rifle/saw-chain";
+import { LevelMusic } from "./level-music";
+import { PILOT_LINES, QUIP } from "./pilot-lines";
 import { RELOAD, RIFLE } from "../../../character-controller/rifle/rifle-config";
 
 /** Recorded takes, trimmed and levelled offline. See /sound/level-kit/README.md. */
@@ -16,6 +18,7 @@ const FILES = {
   monster: BASE + "monster-voice.flac",
   infected: BASE + "infected-voice.flac",
   claw: BASE + "claw-hit.flac",
+  lines: BASE + "pilot-lines.m4a",
   pain: BASE + "pain.wav",
   sawIdle: BASE + "saw-idle.wav",
   sawDrive: BASE + "saw-drive.wav",
@@ -33,7 +36,7 @@ const FILES = {
 } as const;
 type Clip = keyof typeof FILES;
 type EngineVoice = { source: AudioBufferSourceNode; level: GainNode };
-const PAIN_BANK = { player: 0, guard: 1, stalker: 2, robot: 3 };
+const PAIN_BANK = { player: 0, guard: 1, robot: 3 };
 const PAIN = {
   hit: { offset: 0, size: 0.6, count: 4, gain: 0.76 },
   heavy: { offset: 2.4, size: 1.2, count: 3, gain: 0.91 },
@@ -42,17 +45,25 @@ const PAIN = {
 /** Takes in the voice banks as [start, seconds]. `pause` is the silence after
  * an idle growl, `rage` the one after a roar, `range` how far the throat carries, in metres. */
 const THROATS: Record<"monster" | "infected", {
-  range: number; pause: [number, number]; rage: [number, number]; takes: Record<"growl" | "roar", [number, number][]>;
+  range: number; pause: [number, number]; rage: [number, number]; takes: Record<"growl" | "roar" | keyof typeof PAIN, [number, number][]>;
 }> = {
   monster: { range: 45, pause: [1.4, 3.6], rage: [2.4, 5], takes: {
     growl: [[0, 3.059]],
     roar: [[3.119, 2.071]],
+    hit: [[5.25, 0.595], [5.905, 0.625], [6.59, 0.61], [7.26, 0.641]],
+    heavy: [[7.961, 1.389], [9.41, 1.316], [10.786, 1.429]],
+    death: [[12.274, 3], [15.334, 3.158]],
   } },
   infected: { range: 28, pause: [0.9, 3], rage: [0.3, 1.5], takes: {
     growl: [[0, 1.463]],
     roar: [[1.523, 1.667]],
+    hit: [[3.25, 0.505], [3.815, 0.489], [4.364, 0.526], [4.95, 0.521]],
+    heavy: [[5.531, 1.167], [6.758, 1.023], [7.841, 1.071]],
+    death: [[8.972, 2.174], [11.206, 2.347]],
   } },
 };
+/** The voice banks are mastered louder than `pain.wav`. */
+const THROAT_PAIN = 0.65;
 const REV_SLOT = 0.56;
 const REV_TAKES = 3;
 type PlayOptions = {
@@ -88,6 +99,7 @@ export class LevelSfx {
   private readonly cries = new Map<object, { priority: number; source: AudioBufferSourceNode; level: GainNode }>();
   private readonly voices = new Set<AudioScheduledSourceNode>();
   private readonly abort = new AbortController();
+  readonly music = new LevelMusic(this.ctx, this.master, this.abort.signal);
   private wind?: GainNode;
   private fireVoice?: EngineVoice;
   private firing=false;
@@ -107,6 +119,9 @@ export class LevelSfx {
   private lastShot = -Infinity;
   private nextGrowl = 0;
   private nextRoar = 0;
+  private nextQuip = 0;
+  private quips: number[] = [];
+  private quipVoice?: EngineVoice;
   private disposed = false;
   muted = false;
 
@@ -121,7 +136,7 @@ export class LevelSfx {
     this.master.connect(limiter).connect(this.ctx.destination);
     for (const clip of Object.keys(FILES) as Clip[]) {
       if (clip==="ignition" || clip==="jet") continue;
-      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
+      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "lines" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
       void this.load(clip);
     }
   }
@@ -143,7 +158,7 @@ export class LevelSfx {
 
   stopEffects() {
     this.lastShot = -Infinity;
-    this.nextGrowl = this.nextRoar = 0;
+    this.nextGrowl = this.nextRoar = this.nextQuip = 0;
     this.flame(false);
     this.stopSaws();
     for (const source of this.voices) source.stop();
@@ -509,8 +524,10 @@ export class LevelSfx {
 
   /** One voice per actor. A heavy wound can interrupt a grunt and a
    * death cry can interrupt either, without stacking voices in a burst. */
-  pain(owner: object, role: keyof typeof PAIN_BANK, cue: keyof typeof PAIN, at?: Point) {
-    const clip = this.clips.get("pain");
+  pain(owner: object, role: keyof typeof PAIN_BANK | "stalker" | "infected", cue: keyof typeof PAIN, at?: Point) {
+    const beast = role === "stalker" ? "monster" : role === "infected" ? role : undefined;
+    const throat = beast && THROATS[beast].takes[cue];
+    const clip = this.clips.get(beast ?? "pain");
     if (!clip || !this.ready()) return;
     const priority = cue === "death" ? 3 : cue === "heavy" ? 2 : 1;
     const current = this.cries.get(owner);
@@ -521,11 +538,13 @@ export class LevelSfx {
       current.level.gain.setTargetAtTime(0, now, 0.008);
       current.source.stop(now + 0.04);
     } else if (at && this.cries.size >= 6 && cue === "hit") return;
+    if (role === "player" && cue === "death" && this.quipVoice) this.fadeEngine(this.quipVoice);
     const { offset, size, count, gain } = PAIN[cue];
-    const take = this.take(role + "-" + cue, count);
+    const take = this.take(role + "-" + cue, throat?.length ?? count);
+    const [start, duration] = throat?.[take] ?? [10.8 * PAIN_BANK[role as keyof typeof PAIN_BANK] + offset + take * size, size];
     const voice = this.play(clip, {
-      offset: 10.8 * PAIN_BANK[role] + offset + take * size, duration: size,
-      gain: at ? gain : gain * 0.82, rate: rand(0.964, 1.035), delay: 0.035, at,
+      offset: start, duration,
+      gain: throat ? gain * THROAT_PAIN : at ? gain : gain * 0.82, rate: rand(0.964, 1.035), delay: 0.035, at,
     });
     this.cries.set(owner, { priority, ...voice });
     voice.source.addEventListener("ended", () => {
@@ -555,6 +574,25 @@ export class LevelSfx {
     voice.source.addEventListener("ended", () => {
       if (this.cries.get(owner)?.source === voice.source) this.cries.delete(owner);
     });
+  }
+
+  /** Now and then the pilot has something to say about a kill. The line lands
+   * on the beat, and none repeats until all of them have been heard. */
+  quip() {
+    const clip = this.clips.get("lines"), delay = this.music.beatIn, now = this.ctx.currentTime;
+    if (!clip || delay === undefined || !this.ready()) return;
+    this.nextQuip ||= now + QUIP.first;
+    if (now < this.nextQuip || Math.random() > QUIP.chance) return;
+    if (!this.quips.length) {
+      this.quips = PILOT_LINES.map((_, i) => i).sort(() => Math.random() - 0.5);
+      // The first line of a new round is not the last one of the previous.
+      if (this.quips[this.quips.length - 1] === this.lastTake.get("line")) this.quips.reverse();
+    }
+    const line = this.quips.pop()!, takes = PILOT_LINES[line];
+    this.lastTake.set("line", line);
+    const [offset, duration] = takes[Math.floor(Math.random() * takes.length)];
+    this.nextQuip = now + delay + duration + rand(...QUIP.silence);
+    this.quipVoice = this.play(clip, { offset, duration, gain: QUIP.gain, delay });
   }
 
   /** Positional footfalls and a short scrape as the hunter coils. */
