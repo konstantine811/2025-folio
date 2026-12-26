@@ -27,12 +27,13 @@ export function catchingSteps(model: Object3D, direction: Vector3, distance: num
   const travel = (t: number) => distance * (1 - Math.max(0, 1 - t / seconds) ** 1.7);
   return {
     seconds, travel,
-    pose(t: number) {
+    /** `standing`: where the ankles are in the recorded pose, if the body above them has moved since. */
+    pose(t: number, standing?: Vector3[]) {
       const now = Math.min(count - 1, Math.floor(t / SWING));
       model.getWorldDirection(facing);
       // Bent knees let the standing leg reach back.
       const crouch = 0.055 * ease(t, 0, 0.16) * (1 - ease(t, seconds - 0.25, seconds));
-      const soles = legs.map(leg => leg.ankle.getWorldPosition(new Vector3()));
+      const soles = standing ?? legs.map(leg => leg.ankle.getWorldPosition(new Vector3()));
       const pelvis = legs[0].hip.parent!;
       pelvis.getWorldPosition(goal).y -= crouch;
       pelvis.position.copy(pelvis.parent!.worldToLocal(goal));

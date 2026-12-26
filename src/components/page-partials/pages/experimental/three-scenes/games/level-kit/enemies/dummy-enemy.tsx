@@ -10,18 +10,20 @@ import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifl
 import { fireJoints, registerTarget } from "../../../character-controller/rifle/rifle-targets";
 import { isBlade } from "../../../character-controller/rifle/weapons";
 import { ENEMY_BODY } from "../physics-layers";
-import { bodyDouble, doubleSize } from "./body-double";
+import { heroRig } from "../level.types";
+import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
+import { bodyDouble, strideRatio } from "./body-double";
 import { layShell } from "./body-shell";
 import type { EnemyActorProps } from "./enemy-actor";
 import { createEnemyRig } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
 import { guardGuide, hunterGuide, type DummyGuide, type Stage } from "./dummy-guides";
-import { dummyRig, dummyScale, DUMMY_MODELS, DUMMY_URLS, type DummyRig } from "./dummy-rig";
+import { dummyRig, dummySize, DUMMY_MODELS, DUMMY_URLS, type DummyRig } from "./dummy-rig";
 import { blowOf, DUMMY_ROLES, dummySettings, kickImpulse, partName, useDummyBlow, type DummyRole } from "./dummy-settings";
 import { enemyPhase } from "./enemy-tactics";
 import { useGuardAssets } from "./guard-enemy";
 import { ROBOT_SCALE, robotProfile } from "./robot-rig";
-import { StalkerBrain } from "./stalker-brain";
+import { resized, STALKER_PROFILE, StalkerBrain } from "./stalker-brain";
 import { STALKER_SCALE } from "./stalker-motion";
 import { stalkerRig, STALKER_URL } from "./stalker-rig";
 import { useRobotAsset, useRobotRig } from "./use-robot-rig";
@@ -35,8 +37,8 @@ const { capsule } = ENEMY_KINDS.dummy;
 /** Blows closer together than this count as one series on the panel. */
 const SERIES = 2.5;
 
-/** The enemy a dummy copies: how large to build the dummy, and who walks it. */
-type Lead = { rest: Object3D; scale: number; guide(rig: DummyRig, stage: Stage, start: Vector3): DummyGuide };
+/** The enemy a dummy copies: who walks it. */
+type Lead = { guide(rig: DummyRig, stage: Stage, start: Vector3): DummyGuide };
 type RoleProps = EnemyActorProps & { lead?: Lead };
 
 const labelOf = ({ object, index }: EnemyActorProps) => `${index} · ${object.name || ENEMY_KINDS.dummy.name}`;
@@ -46,13 +48,13 @@ function GuardDummy(props: RoleProps) {
   const { object } = props;
   const label = labelOf(props);
   const lead = useMemo((): Lead => ({
-    rest: source, scale: sampleHubConfig.modelScale,
     guide(rig, stage, start) {
       const phase = enemyPhase(object.id);
       // Its own training habits, so that sparring does not teach the level's riflemen.
       const brain = new EnemyBrain(start, object.rotation[1], phase, label);
       const actor = createEnemyRig(source, rifle, clips, phase);
-      return guardGuide(brain, actor, bodyDouble(source, actor.root, rig), stage);
+      return guardGuide(brain, actor, bodyDouble(source, actor.root, rig), stage,
+        strideRatio(source, sampleHubConfig.modelScale, rig));
     },
   }), [source, rifle, clips, object, label]);
   return <DummyBody {...props} lead={lead} />;
@@ -63,10 +65,10 @@ function StalkerDummy(props: RoleProps) {
   const { object } = props;
   const label = labelOf(props);
   const lead = useMemo((): Lead => ({
-    rest: scene, scale: STALKER_SCALE,
     guide(rig, stage, start) {
       const actor = stalkerRig(scene, animations);
-      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label);
+      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label,
+        resized(STALKER_PROFILE, strideRatio(scene, STALKER_SCALE, rig)));
       return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage);
     },
   }), [scene, animations, object, label]);
@@ -79,9 +81,9 @@ function RobotDummy(props: RoleProps) {
   const { object } = props;
   const label = labelOf(props);
   const lead = useMemo((): Lead => ({
-    rest: scene, scale: ROBOT_SCALE,
     guide(rig, stage, start) {
-      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label, robotProfile);
+      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label,
+        resized(robotProfile, strideRatio(scene, ROBOT_SCALE, rig)));
       return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage);
     },
   }), [scene, actor, object, label]);
@@ -105,20 +107,21 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
   const { scene } = useGLTF(DUMMY_MODELS[settings.look]);
   const sources = useLoader(FBXLoader, DUMMY_URLS) as Group[];
   const { world, rapier } = useRapier();
+  const hero = useLevelEditorStore(s => heroRig(activeLevel(s).hero ?? "hub")) === "hub" ? "wood" : "pilot";
   const body = useRef<RapierRigidBody>(null);
   const live = useRef<LiveBody>(null);
   const guide = useRef<DummyGuide>(null);
   const data = useMemo(() => ({ target: object.id }), [object.id]);
   const actor = useMemo(() => {
-    const { look, role } = settings;
-    const rig = dummyRig(scene, sources, look, role, lead && doubleSize(lead.rest, lead.scale, scene, dummyScale(look)));
+    const { look } = settings;
+    const rig = dummyRig(scene, sources, look, dummySize(look, hero, object.id));
     return {
       rig, contact: new RagdollContact({ world, rapier }), fallen: new Set<LiveBody>(),
       feet: new Vector3(...object.position), torso: rig.root.getObjectByName("mixamorigSpine1")!,
       ends: ["Hips", "Spine2"].map(name => rig.root.getObjectByName("mixamorig" + name)!),
       time: 0, sinceStep: 0, last: -Infinity,
     };
-  }, [scene, sources, settings, lead, world, rapier, object.position]);
+  }, [scene, sources, settings, hero, world, rapier, object.id, object.position]);
 
   useLayoutEffect(() => {
     const { rig, torso, ends } = actor;

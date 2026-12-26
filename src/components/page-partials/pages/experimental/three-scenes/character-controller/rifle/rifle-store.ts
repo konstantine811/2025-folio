@@ -171,7 +171,8 @@ export function stepRifle(delta: number, chooseKick?: () => string | undefined) 
   if (r.bite > 0) {
     const loaded = Math.min(delta, r.bite);
     r.bite -= loaded;
-    delta -= loaded * 0.84;
+    // A saw chews through. An edge stands still in the body for these frames.
+    delta -= loaded * (isBlade(state.weapon) ? 0.94 : 0.84);
   }
   if (isBlade(state.weapon)) {
     if (!state.armed || state.equipping) return false;

@@ -68,7 +68,8 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
   useLayoutEffect(() => {
     const crowd = encounter.guards;
     crowd.add(brain);
-    const release = registerTarget(object.id, ({ point, dir, normal, damage, saw, contact }) => {
+    const release = registerTarget(object.id, hit => {
+      const { point, dir, normal, damage, saw, contact } = hit;
       if (life.fall) return;
       // the visible body, not the wider capsule
       const met = contact ?? rig.surface.locate(point, dir);
@@ -82,20 +83,26 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
         rig.holder.visible = false;
         dropWeapon(object.id, "ak", brain.position, brain.yaw, terrain);
       }
-      if (!fatal) return wound;
+      if (!fatal) {
+        life.reel(brain, rig.root, injury, hit, false);
+        return wound;
+      }
+      life.stagger.reset();
       crowd.delete(brain);
       const flight = injury.release();
       const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
         model: rig.root, kind: "guard", missing: injury.missing, rifle: injury.missing.size ? undefined : rig.releaseRifle(),
         point: wound.point, dir, velocity: flight ?? (injury.missing.size ? injury.velocity : brain.velocity), bias: MathUtils.randFloatSpread(2),
       }));
+      fall.hold(hit.blade?.stop);
       // the pool spreads under the chest once the body is down
       return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
     }, { surface: rig.surface, feet: brain.position, alive: () => !life.fall,
       proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
-      kick: dir => {
+      kick: (dir, stop) => {
         life.reaction.reset();
-        injury.kick(brain, dir, injury.missing.size ? injury.velocity : brain.velocity);
+        life.stagger.reset();
+        injury.kick(brain, dir, injury.missing.size ? injury.velocity : brain.velocity, stop);
         audio.current.sfx?.pain(brain, "guard", "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
       } }, fireJoints(rig.root));
@@ -158,10 +165,26 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     const player = usePlayerPositionStore.getState().position;
     if (!player || !simulating()) return;
     life.reaction.restore();
+    life.stagger.restore();
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
       life.reaction.reset();
       actor.fired = false;
       if (flash.current) flash.current.visible = false;
+      return;
+    }
+    if (injury.missing.size) life.stagger.reset();
+    if (life.stagger.active) {
+      const { stagger } = life;
+      stagger.advance(dt, brain, terrain);
+      body.current?.setNextKinematicTranslation(brain.position);
+      rig.root.position.copy(brain.position);
+      rig.root.parent?.worldToLocal(rig.root.position);
+      rig.root.rotation.y = brain.yaw;
+      actor.fired = false;
+      rig.animate(stagger.holding ? 0 : dt, brain.velocity, null, false, -1, terrain.ground);
+      injury.recover(dt);
+      stagger.apply(rig.root);
+      life.reaction.apply(rig.root, dt, 0.6, false);
       return;
     }
     if (injury.missing.size && body.current) {

@@ -1,4 +1,4 @@
-import type { Vector3 } from "three";
+import { Vector3 } from "three";
 import { playerQuery } from "../../../character-controller/ecs";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { blockMelee } from "../../../character-controller/rifle/rifle-store";
@@ -30,15 +30,17 @@ export type DummyGuide = Guide & {
   leave(): void;
 };
 
-/** The rifleman's patrols, cover, flanking and bursts, with empty hands. */
-export function guardGuide(brain: EnemyBrain, rig: ReturnType<typeof createEnemyRig>, copy: Copy, { terrain, encounter }: Stage): DummyGuide {
+/** The rifleman's patrols, cover, flanking and bursts, with empty hands. On shorter
+ * legs (`stride` below 1) the steps come faster for the same ground. */
+export function guardGuide(brain: EnemyBrain, rig: ReturnType<typeof createEnemyRig>, copy: Copy, { terrain, encounter }: Stage, stride = 1): DummyGuide {
+  const pace = new Vector3();
   const crowd = encounter.guards;
   crowd.add(brain);
   let fired = false;
   function animate(dt: number) {
     rig.root.position.copy(brain.position);
     rig.root.rotation.y = brain.yaw;
-    rig.animate(dt, brain.velocity, brain.aiming ? brain.lastKnown : null, fired, brain.reload, terrain.ground);
+    rig.animate(dt, pace.copy(brain.velocity).divideScalar(stride), brain.aiming ? brain.lastKnown : null, fired, brain.reload, terrain.ground);
     fired = false;
   }
   animate(0);

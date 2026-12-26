@@ -8,7 +8,10 @@ import type { BloodHit } from "./rifle-blood";
  */
 export const TARGET_GROUP = 5;
 
-export type TargetHit = { contact?: BodyHit; saw?: boolean; blade?: boolean; damage?: number; point: Vector3; dir: Vector3; normal: Vector3 };
+/** How a blade lands. `side` 1 and −1 are the slash and the return, `stop` the
+ * seconds both fighters freeze on contact. */
+export type BladeBlow = { side: number; force: number; stop: number };
+export type TargetHit = { contact?: BodyHit; saw?: boolean; blade?: BladeBlow; damage?: number; point: Vector3; dir: Vector3; normal: Vector3 };
 /** The surface chooses the hit effect. Defeated targets return nothing. */
 export type TargetWound = Omit<BloodHit, "dir"> | { metal: true; point: Vector3; normal: Vector3 } | void;
 
@@ -16,7 +19,8 @@ type Aim = {
   surface: BodySurface;
   feet: Vector3;
   alive: () => boolean;
-  kick?: (direction: Vector3) => void;
+  /** Throw it off its feet, `stop` seconds after the blow that does it. */
+  kick?: (direction: Vector3, stop?: number) => void;
   canKick?: () => boolean;
   proneTorso?: () => { center: Object3D; ends: Object3D[] } | undefined;
 };

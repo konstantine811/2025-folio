@@ -6,8 +6,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { BufferAttribute, BufferGeometry, Texture, Vector3 } from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { dummyRig, DUMMY_MODELS, DUMMY_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-rig.ts";
-import { bodyDouble, doubleSize } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/body-double.ts";
+import { dummyRig, dummySize, DUMMY_MODELS, DUMMY_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-rig.ts";
+import { bodyDouble, strideRatio } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/body-double.ts";
 import { guardGuide, hunterGuide } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-guides.ts";
 import { blowOf, dummySettings, kickImpulse, partName } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-settings.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
@@ -20,7 +20,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createEnemyRig, enemyClips } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-animation.ts";
 import { EnemyBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-brain.ts";
 import { robotProfile, robotRig, robotURL, ROBOT_SCALE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/robot-rig.ts";
-import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
+import { resized, STALKER_PROFILE, StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
 import { STALKER_SCALE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-motion.ts";
 import { stalkerRig, STALKER_URL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
 import { dummyScale } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-rig.ts";
@@ -74,7 +74,7 @@ function stage(options = {}, floor = [20, 0.1, 20], yaw = 0.7) {
   world.createCollider(RAPIER.ColliderDesc.cuboid(...floor).setTranslation(0, -0.1, 0).setCollisionGroups(SCENERY_GROUPS));
   world.step();
   const terrain = enemyTerrain({ world, rapier: RAPIER }, SCENERY_QUERY);
-  const rig = dummyRig(models[look], sources, look);
+  const rig = dummyRig(models[look], sources, look, dummySize(look, "pilot", "d"));
   const live = new LiveBody({ world, rapier: RAPIER }, rig, dummySettings(options), new Vector3(), yaw);
   const at = name => rig.root.getObjectByName("mixamorig" + name).getWorldPosition(new Vector3());
   const bone = name => rig.root.getObjectByName("mixamorig" + name);
@@ -105,9 +105,9 @@ async function checkRoles() {
   const rifles = URLS.map(url => new FBXLoader().parse(buffer(decodeURI(url)), ""));
   const wood = models.wood, clips = enemyClips(wood, rifles);
   const roles = {
-    guard: [wood, dummyScale("wood"), (at, rig, st) => { const a = createEnemyRig(wood, rifle.scene, clips, 0.3); return [guardGuide(new EnemyBrain(at, 0, 0.3), a, bodyDouble(wood, a.root, rig), st), a.root]; }],
-    stalker: [stalker.scene, STALKER_SCALE, (at, rig, st) => { const a = stalkerRig(stalker.scene, stalker.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3), a, bodyDouble(stalker.scene, a.model, rig), st), a.model]; }],
-    robot: [robot.scene, ROBOT_SCALE, (at, rig, st) => { const a = robotRig(robot.scene, robot.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3, "", robotProfile), a, bodyDouble(robot.scene, a.model, rig), st), a.model]; }],
+    guard: [wood, dummyScale("wood"), (at, rig, st) => { const a = createEnemyRig(wood, rifle.scene, clips, 0.3); return [guardGuide(new EnemyBrain(at, 0, 0.3), a, bodyDouble(wood, a.root, rig), st, strideRatio(wood, dummyScale("wood"), rig)), a.root]; }],
+    stalker: [stalker.scene, STALKER_SCALE, (at, rig, st) => { const a = stalkerRig(stalker.scene, stalker.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3, "", resized(STALKER_PROFILE, strideRatio(stalker.scene, STALKER_SCALE, rig))), a, bodyDouble(stalker.scene, a.model, rig), st), a.model]; }],
+    robot: [robot.scene, ROBOT_SCALE, (at, rig, st) => { const a = robotRig(robot.scene, robot.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3, "", resized(robotProfile, strideRatio(robot.scene, ROBOT_SCALE, rig))), a, bodyDouble(robot.scene, a.model, rig), st), a.model]; }],
   };
   usePlaySession.setState({ playStatus: "ready", playMenu: null });
   const player = new Vector3(0.4, 1.1, 14);
@@ -118,8 +118,8 @@ async function checkRoles() {
     world.step();
     const encounter = new Encounter([0, 1.1, 14]);
     const terrain = enemyTerrain({ world, rapier: RAPIER }, SCENERY_QUERY, encounter);
-    const size = doubleSize(rest, scale, wood, dummyScale("wood"));
-    const rig = dummyRig(wood, sources, "wood", role, size);
+    const rig = dummyRig(wood, sources, "wood", dummySize("wood", "pilot", role));
+    const size = strideRatio(rest, scale, rig);
     const [guide, actor] = make(new Vector3(), rig, { terrain, encounter, sfx: () => null });
     const live = new LiveBody({ world, rapier: RAPIER }, rig, dummySettings(), new Vector3(), 0, guide);
     usePlayerPositionStore.getState().setPosition(player);
@@ -166,11 +166,28 @@ async function checkRoles() {
   }
 }
 await checkRoles();
+// White, and as tall as the hero to within a few centimetres of their own.
+for (const [name, source] of Object.entries(models)) for (const hero of ["wood", "pilot"]) {
+  const sizes = ["a", "b", "c", "d"].map(id => {
+    const { root } = dummyRig(source, sources, name, dummySize(name, hero, id));
+    const point = new Vector3();
+    let top = 0;
+    root.updateMatrixWorld(true);
+    root.traverse(mesh => {
+      if (!mesh.isSkinnedMesh) return;
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i += 5) top = Math.max(top, mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).y);
+    });
+    return top;
+  });
+  log("height", name, "beside", hero, sizes.map(v => v.toFixed(2)).join());
+  const tall = { wood: 2.42, pilot: 1.74 }[hero];
+  assert(sizes.every(v => Math.abs(v - tall) < 0.05 * tall) && new Set(sizes).size > 1, "as tall as the hero");
+}
 for (look of Object.keys(models)) {
 log("== " + look);
 { // The soles stay as flat as in the recording, at once and after getting up.
   const s = stage();
-  const twin = dummyRig(models[look], sources, look);
+  const twin = dummyRig(models[look], sources, look, dummySize(look, "pilot", "d"));
   const pitch = (rig, side) => {
     const [ankle, toe] = ["Foot", "ToeBase"].map(end => rig.root.getObjectByName("mixamorig" + side + end).getWorldPosition(new Vector3()));
     return { toe: toe.y, angle: Math.atan2(toe.y - ankle.y, Math.hypot(toe.x - ankle.x, toe.z - ankle.z)) * 180 / Math.PI };
@@ -221,8 +238,8 @@ const bullet = blowOf({ damage: 14 }, "machineGun").impulse;
     twist = Math.max(twist, back - (s.at("RightArm").z - right.z));
   });
   s.run(1.5);
-  log("bullet", { near, twist, back: s.at("LeftArm").distanceTo(left), mode: s.live.mode });
-  assert(near > 0.05 && twist > 0.035, "the struck shoulder goes back");
+  log("bullet", { near, twist, width: left.distanceTo(right), back: s.at("LeftArm").distanceTo(left), mode: s.live.mode });
+  assert(near > 0.05 && twist > 0.07 * left.distanceTo(right), "the struck shoulder goes back");
   assert(s.at("LeftArm").distanceTo(left) < 0.08 && s.live.standing, "and returns");
 }
 { // A leg takes the weight out from under it more than the chest does.

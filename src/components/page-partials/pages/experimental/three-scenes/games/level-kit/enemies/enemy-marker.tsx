@@ -3,11 +3,12 @@ import { useLoader } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, type ComponentType } from "react";
 import type { Group } from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { dummyRig, DUMMY_MODELS, DUMMY_URLS } from "./dummy-rig";
+import { dummyRig, dummySize, DUMMY_MODELS, DUMMY_URLS } from "./dummy-rig";
 import { dummySettings } from "./dummy-settings";
 import { stalkerRig, STALKER_URL } from "./stalker-rig";
 import { RobotPreview } from "./robot-model";
-import type { LevelObject } from "../level.types";
+import { heroRig, type LevelObject } from "../level.types";
+import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
 import { ENEMY_KINDS, enemyKindOf, type EnemyKind } from "./enemy-kinds";
 
 function StalkerPreview() {
@@ -17,11 +18,12 @@ function StalkerPreview() {
   return <primitive object={rig.model} dispose={null} />;
 }
 
-function DummyPreview({ dummy }: PreviewProps) {
-  const { look, role } = dummySettings(dummy);
+function DummyPreview({ dummy, id }: PreviewProps) {
+  const hero = useLevelEditorStore(s => heroRig(activeLevel(s).hero ?? "hub")) === "hub" ? "wood" : "pilot";
+  const { look } = dummySettings(dummy);
   const { scene } = useGLTF(DUMMY_MODELS[look]);
   const sources = useLoader(FBXLoader, DUMMY_URLS) as Group[];
-  const rig = useMemo(() => dummyRig(scene, sources, look, role), [scene, sources, look, role]);
+  const rig = useMemo(() => dummyRig(scene, sources, look, dummySize(look, hero, id)), [scene, sources, look, hero, id]);
   useEffect(() => {
     rig.sample(0);
     return rig.dispose;
@@ -29,7 +31,7 @@ function DummyPreview({ dummy }: PreviewProps) {
   return <primitive object={rig.root} dispose={null} />;
 }
 
-type PreviewProps = Pick<LevelObject, "weapon" | "dummy">;
+type PreviewProps = Pick<LevelObject, "id" | "weapon" | "dummy">;
 
 /** The posed model the editor shows for each kind. Null keeps the translucent capsule. */
 const PREVIEWS: Record<EnemyKind, ComponentType<PreviewProps> | null> = {
@@ -39,7 +41,7 @@ const PREVIEWS: Record<EnemyKind, ComponentType<PreviewProps> | null> = {
   dummy: DummyPreview,
 };
 
-type Props = { object: Pick<LevelObject, "enemyKind" | "weapon" | "dummy">; selected: boolean; selectionColor: string };
+type Props = { object: Pick<LevelObject, "id" | "enemyKind" | "weapon" | "dummy">; selected: boolean; selectionColor: string };
 
 /** Editor stand-in for an enemy: where it starts and which way it faces (+Z). */
 export function EnemyMarker({ object, selected, selectionColor }: Props) {
@@ -56,7 +58,7 @@ export function EnemyMarker({ object, selected, selectionColor }: Props) {
   return (
     <group>
       <Suspense fallback={capsule}>
-        {Preview ? <Preview weapon={object.weapon} dummy={object.dummy} /> : capsule}
+        {Preview ? <Preview id={object.id} weapon={object.weapon} dummy={object.dummy} /> : capsule}
       </Suspense>
       <mesh position={[0, 0.9, marker.arrow]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[0.16, 0.35, 12]} />

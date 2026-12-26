@@ -1,5 +1,6 @@
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
 import { lowMove, swordMove } from "./sword-moves";
+import type { BladeBlow } from "./rifle-targets";
 import { CUT_TIME, SAW_PERIOD, WEAPONS, type Blade, type SawPose } from "./weapons";
 
 export type Technique = "light" | "heavy" | "spin" | "kick";
@@ -52,14 +53,24 @@ export class BladeCombat {
     return t + this.load*.24*offset*fade*fade;
   }
 
+  /** World ends of the edge on screen, from the trail, for the strike `serial`. */
+  readonly edge = { base:new Vector3(), tip:new Vector3(), serial:-1 };
+
+  /** What the current strike does to a body. The freeze stays within five to
+   * eight frames: a longer one reads as a dropped frame, not as weight. */
+  blow(weapon:Blade, attack:number): BladeBlow {
+    const force = (this.slam ? 2.1 : this.low ? 1.25 : attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
+      * (weapon==="dual" ? .68 : 1);
+    return {force, stop:.07+.03*force, side:this.low ? 0 : attack===1 ? -1 : attack===2 || attack===3 ? 0 : 1};
+  }
+
   // Only a confirmed hit can arrest the edge. A spinning attack can
   // contact a whole group, but should never stall once per opponent.
   connect(weapon:Blade, attack:number, metal:boolean) {
     if (this.contact) return;
     this.contact = true;
-    const force = (this.slam ? 2.1 : this.low ? 1.25 : attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
-      * (weapon==="dual" ? .68 : 1);
-    return {force, pause:(metal ? .082 : .064)*force, side:this.low ? 0 : attack===1 ? -1 : attack===2 || attack===3 ? 0 : 1};
+    const {force, stop, side} = this.blow(weapon,attack);
+    return {force, pause:stop+(metal ? .012 : 0), side};
   }
 
   reset() {

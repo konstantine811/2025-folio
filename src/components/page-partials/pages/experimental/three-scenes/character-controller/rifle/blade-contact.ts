@@ -1,5 +1,5 @@
 import type { Ray, World } from "@dimforge/rapier3d-compat";
-import { Vector3, type Vector3Like } from "three";
+import { MathUtils, Vector3, type Vector3Like } from "three";
 import { rifleTarget, targetOf, type TargetHit } from "./rifle-targets";
 import { kickContact } from "./boot-kick";
 import { groundBladeTargets, groundSawTarget } from "./saw-contact";
@@ -8,6 +8,17 @@ import { CUT_TIME, WEAPONS, type Blade } from "./weapons";
 
 type Contact = TargetHit & { target:string; damage:number };
 const up = new Vector3(0,1,0);
+const across = new Vector3();
+
+/** The sweep is level. Put the contact at the height where the edge on screen
+ * meets the body, so that the wound opens under the steel. */
+function meetEdge({edge,serial}:typeof rifleRuntime.blades, point:Vector3, feet?:Vector3) {
+  if (edge.serial !== serial || !feet) return;
+  across.subVectors(edge.tip,edge.base);
+  const flat = across.x**2+across.z**2;
+  const t = flat < 1e-4 ? .5 : ((point.x-edge.base.x)*across.x+(point.z-edge.base.z)*across.z)/flat;
+  point.y = MathUtils.clamp(edge.base.y+across.y*MathUtils.clamp(t,0,1), Math.max(feet.y+.55,point.y-.55), Math.min(feet.y+2.1,point.y+.6));
+}
 
 // The turn accelerates through the first half of the Mixamo pivot.
 // These keys are fractions of a revolution measured at the blade tip.
@@ -86,11 +97,13 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
     const impulse = dir.clone();
     if (!narrow) impulse.applyAxisAngle(up,spin ? .76 : reverse ? -.62 : .62);
     if (r.attack===3) impulse.setY(-.56).normalize();
-    apply({saw:spin || r.attack===3 || b.riposte, target, damage, dir:impulse, point:origin.clone().addScaledVector(dir,hit.timeOfImpact),
+    const point = origin.clone().addScaledVector(dir,hit.timeOfImpact);
+    if (slash) meetEdge(b,point,victim.aim?.feet);
+    apply({saw:spin || r.attack===3 || b.riposte, target, damage, dir:impulse, point,
       normal:new Vector3().copy(hit.normal)});
     // The two heavy cuts drive a survivor back and break its attack.
     if (!pair && (r.attack===3 || finisher) && victim.aim?.alive() && victim.aim.canKick?.())
-      victim.aim.kick?.(dir.clone());
+      victim.aim.kick?.(dir.clone(),b.blow(weapon,r.attack).stop);
     if (narrow) return;
   }
 }

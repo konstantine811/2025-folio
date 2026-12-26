@@ -108,7 +108,8 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
   useLayoutEffect(() => {
     const crowd = encounter.hunters;
     crowd.add(brain);
-    const release = registerTarget(object.id, ({ point, normal, dir, damage, saw, blade, contact }) => {
+    const release = registerTarget(object.id, hit => {
+      const { point, normal, dir, damage, saw, blade, contact } = hit;
       if (life.fall) return;
       const met = contact ?? actor.surface.locate(point, dir);
       const surface = met ?? { point, normal };
@@ -125,18 +126,18 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       }
       // Every round that lands checks the Stalker's stride for a moment, so each hit is felt.
       if (!fatal && kind === "stalker") flinch.current = FLINCH.time;
-      // A sword cut stops a grounded opponent mid-swing. A leap keeps its momentum.
-      if (!fatal && blade && brain.motion !== "Pounce" && brain.motion !== "Bound") {
-        flinch.current = .11;
-        brain.interruptClaw();
+      if (!fatal) {
+        life.reel(brain, rig.model, injury, hit, !robot?.mount);
+        return wound;
       }
-      if (!fatal) return wound;
+      life.stagger.reset();
       crowd.delete(brain);
       const flight = injury.release();
       const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
         model: rig.model, kind, missing: injury.missing, point: wound.point, dir,
         velocity: flight ?? (injury.missing.size ? injury.velocity : actor.velocity), bias: MathUtils.randFloatSpread(2),
       }));
+      fall.hold(blade?.stop);
       if (deployment) {
         deployment.fall = fall;
         encounter.run?.defeat(brain.position, terrain);
@@ -145,9 +146,10 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
     }, { surface: actor.surface, feet: brain.position, alive: () => !life.fall,
       proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
-      kick: dir => {
+      kick: (dir, stop) => {
         life.reaction.reset();
-        injury.kick(brain, dir, injury.missing.size ? injury.velocity : actor.velocity);
+        life.stagger.reset();
+        injury.kick(brain, dir, injury.missing.size ? injury.velocity : actor.velocity, stop);
         audio.current.sfx?.pain(brain, kind, "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
       } }, kind === "stalker" ? fireJoints(rig.model) : undefined);
@@ -177,10 +179,36 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     if (!player) return;
     const p = brain.position;
     life.reaction.restore();
+    life.stagger.restore();
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
       life.reaction.reset();
       if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
       if (flash.current) flash.current.visible = false;
+      return;
+    }
+    const placeModel = () => {
+      if (!rig.model.parent) return;
+      // The interpolated body can lag the pose by a whole frame at sprint
+      // speed. Keep the animated hips and contact solve on the same arc.
+      rig.model.position.add(p).sub(rig.model.parent.position);
+    };
+    if (injury.missing.size) life.stagger.reset();
+    if (life.stagger.active) {
+      const { stagger } = life;
+      if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
+      if (flash.current) flash.current.visible = false;
+      stagger.advance(dt, brain, terrain);
+      actor.velocity.setScalar(0);
+      body.current?.setNextKinematicTranslation(p);
+      rig.model.position.setScalar(0);
+      placeModel();
+      rig.model.rotation.y = brain.yaw;
+      const beat = stagger.holding ? 0 : dt;
+      if (robot) robot.pose(brain.motion, brain.time, beat, undefined, brain.pivot);
+      else rig.pose(brain.motion, brain.time, beat);
+      injury.recover(dt);
+      stagger.apply(rig.model);
+      life.reaction.apply(rig.model, dt, 0.6, false);
       return;
     }
     if (injury.missing.size && body.current) {
@@ -201,11 +229,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     body.current?.setNextKinematicTranslation(p);
     // The robot uses the simulated arc directly. Cancel the Stalker's baked lift.
     rig.model.position.set(0, robot ? 0 : -brain.lift, 0);
-    if (rig.model.parent) {
-      // The interpolated body can lag the pose by a whole frame at sprint
-      // speed. Keep the animated hips and contact solve on the same arc.
-      rig.model.position.add(p).sub(rig.model.parent.position);
-    }
+    placeModel();
     rig.model.rotation.y = brain.yaw;
     const contact = robot ? robot.pose(brain.motion, brain.time, dt, upper, brain.pivot) : rig.pose(brain.motion, brain.time, dt, upper);
     injury.recover(dt);

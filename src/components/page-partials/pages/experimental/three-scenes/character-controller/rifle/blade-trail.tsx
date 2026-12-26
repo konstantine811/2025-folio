@@ -20,6 +20,8 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
   const life = pair ? .095 : .14;
   useFrame((_,dt)=>{
     const {samples,positions,colors}=strip;
+    // The arc hangs in the air while the edge is stopped by a body.
+    if(r.bite>0) dt*=.25;
     for(const sample of samples) sample.age+=dt;
     if(strip.serial!==r.blades.serial) {
       for(const sample of samples) sample.age=1;
@@ -34,6 +36,10 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
       socket.localToWorld(head.point.set(tip[0],tip[1],tip[2]+ahead).applyAxisAngle(HANDLE,turn));
       socket.localToWorld(head.base.set(base[0],base[1],base[2]+ahead).applyAxisAngle(HANDLE,turn));
       samples.unshift(head);
+      const {edge,serial}=r.blades;
+      edge.base.copy(head.base);
+      edge.tip.copy(head.point);
+      edge.serial=serial;
     }
     if(samples[0].age>life+dt) return;
     for (let i=0;i<samples.length;i++) {

@@ -59,6 +59,9 @@ export class EnemyFall {
   readonly kind: Impact["kind"];
   protected readonly world: Physics["world"];
   private readonly rifle?: Object3D;
+  /** Seconds the body still hangs in the air on the blade that threw it. */
+  private held = 0;
+  private readonly halted: { move: Vector3; spin: Vector3 }[] = [];
   private elapsed = 0;
   private still = 0;
   readonly settled = () => this.bodies.length === 0;
@@ -231,7 +234,33 @@ export class EnemyFall {
     struck.applyImpulseAtPoint(shot.multiplyScalar(Math.min(16, 2.6 * struck.mass())), hit, true);
   }
 
+  /** Freeze the whole body for a moment, then let it go on with the same speed. */
+  hold(seconds = 0) {
+    if (!(seconds > 0) || !this.bodies.length) return;
+    if (!this.held) for (const [i, body] of this.bodies.entries()) {
+      this.halted[i] = { move: new Vector3().copy(body.linvel()), spin: new Vector3().copy(body.angvel()) };
+      body.setEnabled(false);
+    }
+    this.held = Math.max(this.held, seconds);
+  }
+
+  /** True while the body hangs frozen. */
+  protected hanging(dt: number) {
+    if (!this.held) return false;
+    this.held = Math.max(0, this.held - dt);
+    if (this.held) return true;
+    for (const [i, body] of this.bodies.entries()) {
+      body.setEnabled(true);
+      const speed = this.halted[i];
+      if (!speed) continue;
+      body.setLinvel(speed.move, true);
+      body.setAngvel(speed.spin, true);
+    }
+    return false;
+  }
+
   protected activate() {
+    this.held = 0;
     this.elapsed = this.still = 0;
     for (const part of this.links) {
       const body = this.world.createRigidBody(part.desc);
@@ -307,6 +336,7 @@ export class EnemyFall {
 
   update(dt: number, detailPosition?: Vector3) {
     if (this.settled()) return;
+    if (this.hanging(dt)) dt = 0;
     this.elapsed += dt;
     const root = this.bodies[0];
     // The actor's LOD must follow the hips even after repeated nudges.

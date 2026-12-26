@@ -120,7 +120,7 @@ export class Knockdown {
   /** Close enough to the floor for a blade to strike down at it. */
   get low() { return this.fall ? this.age > 0.45 : this.rising >= 0 && this.rising < 0.9; }
 
-  start(dir: Vector3, options: { velocity?: Vector3; missing?: ReadonlySet<Limb>; power?: number; bias?: number } = {}) {
+  start(dir: Vector3, options: { velocity?: Vector3; missing?: ReadonlySet<Limb>; power?: number; bias?: number; stop?: number } = {}) {
     if (this.active) return;
     this.restore();
     this.fade = 0;
@@ -135,6 +135,7 @@ export class Knockdown {
     });
     const power = options.power ?? 1;
     this.fall.launch(heading.multiplyScalar(LAUNCH.back * power).setY(LAUNCH.up * power));
+    this.fall.hold(options.stop);
     this.age = this.lying = 0;
     this.rising = -1;
   }

@@ -22,14 +22,15 @@ function legs(root: Object3D) {
   return { length: hip.distanceTo(knee) + knee.distanceTo(ankle), ankle: ankle.y - root.getWorldPosition(p).y };
 }
 
-/** How much larger the dummy has to be for its legs to match the enemy's. */
-export const doubleSize = (rest: Object3D, scale: number, dummy: Object3D, dummyScale: number) =>
-  legs(rest).length * scale / rest.scale.x / (legs(dummy).length * dummyScale / dummy.scale.x);
+/** Legs of the dummy next to the enemy's. Its strides are this much shorter. */
+export const strideRatio = (rest: Object3D, scale: number, rig: DummyRig) =>
+  legs(rig.root).length / (legs(rest).length * scale / rest.scale.x);
 
 /**
  * Copies the pose of one Mixamo skeleton to another with different bone axes
  * and proportions. `rest` is the untouched model of the enemy, `actor` the
- * posed one. Both rest poses face +Z with the arms down.
+ * posed one. Both rest poses face +Z with the arms down. A dummy of another
+ * height moves its hips in proportion.
  */
 export function bodyDouble(rest: Object3D, actor: Object3D, rig: DummyRig) {
   const { root, hips } = rig;
@@ -71,7 +72,8 @@ export function bodyDouble(rest: Object3D, actor: Object3D, rig: DummyRig) {
     at(bone(model, "LeftUpLeg")!, out).add(at(bone(model, "RightUpLeg")!, b)).multiplyScalar(0.5);
   const offset = seat(root, new Vector3()).sub(at(hips, b)).applyQuaternion(turnOf(hips, q).invert());
   const base = turnOf(hips.parent!, new Quaternion()).invert();
-  const sink = legs(rest).ankle * actor.scale.x / rest.scale.x - legs(root).ankle;
+  const ratio = strideRatio(rest, actor.scale.x, rig);
+  const sink = legs(rest).ankle * actor.scale.x / rest.scale.x * ratio - legs(root).ankle;
   root.position.copy(before.position);
   root.quaternion.copy(before.turn);
 
@@ -91,7 +93,7 @@ export function bodyDouble(rest: Object3D, actor: Object3D, rig: DummyRig) {
         turn.copy(above!).multiply(fixed);
       }
     }
-    seat(actor, place).sub(origin).applyQuaternion(inverse);
+    seat(actor, place).sub(origin).applyQuaternion(inverse).multiplyScalar(ratio);
     place.sub(a.copy(offset).applyQuaternion(joints[0].turn));
     rig.place(place.x, place.y - sink, place.z);
   };

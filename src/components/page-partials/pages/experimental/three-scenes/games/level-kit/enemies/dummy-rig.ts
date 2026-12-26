@@ -6,7 +6,8 @@ import { installHubFingers } from "../../starter-hub/hub-fingers";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { desertOutfit, dressPilot, fieldModel } from "../../arah/field-armor";
 import { obriiPilotRig } from "../components/obrii-pilot-rig";
-import type { DummyLook, DummyRole } from "./dummy-settings";
+import type { DummyLook } from "./dummy-settings";
+import { enemyPhase } from "./enemy-tactics";
 import { prepareEnemyMesh } from "./enemy-mesh";
 import { RISE, RISE_URLS } from "./knockdown";
 
@@ -15,25 +16,30 @@ export const DUMMY_URLS = [encodeURI(PACK + "Locomotion Pack/idle.fbx"), ...RISE
 
 export const DUMMY_MODELS: Record<DummyLook, string> = { pilot: fieldModel, wood: sampleHubConfig.modelPath };
 
-/** One colour per role, to tell them apart from a distance. */
-export const DUMMY_PAINT: Record<DummyRole, string> = { none: "#e3a13c", guard: "#8fa04e", stalker: "#c4573b", robot: "#5b8fbf" };
-const skins = new WeakMap<Material, Map<DummyRole, Material>>();
-function dummySkin(material: Material, role: DummyRole) {
-  let painted = skins.get(material);
-  if (!painted) skins.set(material, painted = new Map());
-  let skin = painted.get(role);
+/** Plain white plastic, whatever the role. The seams between the parts stay dark. */
+const skins = new WeakMap<Material, Material>();
+function dummySkin(material: Material) {
+  if (material.name.startsWith("outline")) return material;
+  let skin = skins.get(material);
   if (!skin) {
     skin = material.clone();
-    if (material.name !== "outline") (skin as Material & { color?: Color }).color?.multiply(new Color(DUMMY_PAINT[role]));
-    painted.set(role, skin);
+    Object.assign(skin, { color: new Color("#f4f4f2"), roughness: 0.55, metalness: 0 });
+    skins.set(material, skin);
   }
   return skin;
+}
+
+/** Metres from the soles to the crown, as each character is built. */
+export const DUMMY_HEIGHT: Record<DummyLook, number> = { wood: 2.42, pilot: 1.74 };
+/** Makes a dummy as tall as the hero, give or take a few centimetres of its own. */
+export function dummySize(look: DummyLook, hero: DummyLook, id: string) {
+  return DUMMY_HEIGHT[hero] / DUMMY_HEIGHT[look] * (0.96 + 0.08 * enemyPhase(id));
 }
 
 export const dummyScale = (look: DummyLook) => look === "wood" ? sampleHubConfig.modelScale : obriiPilotRig.scale;
 
 /** A character of the game at rest, standing on its own origin. `size` 1 is its usual height. */
-export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, role: DummyRole = "none", size = 1) {
+export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, size = 1) {
   const wood = look === "wood";
   const root = new Group();
   root.userData.camExcludeCollision = true;
@@ -48,7 +54,7 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, ro
       node.frustumCulled = false;
       return;
     }
-    node.material = Array.isArray(node.material) ? node.material.map(m => dummySkin(m, role)) : dummySkin(node.material, role);
+    node.material = Array.isArray(node.material) ? node.material.map(dummySkin) : dummySkin(node.material);
   });
   const surface = new BodySurface(model);
   const updateDetail = wood ? prepareEnemyMesh(model) : () => {};

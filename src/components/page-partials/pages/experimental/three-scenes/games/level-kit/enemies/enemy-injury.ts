@@ -15,6 +15,17 @@ const LIMB_DAMAGE = 18;
 /** A heavy body flies less far. */
 const POWER = { guard: 1, stalker: 0.94, robot: 0.86 };
 
+/** A blow stops whatever the enemy was doing. */
+export function interrupt(brain: EnemyAgent) {
+  if ("motion" in brain) {
+    brain.interruptClaw();
+  } else {
+    brain.velocity.setScalar(0);
+    brain.aiming = false;
+    brain.blocked();
+  }
+}
+
 export class EnemyInjury extends EnemyLimbs {
   private pose?: ReturnType<typeof injuredMotion>;
   private elapsed = 0;
@@ -50,17 +61,11 @@ export class EnemyInjury extends EnemyLimbs {
   }
 
   /** Thrown off its feet: it flies, falls and gets up where it landed. */
-  kick(brain: EnemyAgent, dir: Vector3, velocity: Vector3) {
+  kick(brain: EnemyAgent, dir: Vector3, velocity: Vector3, stop = 0) {
     if (!this.canKick(brain)) return;
-    this.knock.start(dir, { velocity, missing: this.missing, power: POWER[this.kind] });
+    this.knock.start(dir, { velocity, missing: this.missing, power: POWER[this.kind], stop });
     this.attack = Infinity;
-    if ("motion" in brain) {
-      brain.interruptClaw();
-    } else {
-      brain.velocity.setScalar(0);
-      brain.aiming = false;
-      brain.blocked();
-    }
+    interrupt(brain);
   }
 
   /** True while the physics or the rise owns the pose. */

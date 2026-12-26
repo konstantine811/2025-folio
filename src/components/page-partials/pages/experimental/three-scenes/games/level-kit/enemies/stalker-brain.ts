@@ -15,7 +15,7 @@ const MAX_CLIMB = 3.2, MAX_BOUND = 8.6, MAX_DROP = 6.5;
 // and how long the same spot is then ignored in favour of a patrol.
 const STUCK = 5, IGNORE = 12;
 // The brain advances each gait by the distance travelled, independently of FPS.
-const STALKER_PROFILE = {
+export const STALKER_PROFILE = {
   eye: 2.32, chase: 10, burst: 12.85, pounceRange: MAX_BOUND + STANDOFF, prep: 0.15,
   walkStride: 0.492 * STALKER_SCALE, sprintStride: SPRINT_STRIDE, walkCycle: 2.4, sprintCycle: SPRINT_CYCLE,
   idleCycle: 3.2, clawRange: 1.7, clawImpact: CLAW_IMPACT, clawEnd: CLAW_END, clawFrame,
@@ -28,6 +28,12 @@ export type HunterProfile = typeof STALKER_PROFILE & {
   pivotDuration?: number;
   fireRange?: number;
 };
+/** The same hunter on legs of another length: shorter strides, a little slower and quicker on its feet. */
+export function resized(profile: HunterProfile, ratio: number): HunterProfile {
+  const pace = Math.sqrt(ratio);
+  return { ...profile, walkStride: profile.walkStride * ratio, sprintStride: profile.sprintStride * ratio,
+    chase: profile.chase * pace, burst: profile.burst * pace, maxRate: profile.maxRate / pace };
+}
 export type Pivot = { from: number; angle: number; duration: number; phase: number; yaw: number };
 // Smaller corrections can blend straight into the next stride.
 const PIVOT = 0.6;

@@ -1,7 +1,7 @@
 import type { RapierRigidBody } from "@react-three/rapier";
-import type { Vector3 } from "three";
+import type { Object3D, Vector3 } from "three";
 import type { EnemyKind } from "./enemy-kinds";
-import type { EnemyInjury } from "./enemy-injury";
+import { interrupt, type EnemyInjury } from "./enemy-injury";
 import { WEAPONS } from "../../../character-controller/rifle/weapons";
 import type { TargetHit } from "../../../character-controller/rifle/rifle-targets";
 import type { RefObject } from "react";
@@ -12,6 +12,7 @@ import type { StalkerTracks } from "../landscape/stalker-tracks";
 import type { LevelObject } from "../level.types";
 import { usePlaySession } from "../play-session";
 import { onRailcar } from "../greenhouse/run";
+import { BladeStagger } from "./blade-stagger";
 import { HitReaction } from "./hit-reaction";
 import type { EnemyBrain } from "./enemy-brain";
 import type { Deployment } from "./foundry-line";
@@ -55,6 +56,7 @@ export function isPlayerBody(body: { userData?: unknown } | null | undefined) {
  */
 export class EnemyLife {
   readonly reaction = new HitReaction();
+  readonly stagger = new BladeStagger();
   hp: number;
   fall: EnemyFall | null = null;
   private placed = false;
@@ -90,6 +92,15 @@ export class EnemyLife {
     return false;
   }
 
+  /** A blade landed and the enemy is still on its feet: it is thrown back and
+   * loses its action. A leap keeps its momentum, and a wounded body its own fall. */
+  reel(brain: EnemyAgent, model: Object3D, injury: EnemyInjury, { dir, blade }: TargetHit, arms: boolean) {
+    if (!blade || injury.missing.size || !injury.canKick(brain)) return;
+    this.reaction.reset();
+    this.stagger.start(model, brain.yaw, dir, blade, arms);
+    interrupt(brain);
+  }
+
   /** Hand the body to its ragdoll. The capsule stops blocking the player and rounds. */
   die(body: RapierRigidBody | null, fall: EnemyFall) {
     body?.collider(0)?.setEnabled(false);
@@ -113,6 +124,7 @@ export class EnemyLife {
 
   dispose() {
     this.reaction.reset();
+    this.stagger.reset();
     if (!this.fall) return;
     this.encounter.fallen.delete(this.fall);
     this.fall.dispose();

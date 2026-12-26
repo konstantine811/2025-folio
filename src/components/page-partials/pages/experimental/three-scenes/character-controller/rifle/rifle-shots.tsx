@@ -14,6 +14,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
+  OctahedronGeometry,
   PlaneGeometry,
   Quaternion,
   SRGBColorSpace,
@@ -32,7 +33,7 @@ import { BloodFx } from "./rifle-blood";
 import { createCasings, type CasingContact } from "./rifle-casings";
 import { RIFLE } from "./rifle-config";
 import { resistSawCut, rifleRuntime, useRifle } from "./rifle-store";
-import { hitTarget, TARGET_GROUP, targetOf } from "./rifle-targets";
+import { hitTarget, TARGET_GROUP, targetOf, type BladeBlow } from "./rifle-targets";
 
 /**
  * What the rounds do: a tracer from the muzzle to the point under the
@@ -54,13 +55,15 @@ const PUSH = 0.35;
 const DOWN = new Vector3(0, -1, 0);
 
 const TRACERS = 12;
+const CUTS = 8;
+const CUT_FLASH = 0.11;
 const PUFFS = 56;
 const GRAINS = 160;
 const SPARKS = 96;
 const HOLES = 160;
 
 export type Surface = "sand" | "floor" | "wall";
-type Impact = { blade?: boolean; saw?: boolean; damage: number; at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
+type Impact = { blade?: BladeBlow; saw?: boolean; damage: number; at: number; point: Vector3; normal: Vector3; dir: Vector3; surface: Surface; decal: boolean; target?: string };
 type Tracer = { mesh: Mesh; from: Vector3; dir: Vector3; length: number; start: number };
 type Puff = { mesh: Mesh; material: MeshStandardMaterial; vel: Vector3; age: number; life: number; size: number; grow: number; alpha: number };
 type Particle = { pos: Vector3; vel: Vector3; age: number; life: number; size: number; color: Color; gravity: number };
@@ -174,6 +177,16 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       return { mesh, from: new Vector3(), dir: new Vector3(), length: 0, start: -1 };
     });
 
+    const spindle = new OctahedronGeometry(0.5);
+    const cutMaterial = new MeshBasicMaterial({ color: "#e9f6ff", blending: AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+    const cuts = Array.from({ length: CUTS }, () => {
+      const mesh = new Mesh(spindle, cutMaterial);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 4;
+      return { mesh, dir: new Vector3(), age: 1, size: 1 };
+    });
+
     const quad = new PlaneGeometry(1, 1);
     const puffs: Puff[] = Array.from({ length: PUFFS }, () => {
       // lit like the scene: dust stays dust at night, it does not glow
@@ -208,12 +221,12 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       Array.from({ length: count }, () => ({ pos: new Vector3(), vel: new Vector3(), age: 1, life: 0, size: 0, color: new Color(), gravity: 0 }));
 
     return {
-      tracers, puffs, grainMesh, sparkMesh, holeMesh,
+      tracers, cuts, puffs, grainMesh, sparkMesh, holeMesh,
       grains: particles(GRAINS), sparks: particles(SPARKS),
-      next: { tracer: 0, puff: 0, grain: 0, spark: 0, hole: 0 },
+      next: { tracer: 0, puff: 0, grain: 0, spark: 0, hole: 0, cut: 0 },
       impacts: [] as Impact[],
       dispose() {
-        dot.dispose(); hole.dispose(); tracerGeometry.dispose(); tracerMaterial.dispose(); quad.dispose(); box.dispose();
+        dot.dispose(); hole.dispose(); tracerGeometry.dispose(); tracerMaterial.dispose(); spindle.dispose(); cutMaterial.dispose(); quad.dispose(); box.dispose();
         for (const p of puffs) p.material.dispose();
         for (const mesh of [grainMesh, sparkMesh, holeMesh]) { (mesh.material as MeshBasicMaterial).dispose(); mesh.dispose(); }
       },
@@ -229,7 +242,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     let cancelled = false;
     const samples = new Group();
     const tracer = fx.tracers[0].mesh.clone();
-    for (const mesh of [tracer, fx.puffs[0].mesh.clone(), ...blood.warmupMeshes()]) {
+    for (const mesh of [tracer, fx.cuts[0].mesh.clone(), fx.puffs[0].mesh.clone(), ...blood.warmupMeshes()]) {
       mesh.visible = true;
       mesh.frustumCulled = false;
       mesh.scale.setScalar(1e-5);
@@ -296,12 +309,25 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     fx.holeMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** A bright line along the cut for the frames both fighters stand still. */
+  function flashCut(point: Vector3, dir: Vector3, { side, force }: BladeBlow) {
+    const flash = fx.cuts[fx.next.cut++ % CUTS];
+    // Along the travel of the edge: across the push for a slash, downwards for a chop.
+    if (side) flash.dir.set(dir.z * side, -0.34, -dir.x * side).addScaledVector(dir, 0.2).normalize();
+    else flash.dir.set(dir.x * 0.3, -1, dir.z * 0.3).normalize();
+    flash.mesh.position.copy(point).addScaledVector(dir, -0.09);
+    flash.age = 0;
+    flash.size = 0.62 + 0.4 * force;
+    flash.mesh.visible = true;
+  }
+
   function impact(hit: Impact) {
     const { point, normal, surface } = hit;
     if (hit.target) {
       const wound = hitTarget(hit.target, hit);
       if (!wound) return;
       if (hit.blade) {
+        flashCut(wound.point, hit.dir, hit.blade);
         const {weapon}=useRifle.getState();
         const metal = "metal" in wound;
         const contact = isBlade(weapon) && rifleRuntime.blades.connect(weapon,rifleRuntime.attack,metal);
@@ -427,7 +453,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       const { yaw } = rifleRuntime.blades;
       const facing = yaw === undefined ? camera.getWorldDirection(v1) : v1.set(Math.sin(yaw), 0, Math.cos(yaw));
       if (player) bladeContacts(world, ray, SHOT_FILTER, player, facing, weapon, rifleRuntime,
-        hit => impact({...hit, blade:true, at:now, surface:"wall", decal:false}));
+        hit => impact({...hit, blade:rifleRuntime.blades.blow(weapon,rifleRuntime.attack), at:now, surface:"wall", decal:false}));
       const { blades } = rifleRuntime;
       if (player && blades.slam && !blades.landed && rifleRuntime.sinceShot >= CUT_TIME) {
         blades.landed = true;
@@ -470,6 +496,16 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       t.mesh.position.copy(t.from).addScaledVector(t.dir, (head + tail) / 2);
       t.mesh.quaternion.setFromUnitVectors(Z, t.dir);
       t.mesh.scale.set(0.014, 0.014, Math.max(0.01, head - tail));
+    }
+
+    for (const cut of fx.cuts) {
+      if (!cut.mesh.visible) continue;
+      cut.age += delta;
+      const k = cut.age / CUT_FLASH;
+      if (k >= 1) { cut.mesh.visible = false; continue; }
+      cut.mesh.quaternion.setFromUnitVectors(Z, cut.dir);
+      const width = 0.075 * (1 - k) ** 1.5;
+      cut.mesh.scale.set(width, width, cut.size * (0.65 + 0.5 * Math.sqrt(k)));
     }
 
     for (let i = fx.impacts.length - 1; i >= 0; i--) {
@@ -529,6 +565,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
   return (
     <>
       {fx.tracers.map((t, i) => <primitive key={"t" + i} object={t.mesh} />)}
+      {fx.cuts.map((c, i) => <primitive key={"c" + i} object={c.mesh} />)}
       {fx.puffs.map((p, i) => <primitive key={"p" + i} object={p.mesh} />)}
       <primitive object={casings.mesh} />
       <primitive object={fx.grainMesh} />
