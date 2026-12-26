@@ -1,12 +1,11 @@
-import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Vector2, type Texture } from "three";
+import { CanvasTexture, Vector2 } from "three";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import { abs, cameraPosition, float, fract, max, min, mix, normalMap, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from "three/tsl";
 import { randomSequence } from "../geometry";
 import type { Vec3 } from "../../level.types";
+import { agedConcrete } from "./concrete";
 import { channels } from "./runoff";
-
-export const maps = ["wall","floor","iron"].flatMap(id =>
-  ["","-nor_gl","-rough"].map(s => "/textures/greenhouse-9/" + id + s + ".webp"));
+import type { Tiles } from "./tiles";
 
 // R = contact shadow, G = seepage, B = stencil. No per-frame texture uploads.
 function mask(floor: boolean) {
@@ -96,56 +95,24 @@ function mask(floor: boolean) {
   return result;
 }
 
-// A small repeatable noise tile provides breakup at several physical scales.
-function noiseTile() {
-  const rand = randomSequence(109);
-  const map = new DataTexture(Uint8Array.from({length:256*256*4},()=>rand()*256),256,256);
-  map.wrapS = map.wrapT = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
-}
-
-export function surfaces(images:Texture[], origin?:Vec3) {
+export function surfaces(tiles:Tiles, origin?:Vec3) {
   const [x0,y0,z0]=origin ?? [0,0,0];
   const roomXZ=origin ? vec2(positionWorld.z.sub(z0),float(x0).sub(positionWorld.x)) : positionWorld.xz;
   const eyeXZ=origin ? vec2(cameraPosition.z.sub(z0),float(x0).sub(cameraPosition.x)) : cameraPosition.xz;
-  const tiles = images.map((original,i) => {
-    const m = original.clone();
-    m.name = maps[i];
-    if (i%3===0) m.colorSpace = SRGBColorSpace;
-    m.wrapS = m.wrapT = RepeatWrapping;
-    m.anisotropy = 4;
-    m.needsUpdate = true;
-    return m;
-  });
-  const [concrete,relief,grain,slab,pits,grit,iron,ironNormal,ironRough] = tiles;
-  const wallMask = mask(false), floorMask = mask(true), noise = noiseTile();
-  const wall = new MeshStandardNodeMaterial({normalMap:relief, normalScale:new Vector2(1.4,1.4)});
-  relief.repeat.set(2,1);
+  const { relief,grain,slab,pits,grit,noise } = tiles;
+  const wallMask = mask(false), floorMask = mask(true);
+  const wall = new MeshStandardNodeMaterial();
+  wall.normalNode = normalMap(texture(relief,uv().mul(vec2(2,1))),vec2(1.4,1.4));
   const front = float(1).sub(smoothstep(.01,.02,roomXZ.y.abs()));
   const p = mix(uv().mul(vec2(10,5)),vec2(roomXZ.x.add(5),positionWorld.y.sub(y0)),front), y = p.y;
   const w = texture(wallMask,p.div(vec2(10,5)));
-  const base = texture(concrete,p.div(5)).rgb;
-  const dirt = texture(grit,p.div(2.4)).r;
-  const flecks = texture(noise,p.mul(.27)).r;
-  const mottling = texture(noise,p.mul(.033)).r;
-  const wear = smoothstep(.32,.53,flecks.mul(.46).add(mottling.mul(.36)).add(base.g.mul(.77)));
-
-  const stain = texture(noise,p.mul(vec2(.044,.007))).g.mul(.45)
-    .add(texture(noise,p.mul(vec2(.21,.019))).b.mul(.28)).add(mottling.mul(.27));
+  const { dirt,mottling,wear,stain,bare,paint,chip } = agedConcrete(tiles,p);
   const moss = smoothstep(.25,.7,stain.add(abs(y.sub(2.5)).mul(.063)));
-  const painted = float(1).sub(smoothstep(1.92,1.95,y)).mul(wear);
-  const chips = smoothstep(.5,.81,stain.mul(.7).add(flecks.mul(.3)));
   const tracks = w.g.mul(mottling.mul(.6).add(.67));
   const damp = min(tracks.add(float(1).sub(smoothstep(.02,.46,y)).mul(dirt)),1);
   const joints = abs(fract(p.mul(4)).sub(.5));
   const grout = smoothstep(.47,.5,max(joints.x,joints.y)).mul(float(1).sub(smoothstep(1.26,1.27,y)));
-  const concreteColor = base.mul(vec3(1.09,1.12,1.11)).mul(mix(1.45,1,smoothstep(1.25,1.28,y)));
-  const paint = mix(concreteColor,base.mul(vec3(.18,.55,.53)),painted);
-  const undercoat = mix(paint,vec3(.096,.054,.028),chips.mul(.86)).mul(moss.mul(-.73).add(1));
+  const undercoat = chip(paint(bare.mul(mix(1.45,1,smoothstep(1.25,1.28,y))))).mul(moss.mul(-.73).add(1));
   const markings = mix(undercoat, vec3(.79,.76,.58), w.b.mul(wear).mul(front));
   wall.colorNode = markings.mul(w.r.mul(.79).add(.21)).mul(grout.mul(-.49).add(1))
     .mul(damp.mul(-.38).add(1)).mul(mottling.mul(.2).add(.9));
@@ -182,9 +149,7 @@ export function surfaces(images:Texture[], origin?:Vec3) {
   const sky = glint(1.435,3.44,9.94,1.08);
   const windowReflection = vec3(.71,.86,.9).mul(sky).mul(1.42);
   floor.emissiveNode = warm.add(cool).add(windowReflection).mul(wet.mul(.68).add(.018)).mul(contact);
-  return {wall, floor, iron, ironNormal, ironRough, noise, foot, dispose() {
-    for (const map of [...tiles,wallMask,floorMask,noise]) map.dispose();
-    wall.dispose();
-    floor.dispose();
+  return {wall, floor, foot, dispose() {
+    for (const resource of [wallMask,floorMask,wall,floor]) resource.dispose();
   }};
 }

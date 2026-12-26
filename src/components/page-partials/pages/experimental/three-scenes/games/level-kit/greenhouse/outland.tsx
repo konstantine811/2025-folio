@@ -1,6 +1,7 @@
 import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { useMemo } from "react";
+import { Suspense, useMemo } from "react";
+import { IndustrialFinish } from "./industrial-finish";
 import { BatchGeometry } from "./batch-geometry";
 import { DoubleSide, FogExp2 } from "three";
 import { SCENERY_GROUPS } from "../physics-layers";
@@ -9,6 +10,8 @@ import { Batch, pond, randomSequence } from "./geometry";
 import { banks, elevation, inYard, route, shoulders, VERGE } from "./terrain";
 import { GATE_AT } from "./layout";
 import { landmarks, roadOffset, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
+import { Chasm } from "./chasm-view";
+import { usePlaySession } from "../play-session";
 import { strata } from "./depths";
 import type { Route } from "./route";
 import { underground, type GreenhouseRun } from "./run";
@@ -307,20 +310,30 @@ function buildLandmark(kind?: Landmark, glow = false) {
 
 const ignore = () => {};
 
+// This scenery is well above the closed bunker. Let the player start
+// before requesting the relief map or building the walls and spray.
+function ShaftVista() {
+  const ready=usePlaySession(s=>s.playStatus==="ready");
+  return ready ? <Suspense fallback={null}><Chasm /></Suspense> : null;
+}
+
 export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; selected?: boolean }) {
   const geometry = useMemo(() => buildLandmark(landmark), [landmark]);
   // Fungus, portholes and crystals light themselves in the dark of the shaft.
   const lights = useMemo(() => buildLandmark(landmark, true), [landmark]);
   if (!geometry) return null;
   return <>
+    {landmark==="shaft" && selected===undefined && <ShaftVista />}
     {lights && <mesh raycast={ignore}>
       <BatchGeometry source={lights} />
       <meshBasicMaterial vertexColors toneMapped={false} />
     </mesh>}
     <mesh receiveShadow castShadow={!landmark?.startsWith("grove-")} {...(selected === undefined && { raycast: ignore })}>
-      <BatchGeometry source={geometry} />
-      <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
-        emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />
+      {landmark==="shaft" && selected===undefined ? <IndustrialFinish source={geometry} station /> : <>
+        <BatchGeometry source={geometry} />
+        <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
+          emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />
+      </>}
     </mesh>
   </>;
 }

@@ -1,6 +1,7 @@
 import type { Ray, World } from "@dimforge/rapier3d-compat";
 import { Vector3, type Vector3Like } from "three";
 import { rifleTarget, targetOf, type TargetHit } from "./rifle-targets";
+import { kickContact } from "./boot-kick";
 import { groundSawTarget } from "./saw-contact";
 import type { rifleRuntime } from "./rifle-store";
 import { CUT_TIME, WEAPONS, type Blade } from "./weapons";
@@ -39,6 +40,10 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   if (t < first || b.swept >= 1) return;
   const prev = b.swept;
   b.swept = spin ? (pair ? turnProgress(t) : leapProgress(t)) : slash ? Math.min(1,(t-first)/(pair ? .25 : .21)) : 1;
+  if (kick) {
+    kickContact(world,ray,filter,player,facing);
+    return;
+  }
   const damage = WEAPONS[weapon].damage * (b.riposte ? 2.5 : r.attack === 3 ? 2 : spin ? 1.25 : r.attack === 2 ? 1.4 : 1);
   if (r.groundCut) {
     const hit = groundSawTarget(world,ray,filter,player,facing,r.groundCut.target);
@@ -46,10 +51,10 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
     return;
   }
   const origin = new Vector3().copy(player);
-  origin.y += kick ? .06 : .21;
+  origin.y += .21;
   const forward = facing.clone().setY(0).normalize();
-  const range = kick ? 1.56 : (pair ? 1.52 : 1.89) + (r.attack === 2 ? .19 : spin ? .14 : 0);
-  const arc = kick ? .46 : narrow ? .35 : pair ? 1.03 : .88;
+  const range = (pair ? 1.52 : 1.89) + (r.attack === 2 ? .19 : spin ? .14 : 0);
+  const arc = narrow ? .35 : pair ? 1.03 : .88;
   const steps = spin ? 64 : slash ? 17 : 16;
   const dir = new Vector3();
   ray.origin = origin;
@@ -58,7 +63,7 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   const edges = spin && pair ? 2 : 1;
   for (let sample=Math.floor(prev*steps)*edges; sample<Math.floor(b.swept*steps)*edges; sample++) {
     const i = Math.floor(sample/edges);
-    // Sweep in blade order. Thrusts, kicks and chops seek the centre first.
+    // Sweep in blade order. Thrusts and chops seek the centre first.
     const angle = spin ? (i/steps-(pair ? 0 : .3))*2*Math.PI + sample%edges*Math.PI
       : slash ? (2*i/(steps-1)-1)*arc*(reverse ? -1 : 1)
       : Math.ceil(i/2)*(i%2 ? 1 : -1)*arc*2/steps;
@@ -70,14 +75,6 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
     const victim = rifleTarget(target);
     if (!victim) continue;
     b.struck.add(target);
-    if (kick) {
-      if (victim.shove?.(dir.clone())) return;
-      if (victim.aim?.kick && victim.aim.canKick?.()) {
-        victim.aim.kick(dir.clone());
-        return;
-      }
-      continue;
-    }
     // Keep the contact on the ray, but transfer momentum along the cut.
     // A return slash pulls the shoulders in the opposite direction.
     const impulse = dir.clone();

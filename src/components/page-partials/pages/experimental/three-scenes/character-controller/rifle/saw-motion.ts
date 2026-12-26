@@ -6,10 +6,11 @@ import { CUT_TIME, KICK, READY_SAW, SAW_ATTACKS, SAW_PERIOD, swordWeight, type S
 
 const pack = (name: string) => encodeURI("/3d-models/animations-pack/Great Sword Pack/great sword " + name + ".fbx");
 const heavy = (name: string) => encodeURI("/3d-models/animations-pack/Great_Sword/Great Sword " + name + ".fbx");
+export const KICK_URL = heavy("Kick");
 export const SAW_URLS = [
   pack("idle"), pack("walk"), heavy("Run"), pack("blocking"),
   ...SAW_ATTACKS.map(a => a.kind === "thrust" || a.kind === "overhead" ? pack(a.clip) : heavy(a.clip)),
-  heavy("Kick"),
+  KICK_URL,
 ];
 
 // Preserve the quick acceleration through the final five source frames.
@@ -24,7 +25,8 @@ function heavyFrame(t: number, { start, hit, end }: typeof KICK, spin: boolean) 
   return MathUtils.lerp(hit + 6, end, Math.min(1, (t - 0.66) / (SAW_PERIOD - 0.66)));
 }
 
-export function buildSawMotion(asset: Object3D, sources: Group[], fullBody = true) {
+/** With `legsOnly` the sources hold just the kick, and the upper body stays as it is. */
+export function buildSawMotion(asset: Object3D, sources: Group[], fullBody = true, legsOnly = false) {
   const hips = asset.getObjectByName("mixamorigHips")!;
   let rig = hips;
   while (rig.parent && rig.parent !== asset) rig = rig.parent;
@@ -75,7 +77,7 @@ export function buildSawMotion(asset: Object3D, sources: Group[], fullBody = tru
       knee.getWorldPosition(pole).sub(a).projectOnPlane(b.subVectors(point, a)).normalize();
     }
     const floor = legs ? ground() : 0;
-    if (footing && !recorded) stance?.(swing, blend * armed * footing, action);
+    if (footing && !recorded && !legsOnly) stance?.(swing, blend * armed * footing, action);
     const slash = MathUtils.smoothstep(swing, 0, 0.085) * (1 - MathUtils.smoothstep(swing, SAW_PERIOD - 0.15, SAW_PERIOD));
     const release = action.groundCut ? 0.7 : CUT_TIME;
     const frame = recorded ? heavyFrame(swing, clip, spin) : swing < CUT_TIME ? MathUtils.lerp(start, hit, swing / CUT_TIME)
@@ -87,7 +89,7 @@ export function buildSawMotion(asset: Object3D, sources: Group[], fullBody = tru
         if (legs && cut) bone.quaternion.slerp(target.fromArray(cut.evaluate(frame / 30)), legs);
         continue;
       }
-      if (!rest) continue;
+      if (legsOnly || !rest) continue;
       pose.fromArray(rest.evaluate(idle));
       if (moving && walk) {
         target.fromArray(walk.evaluate(stride * clips[1].duration));

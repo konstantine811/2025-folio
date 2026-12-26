@@ -6,6 +6,9 @@ import { SCENERY_GROUPS } from "../physics-layers";
 import { useLevelSource } from "../play-session";
 import { crawlway, JAMB, TUNNEL } from "./crawlway";
 import { trim, type Sign } from "./trim";
+import { LiftConsole } from "./lift-console";
+import type { GreenhouseRun } from "./run";
+import { IndustrialFinish } from "./industrial-finish";
 import { BatchGeometry } from "./batch-geometry";
 
 export function Plate({ sign, dim=false }: { sign: Sign; dim?:boolean }) {
@@ -65,14 +68,16 @@ function Passage({ object, editor, children }: { object: LevelObject; editor: bo
 
 // Dimensions for the procedural fittings are metres. The editor's parent
 // already carries the object's scale, unlike the physics body in Play.
-export function Details({ object, editor = false }: { object: LevelObject; editor?: boolean }) {
+export function Details({ object, editor = false, run }: { object: LevelObject; editor?: boolean; run?: GreenhouseRun }) {
   const { geometry, signs } = useMemo(() => trim(object, editor), [object, editor]);
   const [w,h,d] = object.scale;
   const fittings = <group scale={editor ? [1/w,1/h,1/d] : undefined} userData={{ camExcludeCollision: true }}>
     {geometry && <mesh receiveShadow castShadow>
-      <BatchGeometry source={geometry} />
-      <meshStandardMaterial vertexColors roughness={.69} metalness={.16} />
+      {!editor && (object.greenhouse==="vent" || object.greenhouse==="cage" || object.greenhouse==="hoist")
+        ? <IndustrialFinish source={geometry} metal={object.greenhouse!=="vent"} />
+        : <><BatchGeometry source={geometry} /><meshStandardMaterial vertexColors roughness={.69} metalness={.16} /></>}
     </mesh>}
+    {object.greenhouse==="hoist" && <LiftConsole object={object} editor={editor} run={run} />}
     {signs.map((s,i) => <Plate key={i} sign={s} dim={!editor && object.id.startsWith("gh9-bunker-")} />)}
   </group>;
   return object.greenhouse === "vent" ? <Passage object={object} editor={editor}>{fittings}</Passage> : fittings;

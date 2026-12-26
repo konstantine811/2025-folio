@@ -211,9 +211,7 @@ export class GreenhouseRun {
     switch (action) {
       case "wake":
         this.enter("purge");
-        this.say(this.horde?.hasTunnels
-          ? "Міра  /  Із тунелів лізуть без упину. Тримай прохід, потім проривайся до ліфта в кінці зали."
-          : "Міра  /  Зачисти залу. Ліфт у дальньому кінці.", 8);
+        this.radio = 0;
         break;
       case "hoist":
         this.enter("ascent");
@@ -395,6 +393,11 @@ export class GreenhouseRun {
     let note = this.radio > 0 ? this.message : undefined;
     if (this.horde && underground(this.stage)) {
       const aboard = this.aboardLift(p);
+      if (this.stage === "purge" && !this.horde.alerted)
+        return { stage:this.stage, title:"Пройди до ліфта" };
+      if (this.stage === "purge" && this.horde.calling)
+        return { stage:this.stage, title:"Пройди до ліфта", note:this.horde.answering
+          ? "Із глибини лунають крики…" : this.horde.pack[0].alive ? "Він тебе помітив!" : "Вони почули постріл…" };
       if (this.stage === "wake" && !note) note = "Шлюз навпроти вікна. Підійди до дверей і натисни E.";
       if (this.stage === "purge" && aboard) note = "Ліфт заблоковано. Заражені можуть забігти в кабіну!";
       if (this.stage === "hoist" && aboard && !action) note = "Підійди до пульта в кабіні.";

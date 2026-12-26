@@ -57,7 +57,7 @@ export function RailPack({ run, encounter, audio, blood }: {
             const killed = r.wound(damage ?? 10,dir,point,blade);
             if (killed === undefined) return;
             threat.current.left = MUSIC.hold;
-            const headshot = point.y - r.position.y > (1.91-.85*r.crouch)*r.size;
+            const headshot = point.y - r.position.y > (1.91-.85*r.crouch-.24*r.kneel)*r.size;
             if (killed) {
               if (r.ground === undefined) ++run.railKills;
               fragments=visuals.shatter(r,dir,point,damage ?? 10);
@@ -76,7 +76,7 @@ export function RailPack({ run, encounter, audio, blood }: {
           sensor.setRadius(.49*r.size);
           body.setEnabled(true);
         }
-        const half = (.77-.48*r.crouch)*r.size;
+        const half = (.77-.48*r.crouch-.09*r.kneel+.09*r.gallop)*r.size;
         if (height !== half) { height = half; sensor.setHalfHeight(half); }
         const ahead = (r.swing ? .15 : .37+.13*r.crouch)*r.size;
         scratch.copy(r.position);
@@ -125,19 +125,29 @@ export function RailPack({ run, encounter, audio, blood }: {
     const hit = (r: (typeof pursuit.pack)[number], damage: number) => {
       if (blockMelee(p,r.position)) return;
       const direction = scratch.copy(p).sub(r.position).setY(0).normalize();
-      if (encounter.hit(body,damage,{ heavy: below || run.onFoot, side:r.flank },direction))
-        audio.current.sfx?.stalker(r.position,"claw");
+      const heavy = below || run.onFoot, bite = r.attack === "bite";
+      if (!encounter.hit(body,damage,{ heavy, side:r.flank, mark: bite ? "bite" : "claws" },direction)) return;
+      audio.current.sfx?.stalker(r.position,bite ? "hit" : "claw");
+      // Out of the pilot's own chest, or the neck for a bite.
+      const wound = new Vector3(p.x,p.y+(bite ? .5 : .28),p.z).addScaledVector(direction,-.2);
+      blood.current?.slash(wound,direction,heavy);
+      if (heavy) blood.current?.playerHit(wound,direction.clone().negate().setY(.5).normalize());
     };
     // The hall under the lookout and the line share the slots, never the moment.
-    if (below) run.horde!.step(p,dt,run.stage !== "wake",hit,run.lift);
+    if (below) {
+      const cry = run.horde!.step(p,dt,run.stage !== "wake",hit,run.lift);
+      if (cry?.kind==="caller") audio.current.sfx?.alarmCry(cry.owner,cry.at);
+      else if (cry) audio.current.sfx?.tunnelCry(cry.at,cry.second);
+    }
     else pursuit.step(run,p,dt,hit);
     for (const advance of sync.current) advance();
+    if (below && (!run.horde!.alerted || run.horde!.calling)) return;
     if ((beat.current -= dt) <= 0) {
-      const nearest = pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 100);
+      const nearest = pursuit.pack.find(r => r.alive && !r.feeding && r.position.distanceToSquared(p) < 100);
       if (nearest) audio.current.sfx?.stalker(nearest.position,"step");
       const striker = pursuit.pack.find(r => r.alive && r.swing > 0 && r.position.distanceToSquared(p) < 100);
       if (striker) audio.current.sfx?.growl(striker,striker.position,"infected",true);
-      const voice = nearest ?? pursuit.pack.find(r => r.alive && r.position.distanceToSquared(p) < 625);
+      const voice = nearest ?? pursuit.pack.find(r => r.alive && !r.feeding && r.position.distanceToSquared(p) < 625);
       if (voice) audio.current.sfx?.growl(voice,voice.position);
       beat.current = .14;
     }

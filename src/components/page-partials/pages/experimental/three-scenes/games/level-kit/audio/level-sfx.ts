@@ -20,6 +20,7 @@ const FILES = {
   claw: BASE + "claw-hit.flac",
   lines: BASE + "pilot-lines.m4a",
   pain: BASE + "pain.wav",
+  pilot: BASE + "player-voice.flac",
   sawIdle: BASE + "saw-idle.wav",
   sawDrive: BASE + "saw-drive.wav",
   sawRevs: BASE + "saw-revs.wav",
@@ -36,7 +37,7 @@ const FILES = {
 } as const;
 type Clip = keyof typeof FILES;
 type EngineVoice = { source: AudioBufferSourceNode; level: GainNode };
-const PAIN_BANK = { player: 0, guard: 1, robot: 3 };
+const PAIN_BANK = { guard: 1, robot: 3 };
 const PAIN = {
   hit: { offset: 0, size: 0.6, count: 4, gain: 0.76 },
   heavy: { offset: 2.4, size: 1.2, count: 3, gain: 0.91 },
@@ -61,6 +62,12 @@ const THROATS: Record<"monster" | "infected", {
     heavy: [[5.531, 1.167], [6.758, 1.023], [7.841, 1.071]],
     death: [[8.972, 2.174], [11.206, 2.347]],
   } },
+};
+/** The hero: one actor in real pain, from a grunt to a scream. */
+const PILOT_CRIES: Record<keyof typeof PAIN, [number, number][]> = {
+  hit: [[0, 0.55], [0.6, 0.54], [1.19, 0.63], [1.87, 0.72], [2.64, 0.65], [3.34, 0.66]],
+  heavy: [[4.05, 0.88], [4.98, 1.32], [6.35, 1.25], [7.65, 1.3], [9, 1.17]],
+  death: [[10.22, 1.61], [11.88, 2.37]],
 };
 /** The voice banks are mastered louder than `pain.wav`. */
 const THROAT_PAIN = 0.65;
@@ -136,7 +143,7 @@ export class LevelSfx {
     this.master.connect(limiter).connect(this.ctx.destination);
     for (const clip of Object.keys(FILES) as Clip[]) {
       if (clip==="ignition" || clip==="jet") continue;
-      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "lines" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
+      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "pilot" || clip === "lines" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
       void this.load(clip);
     }
   }
@@ -206,6 +213,13 @@ export class LevelSfx {
     if (!this.ready()) return;
     const clip = this.clips.get("grenade");
     if (clip) this.play(clip, { gain: 1.5, rate: rand(.94, 1.05), at });
+  }
+
+  /** A drum catches fire. Shares the flamethrower's ignition. */
+  ignite(at: Point) {
+    const clip = this.clips.get("ignition");
+    if (!clip) return this.prepareFire();
+    if (this.ready()) this.play(clip, { gain: .55, rate: rand(.92, 1.06), duration: 1.7, at });
   }
 
   private tone(hz: number, end: number, duration: number, delay: number) {
@@ -524,10 +538,10 @@ export class LevelSfx {
 
   /** One voice per actor. A heavy wound can interrupt a grunt and a
    * death cry can interrupt either, without stacking voices in a burst. */
-  pain(owner: object, role: keyof typeof PAIN_BANK | "stalker" | "infected", cue: keyof typeof PAIN, at?: Point) {
-    const beast = role === "stalker" ? "monster" : role === "infected" ? role : undefined;
-    const throat = beast && THROATS[beast].takes[cue];
-    const clip = this.clips.get(beast ?? "pain");
+  pain(owner: object, role: keyof typeof PAIN_BANK | "player" | "stalker" | "infected", cue: keyof typeof PAIN, at?: Point) {
+    const voiced = role === "stalker" ? "monster" : role === "player" ? "pilot" : role === "infected" ? role : undefined;
+    const throat = voiced && (voiced === "pilot" ? PILOT_CRIES : THROATS[voiced].takes)[cue];
+    const clip = this.clips.get(voiced ?? "pain");
     if (!clip || !this.ready()) return;
     const priority = cue === "death" ? 3 : cue === "heavy" ? 2 : 1;
     const current = this.cries.get(owner);
@@ -538,13 +552,13 @@ export class LevelSfx {
       current.level.gain.setTargetAtTime(0, now, 0.008);
       current.source.stop(now + 0.04);
     } else if (at && this.cries.size >= 6 && cue === "hit") return;
-    if (role === "player" && cue === "death" && this.quipVoice) this.fadeEngine(this.quipVoice);
+    if (role === "player" && cue !== "hit" && this.quipVoice) this.fadeEngine(this.quipVoice);
     const { offset, size, count, gain } = PAIN[cue];
     const take = this.take(role + "-" + cue, throat?.length ?? count);
     const [start, duration] = throat?.[take] ?? [10.8 * PAIN_BANK[role as keyof typeof PAIN_BANK] + offset + take * size, size];
     const voice = this.play(clip, {
       offset: start, duration,
-      gain: throat ? gain * THROAT_PAIN : at ? gain : gain * 0.82, rate: rand(0.964, 1.035), delay: 0.035, at,
+      gain: throat ? gain * (voiced === "pilot" ? 0.92 : THROAT_PAIN) : at ? gain : gain * 0.82, rate: rand(0.964, 1.035), delay: 0.035, at,
     });
     this.cries.set(owner, { priority, ...voice });
     voice.source.addEventListener("ended", () => {
@@ -574,6 +588,42 @@ export class LevelSfx {
     voice.source.addEventListener("ended", () => {
       if (this.cries.get(owner)?.source === voice.source) this.cries.delete(owner);
     });
+  }
+
+  /** Audible across the hall. Keep this voice attached to the actor so
+   * pain or death can cut it short without cancelling the replies. */
+  alarmCry(owner:object,at:Point) {
+    const bank = this.clips.has("infected") ? "infected" : "monster";
+    const clip = this.clips.get(bank);
+    if (!clip || !this.ready()) return;
+    const current = this.cries.get(owner);
+    if (current) {
+      if (current.priority===3) return;
+      current.level.gain.setTargetAtTime(0,this.ctx.currentTime,.009);
+      current.source.stop(this.ctx.currentTime+.045);
+    }
+    const [offset,duration] = THROATS[bank].takes.roar[0];
+    const distance = Math.hypot(at.x-this.listenerPosition.x,at.y-this.listenerPosition.y,at.z-this.listenerPosition.z);
+    const voice = this.play(clip,{offset,duration,rate:1.12,at,gain:Math.min(9,.93*Math.max(1,distance/4))});
+    this.cries.set(owner,{priority:0,...voice});
+    voice.source.addEventListener("ended",()=>{
+      if (this.cries.get(owner)?.source===voice.source) this.cries.delete(owner);
+    });
+  }
+
+  /** The other side of the room answers in a lower register. */
+  tunnelCry(at: Point, second = false) {
+    const bank = this.clips.has("monster") ? "monster" : "infected";
+    const clip = this.clips.get(bank);
+    if (!clip || !this.ready()) return;
+    const [offset,duration] = THROATS[bank].takes.roar[0];
+    const voice = { offset,duration,rate:second ? .76 : .96 };
+    // Compensate the inverse-distance panner at the airlock, with a cap for edited halls.
+    const distance = Math.hypot(at.x-this.listenerPosition.x, at.y-this.listenerPosition.y, at.z-this.listenerPosition.z);
+    this.play(clip,{ ...voice, at, gain:Math.min(6.5, (second ? .54 : .74)*Math.max(1,distance/4)) });
+    for (const [delay,pan,gain,lowpass] of [[.17,-.55,.26,3800],[.36,.62,.16,2450],[.64,-.28,.09,1550],[.94,.2,.05,940]])
+      this.play(clip,{ ...voice, delay,pan:second ? -pan : pan,gain:gain*(second ? .58 : .82),lowpass });
+    this.nextGrowl = this.nextRoar = this.ctx.currentTime + duration/voice.rate + .85;
   }
 
   /** Now and then the pilot has something to say about a kill. The line lands

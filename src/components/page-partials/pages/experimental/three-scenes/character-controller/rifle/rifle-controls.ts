@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { gameMenu, typing } from "../hud/use-game-menu";
 import { useCarry } from "../carry/carry-store";
 import { RIFLE } from "./rifle-config";
+import { boot, pressKick } from "./boot-kick";
 import { bladeMove, pressTrigger, rifleRuntime, resetRifle, setSawGuard, startReload, toggleRifle, useRifle } from "./rifle-store";
 import { isBlade, WEAPONS } from "./weapons";
 
@@ -20,7 +21,7 @@ export function useRifleControls(enabled: boolean, suspended = false, selectBlad
   const canvas = useThree((s) => s.gl.domElement);
 
   // A short interruption (e.g. respawn) keeps the player's weapon and ammo.
-  useEffect(() => enabled ? resetRifle : undefined, [enabled]);
+  useEffect(() => enabled ? () => { resetRifle(); boot.reset(); } : undefined, [enabled]);
   useEffect(() => {
     if (!enabled || suspended) return;
     const doc = canvas.ownerDocument;
@@ -40,8 +41,10 @@ export function useRifleControls(enabled: boolean, suspended = false, selectBlad
         // a key press is a user activation: the look follows the mouse at once
         if (useRifle.getState().armed && !locked()) void canvas.requestPointerLock?.()?.catch(() => {});
         if (!useRifle.getState().armed && locked()) doc.exitPointerLock();
-      } else if (isBlade(useRifle.getState().weapon) && ["KeyX","KeyV","KeyR"].includes(e.code)) {
-        bladeMove(e.code === "KeyX" ? "heavy" : e.code === "KeyV" ? "kick" : "spin");
+      } else if (e.code === "KeyV") {
+        pressKick();
+      } else if (isBlade(useRifle.getState().weapon) && ["KeyX","KeyR"].includes(e.code)) {
+        bladeMove(e.code === "KeyX" ? "heavy" : "spin");
       } else if (e.code === "KeyR") {
         startReload();
       } else if (e.code === "KeyQ" && !canAim()) {

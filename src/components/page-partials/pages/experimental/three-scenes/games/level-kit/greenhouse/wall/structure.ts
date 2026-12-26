@@ -163,7 +163,8 @@ export function structure(mission=false) {
       pipe(rust,[x,y,9.82],[x,y+.081,9.82],x===-3.08?.162:.084);
     }
   }
-  for (const z of [6.73,8.14]) {
+  // Play in the mission has real drums here (`barrels.tsx`).
+  if (!mission) for (const z of [6.73,8.14]) {
     const x=z<7 ? 3.25 : 3.92;
     pipe("#624335",[x,0,z],[x,1.02,z],.368,36);
     for (const y of [.025,.314,.694,1.01]) pipe(iron,[x,y,z],[x,y+.029,z],.385,36);

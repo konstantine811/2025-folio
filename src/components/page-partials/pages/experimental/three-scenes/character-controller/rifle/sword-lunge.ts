@@ -40,7 +40,8 @@ export function aimBlade({ world, rapier }: Pick<RapierContext, "world" | "rapie
     let best = Infinity, distance = 0;
     world.intersectionsWithShape(player, { x: 0, y: 0, z: 0, w: 1 }, new rapier.Ball(SEEK), collider => {
       const body = collider.parent();
-      if (!body || !targetOf(body.userData)) return true;
+      // Never lunge at a prop, such as an oil drum.
+      if (!body || !targetOf(body.userData) || (body.userData as { prop?: boolean }).prop) return true;
       const p = body.translation(), dx = p.x - player.x, dz = p.z - player.z;
       const away = Math.hypot(dx, dz), off = Math.abs(angle(Math.atan2(dx, dz) - facing));
       const score = away * (1 + off);

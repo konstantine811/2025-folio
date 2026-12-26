@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
-import { AdditiveBlending, type MeshBasicMaterial, type PointLight } from "three";
+import { AdditiveBlending, MathUtils, type MeshBasicMaterial, type PointLight } from "three";
 import { materialOpacity, uv } from "three/tsl";
 import { SpriteNodeMaterial } from "three/webgpu";
 import { useRoomResource } from "./wall/use-room-resource";
@@ -10,6 +10,7 @@ import { BatchGeometry } from "./batch-geometry";
 import { fixtures, hallPower, type Fixture } from "./emergency-power";
 import { hallFittings } from "./hall-fittings";
 import type { GreenhouseRun } from "./run";
+import type { HallFinish } from "./wall/hall-surfaces";
 
 const haloOpacity = uv().sub(.5).length().mul(-2).add(1).saturate().pow(3).mul(materialOpacity);
 type Lighting = { run: GreenhouseRun; encounter: Encounter };
@@ -28,7 +29,11 @@ function HallLamp({ fixture, run, encounter }: Lighting & { fixture: Fixture }) 
   useFrame(() => {
     if (!lamp.current || !glass.current) return;
     const t = run.hallSeconds;
-    const power = hallPower(circuit,t,run.lift,encounter.reduceMotion);
+    const normal = hallPower(circuit,t,run.lift,encounter.reduceMotion);
+    // Hold the existing lamp over the caller through the turn and cry.
+    const call = circuit===2 && run.horde?.pack[0].alive ? run.horde.pack[0].call : 0;
+    const hold = MathUtils.smoothstep(call,0,.17)*(1-MathUtils.smoothstep(call,.74,1));
+    const power = MathUtils.lerp(normal,encounter.reduceMotion ? normal : 1.65,hold);
     lamp.current.intensity = intensity * power;
     // The hot glass stays visible for the short cuts. Only the bulb has fast ripples.
     const flutter = encounter.reduceMotion ? 1 : .92+.08*Math.sin(35*t+circuit)*Math.sin(13*t);
@@ -48,15 +53,15 @@ function HallLamp({ fixture, run, encounter }: Lighting & { fixture: Fixture }) 
   </group>;
 }
 
-export function HallLighting({ run, encounter, objects }: Lighting & { objects: LevelObject[] }) {
+export function HallLighting({ run, encounter, objects, finish }: Lighting & { objects: LevelObject[]; finish: Pick<HallFinish,"ceiling"|"metal"> }) {
   const { lamps, ceiling, metal } = useMemo(() => {
     const site = run.horde!.site;
     const lamps = fixtures(objects,site);
     return { lamps, ...hallFittings(site.vault,lamps) };
   },[objects,run]);
   return <group userData={{ camExcludeCollision:true }}>
-    <mesh><BatchGeometry source={ceiling} /><meshStandardMaterial vertexColors roughness={1} /></mesh>
-    <mesh><BatchGeometry source={metal} /><meshStandardMaterial vertexColors roughness={.52} metalness={.38} /></mesh>
+    <mesh material={finish.ceiling} dispose={null}><BatchGeometry source={ceiling} /></mesh>
+    <mesh material={finish.metal} dispose={null}><BatchGeometry source={metal} /></mesh>
     {lamps.map(fixture => <HallLamp key={fixture.id} fixture={fixture} run={run} encounter={encounter} />)}
   </group>;
 }

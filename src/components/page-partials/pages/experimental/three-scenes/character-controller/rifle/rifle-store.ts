@@ -15,6 +15,8 @@ type RifleState = Loadout & {
   counterReady: boolean;
   /** Keep the body facing the sights through the last shot's recoil. */
   firing: boolean;
+  /** A push kick with a gun or empty hands (boot-kick.ts). */
+  kicking: boolean;
   reloading: boolean;
 };
 
@@ -26,6 +28,7 @@ export const useRifle = create<RifleState>(() => ({
   blocking: false,
   counterReady: false,
   firing: false,
+  kicking: false,
   ...loaded("ak"),
   reloading: false,
 }));
@@ -51,6 +54,8 @@ export const rifleRuntime = {
   ...READY_SAW,
   nextAttack: 0,
   kickCooldown: 0,
+  /** The saw kicks as soon as its current swing ends. */
+  push: false,
   queued: false,
   forward: new Vector3(0, 0, 1),
   clashes: 0,
@@ -67,7 +72,7 @@ export function setSawGuard(blocking: boolean) {
 
 export function bladeMove(move: Technique) {
   const state = useRifle.getState();
-  if (!state.armed || !isBlade(state.weapon) || state.equipping || state.blocking) return;
+  if (!state.armed || !isBlade(state.weapon) || state.equipping || (state.blocking && move !== "kick")) return;
   rifleRuntime.blades.queue(move,rifleRuntime);
 }
 
@@ -109,7 +114,7 @@ export function blockMelee(player: Vector3Like, source: Vector3Like) {
 export function equipWeapon(next: Loadout, armed = true): Loadout {
   const { weapon, ammo } = useRifle.getState();
   rifleRuntime.blades.reset();
-  Object.assign(rifleRuntime, { ...READY_SAW, kickCooldown: 0, nextAttack: 0, queued: false, trigger: false, cooldown: 0, sinceShot: Infinity, reload: -1, cut: false, bite: 0 });
+  Object.assign(rifleRuntime, { ...READY_SAW, kickCooldown: 0, push: false, nextAttack: 0, queued: false, trigger: false, cooldown: 0, sinceShot: Infinity, reload: -1, cut: false, bite: 0 });
   useRifle.setState({ ...next, armed, counterReady:false, equipping: false, aiming: false, blocking: false, firing: false, reloading: false });
   return { weapon, ammo };
 }
@@ -126,7 +131,7 @@ export function toggleRifle() {
   if (armed) {
     if (WEAPONS[useRifle.getState().weapon].melee) {
       rifleRuntime.blades.reset();
-      Object.assign(rifleRuntime, READY_SAW, { nextAttack: 0, queued: false, cooldown: 0 });
+      Object.assign(rifleRuntime, READY_SAW, { nextAttack: 0, push: false, queued: false, cooldown: 0 });
     }
     rifleRuntime.reload = -1;
     rifleRuntime.cut = false;
@@ -192,7 +197,14 @@ export function stepRifle(delta: number, chooseKick?: () => string | undefined) 
       // Show the contact pose even if a slow frame crossed it.
       r.sinceShot = CUT_TIME;
     }
-    if ((r.trigger || r.queued) && !r.cooldown && !state.blocking && !r.guard) {
+    if (r.push && !r.cooldown) {
+      // The player's own kick needs no crowd and may leave the guard.
+      r.push = false;
+      r.kick = "push";
+      r.cooldown = 1 / fireRate;
+      r.sinceShot = 0;
+      useRifle.setState({ firing: true });
+    } else if ((r.trigger || r.queued) && !r.cooldown && !state.blocking && !r.guard) {
       r.queued = false;
       r.kick = r.kickCooldown ? undefined : chooseKick?.();
       if (r.kick) {

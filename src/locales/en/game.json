@@ -103,6 +103,7 @@
   "aim": "Aim. Click or press Q to lock aim",
   "shoot": "Fire or strike",
   "guard": "Block from the front. Hold RMB or toggle with Q",
+  "push": "Push an enemy away with a kick",
   "reloadKey": "Reload",
   "audio": "Toggle sound",
   "capture": "Lock pointer",

@@ -3,6 +3,7 @@ import type { LevelObject } from "../level.types";
 // The original box is the dark back of the passage. Build the open end
 // towards the hall, including in saved levels where both boxes have yaw 0.
 export const TUNNEL = 1.65, JAMB = .24, CLEAR = TUNNEL+1.2, CRAWL_STRIDE = 2.2;
+export const GALLOP_STRIDE = 4.55, HIND_PLANT = .42;
 
 export function crawlway(vent: LevelObject, hall?: LevelObject) {
   const [x,,z] = vent.position, yaw = vent.rotation[1];

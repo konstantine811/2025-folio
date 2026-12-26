@@ -6,6 +6,7 @@ import { Group, MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import { placeElbow, rotateBoneWorld } from "../../../character-controller/character-animation/ik-utils";
 import { FieldModel } from "../../../character-controller/rifle/weapon-model";
 import { areaWeapons, grenade, type Grenade } from "../enemies/area-weapons";
+import { clearExplosions, nextExplosion } from "../enemies/explosions";
 import type { Encounter } from "../enemies/level-combat";
 import type { PlayAudio } from "../audio/level-play-sounds";
 import { GRENADE_LIMIT, useLoadout } from "../player-loadout";
@@ -77,7 +78,7 @@ export function FieldWeapons({ nozzle, encounter, audio }: {
   },[fx]);
   useEffect(()=>{
     const disconnect=blast.connect();
-    return ()=>{disconnect();blast.dispose();};
+    return ()=>{disconnect();blast.dispose();clearExplosions();};
   },[blast]);
   useLayoutEffect(()=>()=>arm.current?.restore(),[]);
   useFrame(()=>arm.current?.restore(),-5);
@@ -141,6 +142,13 @@ export function FieldWeapons({ nozzle, encounter, audio }: {
         slot.group.position.copy(g.position);
         if (!g.resting) slot.group.rotation.set(g.age*9,g.age*5,0);
       }
+    }
+    // Drums that went off since the last frame. A blast can light the next one.
+    for (let at=nextExplosion();at;at=nextExplosion()) {
+      blast.blast(at);
+      combat.detonate(at);
+      encounter.playerShot(at,at);
+      sfx?.blast(at);
     }
     blast.draw(camera,delta,state.shells);
     const nearby=fx.draw(camera,delta,combat.burn(delta));

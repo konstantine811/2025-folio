@@ -27,7 +27,8 @@ export function hpAfterHit(hp: number, damage = HIT_DAMAGE) {
   return Math.max(0, hp - damage);
 }
 
-export type MeleeSplash = { heavy: boolean; side: number };
+/** `mark` is what the blow leaves on the view besides the splash. */
+export type MeleeSplash = { heavy: boolean; side: number; mark?: "claws" | "bite" };
 export const useHitMarker = create(() => ({ count: 0, kind: "body" as "body" | "head" | "kill" }));
 const INITIAL = { hp: MAX_HP, hit: 0, bearing: null as number | null, protected: false, splash: null as MeleeSplash | null };
 export const useVitals = create(() => INITIAL);
@@ -153,10 +154,10 @@ export class Encounter {
     return this.grace > 0 || !!this.player;
   }
 
-  melee(body: RapierRigidBody, source: Vector3, pounce: boolean, side = 0, damage = pounce ? 30 : 20) {
+  melee(body: RapierRigidBody, source: Vector3, pounce: boolean, side = 0, damage = pounce ? 30 : 20, mark?: MeleeSplash["mark"]) {
     if (this.grace > 0 || this.player || blockMelee(body.translation(), source)) return false;
     const push = new Vector3().subVectors(body.translation(), source).setY(0).normalize();
-    if (!this.hit(body, damage, { heavy: pounce, side }, push)) return false;
+    if (!this.hit(body, damage, { heavy: pounce, side, mark }, push)) return false;
     body.applyImpulse(push.multiplyScalar(body.mass() * (pounce ? 4.3 : 2.8)), true);
     return true;
   }

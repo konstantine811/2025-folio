@@ -1,7 +1,8 @@
 import type { LevelObject, Vec3 } from "../level.types";
 import { Batch, randomSequence } from "./geometry";
 import { FLATBED, TAIL } from "./deck";
-import { JAMB, TUNNEL } from "./crawlway";
+import { freightDeck } from "./freight-lift";
+import { burrow } from "./burrow";
 
 const graphite = "#343434", metal = "#646464", ice = "#f0f0f0", brass = "#db9650";
 const cyan = "#00a4ca", mint = "#49e1af", orange = "#ff982a";
@@ -252,64 +253,26 @@ export function trim(o: LevelObject, editor = false) {
       for (const z of [-d/2+.1,d/2-.1]) m.box(graphite,0,0,z,w+.12,h,.2);
       for (const s of [-1,1]) sign("ШЛЮЗ   Б-1",s*(w/2+.06),.4,0,2.5,s*half,orange);
       break;
-    case "hoist":
-      // The hall is on -X and the open aisle is on -Z.
-      m.box(brass,0,top,0,w+.08,.1,d+.08);
-      m.box(graphite,0,-top+.08,0,w+.06,.16,d+.06);
-      m.box(metal,0,top+.22,0,.15,.45,.16);
-      sign("↑  ЛІФТ",-.09,top+.53,0,1.22,-half);
-      sign("ПІДЙОМ",0,.32,-d/2-.1,w*.88,Math.PI);
-      for (const x of [-.22,0,.22]) m.box(x ? metal : brass,x,.1,-d/2-.04,.15,.12,.08);
-      for (let i=0;i<4;i++) m.box(graphite,-w/2-.01,-.36+i*.09,0,.035,.04,d*.68);
-      break;
-    case "cage":
-      for (let i=-5;i<=5;i++) for (const side of [-1,1]) {
-        m.box(graphite,(w/2-.24)*side,top+.012,i*.5,.35,.022,.2,.5);
-        m.box(graphite,i*.5,top+.012,(d/2-.24)*side,.35,.022,.2,.5);
+    case "hoist": {
+      const base=-top;
+      m.box(graphite,0,base+.046,0,w*.85,.092,d*.77);
+      m.box("#885433",0,base+.1,0,w*.76,.032,d*.69);
+      m.box("#84775d",0,base+h*.37,0,w*.5,h*.6,d*.42);
+      m.box(graphite,0,base+h*.62,0,w*.62,.09,d*.56);
+      for(const s of [-1,1]) {
+        for(const k of [-1,1]) m.tube(metal,[s*w*.315,base+.11,k*d*.28],[s*w*.315,base+.15,k*d*.28],.031);
+        m.box("#453b30",s*w*.22,base+h*.36,0,.05,h*.53,d*.46);
+        m.tube(graphite,[s*w*.14,base+.1,d*.25],[s*w*.14,base+h*.66,d*.25],.032);
       }
-      // An open frame: the pilot looks out between the posts all the way up.
-      for (const sx of [-1,1]) for (const sz of [-1,1]) m.box(graphite,sx*(w/2-.1),top+1.75,sz*(d/2-.1),.2,3.5,.2);
-      for (const s of [-1,1]) {
-        m.box(metal,0,top+3.5,s*(d/2-.1),w,.18,.2);
-        m.box(metal,s*(w/2-.1),top+3.5,0,.2,.18,d);
-        m.box(metal,0,top+1.05,s*(d/2-.1),w,.08,.1);
-        // Leave the exit through the centre open when the lookout rail drops.
-        m.box(metal,w/2-.1,top+1.05,s*d*.375,.1,.08,d/4);
-        m.box(metal,w/2-.1,top+.53,s*d*.25,.1,1.06,.1);
-      }
-      break;
-    case "vent": {
-      // Keep the throat open. The staggered ribs, lintel and broken ends
-      // of the old grille hide the approach from the sides of the room.
-      const back = d/2, lip = back+TUNNEL, mid = (back+lip)/2;
-      m.box(graphite,0,top+.14,mid,w,.28,TUNNEL);
-      m.box("#171e20",0,-top+.014,mid,w,.028,TUNNEL);
-      for (const s of [-1,1]) {
-        const x = s*(w-JAMB)/2;
-        m.box(graphite,x,0,mid,JAMB,h,TUNNEL);
-        m.box(metal,x,0,lip,JAMB+.08,h,.22);
-        m.box(brass,x,-top+.25,lip,JAMB+.1,.5,.26);
-        m.box(graphite,x,.18,lip+.12,.105,h*.48,.045);
-        for (const y of [-top+.12,-top+.38,.18-h*.19,.18+h*.19,top+.14]) {
-          m.tube("#8c9c98",[x,y,lip+.1],[x,y,lip+.165],.033);
-        }
-        for (let i=0;i<3;i++) {
-          const z = lip-.36-i*.52;
-          m.box(metal,x,0,z,JAMB+.12,h,.1);
-          m.box("#604328",x+s*.17,0,z,.06,h,.12);
-        }
-        m.tube(metal,[x-s*.16,top,lip],[x-s*.26,top-.38,lip+.21],.043);
-        m.tube(metal,[x-s*.13,-top,lip],[x-s*.22,-top+.22,lip+.18],.044);
-        for (let i=0; i<3; i++) {
-          m.box("#351416",s*(.28+.07*i),-top+.004,lip+.69,.028,.007,1.58-i*.2,s*(.14+.025*i));
-        }
-      }
-      for (let i=1; i<8; i++) m.box("#344040",0,-top+.031,back+.2*i,w-2*JAMB,.018,.056);
-      m.box(orange,0,top+.14,lip,w+.16,.32,.24);
-      for (let i=-2;i<=2;i++) m.box(graphite,i*w/6,top+.14,lip+.124,.18,.31,.018);
-      if (editor) lamp(0,top+.14,lip+.21,.88,0);
+      for(let i=0;i<7;i++) m.box(graphite,0,base+.28+i*.049,-d*.215,w*.32,.022,.031);
       break;
     }
+    case "cage":
+      freightDeck(m,w,top,d);
+      break;
+    case "vent":
+      burrow(m,o);
+      break;
     case "yard": {
       const random = randomSequence(904);
       // Weeds along the platform edge.

@@ -20,6 +20,7 @@ import {
   Vector3,
 } from "three";
 import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
+import { boot, kickContact } from "./boot-kick";
 import { crowdKick, sawContact } from "./saw-contact";
 import { bladeContacts } from "./blade-contact";
 import { isBlade, muzzleOf, WEAPONS } from "./weapons";
@@ -404,10 +405,17 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       if (player) bladeContacts(world, ray, SHOT_FILTER, player, facing, weapon, rifleRuntime,
         hit => impact({...hit, blade:true, at:now, surface:"wall", decal:false}));
     }
+    if (boot.hit) {
+      boot.hit = false;
+      const player = usePlayerPositionStore.getState().position;
+      if (player) kickContact(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1));
+    }
     if (rifleRuntime.cut) {
       rifleRuntime.cut = false;
       const player = usePlayerPositionStore.getState().position;
-      if (player && rifleRuntime.kick) {
+      if (player && rifleRuntime.kick === "push") {
+        kickContact(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1));
+      } else if (player && rifleRuntime.kick) {
         crowdKick(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1), rifleRuntime.kick)?.push();
       } else if (player) {
         const hit = sawContact(world, ray, SHOT_FILTER, player, camera.getWorldDirection(v1), camera.getWorldPosition(v2),

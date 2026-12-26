@@ -27,6 +27,14 @@ export class Batch {
     }
   }
 
+  face(color:string, a:Vec3, b:Vec3, c:Vec3, d?:Vec3) {
+    paint.set(color);
+    for (const v of d ? [a,b,c,a,c,d] : [a,b,c]) {
+      this.points.push(...v);
+      this.colors.push(paint.r,paint.g,paint.b);
+    }
+  }
+
   box(color: string, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) {
     this.stamp(box, color, pos.set(x,y,z), [w,h,d], rot.setFromAxisAngle(up,yaw));
   }

@@ -3,6 +3,7 @@ import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Vector3 } from "three";
 import { isBlade } from "../../../character-controller/rifle/weapons";
+import { boot } from "../../../character-controller/rifle/boot-kick";
 import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { usePlaySession } from "../play-session";
 import { useVitals } from "../enemies/level-combat";
@@ -29,7 +30,7 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
     };
     const stopPain = useVitals.subscribe((state, prev) => {
       if (state.hp >= prev.hp) return;
-      sfx.pain(audio, "player", !state.hp ? "death" : prev.hp - state.hp >= 20 ? "heavy" : "hit");
+      sfx.pain(audio, "player", !state.hp ? "death" : prev.hp - state.hp >= 16 ? "heavy" : "hit");
     });
     const unsubscribe = useRifle.subscribe((s, prev) => {
       if (s.armed !== prev.armed || s.weapon !== prev.weapon) sfx.equip(s.armed);
@@ -47,6 +48,7 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
 
   const previous = useRef(-1);
   const swing = useRef(rifleRuntime.blades.serial);
+  const kick = useRef(boot.serial);
   const clashes = useRef(rifleRuntime.clashes);
   useFrame(({ camera }) => {
     const sfx = sound.current;
@@ -61,6 +63,10 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
         rifleRuntime.sinceShot<.67 && swing.current!==rifleRuntime.blades.serial) {
       swing.current=rifleRuntime.blades.serial;
       sfx.swordSwing(weapon==="dual",rifleRuntime.attack,!!rifleRuntime.kick);
+    }
+    if (kick.current !== boot.serial && boot.time >= .18) {
+      kick.current = boot.serial;
+      if (!playMenu) sfx.swordSwing(false, 0, true);
     }
     if (clashes.current !== rifleRuntime.clashes) {
       clashes.current = rifleRuntime.clashes;

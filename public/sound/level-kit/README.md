@@ -34,9 +34,13 @@ The Freesound sources below use [CC0 1.0](https://creativecommons.org/publicdoma
 
 `pilot-lines.m4a` holds 24 Ukrainian lines, two takes each, from ElevenLabs v4 with the designed voice “VHS Translator 90s” (the third of three auditions, chosen by the author), read angry and hoarse. Pitch and formants are lowered to 0.78 at nearly the same pace. The narrow band, nasal boost, saturation, wow and hiss imitate a worn VHS dub. Offsets are in `audio/pilot-lines.ts`. The language is strong, so keep it in mind for age ratings and paid ads.
 
+## The hero's cries
+
+`player-voice.flac` holds six short cries, five strong ones and two death screams by one actor, 48 kHz mono, from [kentspublicdomain](https://freesound.org/people/kentspublicdomain/): [344680](https://freesound.org/people/kentspublicdomain/sounds/344680/), [344681](https://freesound.org/people/kentspublicdomain/sounds/344681/) and [344682](https://freesound.org/people/kentspublicdomain/sounds/344682/) (CC0). Each take is high-passed at 75 Hz, levelled and lightly saturated. Offsets are in `PILOT_CRIES` in `level-sfx.ts`.
+
 ## Hit reactions
 
-`pain.wav` contains four banks of edited CC0 vocal recordings at 24 kHz mono. Each 10.8 s bank holds four short reactions (0.6 s each), three strong reactions (1.2 s) and two death cries (2.4 s). Player and guard have separate short voices. The third bank, a processed human voice for the Stalker, is no longer played: the monster and the infected cry from their own voice files above. Robot voices use ring modulation and short resonant delays. The game varies playback speed slightly, plays enemies in 3D and lets a stronger reaction interrupt a weaker one.
+`pain.wav` contains four banks of edited CC0 vocal recordings at 24 kHz mono. Each 10.8 s bank holds four short reactions (0.6 s each), three strong reactions (1.2 s) and two death cries (2.4 s). The first bank, the old player voice, is no longer played: see the cries above. The guard has a short voice of his own. The third bank, a processed human voice for the Stalker, is no longer played: the monster and the infected cry from their own voice files above. Robot voices use ring modulation and short resonant delays. The game varies playback speed slightly, plays enemies in 3D and lets a stronger reaction interrupt a weaker one.
 
 - [MrFossy, Voice – Male Grunts and Screams](https://freesound.org/people/MrFossy/packs/30826/) (547201, 547203, 547206, 547208, 547209)
 - [micahlg, Hurt Sounds](https://freesound.org/people/micahlg/packs/23282/) (413180, 413181, 413183, 413185)

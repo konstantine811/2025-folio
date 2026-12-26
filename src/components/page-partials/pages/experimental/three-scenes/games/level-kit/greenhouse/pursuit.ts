@@ -11,6 +11,21 @@ import type { GreenhouseRun } from "./run";
 export const PACK_LIMIT = 72;
 export const FIRST_WAVE = 95;
 export const SWIPE = CLAW_END;
+/** Three ways to attack. `hit` and `end` are seconds from the start, `from` and
+ * `to` the distance it starts at, `reach` the distance it still lands at. */
+export const ATTACKS = {
+  claw: { hit: CLAW_IMPACT, end: SWIPE, from: 0, to: 2.05, reach: 1.95, damage: 12 },
+  bite: { hit: .44, end: 1.04, from: 0, to: 1.75, reach: 1.65, damage: 17 },
+  leap: { hit: .68, end: 1.04, from: 2.7, to: 4.6, reach: 1.75, damage: 20 },
+};
+export type Attack = keyof typeof ATTACKS;
+/** The leap crouches, flies between these two moments and rises this high. */
+export const LEAP = { take: .24, land: .66, lift: .94 };
+export const closeAttack = (range: number, roll: number): Attack => range < ATTACKS.bite.to && roll < .4 ? "bite" : "claw";
+/** Health of the infected against the damage in `WEAPONS`: a rifle round takes
+ * 10, so most fall apart on the second hit and the tough ones on the third. */
+export const PACK_HP = { usual: 20, tough: 30, toughShare: .32 };
+export const packHealth = (roll: number) => roll < PACK_HP.toughShare ? PACK_HP.tough : PACK_HP.usual;
 const limit = (x: number, n: number) => Math.min(n, Math.max(-n,x));
 
 /** Two damped responses per slot. The chest takes the shot first, then
@@ -77,12 +92,23 @@ export class Runner {
   offset = 0;
   age = 0;
   paceVariation = 0;
+  get strideStyle() { return this.id % 3; }
+  get attackRate() {
+    return this.attack === "leap" || this.ground === undefined ? 1 : .84 + .32*this.paceVariation;
+  }
+  overhead = false;
   size = 1;
   phase = 0;
   /** Blend through idle (0), shuffling (1) and pursuit (2). */
   gait = 2;
   /** Signed metres from the dark back plate while leaving a crawlway. */
   passage = Infinity;
+  feeding = 0;
+  call = 0;
+  gallop = 0;
+  gallopPhase = 0;
+  /** Blend into the scramble cycle when riding over a packed rank. */
+  climb = 0;
   yaw = 0;
   hp = 0;
   recoil = 0;
@@ -111,7 +137,11 @@ export class Runner {
     this.shoveTime = Math.max(0,before-dt);
     return this.pushScale*(before**2-this.shoveTime**2);
   }
+  attack: Attack = "claw";
+  /** Seconds into the attack, zero between attacks. */
   swing = 0;
+  /** Metres above the floor in a leap, or falling out of one. */
+  air = 0;
   rest = 0;
   /** Floor height away from the line. Unset, the rail bed decides. */
   ground?: number;
@@ -122,8 +152,25 @@ export class Runner {
   // more ground at the same cadence. Only the railcar chase needs a burst.
   get footSpeed() { return this.size * SPRINT_STRIDE / SPRINT_CYCLE * (.84 + .12*this.paceVariation); }
   get railSpeed() { return 8.6 + this.paceVariation*4.5; }
+  begin(attack: Attack, dt: number) {
+    this.attack = attack;
+    if (attack === "claw" && this.ground !== undefined) this.overhead = !this.overhead;
+    this.swing = dt*this.attackRate;
+  }
+
+  /** Follow the arc of a leap. A shot in mid-air drops the body, it never snaps down. */
+  fly(dt: number) {
+    const t = this.attack === "leap" ? (this.swing-LEAP.take)/(LEAP.land-LEAP.take) : 0;
+    this.air = this.swing && t > 0 && t < 1 ? 4*t*(1-t)*LEAP.lift*this.size : Math.max(0,this.air-4.5*dt);
+  }
+
   get alive() { return this.active && this.hp > 0; }
-  get crouch() { return 1 - MathUtils.smoothstep(this.passage, TUNNEL, CLEAR); }
+  get kneel() { return this.call ? 1-MathUtils.smoothstep(this.call,.78,1) : 0; }
+  get tunnelCrouch() { return 1-MathUtils.smoothstep(this.passage,TUNNEL,CLEAR); }
+  get crouch() {
+    if (this.call || (this.gallop && Number.isFinite(this.passage))) return 1;
+    return this.feeding || this.climb || this.gallop || this.tunnelCrouch;
+  }
   get targetable() { return this.alive && this.passage > -.65*this.size; }
 
   wound(damage: number, dir?: Vector3Like, point?: Vector3Like, blade = false) {
@@ -157,12 +204,14 @@ export class Pursuit {
     const rand = this.random;
     r.id = ++this.spawned;
     r.ground = undefined;
+    r.overhead = false;
     r.gait = 2;
     r.passage = Infinity;
+    r.feeding = r.call = r.climb = r.gallop = r.gallopPhase = 0;
     r.active = true;
-    r.age = r.swing = r.rest = r.recoil = r.shoveTime = 0;
+    r.age = r.swing = r.rest = r.recoil = r.shoveTime = r.air = 0;
     r.impact.reset();
-    r.hp = rand() < .32 ? 20 : 10;
+    r.hp = packHealth(rand());
     r.size = .72 + rand()*.21;
     r.phase = rand();
     r.flank = flank;
@@ -218,7 +267,7 @@ export class Pursuit {
       const striking = r.swing > 0;
       const close = foot ? 2.08 : 3.45;
       if (!striking && !safe && !r.recoil && r.rest <= 0 && this.nextClaw <= 0 && range < close) {
-        r.swing = dt;
+        r.begin(foot ? closeAttack(range,this.random()) : "claw",dt);
         this.nextClaw = foot ? .72 : 3.55;
       }
       // Close the gap, then run alongside or trail behind. Slower runners
@@ -298,12 +347,13 @@ export class Pursuit {
       const leap = !foot && r.swing ? Math.sin(Math.PI*r.swing/SWIPE) * .65 : 0;
       r.position.set(pose.x + pose.dz*r.side,railFloor(r.side)+leap,pose.z-pose.dx*r.side);
       if (r.swing) {
-        if (!safe && r.swing <= CLAW_IMPACT && r.swing+dt > CLAW_IMPACT &&
-          Math.hypot(r.s-pilot,r.side-here.side) < (foot ? 1.86 : 2.55) && p.y-r.position.y < 2.28) {
-          hit(r,foot ? 16 : 5);
+        const attack = ATTACKS[r.attack];
+        if (!safe && r.swing <= attack.hit && r.swing+dt > attack.hit &&
+          Math.hypot(r.s-pilot,r.side-here.side) < (foot ? attack.reach-.09 : 2.55) && p.y-r.position.y < 2.28) {
+          hit(r,foot ? attack.damage+4 : 5);
         }
         r.swing += dt;
-        if (r.swing >= SWIPE) { r.swing = 0; r.rest = .46; }
+        if (r.swing >= attack.end) { r.swing = 0; r.rest = .46; }
       }
     }
   }

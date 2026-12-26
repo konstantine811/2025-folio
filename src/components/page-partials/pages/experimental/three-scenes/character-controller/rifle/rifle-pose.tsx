@@ -19,6 +19,7 @@ import type { PoseLayer } from "../character-animation/pose-corrections";
 import { LOOSE_ITEM_GROUP, LOOSE_ITEM_GROUPS } from "../carry/carry-store";
 import { AIM_WALK, BASE, buildRig, NAMES, URLS, restoreRifle, sampleRifle, type Rig } from "./rifle-animation";
 import { buildSawMotion, SAW_URLS } from "./saw-motion";
+import { boot, buildBootMotion, KICK_URLS } from "./boot-kick";
 import { aimBlade } from "./sword-lunge";
 import { buildSwordMotion } from "./sword-motion";
 import { SWORD_URLS } from "./sword-moves";
@@ -165,6 +166,8 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const sword = useRef<ReturnType<typeof buildSawMotion> | null>(null);
   const strikeClips = useRef<Group[] | null>(null);
   const strike = useRef<ReturnType<typeof buildSwordMotion> | null>(null);
+  const kickClips = useRef<Group[] | null>(null);
+  const kick = useRef<ReturnType<typeof buildBootMotion> | null>(null);
   const flash = useRef<Group>(null);
   const light = useRef<PointLight>(null);
   const previousPhase = useRef(-1);
@@ -263,7 +266,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     if (!root) return;
     if (rig.current?.root !== root) {
       rig.current = buildRig(root, sources);
-      sword.current = null;
+      sword.current = kick.current = null;
     }
     const r = rig.current;
     if (!r) return;
@@ -285,6 +288,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     b.equipTime = motion.clipTime;
     b.equip = motion.clipWeight;
     if (motion.active !== useRifle.getState().equipping) useRifle.setState({ equipping: motion.active });
+    boot.step(Math.min(delta, .1));
     stepRifle(delta, () => {
       const player = usePlayerPositionStore.getState().position;
       if (!player || !isGrounded || !swordClips.current) return;
@@ -327,10 +331,18 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     const layered = armed || motion.active;
     b.armed += ((layered ? 1 : 0) - b.armed) * ease(layered ? 14 : 10);
     if (attacking || b.armed > 0.999) b.armed = 1;
+    const kicking = boot.weight() > 0 && kickClips.current;
+    if (kicking) kick.current ??= buildBootMotion(root, kickClips.current!);
     if (b.armed < 0.002) {
       b.armed = b.aim = b.equip = 0;
       b.lastPos.x = NaN;
       b.move.set(0, 0, 0);
+      if (kicking) {
+        kick.current!(delta);
+        for (const c of r.channels) c.written.copy(c.bone.quaternion);
+        p?.written.copy(p.bone.position);
+        return;
+      }
       for (const c of r.channels) c.written.set(NaN, NaN, NaN, NaN);
       p?.written.set(NaN, NaN, NaN);
       return;
@@ -442,6 +454,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       strike.current ??= buildSwordMotion(root, strikeClips.current);
       strike.current(delta, rifleRuntime);
     }
+    if (kicking) kick.current!(delta);
     for (const c of r.channels) if (!c.upper) c.written.copy(c.bone.quaternion);
     p?.written.copy(p.bone.position);
 
@@ -557,6 +570,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
             material={kit.magazine.material} castShadow receiveShadow dispose={null} />
         </RigidBody>
       )), worldScene)}
+      <Suspense fallback={null}><SawClips sources={kickClips} urls={KICK_URLS} /></Suspense>
       {melee && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
       {weapon === "sword" && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
       <group ref={anchor}>

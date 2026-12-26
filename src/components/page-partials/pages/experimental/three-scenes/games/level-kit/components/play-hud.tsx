@@ -18,6 +18,7 @@ import { useLoot } from "../enemies/weapon-loot";
 import { useLoadout } from "../player-loadout";
 import { useLevelSource, usePlaySession } from "../play-session";
 import "./arah.css";
+import { ClawMarks } from "./claw-marks";
 import { BloodOnScreen } from "./melee-splash";
 import { Delivery, GreenhouseObjective } from "../greenhouse/hud";
 import { bunkerBlackout } from "../greenhouse/run";
@@ -57,6 +58,7 @@ const PLAY_KEYS: MenuKey[] = [
   { keys: ["$right", "Q"], label: "aim" },
   { keys: ["$left"], label: "shoot" },
   { keys: ["$right", "Q"], label: "guard" },
+  { keys: ["V"], label: "push" },
   { keys: ["R"], label: "reloadKey" },
   { keys: ["M"], label: "audio" },
   { keys: ["$click"], label: "capture" },
@@ -123,6 +125,7 @@ function PlayerHealth({ top }: { top: number }) {
   const { hp, hit, protected: grace, splash, bearing } = useVitals();
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 overflow-hidden" style={{ top }}>
+      <ClawMarks splash={splash} bearing={bearing} />
       {splash && hp > 0 && <BloodOnScreen splash={splash} />}
       {hp === 0 ? (
         <div className="absolute inset-x-0 bottom-[12%] mx-auto w-fit rounded-full bg-black/65 px-5 py-2 text-sm font-medium text-white" role="status">
@@ -167,17 +170,19 @@ function RifleHud() {
         <span className={counter ? "text-amber-300" : ""}>{counter ? t("riposte") : name}</span>
         {key(t("left"))}{t("combo")}{key(t("right"))}<span className={blocking ? "text-amber-500" : ""}>{t("block")}</span>
         {key("X")}{t("chop")}{key("R")}{t("spin")}{key("V")}{t("kick")}
-      </> : armed && melee ? <>{key(t("left"))}{name}{key(t("right"))}<span className={blocking ? "text-amber-500" : undefined}>{t("block")}</span></> : armed ? (
+      </> : armed && melee ? <>{key(t("left"))}{name}{key(t("right"))}<span className={blocking ? "text-amber-500" : undefined}>{t("block")}</span>{key("V")}{t("kick")}</> : armed ? (
         <>
           {key("R")}
           <span className={ammo === 0 ? "text-destructive" : undefined}>
             {name} · {reloading ? t("reload") : `${ammo} / ${magazine}`}
           </span>
+          {key("V")}{t("kick")}
         </>
       ) : (
         <>
           {key("1")}
           {name}
+          {key("V")}{t("kick")}
         </>
       )}
     </div>

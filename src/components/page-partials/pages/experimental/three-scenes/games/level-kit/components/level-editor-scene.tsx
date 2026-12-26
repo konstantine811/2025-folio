@@ -67,7 +67,7 @@ const EditorObject = memo(function EditorObject({
       )}
       {object.type === "rocks" && <RockMesh object={object} selected={selected && !gameView} />}
       {object.type === "desert" && <EditorDesert object={object} selected={selected && !gameView} />}
-      {isShape(object) && <ShapeMesh object={object} selected={selected && !gameView} />}
+      {isShape(object) && object.greenhouse!=="hoist" && <ShapeMesh object={object} selected={selected && !gameView} />}
       {object.greenhouse && isShape(object) && <GreenhouseDetails object={object} editor />}
       {object.type === "foundry" && <Foundry object={object} selected={selected && !gameView} />}
       {object.type === "banner" && <Banner />}

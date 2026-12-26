@@ -1,3 +1,4 @@
+import type { Collider } from "@dimforge/rapier3d-compat";
 import type { RapierContext } from "@react-three/rapier";
 import { MathUtils, Quaternion, Vector3, type Vector3Like } from "three";
 import { FIRE_JOINTS, hitTarget, rifleTarget, TARGET_GROUP, targetOf } from "../../../character-controller/rifle/rifle-targets";
@@ -67,13 +68,15 @@ export function areaWeapons({world,rapier}: Physics) {
     }
     return burning.values();
   }
+  // A drum hides nobody: neither itself, nor its neighbours when it blows up.
+  const solid = (c:Collider) => !(c.parent()?.userData as {prop?:boolean}|undefined)?.prop;
   function visible(from: Vector3Like, to: Vector3Like) {
     path.subVectors(to,from);
     const range=path.length();
     if (range<.001) return true;
     ray.origin=from;
     ray.dir=path.divideScalar(range);
-    return !world.castRay(ray,range,true,undefined,SCENERY_QUERY);
+    return !world.castRay(ray,range,true,undefined,SCENERY_QUERY,undefined,undefined,solid);
   }
   function damage(origin: Vector3, axis?: Vector3, length=BLAST_RANGE) {
     victims.clear();

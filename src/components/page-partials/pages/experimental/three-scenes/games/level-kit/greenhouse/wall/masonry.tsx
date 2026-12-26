@@ -13,8 +13,19 @@ import { usePlaySession } from "../../play-session";
 import { randomSequence } from "../geometry";
 import { Fracture, MasonryField, panelGeometry } from "./fracture";
 
+const chipped = new WeakMap<MeshStandardNodeMaterial,MeshStandardNodeMaterial>();
+// One copy per finish, however many walls wear it. It goes with its original.
 function chippedFinish(base: MeshStandardNodeMaterial) {
+  const known = chipped.get(base);
+  if (known) return known;
   const m = base.clone();
+  chipped.set(base,m);
+  function retire() {
+    base.removeEventListener("dispose",retire);
+    chipped.delete(base);
+    m.dispose();
+  }
+  base.addEventListener("dispose",retire);
   const cut = attribute("spall","vec2");
   m.colorNode = mix(base.colorNode!,vec3(.86,.83,.77).mul(cut.y),cut.x);
   return m;
@@ -25,7 +36,6 @@ export function BreakableSurface({field,size,material}:{
 }) {
   const ref = useGroundMesh(true);
   const finish = useMemo(()=>chippedFinish(material),[material]);
-  useLayoutEffect(()=>()=>finish.dispose(),[finish]);
   const [w,h,d] = size;
   const blank = useMemo(()=>panelGeometry([w,h,d],false),[w,h,d]);
   const [broken,setBroken] = useState<Fracture>();

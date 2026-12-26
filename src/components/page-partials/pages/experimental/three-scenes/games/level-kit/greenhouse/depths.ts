@@ -1,8 +1,9 @@
 import type { Vec3 } from "../level.types";
+import { lowerStation } from "./freight-lift";
 import { Batch, randomSequence } from "./geometry";
 import { DEPTH, SHAFT, STRATA, type Landmark } from "./landmarks";
 
-const [cx, cz] = SHAFT, floor = -DEPTH, tau = Math.PI * 2;
+const [cx, cz] = SHAFT, floor = -DEPTH;
 const graphite = "#172d34", jade = "#31585a", copper = "#bf7442", bone = "#cfc7ad", rock = ["#2c3434","#353b36","#27302f"];
 const around = (angle: number, radius: number, y: number): Vec3 => [cx + radius*Math.cos(angle), y, cz + radius*Math.sin(angle)];
 
@@ -10,27 +11,21 @@ const around = (angle: number, radius: number, y: number): Vec3 => [cx + radius*
 export function strata(kind: Landmark) {
   const m = new Batch(), glow = new Batch();
   if (kind === "shaft") {
-    const random = randomSequence(407);
     for (const sx of [-1,1]) for (const sz of [-1,1]) {
-      m.tube(graphite, [cx+sx*3.6,floor,cz+sz*3.6], [cx+sx*3.6,4.2,cz+sz*3.6], .22);
+      m.tube(graphite, [cx+sx*3.6,floor,cz+sz*3.6], [cx+sx*3.6,4.2,cz+sz*3.6], .095);
     }
-    // Close the last two metres behind the cabin at the lower stop.
-    m.box(rock[0],cx+3.9,floor+1,cz,.5,2,7.6);
-    for (const s of [-1,1]) {
-      m.box(graphite,cx+3.55,floor+1.5,cz+s*2.2,.2,3,.32);
-      glow.box("#ffd98a",cx+3.43,floor+1.7,cz+s*2.2,.05,1.45,.1);
-    }
-    for (let y = floor + 4; y < -9; y += 4) {
-      for (const s of [-1,1]) {
-        m.box(y % 8 ? graphite : copper, cx, y, cz+s*3.6, 7.4, .24, .24);
-        m.box(graphite, cx-3.6, y, cz, .24, .24, 7.4);
+    lowerStation(m,glow,cx,floor,cz);
+    // Exposed guide cables replace the close horizontal bracing above the landing.
+    for(const s of [-1,1]) {
+      for(const x of [-2.9,2.9]) {
+        m.tube("#252520",[cx+x,floor+6.45,cz+s*3.13],[cx+x,4.2,cz+s*3.13],.044);
+        for(let y=floor+9;y<-8;y+=9) {
+          m.box(graphite,cx+x,y,cz+s*3.45,.17,.47,.69);
+          m.box("#615039",cx+x,y,cz+s*3.14,.24,.18,.12);
+        }
       }
-      // The rock face behind the platform, with a depth lamp every eight metres.
-      m.box(rock[Math.abs(y) % 3], cx+3.9, y, cz, .5, 4.02, 7.6);
-      if (y % 8 === 0) glow.box("#ffd98a", cx+3.6, y+1.4, cz, .1, .3, 1.6);
     }
-    for (const s of [-1,1]) m.box("#59645f", cx, floor+5, cz+s*3.75, 7.4, 10, .3);
-    m.box("#59645f", cx-3.75, floor+10, cz, .3, 4, 7.4);
+    m.box("#59645f", cx-3.75, floor+9, cz, .3, 2, 7.4);
     // The caisson keeps the lagoon out of the last ten metres. Above the water it is an open frame.
     for (const s of [-1,1]) m.box(jade, cx, -5.2, cz+s*3.8, 8, 10.4, .5);
     for (const s of [-1,1]) m.box(jade, cx+s*3.8, -5.5, cz, .5, 10.4, 7.2);
@@ -40,15 +35,7 @@ export function strata(kind: Landmark) {
       m.box(graphite, cx, 4.2, cz+s*3.6, 7.6, .26, .26);
       m.box(graphite, cx+s*3.6, 4.2, cz, .26, .26, 7.6);
     }
-    glow.box("#fff0c8", cx, 4.05, cz, 1.2, .1, 1.2);
-    for (let i = 0; i < 150; i++) {
-      const y = floor + 12 + random() * (DEPTH - 22), a = random() * tau, r = 8.5 + random() * 15;
-      // Leave the hall side open near the bottom and never crowd a stratum's own centrepiece.
-      if (Object.values(STRATA).some(level => Math.abs(y - floor - level) < 4.5) && r < 17) continue;
-      // Nothing hangs over the hall: its plan stays readable from above in the editor.
-      if (Math.cos(a) * r < -5) continue;
-      m.oval(rock[i % 3], around(a, r, y), [2.5 + random()*4.5, 1.2 + random()*2.6, 2.5 + random()*4.5]);
-    }
+    glow.box("#fff0c8", cx+3.45, 4.05, cz, .15, .1, 1.2);
   } else if (kind === "fossil") {
     const y = floor + STRATA.fossil;
     let before: Vec3 | undefined;
@@ -96,7 +83,7 @@ export function strata(kind: Landmark) {
   } else if (kind === "crystals") {
     const y = floor + STRATA.crystals, random = randomSequence(88);
     for (let i = 0; i < 11; i++) {
-      const a = i * 2.4 + .3, r = 8.5 + random() * 5, base = around(a, r, y - 5 + random() * 9);
+      const a = i * 2.4 + .3, r = 10.4 + random() * 2.9, base = around(a, r, y - 4 + random() * 3.5);
       m.oval(rock[i % 3], base, [2.6, 1.6, 2.6]);
       for (let j = 0; j < 5; j++) {
         const lean = (random() - .5) * 2.2, length = 2 + random() * 4.6;
@@ -105,8 +92,8 @@ export function strata(kind: Landmark) {
       }
     }
     // A black lake on the far side of the shaft, away from the hall below.
-    m.box("#0e3038", cx + 16, y - 8.5, cz, 24, .2, 40);
-    for (let i = 0; i < 26; i++) glow.box("#2a8fa3", cx + 5 + random()*22, y - 8.38, cz + (random()-.5)*36, 1 + random()*3, .02, .1);
+    m.box("#0e3038", cx + 16, y - 8.5, cz, 12, .2, 25);
+    for (let i = 0; i < 26; i++) glow.box("#2a8fa3", cx + 12 + random()*9, y - 8.38, cz + (random()-.5)*22, 1 + random()*3, .02, .1);
   } else if (kind === "roots") {
     const y = floor + STRATA.roots, random = randomSequence(641);
     for (let i = 0; i < 10; i++) {

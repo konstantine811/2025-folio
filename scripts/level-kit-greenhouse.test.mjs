@@ -9,10 +9,11 @@ import { cameraClearance } from "../src/components/page-partials/pages/experimen
 import { SCENERY_GROUPS, SCENERY_QUERY, ENEMY_BODY } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/physics-layers.ts";
 import { greenhouseDrive, isMover } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/railcar.ts";
 import { aboard, relative, rideDeck } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/deck.ts";
-import { FIRST_WAVE, PACK_LIMIT } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
-import { crawlway, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
-import { EXIT_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
-import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Vector3 } from "three";
+import { ATTACKS, FIRST_WAVE, LEAP, PACK_LIMIT } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
+import { crawlway, GALLOP_STRIDE, HIND_PLANT, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
+import { CRY_LEAD, EXIT_INTERVAL, RUSH_COUNT, RUSH_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
+import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Ray, Vector3 } from "three";
+import { chasm } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/chasm.ts";
 import { startRoom } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/start-room.ts";
 import { Fracture, MasonryField, masonry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/fracture.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -30,6 +31,13 @@ import { fromTemplate } from "../src/components/page-partials/pages/experimental
 import { validWorld } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/worlds.ts";
 import { fixtures, hallCircuit, hallPower } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/emergency-power.ts";
 import { hallFittings } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/hall-fittings.ts";
+
+import { hallRoom, barrelSpots, clear } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/hall.ts";
+import { dressing, pools, smears } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/hall-dressing.ts";
+import { roomDrips, rot } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/rot.ts";
+import { areaWeapons } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/area-weapons.ts";
+import { registerTarget } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
+import { groups, LAYER } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/physics-layers.ts";
 
 const demo = levelDemo("greenhouse");
 {
@@ -673,6 +681,11 @@ await RAPIER.init();
   assert.ok(pose.getX(0)>=poses.crawl.first && pose.getY(0)>=poses.crawl.first);
   const {data,width,height,depth}=batch.material.atlas.image;
   assert.ok(data.every(v=>(v&0x7c00)!==0x7c00),"non-finite vertex in the pose atlas");
+  q.feeding=1;
+  q.passage=Infinity;
+  mesh.draw(camera,pack);
+  assert.ok(pose.getX(0)>=poses.feed.first && pose.getY(0)>=poses.feed.first);
+  q.feeding=0;
   const opening=part("vent").scale[1];
   for(let layer=poses.crawl.first;layer<poses.crawl.first+poses.crawl.count;layer++) {
     let bottom=Infinity,top=-Infinity;
@@ -682,7 +695,31 @@ await RAPIER.init();
     }
     assert.ok(Math.abs(bottom)<.035 && top*.93<opening,"crawl clears the lintel and stays on the floor");
   }
-  assert.equal(depth,poses.crawl.first+poses.crawl.count);
+  // The call stays planted at feeding height. A gallop has two brief
+  // suspension phases and contacts the ground with both sets of limbs.
+  for (const clip of [poses.call,poses.gallop]) {
+    const contacts=[];
+    for(let layer=clip.first;layer<clip.first+clip.count;layer++) {
+      let low=Infinity,high=-Infinity;
+      for(let j=0;j<batch.geometry.attributes.position.count;j++) {
+        const y=DataUtils.fromHalfFloat(data[4*width*height*layer+8*j+1]);
+        low=Math.min(low,y); high=Math.max(high,y);
+      }
+      assert.ok(low>-.06 && high<(clip===poses.call ? 1.25 : 1.65));
+      contacts.push(low<.05);
+    }
+    if (clip===poses.call) assert.ok(contacts.every(Boolean));
+    else assert.equal(contacts.filter((v,i)=>v && !contacts[(i+contacts.length-1)%contacts.length]).length,2);
+  }
+  assert.equal(depth,Math.max(...Object.values(poses).map(clip=>clip.first+clip.count)));
+  // Baked bodies of the bite and the leap keep near the floor: the runner itself carries the flight.
+  for (const clip of [poses.bite,poses.leap]) for (let layer=clip.first;layer<clip.first+clip.count;layer++) {
+    let bottom=Infinity;
+    for(let j=0;j<batch.geometry.attributes.position.count;j++) bottom=Math.min(bottom,DataUtils.fromHalfFloat(data[4*width*height*layer+8*j+1]));
+    const air=clip===poses.leap ? Math.min(1,Math.max(0,((layer-clip.first)/(clip.count-1)*ATTACKS.leap.end-LEAP.take)/(LEAP.land-LEAP.take))) : 0;
+    const rise=bottom+4*air*(1-air)*LEAP.lift;
+    assert.ok(rise>-.06 && rise<(air ? 1.2 : .12),"attack layer "+layer+" at "+rise);
+  }
   const {impact,tunnel} = batch.geometry.attributes;
   q.passage = Infinity;
   q.yaw = 0;
@@ -792,6 +829,35 @@ await RAPIER.init();
 }
 console.log("PASS crowd capacity, camera fade, interpolated walk and full-size crawl under the lintel");
 
+const rushTime = (RUSH_COUNT-1)*RUSH_INTERVAL;
+const spawnAt = i => Math.min(i,RUSH_COUNT-1)*RUSH_INTERVAL + Math.max(0,i-RUSH_COUNT+1)*EXIT_INTERVAL;
+const spawnCount = seconds => RUSH_COUNT-1+Math.ceil((seconds-CRY_LEAD-rushTime)/EXIT_INTERVAL);
+
+// The visual throat may widen but never choke the platform's path or
+// cover the daylight opening. Check the interiors of faces as well as vertices.
+{
+  const cave=chasm();
+  const p=cave.attributes.position;
+  assert.ok(p.count>0);
+  const ray=new Ray(new Vector3(),new Vector3(0,1,0));
+  const a=new Vector3(), b=new Vector3(), c=new Vector3(), hit=new Vector3();
+  for(let i=0;i<p.count;i+=3) {
+    a.fromBufferAttribute(p,i);
+    b.fromBufferAttribute(p,i+1);
+    c.fromBufferAttribute(p,i+2);
+    for(const v of [a,b,c]) {
+      assert.ok(Number.isFinite(v.lengthSq()));
+      assert.ok(v.y>=8 && v.y<72,"intrusion into hall or lagoon");
+    }
+    for(const x of [-3,0,3]) for(const z of [-3,0,3]) {
+      ray.origin.set(x,0,z);
+      assert.equal(ray.intersectTriangle(a,b,c,false,hit),null,"blocked lift shaft");
+    }
+  }
+  cave.dispose();
+}
+console.log("PASS open chasm, lift corners and sightlines");
+
 // The bunker: door, hall, lift, and the hand-over to the greenhouse above.
 {
   const find = name => level.objects.find(o => o.greenhouse === name);
@@ -811,7 +877,8 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     assert.equal(r.stage,"wake");
     assert.ok(bunkerBlackout(r.stage));
     assert.equal(r.depth,72);
-    assert.equal(pack.filter(q => q.alive).length,16);
+    assert.equal(pack.filter(q => q.alive).length,1);
+    assert.equal(pack[0].feeding,1);
     assert.equal(r.horde.remaining,40);
     const cell = new Vector3(...deep(-49.2,10,1.2));
     // Behind the shut door nothing notices the pilot.
@@ -822,11 +889,25 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
     assert.equal(r.hud(cell).action,"Відчинити двері");
     assert.equal(r.interact(cell),true);
     assert.equal(r.stage,"purge");
-    // Hold the doorway and fire: one round every 0.12 s at the nearest runner in view.
+    for(let i=0;i<rate*5;i++) {
+      r.step(dt,cell);
+      assert.equal(r.horde.step(cell,dt,true,()=>assert.fail("quiet threshold")),undefined);
+    }
+    assert.equal(r.hud(cell).endless,undefined);
+    assert.equal(r.horde.alive,1);
+    assert.equal(pack[0].feeding,1);
+    const cry = r.horde.step(new Vector3(-92,-71,26),dt,true,()=>{});
+    assert.equal(cry,undefined,"the feeder turns first");
+    const calls=[];
+    assert.ok(r.horde.calling);
+    const startSeconds=r.hallSeconds;
+    // Retreat after the cry and defend the doorway.
     let hits = 0, shots = 0, kills = 0, clock = 0, peak = 0, seconds = 0;
     for (; seconds < 240 && r.stage === "purge"; seconds += dt) {
       r.step(dt,cell);
-      r.horde.step(cell,dt,true,() => ++hits);
+      const cue=r.horde.step(cell,dt,true,() => ++hits);
+      if (cue) calls.push(cue);
+      if (seconds+dt<CRY_LEAD-1e-6) assert.equal(r.horde.alive,1);
       if ((clock -= dt) <= 0) {
         clock = .12;
         const near = pack.filter(q => q.alive).sort((a,b) => a.position.distanceToSquared(cell)-b.position.distanceToSquared(cell))[0];
@@ -841,17 +922,22 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
         } else {
           assert.ok(allowed(q.position.x,q.position.z), "runner left the floor at "+q.position.x+","+q.position.z);
         }
-        assert.equal(q.position.y,-72);
+        near(q.position.y,-72+q.air);
         assert.ok(Math.hypot(q.position.x-cell.x,q.position.z-cell.z) > 1.1, "runner inside the pilot");
       }
       peak = Math.max(peak,live);
     }
+    assert.deepEqual(calls.map(c=>c.kind),["caller","answer","answer"]);
+    for(const [i,v] of vents.entries()) {
+      near(calls[i+1].at.x,v.x);
+      near(calls[i+1].at.z,v.z);
+    }
     assert.equal(r.stage,"hoist");
     assert.equal(kills,40);
-    assert.ok(Math.abs(r.hallSeconds-seconds)<dt,"power clock continues across the lift unlock");
+    assert.ok(Math.abs(r.hallSeconds-startSeconds-seconds)<dt,"power clock continues across the lift unlock");
     assert.ok(bunkerBlackout(r.stage));
     assert.equal(r.horde.remaining,0);
-    assert.ok(peak >= 16 && peak <= 28 && shots >= 50, "peak "+peak+", shots "+shots);
+    assert.ok(peak >= 3 && peak <= 28 && shots >= 50, "peak "+peak+", shots "+shots);
     assert.equal(r.doorOpen,1);
     const { cage, hoist } = r.parts;
     assert.ok(isMover(r,hoist));
@@ -891,13 +977,17 @@ console.log("PASS crowd capacity, camera fade, interpolated walk and full-size c
   // Standing in the open without firing is punished, and the crowd keeps its distance to aim.
   const r = startGreenhouse(level), open = new Vector3(...deep(-30,10,1.2));
   r.interact(new Vector3(...deep(-49.2,10,1.2)));
-  let hits = 0, first = 0;
+  let hits = 0, first = 0, top = 0;
+  const kinds = new Set();
   for (let t=0; t<20; t+=1/60) {
     r.step(1/60,open);
-    r.horde.step(open,1/60,true,(q,damage) => { assert.equal(damage,12); if (!hits++) first = t; });
+    r.horde.step(open,1/60,true,(q,damage) => { assert.equal(damage,ATTACKS[q.attack].damage); kinds.add(q.attack); if (!hits++) first = t; });
+    for (const q of r.horde.pack) if (q.alive && q.swing && q.attack==="leap") top = Math.max(top,q.air);
   }
+  assert.deepEqual([...kinds].sort(),["bite","claw","leap"],"they claw, bite and leap");
+  assert.ok(top > .6 && top < 1.1,"leap height "+top);
   assert.ok(hits >= 8 && hits <= 24 && first > 1, hits+" hits, first after "+first+" s");
-  assert.equal(r.horde.alive,SLEEPERS+Math.ceil(20/EXIT_INTERVAL));
+  assert.equal(r.horde.alive,SLEEPERS+spawnCount(20));
   assert.equal(r.stage,"purge");
   assert.match(r.hud(new Vector3(...deep(1,10,1.2))).note,/Ліфт заблоковано/);
   assert.equal(r.hud(open).left,40);
@@ -931,20 +1021,91 @@ for (const hz of [30,60,120]) for (const [walk, sprint, stride] of [
     for (const q of hall.pack) if (q.alive) {
       const last=prev.get(q.id);
       if (last) {
-        const v=q.position.distanceTo(last.at)/dt;
-        assert.ok(v<9,"runner snapped around a pillar at "+v+" m/s");
+        // Measure the horizontal stride separately from the leap's vertical arc.
+        const v=Math.hypot(q.position.x-last.at.x,q.position.z-last.at.z)/dt;
+        assert.ok(Math.abs(q.position.y-last.at.y)/dt <= 4*LEAP.lift/(LEAP.land-LEAP.take)+1e-5);
+        assert.ok(v<(q.swing && q.attack==="leap" ? 11 : 9),"runner snapped around a pillar at "+v+" m/s");
         if (q.gait===2 && Math.abs(v-q.footSpeed)<1e-5) {
-          const steps=(1+q.phase-last.phase)%1*120/dt;
+          if (q.gallop) {
+            const travel=(1+q.gallopPhase-last.gallopPhase)%1*GALLOP_STRIDE*q.size;
+            near(travel,v*dt);
+          }
+          // The incoming biped cycle starts on the planted hind foot.
+          // Its old phase was invisible while the gallop had full weight.
+          const from=last.gallop===1 && q.gallop<1 ? (1+last.gallopPhase-HIND_PLANT)%1 : last.phase;
+          const steps=(1+q.phase-from)%1*120/dt;
           assert.ok(v>6 && steps>155 && steps<185,"chase speed "+v+", steps/min "+steps);
-          running.add(q.id);
+          if (!q.gallop) running.add(q.id);
         }
       }
-      prev.set(q.id,{at:q.position.clone(),phase:q.phase});
+      prev.set(q.id,{at:q.position.clone(),phase:q.phase,gallop:q.gallop,gallopPhase:q.gallopPhase});
     }
   }
   assert.ok(running.size>=SLEEPERS,"the hall and reinforcements must reach a full sprint");
 }
 console.log("PASS sprint cadence, stopping and pursuit past pillars at 30/60/120 Hz");
+
+// Crowd pressure must move several climbers while the floor keeps fighting.
+for (const hz of [30,60,120]) {
+  const h=startGreenhouse(level).horde, p=new Vector3(-91,-71,26);
+  const styles=new Set(), strikes=new Set(), close=new Set(), rates=new Set(), crest=new Map();
+  let simultaneous=0, groundedStrikes=0, tiers=0, passed=0, shot, landed=false;
+  for (let i=0;i<hz*42;i++) {
+    h.step(p,1/hz,true,r=>{
+      const attack=ATTACKS[r.attack];
+      assert.ok(r.swing<=attack.hit && r.swing+r.attackRate/hz>attack.hit);
+      if (r.attack==="leap") return;
+      close.add(r.id);
+      rates.add(r.attackRate);
+      strikes.add(r.attack==="claw" && r.overhead ? "overhead" : r.attack);
+      if (h.pack.some(q=>q.alive && q.climb && q.air>1.15)) groundedStrikes++;
+    });
+    const mob=h.pack.filter(r=>r.alive);
+    let high=0;
+    for (const r of mob) {
+      near(r.position.y,-72+r.air);
+      if (r.gait===2 && !r.crouch) styles.add(r.strideStyle);
+      if (!r.climb) {
+        if (!r.feeding && !Number.isFinite(r.passage)) assert.equal(r.crouch,r.gallop);
+        if (!r.air && crest.has(r)) {
+          const start=crest.get(r);
+          if (Math.hypot(r.position.x-start.x,r.position.z-start.z)>.9) passed++;
+          crest.delete(r);
+        }
+        continue;
+      }
+      assert.equal(r.swing,0);
+      assert.ok(r.air<=2.75 && r.air>=0);
+      assert.ok(r.climb>0 && r.climb<=1);
+      if (r.air>1.15) {
+        high++;
+        if (!crest.has(r)) crest.set(r,r.position.clone());
+        if (r.air>2.15 && mob.some(o=>o!==r && o.climb && o.air>1.1 && o.air<r.air &&
+          Math.hypot(o.position.x-r.position.x,o.position.z-r.position.z)<1.4)) tiers++;
+      }
+    }
+    if (high>=2) simultaneous++;
+    if (!shot && high>=3) {
+      shot=mob.find(q=>q.climb && q.air>1.3);
+      if (shot) shot.wound(1);
+    }
+    if (shot && !shot.air && !shot.climb) landed=true;
+  }
+  // A retreat through the hatch should shed the crest at the lintel.
+  for (let i=0;i<4*hz;i++) {
+    p.x=Math.max(-101,p.x-7/hz);
+    h.step(p,1/hz,true,()=>{});
+    for (const q of h.pack) if (q.alive && q.climb) assert.ok(q.position.x>=-93.45);
+  }
+  assert.ok(!h.pack.some(q=>q.alive && q.climb));
+  assert.ok(simultaneous>hz*3 && tiers>0 && passed>4,"moving layers over a crowded hall");
+  assert.ok(groundedStrikes>=3,"grounded enemies keep attacking under the wave");
+  assert.ok(landed,"shot climber returns to the floor");
+  assert.equal(styles.size,3);
+  assert.ok(close.size>=4 && rates.size>=4);
+  assert.deepEqual([...strikes].sort(),["bite","claw","overhead"]);
+}
+console.log("PASS distinct strides, rotating attacks and moving multi-level horde at 30/60/120 Hz");
 
 // Lure the hall into the cabin, then retreat back through the opening.
 for (const hz of [30,60,120]) {
@@ -959,7 +1120,8 @@ for (const hz of [30,60,120]) {
     r.horde.step(p,dt,true,q=>{ if (q.position.x>-49.45) ++hits; });
     for (const q of mob) {
       const {x,y,z}=q.position;
-      assert.equal(y,-72);
+      near(y,-72+q.air);
+      if (x>-51.05) assert.equal(q.climb,0,"no climbing on the lift threshold");
       assert.ok(x<=-44.55);
       if (x>-51.05 && x<-49.45) assert.ok(Math.abs(z-26)<=1.951,"clipped through a jamb");
       if (x>-49.45) {
@@ -986,8 +1148,12 @@ for (const hz of [30,60,120]) {
   const vents = hall.site.vents.map(o=>crawlway(o,hall.site.vault));
   const visits = new Map(), times = [];
   run.interact(p);
-  // No shots. The tunnel clock starts with the open hatch, not a kill count.
-  for (let i=0;i<46*EXIT_INTERVAL*hz;i++) {
+  p.x=-92;
+  assert.equal(hall.step(p,dt,true,()=>{}),undefined);
+  assert.ok(hall.calling);
+  for(let i=1;i<CRY_LEAD*hz;i++) hall.step(p,dt,true,()=>{});
+  assert.equal(hall.alive,1);
+  for (let i=0;i<Math.round(spawnAt(46)*hz);i++) {
     run.step(dt,p);
     hall.step(p,dt,true,()=>{});
     assert.equal(hall.remaining,40);
@@ -1013,14 +1179,63 @@ for (const hz of [30,60,120]) {
   }
   assert.equal(times.length,46);
   assert.equal(hall.alive,SLEEPERS+46);
-  times.forEach((t,i)=>near(t,i*EXIT_INTERVAL,dt+1e-6));
+  times.forEach((t,i)=>near(t,spawnAt(i),dt+1e-6));
   assert.ok(visits.size>0,"another runner already entering");
 }
 {
+  for(const hz of [30,60,120]) for(const shot of ["none","atDoor","turn","roar"]) {
+    const h=startGreenhouse(level).horde, r=h.pack[0], id=r.id, origin=r.position.clone();
+    const p=new Vector3(shot==="atDoor" ? -96 : -92,-71,26), cues=[];
+    const dt=1/hz;
+    if (shot==="atDoor") r.wound(99);
+    for (let i=0;i<5*hz;i++) {
+      if (shot==="turn" && i===Math.round(hz*.1)) r.wound(99);
+      if (shot==="roar" && i===Math.round(hz*.48)) r.wound(99);
+      const cue=h.step(p,dt,true,()=>{});
+      if (cue) cues.push(cue);
+      if (shot==="none" && i===Math.round(hz*.55)) {
+        near(r.yaw,0);
+        assert.ok(r.call && r.feeding && r.crouch===1 && !r.swing);
+        near(origin.distanceTo(r.position),0);
+      }
+      if (shot==="none" && i===Math.round(hz*1.97)) {
+        near(r.yaw,Math.atan2(p.x-origin.x,p.z-origin.z));
+        assert.equal(r.gallop,1);
+        assert.ok(origin.distanceTo(r.position)>2 && !r.feeding && !r.call);
+      }
+      if (shot==="none" && i===Math.round(hz*2.5)) {
+        assert.ok(r.gallop>0 && r.gallop<1 && r.gait===2,"rise on the run");
+      }
+      if (shot==="none" && i===4*hz) {
+        assert.equal(r.crouch,0);
+        assert.equal(h.pack[1].gallop,1);
+        assert.equal(h.pack[2].gallop,0);
+        assert.ok(h.pack[1].gait===2 && h.pack[2].gait===2);
+      }
+      if (i<CRY_LEAD*hz) assert.ok(h.pack.every(q=>!q.alive || q.id===id));
+    }
+    assert.deepEqual(cues.map(c=>c.kind),shot==="atDoor" || shot==="turn"
+      ? ["answer","answer"] : ["caller","answer","answer"]);
+    assert.ok(cues.at(-1).second);
+    assert.equal(h.alive,RUSH_COUNT+(shot==="none"?1:0));
+    if(shot!=="none") assert.ok(r.id!==id && !r.call && !r.feeding,"fresh runner in the caller slot");
+  }
+  for (const shot of [false,true]) {
+    const h=startGreenhouse(level).horde, feeder=h.pack[0];
+    const at=feeder.position.clone(), p=at.clone();
+    p.x-=shot ? 20 : 6.8;
+    if(shot) feeder.wound(1);
+    h.step(p,1/60,true,()=>{});
+    assert.ok(feeder.feeding===1 && feeder.call>0);
+    for(let i=0;i<108;i++) h.step(p,1/60,true,()=>{});
+    assert.equal(feeder.feeding,0);
+    assert.ok(feeder.position.distanceTo(p)<at.distanceTo(p),"feeder joins the pursuit");
+  }
   const noVents = {...level,objects:level.objects.filter(o=>o.greenhouse!=="vent")};
   const r = startGreenhouse(noVents), p = new Vector3(...deep(-49,10,1.2));
   r.interact(p);
-  assert.equal(r.horde.remaining,16);
+  assert.equal(r.horde.remaining,1);
+  assert.equal(r.horde.step(new Vector3(-92,-71,26),1/60,true,()=>{}),undefined,"no orphan cry without a burrow");
   assert.equal(r.hud(p).endless,false);
   r.horde.pack.filter(q=>q.alive).forEach(q=>q.wound(99));
   r.horde.step(p,1/60,true,()=>{});
@@ -1054,9 +1269,11 @@ for (const hz of [30,60,120]) {
   const h=startGreenhouse(edited).horde, p=new Vector3(...deep(-49,10,1.2));
   h.pack.filter(q=>q.alive).forEach(q=>q.wound(99));
   const seen = new Set();
-  for(let i=0;i<60*42*EXIT_INTERVAL;i++) {
+  p.x=-92;
+  for(let i=0;i<60*(42*EXIT_INTERVAL+CRY_LEAD);i++) {
     h.step(p,1/60,true,()=>{});
-    for(const q of h.pack) if(q.alive && q.crouch) {
+    for(const q of h.pack) if(q.alive && Number.isFinite(q.passage)) {
+      assert.ok(q.crouch);
       near(q.position.x,one.position[0]);
       near(Math.cos(q.yaw),1);
       seen.add(q.id);
@@ -1069,17 +1286,18 @@ console.log("PASS continuous timed exits, blocked and edited openings, and no sp
 {
   const run=startGreenhouse(level), hall=run.horde, p=new Vector3(...deep(-49,10,1.2));
   run.interact(p);
+  p.x=-92;
   // Several minutes, well beyond both the former total and the live capacity.
   const dt=1/30, exits=new Set();
   for(let frame=0;frame<30*245;frame++) {
     run.step(dt,p);
     hall.step(p,dt,true,()=>{});
     for(const q of hall.pack) {
-      if (q.alive && q.crouch) exits.add(q.id);
+      if (q.alive && Number.isFinite(q.passage)) exits.add(q.id);
       if (q.targetable && !q.crouch) q.wound(100);
     }
   }
-  assert.equal(exits.size,Math.ceil(245/EXIT_INTERVAL));
+  assert.equal(exits.size,spawnCount(245));
   assert.ok(run.kills>200 && run.stage==="hoist");
   assert.equal(hall.remaining,0);
   assert.equal(run.hud(p).left,undefined);
@@ -1228,3 +1446,53 @@ for (const hz of [30,60,120]) {
   world.free();
 }
 console.log("PASS camera sweep, moving gate, shoulder clearance and zoom recovery at 30/60/120 Hz");
+
+{
+  const site = startGreenhouse(demo).horde.site, hall = hallRoom(site,demo.objects);
+  assert.ok(hall.walls.length>=4 && hall.pillars.length===8 && hall.floors.includes(site.vault));
+  assert.ok(!hall.replaced.has(site.cell),"the start room has its own finish");
+  // A block the author repainted or turned keeps its own look.
+  const [post] = hall.pillars;
+  for (const change of [{color:"#ff0000"},{rotation:[0,.3,0]},{gridTexture:false}]) {
+    const edited = demo.objects.map(o=>o===post ? {...o,...change} : o);
+    assert.equal(hallRoom(site,edited).pillars.length,7);
+  }
+  const spots = barrelSpots(hall,[-96,-72,26]);
+  assert.ok(spots.length>=16);
+  for (const [i,{at:[x,y,z]}] of spots.entries()) {
+    assert.equal(y,-72);
+    assert.ok(i>=spots.length-2 || clear(hall,x,z,.33),"drum blocks a way");
+    for (const {at:[u,,w]} of spots.slice(i+1)) assert.ok(Math.hypot(x-u,z-w)>.62,"drums overlap");
+  }
+  assert.ok(!clear(hall,hall.area.x0+2,hall.door,.3) && !clear(hall,hall.area.x1-2,hall.lift,.3));
+  const parts = dressing(hall);
+  assert.ok(pools(hall).length>5);
+  for (const g of [parts.metal,parts.junk,parts.papers,smears(hall),rot(parts.drips,2207),rot(roomDrips,517)]) {
+    const p = g.attributes.position.array;
+    assert.ok(p.every(Number.isFinite),"broken vertex");
+    assert.ok(p.length>100,"empty dressing");
+    g.dispose();
+  }
+}
+console.log("PASS finished hall keeps author edits, drums leave the walkways clear");
+{
+  await RAPIER.init();
+  const world = new RAPIER.World({x:0,y:0,z:0}), hits = new Map(), releases = [];
+  const body = (id,x,z,prop) => {
+    const b = world.createRigidBody((prop ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed()).setTranslation(x,0,z));
+    b.userData = {target:id,prop};
+    world.createCollider(RAPIER.ColliderDesc.capsule(.3,.3).setCollisionGroups(prop
+      ? groups([LAYER.scenery,LAYER.target],[LAYER.player,LAYER.scenery,LAYER.enemy,LAYER.looseItem]) : ENEMY_BODY),b);
+    releases.push(registerTarget(id,h=>{hits.set(id,h.damage);}));
+  };
+  body("drum",0,0,true); body("next",.8,0,true); body("open",2.4,0); body("hidden",0,3); body("far",-7,0);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1,2,.2).setTranslation(0,0,1.5).setCollisionGroups(SCENERY_GROUPS));
+  world.step();
+  areaWeapons({world,rapier:RAPIER}).detonate(new Vector3());
+  // Neither its own shell nor the next drum shelters anyone. A wall does.
+  assert.ok(hits.get("next")>=20 && hits.get("open")>40);
+  assert.ok(!hits.has("hidden") && !hits.has("far"));
+  releases.forEach(r=>r());
+  world.free();
+}
+console.log("PASS drum blast reaches neighbours and enemies, concrete stops it");

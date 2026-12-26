@@ -6,7 +6,7 @@ import {
 import { attribute } from "three/tsl";
 import { packFragments, type FragmentWorld } from "./pack-fragments";
 import { bakePoses, PackMaterial, poseBuffers, poses, type PoseBuffers } from "./pack-poses";
-import { PACK_LIMIT, SWIPE, type Runner } from "./pursuit";
+import { ATTACKS, PACK_LIMIT, type Runner } from "./pursuit";
 import { railFloor } from "./terrain";
 import { FIRE_JOINTS } from "../../../character-controller/rifle/rifle-targets";
 
@@ -26,9 +26,11 @@ function opacity(eye: Vector3, pilot: Vector3Like, feet: Vector3) {
 }
 
 type Clip = typeof poses.sprint;
+const stances = [poses.idle,poses.prowl,poses.lean];
+const strides = [poses.sprint,poses.reach,poses.lurch];
 
 function sample(out: InstancedBufferAttribute, i: number, clip: Clip, phase: number, weight: number) {
-  const frame = phase*(clip === poses.claw ? clip.count-1 : clip.count);
+  const frame = phase*(clip === poses.call || clip === poses.overhead || clip === poses.claw || clip === poses.bite || clip === poses.leap ? clip.count-1 : clip.count);
   const k = Math.floor(frame);
   out.setXYZW(i,clip.first+k,clip.first+(k+1)%clip.count,frame-k,weight);
 }
@@ -41,21 +43,50 @@ function pose(r: Runner, buffers: PoseBuffers, i: number, alpha = 1) {
   impact.setXYZW(i,chest.x,chest.y,chest.z,follow.y);
   tunnel.setZ(i,follow.x);
   tunnel.setW(i,follow.z);
-  const idle = (r.age/3.2 + r.id*.37)%1;
+  const idle = (r.age/(2.5+1.2*r.paceVariation) + r.id*.37)%1;
+  const stance = stances[r.strideStyle];
   const swing = r.swing || r.impact.swing;
-  let first = r.gait < 1 ? poses.idle : poses.walk;
-  let second = r.gait < 1 ? poses.walk : poses.sprint;
+  const sprint = strides[r.strideStyle];
+  let first = r.gait < 1 ? stance : poses.walk;
+  let second = r.gait < 1 ? poses.walk : sprint;
   let blend = r.gait < 1 ? r.gait : r.gait-1;
   let next = r.phase;
-  if (r.crouch) {
-    first = poses.sprint;
+  if (r.call) {
+    if (r.call<.78) {
+      first = poses.feed;
+      second = poses.call;
+      next = r.call;
+      blend = smoothstep(r.call,0,.11);
+    } else {
+      first = poses.call;
+      second = poses.gallop;
+      next = r.gallopPhase;
+      blend = 1-r.kneel;
+    }
+  } else if (r.feeding) {
+    first = poses.idle;
+    second = poses.feed;
+    next = (r.age/2.85)%1;
+    blend = smoothstep(r.feeding,0,1);
+  } else if (r.climb) {
+    first = r.gait < 1 ? stance : sprint;
+    second = poses.climb;
+    blend = r.climb;
+  } else if (r.gallop) {
+    first = Number.isFinite(r.passage) ? poses.crawl : r.gait<.5 ? stance : r.gait<1.5 ? poses.walk : sprint;
+    second = poses.gallop;
+    next = r.gallopPhase;
+    blend = r.gallop;
+  } else if (r.crouch) {
+    first = sprint;
     second = poses.crawl;
     blend = r.crouch;
   } else if (swing) {
-    first = r.gait < .5 ? poses.idle : r.gait < 1.5 ? poses.walk : poses.sprint;
-    second = poses.claw;
-    next = swing/SWIPE;
-    blend = smoothstep(Math.min(swing,SWIPE-swing),0,.125);
+    first = r.gait < .5 ? stance : r.gait < 1.5 ? poses.walk : sprint;
+    const { end } = ATTACKS[r.attack];
+    second = r.attack==="claw" && r.overhead ? poses.overhead : poses[r.attack];
+    next = Math.min(1,swing/end);
+    blend = smoothstep(Math.min(swing,end-swing),0,.125);
     // Cancel damage immediately, but let the raised arm finish its arc.
     if (!r.swing && r.hp) blend *= 1-smoothstep(r.impact.time,0,.16);
   }
@@ -63,7 +94,8 @@ function pose(r: Runner, buffers: PoseBuffers, i: number, alpha = 1) {
     sample(a,i,second,next,alpha);
     b.setW(i,0);
   } else {
-    sample(a,i,first,first===poses.idle ? idle : r.phase,alpha);
+    const phase = first===poses.call ? r.call : first===poses.feed ? (r.age/2.85)%1 : first===stance || first===poses.idle ? idle : r.phase;
+    sample(a,i,first,phase,alpha);
     sample(b,i,second,next,blend);
   }
 }

@@ -1,10 +1,11 @@
-import type { Vector3Like } from "three";
-import { CLAW_IMPACT, SPRINT_STRIDE, STALKER_SCALE } from "../enemies/stalker-motion";
+import { MathUtils, type Vector3Like } from "three";
+import { SPRINT_STRIDE, STALKER_SCALE } from "../enemies/stalker-motion";
 import type { LevelObject } from "../level.types";
 import { insideCabin, liftThreshold } from "./cabin";
-import { CLEAR, crawlway, CRAWL_STRIDE, JAMB, TUNNEL, type Crawlway } from "./crawlway";
+import { CLEAR, crawlway, CRAWL_STRIDE, GALLOP_STRIDE, HIND_PLANT, JAMB, TUNNEL, type Crawlway } from "./crawlway";
+import { CrowdClimb } from "./crowd-climb";
 import { randomSequence } from "./geometry";
-import { SWIPE, type Contact, type Runner } from "./pursuit";
+import { ATTACKS, closeAttack, LEAP, packHealth, type Contact, type Runner } from "./pursuit";
 
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 const footprint = (o: LevelObject, grow = 0): Rect => ({
@@ -19,12 +20,19 @@ export type BunkerParts = {
 };
 
 /** The lift unlocks at this score. It never drains the tunnels. */
-export const SLEEPERS = 16, LIFT_KILLS = 40, EXIT_INTERVAL = 1.2;
+export const SLEEPERS = 1, LIFT_KILLS = 40, EXIT_INTERVAL = 1.2, CRY_LEAD = 1.5;
+export const RUSH_COUNT = 6, RUSH_INTERVAL = .6;
+const VOICE = .19, RESPONSE = .88, SECOND = 1.25, ROAR = 1.5;
+type Alarm = { kind:"caller"; owner:Runner; at:Vector3Like } | { kind:"answer"; second:boolean; at:Vector3Like };
 const BODY = .55, WALK_STRIDE = .492*STALKER_SCALE;
 const APPROACH = 1.65, EXIT_SPEED = 2.85;
 type Mind = {
-  alert: boolean; hp: number; x: number; z: number; pause: number;
+  alert: boolean; hp: number;
+  /** Remaining metres of the low charge, consumed by actual travel. */
+  bound: number;
   lastX: number; lastZ: number; speed: number; vent?: Crawlway;
+  /** Metres per second and the direction of the leap under way. */
+  leap?: { speed: number; x: number; z: number };
 };
 
 /** The hall's tenants borrow the pursuit's slots, targets and poses.
@@ -48,7 +56,15 @@ export class Horde {
   private nextVent = 0;
   private delay = 0;
   private nextClaw = 0;
-  private noise = 0;
+  private handoff = 0;
+  private nextLeap = 2;
+  private readonly climbers = new CrowdClimb();
+  private entered = false;
+  private alarmTime = 0;
+  get answering() { return this.calling && this.alarmTime>=RESPONSE; }
+  get alerted() { return this.entered; }
+  get calling() { return this.entered && this.hasTunnels && this.nextVent === 0; }
+  readonly victim: { x:number; y:number; z:number };
   private born = 0;
 
   constructor(readonly pack: Runner[], readonly site: BunkerParts) {
@@ -66,28 +82,27 @@ export class Horde {
       const x = v.x + CLEAR*v.dx, z = v.z + CLEAR*v.dz;
       return inside(this.hall,x,z) && !this.blocks.some(b => inside(b,x,z));
     });
-    for (let i = 0; i < SLEEPERS; i++) {
-      // Leave the first metres past the door clear: the pilot needs a moment to take the room in.
-      let x = 0, z = 0;
-      do {
-        x = this.hall.x0 + 11 + this.random() * (this.hall.x1 - this.hall.x0 - 12);
-        z = this.hall.z0 + 1 + this.random() * (this.hall.z1 - this.hall.z0 - 2);
-      } while (this.blocks.some(b => inside(b, x, z)));
-      this.wake(pack[i], x, z);
-      this.confine(pack[i]);
-    }
+    const feeder = pack[0];
+    this.wake(feeder, hallEdge-3.25, z-1.95);
+    this.confine(feeder);
+    feeder.size = .89;
+    feeder.yaw = 0;
+    feeder.feeding = 1;
+    this.victim = { x:feeder.position.x, y:this.floor, z:feeder.position.z+.66 };
   }
 
   private wake(r: Runner, x: number, z: number, vent?: Crawlway) {
     const rand = this.random;
     r.id = 100000 + ++this.born;
     r.active = true;
-    r.swing = r.rest = r.recoil = r.shoveTime = r.side = 0;
+    r.swing = r.rest = r.recoil = r.shoveTime = r.side = r.air = 0;
     r.impact.reset();
     r.age = 0;
+    r.overhead = r.id%2 === 0;
+    r.feeding = r.call = r.climb = r.gallop = r.gallopPhase = 0;
     r.gait = vent ? 2 : 0;
     r.passage = vent ? -APPROACH : Infinity;
-    r.hp = rand() < .32 ? 20 : 10;
+    r.hp = packHealth(rand());
     r.size = .72 + rand() * .21;
     r.phase = rand();
     r.paceVariation = rand();
@@ -95,12 +110,13 @@ export class Horde {
     r.yaw = vent ? Math.atan2(vent.dx, vent.dz) : rand() * Math.PI * 2;
     r.ground = this.floor;
     r.position.set(x, this.floor, z);
-    this.mind.set(r, { alert: !!vent, hp: r.hp, x, z, lastX:x, lastZ:z, speed: vent ? EXIT_SPEED : 0, pause: rand() * 3, vent });
+    const feral = r.id%5===2 || r.id%5===0;
+    const bound = !vent ? 6 : feral ? 12+16*r.paceVariation : 0;
+    this.mind.set(r, { bound, alert: !!vent, hp: r.hp, lastX:x, lastZ:z, speed: vent ? EXIT_SPEED : 0, vent });
   }
 
   private reinforce(dt: number) {
     if (!this.hasTunnels) return;
-    // The first tick already launches a crawler at t=0.
     if (this.delay > 0) this.delay -= dt;
     if (this.delay > 1e-8) return;
     const r = this.pack.find(q => !q.active);
@@ -109,7 +125,8 @@ export class Horde {
     const vent = this.vents[this.nextVent++ % this.vents.length];
     this.wake(r, vent.x-vent.dx*APPROACH, vent.z-vent.dz*APPROACH, vent);
     // Carry the fractional step so the cadence is independent of the frame rate.
-    this.delay += EXIT_INTERVAL;
+    // Alternate the two mouths for the rush. Never crowd one crawlway.
+    this.delay += this.vents.length>1 && this.nextVent<RUSH_COUNT ? RUSH_INTERVAL : EXIT_INTERVAL;
   }
 
   private emerge(r: Runner, mind: Mind, vent: Crawlway, p: Vector3Like, dt: number) {
@@ -127,11 +144,15 @@ export class Horde {
     }
     r.position.x = vent.x + vent.dx*r.passage + vent.dz*r.side;
     r.position.z = vent.z + vent.dz*r.passage - vent.dx*r.side;
-    const stride = SPRINT_STRIDE + (CRAWL_STRIDE-SPRINT_STRIDE)*r.crouch;
+    const stride = mind.bound ? CRAWL_STRIDE : SPRINT_STRIDE+(CRAWL_STRIDE-SPRINT_STRIDE)*r.tunnelCrouch;
+    if (mind.bound) {
+      r.gallop = 1-r.tunnelCrouch;
+      r.gallopPhase = (r.gallopPhase+step/(r.size*GALLOP_STRIDE))%1;
+    }
     r.phase = (r.phase + step/(r.size*stride)) % 1;
     mind.lastX = r.position.x;
     mind.lastZ = r.position.z;
-    if (!r.crouch) {
+    if (!r.tunnelCrouch) {
       mind.vent = undefined;
       r.passage = Infinity;
     }
@@ -177,6 +198,40 @@ export class Horde {
     p.x = bx; p.z = bz;
   }
 
+  /** Open floor all the way: no wall, door jamb or pillar under the flight. */
+  private open(q: Vector3Like, p: Vector3Like) {
+    for (let i = 1; i <= 8; i++) {
+      const x = q.x + (p.x-q.x)*i/8, z = q.z + (p.z-q.z)*i/8;
+      if (!this.floors.some(a => inside(a,x,z)) || this.blocks.some(b => inside(b,x,z))) return false;
+    }
+    return true;
+  }
+
+  // Rotate first refusal around the pack without changing the order of
+  // collision resolution. Never award every strike to the first two slots.
+  private striker(p:Vector3Like, lift:number) {
+    for (let i=0; i<this.pack.length; i++) {
+      const r = this.pack[(i+this.handoff)%this.pack.length], q = r.position;
+      if (!r.alive || r.call || this.climbers.has(r) || r.crouch || r.swing || r.rest>0 || r.recoil || r.shoveTime || r.air || !this.mind.get(r)?.alert) continue;
+      if (lift && !insideCabin(this.site.cage,q.x,q.z,0)) continue;
+      if (Math.hypot(q.x-p.x,q.z-p.z)<2.05 && Math.abs(q.y-p.y)<2.6 && this.open(q,p)) return r;
+    }
+  }
+
+  private leapLane(r:Runner, dx:number, dz:number, range:number) {
+    for (const other of this.pack) {
+      if (other===r || !other.alive) continue;
+      const x = other.position.x-r.position.x, z = other.position.z-r.position.z;
+      const along = (x*dx+z*dz)/range;
+      if (along>0 && along<range && Math.abs(x*dz-z*dx)<.84*range) return false;
+    }
+    return true;
+  }
+
+  private climbRoute = (a:Vector3Like,b:Vector3Like) => inside(this.hall,b.x,b.z)
+    && b.x<this.sill.x0-.4 && !this.vents.some(v=>Math.hypot(b.x-v.x,b.z-v.z)<CLEAR+BODY)
+    && (a===b || this.open(a,b));
+
   get alive() { return this.pack.reduce((n, r) => n + (r.alive && this.mind.has(r) ? 1 : 0), 0); }
 
   /** Someone who has noticed the pilot is close enough to matter. */
@@ -186,20 +241,47 @@ export class Horde {
     return false;
   }
 
-  /** `open`: the door is up. Until then the hall only shuffles in the dark. */
+  // Latch on entry or damage before freeing a dead caller's slot. The
+  // response belongs to the hall, so even a lethal first shot is heard.
+  private alarm(p:Vector3Like,dt:number):Alarm|undefined {
+    const caller = this.pack[0], mind = this.mind.get(caller);
+    if (!this.entered) {
+      if (p.x<this.hall.x0+.65 && mind && caller.hp===mind.hp) return;
+      this.entered = true;
+      if (mind) mind.alert = true;
+      this.delay = CRY_LEAD;
+      return;
+    }
+    if (this.nextVent || this.alarmTime>CRY_LEAD) return;
+    const before = this.alarmTime;
+    this.alarmTime += dt;
+    const crossed = (at:number) => before<at && this.alarmTime>=at;
+    if (crossed(VOICE) && caller.alive && caller.call) {
+      const {x,z} = caller.position;
+      return {kind:"caller",owner:caller,at:{x,y:this.floor+1.6,z}};
+    }
+    const second = crossed(SECOND);
+    const vent = this.vents[second ? 1 : 0];
+    if (vent && (second || crossed(RESPONSE)))
+      return {kind:"answer",second,at:{x:vent.x,y:this.floor+.93,z:vent.z}};
+  }
+
   step(p: Vector3Like, dt: number, open: boolean, hit: Contact, lift = 0) {
     this.nextClaw -= dt;
+    this.nextLeap -= dt;
+    const alreadyAlert = this.entered;
+    const cry = open && !lift ? this.alarm(p,dt) : undefined;
     // Fragments have their own lifetime. Free the target immediately and
     // assign the next occupant a fresh id, even in a completely full hall.
     for (const r of this.mind.keys()) {
       if (r.hp) continue;
       this.kills++;
-      this.noise += 3;
       r.active = false;
       this.mind.delete(r);
     }
-    if (open && !lift) this.reinforce(dt);
-    const alive = this.alive;
+    if (this.entered) this.climbers.step(this.pack,p,dt,lift,this.climbRoute);
+    if (open && alreadyAlert && !lift) this.reinforce(dt);
+    const attacker = this.nextClaw<=0 ? this.striker(p,lift) : undefined;
     const pilotInCell = p.x < this.pass.x1;
     const doorZ = (this.pass.z0 + this.pass.z1) / 2;
     for (let i = 0; i < this.pack.length; i++) {
@@ -211,6 +293,11 @@ export class Horde {
       r.age += dt;
       r.rest -= dt;
       r.recoil = Math.max(0, r.recoil - dt);
+      if (this.climbers.has(r)) {
+        mind.speed = 0;
+        continue;
+      }
+      r.climb = Math.max(0,r.climb-dt*5);
       // No pursuit, separation or wall projection until the shoulders clear the rim.
       if (mind.vent) {
         this.emerge(r,mind,mind.vent,p,dt);
@@ -218,15 +305,27 @@ export class Horde {
       }
       const q = r.position;
       const dx = p.x - q.x, dz = p.z - q.z, range = Math.hypot(dx, dz);
-      // Every round that lands carries further down the hall.
-      if (r.hp < mind.hp) {
-        mind.hp = r.hp;
-        mind.alert = true;
-        this.noise += 1.5;
+      if (!mind.alert) continue;
+      if (r.feeding || r.call) {
+        // Stay on the knees through the scream. The neck handles the
+        // initial turn and the hips follow only as the hands take weight.
+        r.call = Math.min(1,r.call+dt/ROAR);
+        r.yaw = Math.atan2(dx,dz)*MathUtils.smoothstep(r.call,.78,1);
+        r.gallopPhase = .17;
+        if (r.call<1) continue;
+        r.feeding = r.call = 0;
+        r.gallop = 1;
+        r.gait = 2;
       }
-      if (open && !mind.alert && (range < Math.min(70, 16 + this.noise) || alive <= 6)) mind.alert = true;
+      if (r.gallop && (range<7 || lift || r.recoil)) mind.bound = 0;
+      if (r.gallop && !mind.bound) {
+        // The left hind foot plants at .42 in the bound and at zero
+        // in the sprint. Match stance once, then advance both by travel.
+        if (r.gallop===1) r.phase = (r.gallopPhase+1-HIND_PLANT)%1;
+        r.gallop = Math.max(0,r.gallop-dt/.46);
+      }
       let u = 0, v = 0, speed = 0;
-      if (mind.alert) {
+      {
         const runnerInCell = q.x < this.pass.x0;
         u = dx; v = dz;
         // Lead the group through the open side, both when chasing the
@@ -243,26 +342,23 @@ export class Horde {
           if (Math.hypot(u, v) < .5) { u = dx; v = dz; }
         }
         // Build speed over the first stride, including the push out of a crawl.
-        speed = Math.min(r.footSpeed, mind.speed + 34*dt, Math.max(0, (range - 1.05) * 6));
-        if ((!lift || riding) && !turnCorner && !r.swing && !r.recoil && r.rest <= 0 && this.nextClaw <= 0 && range < 2.05 && Math.abs(p.y - q.y) < 2.6) {
-          r.swing = dt;
-          this.nextClaw = .85;
+        speed = Math.min(r.footSpeed, mind.speed + (21+23*r.paceVariation)*dt, Math.max(0, (range - 1.05) * 6));
+        if (r===attacker && !turnCorner) {
+          r.begin(closeAttack(range,this.random()),dt);
+          this.handoff = i+1;
+          this.nextClaw = .78+.14*r.paceVariation;
+        } else if (!lift && !turnCorner && !r.gallop && !r.swing && !r.recoil && !r.shoveTime && r.rest <= 0 && this.nextLeap <= 0
+          && range > ATTACKS.leap.from && range < ATTACKS.leap.to && mind.speed > 3 && Math.abs(p.y - q.y) < 2.6
+          && Math.cos(Math.atan2(dx,dz)-r.yaw) > .92 && this.open(q,p) && this.leapLane(r,dx,dz,range)) {
+          // Committed to where the pilot stands now. A step aside leaves it short.
+          r.begin("leap",dt);
+          mind.leap = { speed: (range-1.15)/(LEAP.land-LEAP.take), x: dx, z: dz };
+          this.nextLeap = 1.5 + this.random()*2;
         }
-        if (r.swing) speed *= .39;
-      } else {
-        // Shuffle around the spot they were left in.
-        if ((mind.pause -= dt) < 0) {
-          mind.pause = 2 + this.random() * 4;
-          mind.x = q.x + (this.random() - .5) * 5;
-          mind.z = q.z + (this.random() - .5) * 5;
-        }
-        u = mind.x - q.x; v = mind.z - q.z;
-        speed = Math.hypot(u, v) > .3 ? .7 : 0;
-        // A neighbour that has seen the pilot wakes the ones beside it.
-        if (open) for (const other of this.pack) {
-          if (other !== r && other.alive && this.mind.get(other)?.alert && other.position.distanceToSquared(q) < 30
-            && this.random() < dt * 1.6) mind.alert = true;
-        }
+        if (r.swing && r.attack === "leap" && mind.leap) {
+          u = mind.leap.x; v = mind.leap.z;
+          speed = r.swing < LEAP.take ? speed*.3 : r.swing < LEAP.land ? mind.leap.speed : 0;
+        } else if (r.swing) speed *= .39;
       }
       mind.speed = speed;
       const length = Math.hypot(u, v);
@@ -271,7 +367,7 @@ export class Horde {
       else { q.x += u * f; q.z += v * f; }
       for (let j = 0; j < i; j++) {
         const other = this.pack[j];
-        if (!other.alive || other.crouch || !this.mind.has(other) || (lift && other.ground !== r.ground)) continue;
+        if (r.air || other.air || !other.alive || (other.crouch && !other.gallop) || Number.isFinite(other.passage) || this.climbers.has(other) || !this.mind.has(other) || (lift && other.ground !== r.ground)) continue;
         const x = q.x - other.position.x, z = q.z - other.position.z, d2 = x*x + z*z;
         if (d2 >= .86 * .86) continue;
         const push = (.86 / Math.sqrt(d2 + .0001) - 1) * .49;
@@ -279,15 +375,18 @@ export class Horde {
         other.position.x -= x * push; other.position.z -= z * push;
       }
       this.confine(r);
-      q.y = r.ground!;
+      r.fly(dt);
+      q.y = r.ground! + r.air;
       const facing = mind.alert && (r.swing || range < 2.4) ? Math.atan2(dx, dz) : length > .05 && speed ? Math.atan2(u, v) : r.yaw;
       const turn = Math.atan2(Math.sin(facing - r.yaw), Math.cos(facing - r.yaw));
-      r.yaw += Math.max(-dt * 9, Math.min(dt * 9, turn));
+      const turnStep = dt*(7+4*r.paceVariation);
+      r.yaw += Math.max(-turnStep, Math.min(turnStep, turn));
       if (r.swing) {
-        if ((!lift || riding) && r.swing <= CLAW_IMPACT && r.swing + dt > CLAW_IMPACT && Math.hypot(p.x - q.x, p.z - q.z) < 1.95
-          && Math.abs(p.y - q.y) < 2.6) hit(r, 12);
-        r.swing += dt;
-        if (r.swing >= SWIPE) { r.swing = 0; r.rest = .5; }
+        const attack = ATTACKS[r.attack], advance = dt*r.attackRate;
+        if ((!lift || riding) && r.swing <= attack.hit && r.swing + advance > attack.hit && Math.hypot(p.x - q.x, p.z - q.z) < attack.reach
+          && Math.abs(p.y - q.y) < 2.6) hit(r, attack.damage);
+        r.swing += advance;
+        if (r.swing >= attack.end) { r.swing = 0; r.rest = r.attack === "leap" ? .8 : .7-.4*r.paceVariation; }
       }
     }
     // Count only net travel. Pushing into a crowd and being pushed back in
@@ -297,9 +396,15 @@ export class Horde {
       // Reserve aiming room after all neighbours have had a chance to push.
       const q = r.position;
       const gx = q.x - p.x, gz = q.z - p.z, gap = Math.hypot(gx, gz);
-      if ((!lift || q.y>this.floor) && gap < 1.14 && Math.abs(p.y - q.y) < 2.6) {
-        q.x = p.x + 1.14 * (gap ? gx / gap : r.flank);
-        q.z = p.z + 1.14 * (gap ? gz / gap : 0);
+      if ((!lift || r.ground!>this.floor) && gap < 1.14 && Math.abs(p.y - q.y) < 2.6) {
+        const x = p.x + 1.14 * (gap ? gx / gap : r.flank);
+        const z = p.z + 1.14 * (gap ? gz / gap : 0);
+        // The pilot can duck under the crest on retreat. Aiming clearance
+        // must never push an airborne body through a lintel or a pillar.
+        if (!this.climbers.has(r) || this.climbRoute(q,{x,y:q.y,z})) {
+          q.x = x;
+          q.z = z;
+        }
       }
       this.confine(r);
       let moved = Math.hypot(q.x-mind.lastX,q.z-mind.lastZ);
@@ -313,18 +418,28 @@ export class Horde {
         moved = Math.hypot(q.x-mind.lastX,q.z-mind.lastZ);
       }
       // Lock each side of the doorway when the moving gate shuts.
-      if (lift) q.x = q.y>this.floor ? Math.max(q.x,this.cabin.x0) : Math.min(q.x,this.sill.x0);
+      if (lift) q.x = r.ground!>this.floor ? Math.max(q.x,this.cabin.x0) : Math.min(q.x,this.sill.x0);
       mind.lastX = q.x;
       mind.lastZ = q.z;
+      if (this.climbers.has(r)) {
+        r.phase = (r.phase+Math.max(dt*1.25,moved)/(CRAWL_STRIDE*r.size))%1;
+        continue;
+      }
+      if (r.gallop) {
+        mind.bound = Math.max(0,mind.bound-moved);
+        r.gallopPhase = (r.gallopPhase+moved/(r.size*GALLOP_STRIDE))%1;
+      }
       const gait = moved < dt*.18 ? 0 : moved < dt*1.8 ? 1 : 2;
       r.gait += Math.max(-dt*8, Math.min(dt*8, gait-r.gait));
       r.phase = (r.phase + moved / ((gait === 2 ? SPRINT_STRIDE : WALK_STRIDE)*r.size)) % 1;
     }
+    return cry;
   }
 
   /** Release every slot before the pursuit on the line needs them. */
   clear() {
     for (const r of this.pack) if (r.ground !== undefined) { r.active = false; r.ground = undefined; }
+    this.climbers.clear();
     this.mind.clear();
   }
 }

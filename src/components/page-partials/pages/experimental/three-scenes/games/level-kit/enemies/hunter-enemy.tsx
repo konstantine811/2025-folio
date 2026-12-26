@@ -184,7 +184,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       if (flash.current) flash.current.visible = false;
       const victim = injury.pursue(dt, brain, terrain, player, body.current);
       life.reaction.apply(rig.model, dt, injury.crawling ? 0.24 : 0.65);
-      if (victim && encounter.melee(victim, p, false, 0, 10)) audio.current.sfx?.stalker(p, kind === "stalker" ? "claw" : "hit");
+      if (victim && encounter.melee(victim, p, false, 0, 10, kind === "stalker" ? "claws" : undefined)) audio.current.sfx?.stalker(p, kind === "stalker" ? "claw" : "hit");
       return;
     }
     const upper = encounter.sight.upperBody;
@@ -236,7 +236,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     const view = camera.matrixWorld.elements;
     const side = -(direction.x * view[0] + direction.z * view[2]);
     const damage = weapon && WEAPONS[weapon].melee ? ENEMY_WEAPONS[weapon].damage : undefined;
-    if (encounter.melee(other, p, heavy, side, damage)) {
+    if (encounter.melee(other, p, heavy, side, damage, kind === "stalker" ? "claws" : undefined)) {
       brain.connected();
       blood.current?.slash(contact, direction, heavy);
       if (weapon === "saw") audio.current.sfx?.sawHit(brain, contact, false);

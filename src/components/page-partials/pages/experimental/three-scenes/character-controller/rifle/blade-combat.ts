@@ -75,7 +75,7 @@ export class BladeCombat {
   }
 
   queue(move: Technique, r: Action) {
-    if (r.cooldown / this.rate > BUFFER || (move === "spin" && this.special > .24)
+    if ((move !== "kick" && r.cooldown / this.rate > BUFFER) || (move === "spin" && this.special > .24)
         || (move === "kick" && r.kickCooldown > .24)) return;
     if (move !== "light" || !this.request) this.request = move;
   }
@@ -101,15 +101,15 @@ export class BladeCombat {
       r.cooldown = SAW_PERIOD - CUT_TIME;
     }
     // The guard may interrupt the recovery, never the cut itself.
-    if (blocking && r.sinceShot > .68) r.cooldown = 0;
+    if (blocking && !r.kick && r.sinceShot > .68) r.cooldown = 0;
     const raising = blocking && !r.cooldown;
     this.guardAge = raising ? this.guardAge+dt : 0;
     r.guard = raising ? Math.min(1,r.guard+dt/.11) : Math.max(0,r.guard-dt/.085);
     if (r.cooldown) return;
     r.groundCut = undefined;
     r.kick = undefined;
-    if (blocking || r.guard > 0) return;
     const move = this.request ?? (r.trigger ? "light" : undefined);
+    if ((blocking || r.guard > 0) && move !== "kick") return;
     if (!move || (move === "spin" && this.special) || (move === "kick" && r.kickCooldown)) return;
     this.request = undefined;
     this.struck.clear();

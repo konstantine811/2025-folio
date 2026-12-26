@@ -12,7 +12,7 @@ import { heroRig } from "../level.types";
 import { desertOutfit, fieldModel } from "../../arah/field-armor";
 import { PlayMantle } from "../../arah/storm-mantle";
 import { Cape } from "../../../character-controller/character-attachment/cape";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { use, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LevelPlaySounds, type PlayAudio } from "../audio/level-play-sounds";
 import { useGLTF } from "@react-three/drei";
 import { LiftPose } from "../../../character-controller/character-animation/lift-pose";
@@ -22,6 +22,7 @@ import { LooseItem } from "../../../character-controller/carry/loose-item";
 import { CarryController } from "../../../character-controller/carry/carry-controller";
 import { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
+import { boot } from "../../../character-controller/rifle/boot-kick";
 import { useRifleControls } from "../../../character-controller/rifle/rifle-controls";
 import { RiflePose } from "../../../character-controller/rifle/rifle-pose";
 import { RifleShots, type Surface } from "../../../character-controller/rifle/rifle-shots";
@@ -51,7 +52,8 @@ import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK, TERRAIN_SHADOW_MASK } from "../landscape/shadow-layers";
 import { landingCamera } from "./arah-landing";
 import { ArahRuins } from "./arah-ruins";
-import { HallLighting } from "../greenhouse/hall-lamp";
+import { useBunkerTiles } from "../greenhouse/wall/tiles";
+import { hallRoom } from "../greenhouse/wall/hall";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
 import { startRoom } from "../greenhouse/wall/start-room";
 import { masonry, MasonryField } from "../greenhouse/wall/fracture";
@@ -98,7 +100,13 @@ function colliderFor(object: LevelObject): RigidBodyAutoCollider {
   }
 }
 
-const WallReview = lazy(() => import("../greenhouse/wall/review"));
+// Resolve the bunker module and textures before building all the meshes.
+let bunker: Promise<typeof import("../greenhouse/wall/interior")> | undefined;
+function BunkerAssets({ children }: { children: (module:typeof import("../greenhouse/wall/interior"))=>ReactNode }) {
+  const interiors=bunker ??= import("../greenhouse/wall/interior");
+  useBunkerTiles();
+  return children(use(interiors));
+}
 
 const PlayObject = memo(function PlayObject({ object, field }: { object: LevelObject; field?: MasonryField }) {
   const { position, rotation, scale, physics } = object;
@@ -280,7 +288,9 @@ export function LevelPlayScene() {
   const solid = useMemo(() => [...new Set(level.objects.flatMap(o =>
     o.type === "foundry" ? [FOUNDRY_URL] : o.type === "glb" && o.asset && !o.pickup && o.physics !== "none" ? [o.asset] : []))], [level.objects]);
   if (hasDesert && ready?.level!==level) return null;
-  const scene = <ReadyPlayScene level={level} fields={ready?.fields} liftedSpawn={hasDesert ? ready?.spawn : undefined} />;
+  const props={level,fields:ready?.fields,liftedSpawn:hasDesert ? ready?.spawn : undefined};
+  const inside=level.id==="gh9-wall-review" || level.objects.some(o=>o.greenhouse==="cage");
+  const scene = inside ? <BunkerAssets>{interior=><ReadyPlayScene {...props} interior={interior}/>}</BunkerAssets> : <ReadyPlayScene {...props} />;
   return solid.length ? <Suspense fallback={null}><SolidAssets urls={solid}>{scene}</SolidAssets></Suspense> : scene;
 }
 
@@ -315,7 +325,8 @@ function SolidAssets({ urls, children }: { urls: string[]; children: ReactNode }
   return children;
 }
 
-function ReadyPlayScene({level,fields,liftedSpawn}: {
+function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
+  interior?: typeof import("../greenhouse/wall/interior");
   liftedSpawn?: LevelDocument["spawn"];
   level: LevelDocument;
   fields?: Map<string, Map<string, DesertField>>;
@@ -360,19 +371,20 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
   const begin = useCallback(() => startPlaying(level.id === "arah"), [level.id]);
   const heldTorch = useCarry(s => s.held.some(id => torches.includes(id))
     || (testPose ? /^(lit|torch)\./.test(testPose) : !torches.length));
-  const blackout = usePlaySession(s => bunkerBlackout(s.greenhouse?.stage));
+  const greenhouse = useMemo(() => startGreenhouse(level), [level]);
+  const blackout = usePlaySession(s => bunkerBlackout(s.greenhouse?.stage ?? greenhouse?.stage));
   const flashlightOn = usePlaySession((s) => s.flashlightOn) && !blackout;
   useFlashlightKey(heldTorch && !blackout, usePlaySession.getState().toggleFlashlight);
   const sequence = useMemo(() => new PickupSequence(), []);
-  const greenhouse = useMemo(() => startGreenhouse(level), [level]);
   const room = useMemo(()=>startRoom(greenhouse?.horde?.site.cell,level.objects),[greenhouse,level.objects]);
+  const hall = useMemo(()=>greenhouse?.horde && hallRoom(greenhouse.horde.site,level.objects,room?.replaced),[greenhouse,level.objects,room]);
   const review = level.id === "gh9-wall-review";
   const field = useMemo(() => review || greenhouse?.horde ? new MasonryField() : undefined, [review,greenhouse]);
   const slab = greenhouse?.horde && level.objects.find(o => o.greenhouse === "vault");
   const scenery = useMemo(() => {
     const surface: ReactNode[] = [], local: ReactNode[] = [];
     for (const o of level.objects) {
-      if (room?.replaced.has(o) || (greenhouse && isMover(greenhouse,o))) continue;
+      if (room?.replaced.has(o) || hall?.replaced.has(o) || (greenhouse && isMover(greenhouse,o))) continue;
       if (greenhouse?.horde && o.type === "pointLight" && o.id.startsWith("gh9-bunker-")) continue;
       // Keep physics, movable objects, shaft landmarks and lights mounted.
       // Skip the surface geometry as one subtree during the bunker fight.
@@ -383,7 +395,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
       if (o.type !== "desert") batch.push(<PlayObject key={o.id} object={o} field={field} />);
     }
     return {surface,local};
-  },[level.objects,field,greenhouse,room]);
+  },[level.objects,field,greenhouse,room,hall]);
   const drive = useMemo(() => greenhouse ? greenhouseDrive(greenhouse, sequence.drive) : sequence.drive, [greenhouse, sequence]);
   const strikeDrive = useMemo(() => swordDrive(drive, walkingInput), [drive]);
   const chase = useMemo(() => greenhouse && railCamera(greenhouse), [greenhouse]);
@@ -440,7 +452,8 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
   const aiming = useRifle((s) => s.aiming);
   const firing = useRifle((s) => s.firing);
   const blocking = useRifle((s) => s.blocking);
-  const combatStance = aiming || firing || blocking;
+  const kicking = useRifle((s) => s.kicking);
+  const combatStance = aiming || firing || blocking || kicking;
   const sprintSpeed = greenhouseOnFoot ? GREENHOUSE_SPRINT[pilot ? "pilot" : "hub"] : (pilot ? obriiPilotRig.runSpeed : 8);
   // The pilot walks on W and runs on Shift. The hub rig runs at both speeds.
   const walkMultiplier = !pilot ? .85 : combatStance ? obriiPilotRig.aimWalkMultiplier
@@ -465,7 +478,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
         {/* snowDeformers: these meshes dig into snow / sand */}
         <group ref={worldRef} userData={{ snowDeformers: true }}>
           {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
-          {(review || room) && field && <WallReview field={field} room={room} />}
+          {(review || room) && field && interior && <interior.WallReview field={field} room={room} />}
           {field && <Rubble field={field} review={review} origin={room?.origin} floor={slab ? slab.position[1]+slab.scale[1]/2 : 0} />}
           {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
           {level.scenery === "greenhouse" && <group visible={!blackout}>
@@ -476,7 +489,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} audio={audio} blood={blood} />}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {scenery.local}
-          {greenhouse?.horde && <HallLighting run={greenhouse} encounter={encounter} objects={level.objects} />}
+          {greenhouse && hall && field && interior && <interior.Hall hall={hall} run={greenhouse} field={field} encounter={encounter} audio={audio} objects={level.objects} origin={room?.origin} />}
         </group>
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
@@ -502,7 +515,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
           {...(pilot && { capsuleHalfHeight: obriiPilotRig.capsuleHalfHeight, capsuleRadius: obriiPilotRig.capsuleRadius })}
           cameraShoulderOffset={down ? 0 : armed ? RIFLE.shoulderOffset : torchOut && flashlightOn ? 0.6 : 0}
           cameraTargetDrop={down && !encounter.reduceMotion ? (pilot ? .96 : 1.27) : 0}
-          turnToCamera={!down && (throwing ? "always" : armed ? combatStance && "always" : torchOut && flashlightOn)}
+          turnToCamera={!down && (throwing || kicking ? "always" : armed ? combatStance && "always" : torchOut && flashlightOn)}
           turnDriver={turnDriver}
           guidedMovement={down ? holdPosition : strikeDrive}
           capsuleCollisionGroups={starterHubCollision.player}
@@ -544,7 +557,7 @@ function ReadyPlayScene({level,fields,liftedSpawn}: {
                 >
                   <FootIK
                     rest={pilot ? obriiPilotRig.footRest : sampleHubConfig.footRest}
-                    isStanding={() => !controllerState.isMoving && !controllerState.isJumpPreparing && !turnDriver.active
+                    isStanding={() => !controllerState.isMoving && !controllerState.isJumpPreparing && !turnDriver.active && !boot.weight()
                       && (!WEAPONS[useRifle.getState().weapon].melee || !swordWeight(rifleRuntime.sinceShot, rifleRuntime))}
                     onPose={(solver,grounded,query,delta) => {
                       if (!anchor.current) return;

@@ -162,6 +162,32 @@ console.log("PASS AK sound slices, reload timing, reflections, burst variation a
   cues.ctx.currentTime += 10;
   cues.growl({}, new Vector3());
   assert.equal(shots.length,3);
+  const mouth = new Vector3(34,1,-15);
+  const caller={};
+  cues.alarmCry(caller,mouth);
+  cues.tunnelCry(mouth);
+  assert.equal(shots.length,3,"muting suppresses the cry and its echoes");
+  cues.muted=false;
+  cues.alarmCry(caller,mouth);
+  assert.equal(shots.at(-1),"infected");
+  assert.equal(slices.at(-1).at,mouth);
+  assert.ok(slices.at(-1).gain>5);
+  let stopped=false;
+  cues.cries.get(caller).source.stop=()=>{stopped=true;};
+  cues.cries.get(caller).level.gain.cancelScheduledValues=()=>{};
+  cues.pain(caller,"infected","death",mouth);
+  assert.ok(stopped);
+  cues.tunnelCry(mouth);
+  const [direct,...echoes]=slices.slice(-5);
+  assert.equal(direct.at,mouth);
+  assert.equal(direct.offset,3.119);
+  const other = new Vector3(34,1,15);
+  cues.tunnelCry(other,true);
+  assert.equal(slices.at(-5).at,other);
+  assert.ok(slices.at(-5).rate<direct.rate && slices.at(-5).gain<direct.gain);
+  assert.equal(slices.at(-4).pan,-echoes[0].pan);
+  assert.deepEqual(echoes.map(e=>e.delay),[.17,.36,.64,.94]);
+  assert.ok(echoes.every((e,i)=>e.offset===direct.offset && (!i || (e.gain<echoes[i-1].gain && e.lowpass<echoes[i-1].lowpass))));
 }
 console.log("PASS Arah siren, radio, explosion slices, cleanup and mute");
 
@@ -318,9 +344,9 @@ const cries = Object.assign(Object.create(LevelSfx.prototype), {
     return { source, level: { gain: { cancelScheduledValues() {}, setTargetAtTime() {} } } };
   },
 });
-for (const [i, role] of ["player", "guard", , "robot"].entries()) {
+for (const [i, role] of [, "guard", , "robot"].entries()) {
   if (!role) continue;
-  const actor = {}, at = i === 0 ? undefined : new Vector3(2, 1, -3);
+  const actor = {}, at = new Vector3(2, 1, -3);
   const offset = 10.8 * i;
   for (const [cue, start, count, size] of [["hit", 0, 4, 0.6], ["heavy", 2.4, 3, 1.2], ["death", 6, 2, 2.4]]) {
     for (let j = 0; j < count; j++) {
@@ -348,31 +374,31 @@ for (const [i, role] of ["player", "guard", , "robot"].entries()) {
 }
 cries.muted = true;
 cries.pain({}, "player", "death");
-assert.equal(events.length, 9);
-// The monster and the infected cry with their own recorded throats.
-for (const [role, throat] of [["stalker", "monster"], ["infected", "infected"]]) {
+assert.equal(events.length, 6);
+// The hero, the monster and the infected cry with their own recorded throats.
+for (const [role, throat, clip, takes] of [["stalker", "monster", "monster", 9], ["infected", "infected", "infected", 9], ["player", "player", "pilot", 13]]) {
   const file = readFileSync(`public/sound/level-kit/${throat}-voice.flac`);
   // STREAMINFO: 20 bits of sample rate, then 36 bits of length.
   const seconds = ((file[21] & 15) * 2 ** 32 + file.readUInt32BE(22)) / ((file.readUInt32BE(18) >>> 12));
-  clips.set(throat, { name: throat });
+  clips.set(clip, { name: throat });
   cries.muted = false;
-  cries.play = (clip, options) => {
-    assert.equal(clip, clips.get(throat));
+  cries.play = (sound, options) => {
+    assert.equal(sound, clips.get(clip));
     const source = Object.assign(new EventTarget(), { stop() { this.stopped = true; } });
     events.push({ source, ...options });
     return { source, level: { gain: { cancelScheduledValues() {}, setTargetAtTime() {} } } };
   };
   const starts = new Set();
-  for (let i = 0; i < 60; i++) for (const cue of ["hit", "heavy", "death"]) {
-    cries.pain(role, role, cue, new Vector3());
+  for (let i = 0; i < 120; i++) for (const cue of ["hit", "heavy", "death"]) {
+    cries.pain(role, role, cue, role === "player" ? undefined : new Vector3());
     const { offset, duration } = events.at(-1);
     starts.add(offset);
-    assert.ok(offset > 3 && offset + duration < seconds, "inside the recorded bank");
+    assert.ok(offset >= (role === "player" ? 0 : 3) && offset + duration < seconds, "inside the recorded bank");
     if (cue === "death") events.at(-1).source.dispatchEvent(new Event("ended"));
   }
-  assert.equal(starts.size, 9, "every take is used");
+  assert.equal(starts.size, takes, "every take is used");
 }
-console.log("PASS 27 pain takes, recorded monster and infected cries, spatial playback, burst priority, mute and cleanup");
+console.log("PASS pain takes, recorded hero, monster and infected cries, spatial playback, burst priority, mute and cleanup");
 
 // The beat enters on a bar line of the calm loop, wraps on whole bars and breaks off at a death.
 {
