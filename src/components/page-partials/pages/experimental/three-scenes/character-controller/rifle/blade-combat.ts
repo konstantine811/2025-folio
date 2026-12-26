@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from "three";
-import { lowMove, swordMove } from "./sword-moves";
+import { lowMove, PLUNGE, swordMove } from "./sword-moves";
 import type { BladeBlow } from "./rifle-targets";
 import { CUT_TIME, SAW_PERIOD, WEAPONS, type Blade, type SawPose } from "./weapons";
 
@@ -11,6 +11,10 @@ const spinTime = 1.65;
 const LEAP_FROM = 2.05;
 // A click during the swing continues the series. Mashing is not required.
 const BUFFER = .5;
+/** Clip time at which a strike from a height waits with the blade raised. */
+export const RAISED = .33;
+/** A fall shorter than this, in seconds, is an ordinary cut. */
+const PLUNGE_FROM = .16;
 
 /** Attack indices select the slash, return, finisher (a thrust for the pair
  * and for a riposte), chop and full turn. Their contact stays in clip time. */
@@ -40,6 +44,12 @@ export class BladeCombat {
   low = false;
   slam = false;
   landed = false;
+  /** Seconds until the feet reach the ground. Unset while standing (sword-lunge.ts). */
+  air?: number;
+  /** Falling on the enemy with the blade overhead. It lands together with the feet. */
+  plunge = false;
+  /** Metres of the current fall, the weight of that strike. */
+  drop = 0;
   private contact = false;
   private phase = Infinity;
   private load = 0;
@@ -59,7 +69,7 @@ export class BladeCombat {
   /** What the current strike does to a body. The freeze stays within five to
    * eight frames: a longer one reads as a dropped frame, not as weight. */
   blow(weapon:Blade, attack:number): BladeBlow {
-    const force = (this.slam ? 2.1 : this.low ? 1.25 : attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
+    const force = (this.plunge ? 2.1 : this.slam ? 2.1 : this.low ? 1.25 : attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
       * (weapon==="dual" ? .68 : 1);
     return {force, stop:.07+.03*force, side:this.low ? 0 : attack===1 ? -1 : attack===2 || attack===3 ? 0 : 1};
   }
@@ -76,7 +86,8 @@ export class BladeCombat {
   reset() {
     this.request = undefined;
     this.chain = this.chainTime = this.guardAge = this.counter = this.special = this.swept = 0;
-    this.riposte = this.contact = this.low = this.slam = false;
+    this.riposte = this.contact = this.low = this.slam = this.plunge = false;
+    this.air = undefined;
     this.phase = Infinity;
     this.load = 0;
     this.struck.clear();
@@ -94,7 +105,7 @@ export class BladeCombat {
   }
 
   queue(move: Technique, r: Action) {
-    if ((move !== "kick" && r.cooldown / this.rate > BUFFER) || (move === "spin" && this.special > .24)
+    if ((move !== "kick" && r.cooldown / this.rate > BUFFER && this.air === undefined) || (move === "spin" && this.special > .24)
         || (move === "kick" && r.kickCooldown > .24)) return;
     if (move !== "light" || !this.request) this.request = move;
   }
@@ -104,12 +115,24 @@ export class BladeCombat {
     this.follow(r,weapon === "sword",blocking,dt);
   }
 
+  /** Freeze with the blade raised for as long as the fall lasts, then bring it
+   * down so that the edge and the feet land in the same frame. */
+  private pace(r: Action, step: number, delta: number) {
+    if (!this.plunge || r.kick || this.phase >= CUT_TIME || !r.cooldown) return step;
+    const { air } = this;
+    if (air === undefined) return Math.max(step,CUT_TIME-this.phase);
+    const left = CUT_TIME-this.phase;
+    if (air > left/this.rate) return Math.min(step,Math.max(0,RAISED-this.phase));
+    // Late: hurry. Never through the target before the feet are down.
+    return Math.min(left-.012,Math.max(step,left*delta/Math.max(air,delta)));
+  }
+
   private advance(r: Action, weapon: Blade, blocking: boolean, dt: number, delta: number) {
     this.special = Math.max(0,this.special-dt);
     this.counter = Math.max(0,this.counter-dt);
     this.chainTime = Math.max(0,this.chainTime-dt);
     r.deflect = Math.max(0,r.deflect-dt/.21);
-    const step = Math.min(.16,delta)*this.rate;
+    const step = this.pace(r,Math.min(.16,delta)*this.rate,delta);
     const before = r.sinceShot;
     this.phase += step;
     r.sinceShot = this.stroke(this.phase);
@@ -142,7 +165,8 @@ export class BladeCombat {
     r.attack = this.riposte ? 2 : move === "spin" ? 4 : move === "heavy" ? 3 : combo[this.chain];
     const lying = pair || this.riposte || move === "kick" || move === "spin" ? undefined : this.scan?.();
     this.low = !!lying;
-    this.slam = !!lying && (move === "heavy" || this.chain === 2 || lying.distance > LEAP_FROM);
+    this.plunge = this.air !== undefined && this.air > PLUNGE_FROM && (move === "light" || move === "heavy");
+    this.slam = this.plunge || !!lying && (move === "heavy" || this.chain === 2 || lying.distance > LEAP_FROM);
     this.landed = false;
     if (this.slam) {
       r.attack = 3;
@@ -153,13 +177,13 @@ export class BladeCombat {
       r.kickCooldown = 1.05;
     }
     if (move === "spin") this.special = spinTime;
-    if (!r.kick) this.move = lying ? lowMove(r.attack) : swordMove(r.attack,this.riposte);
+    if (!r.kick) this.move = this.plunge ? PLUNGE : lying ? lowMove(r.attack) : swordMove(r.attack,this.riposte);
     const seconds = !pair && !r.kick ? this.move.seconds : this.riposte ? .43 : r.kick ? .72 : move === "spin" ? .93
-      : move === "heavy" ? .76 : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
+      : this.plunge ? 1 : move === "heavy" ? .76 : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
     this.chain = move === "light" && !this.riposte ? (this.chain+1)%combo.length : 0;
     this.chainTime = seconds + .43;
     this.rate = SAW_PERIOD/seconds;
-    this.load = r.kick || move==="spin" ? 0 : (move==="heavy" ? (pair ? .52 : .3) : .2);
+    this.load = r.kick || move==="spin" || this.plunge ? 0 : (move==="heavy" ? (pair ? .52 : .3) : .2);
     this.phase = r.sinceShot = 0;
     r.cooldown = SAW_PERIOD;
   }

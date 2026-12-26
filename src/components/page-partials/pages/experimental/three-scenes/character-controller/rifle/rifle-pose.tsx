@@ -20,9 +20,10 @@ import { LOOSE_ITEM_GROUP, LOOSE_ITEM_GROUPS } from "../carry/carry-store";
 import { AIM_WALK, BASE, buildRig, NAMES, URLS, restoreRifle, sampleRifle, type Rig } from "./rifle-animation";
 import { buildSawMotion, SAW_URLS } from "./saw-motion";
 import { boot, buildBootMotion, KICK_URLS } from "./boot-kick";
-import { aimBlade, scanGround } from "./sword-lunge";
+import { aimBlade, scanGround, measureFall } from "./sword-lunge";
 import { buildSwordMotion } from "./sword-motion";
 import { SWORD_URLS } from "./sword-moves";
+import { playerQuery } from "../ecs";
 import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
 import { TARGET_GROUP } from "./rifle-targets";
 import { crowdKick, groundSawTarget } from "./saw-contact";
@@ -180,6 +181,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const nextSearch = useRef(0);
   const motion = useMemo(() => new EquipMotion(), []);
   const serial = useRef(0);
+  const standing = useRef(.95);
   const landed = useRef(new WeakSet<MagazineDrop>());
   const [drops, setDrops] = useState<(MagazineDrop & { id: number })[]>([]);
 
@@ -294,6 +296,12 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const player = usePlayerPositionStore.getState().position;
       return player && isGrounded ? scanGround({ world, rapier }, player, camera.getWorldDirection(vA)) : undefined;
     };
+    if (isBlade(weapon)) {
+      const player = usePlayerPositionStore.getState().position, body = playerQuery.first?.rigidBody;
+      // The rest height of the capsule is the last one seen on the ground.
+      if (player && body) measureFall({ world, rapier }, player, body.linvel().y, 9.81 * body.gravityScale(), standing.current, isGrounded);
+      if (player && isGrounded) standing.current = player.y - root.getWorldPosition(vA).y;
+    }
     stepRifle(delta, () => {
       const player = usePlayerPositionStore.getState().position;
       if (!player || !isGrounded || !swordClips.current) return;

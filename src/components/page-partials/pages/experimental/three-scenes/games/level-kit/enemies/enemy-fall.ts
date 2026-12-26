@@ -244,6 +244,8 @@ export class EnemyFall {
     this.held = Math.max(this.held, seconds);
   }
 
+  protected get frozen() { return this.held > 0; }
+
   /** True while the body hangs frozen. */
   protected hanging(dt: number) {
     if (!this.held) return false;

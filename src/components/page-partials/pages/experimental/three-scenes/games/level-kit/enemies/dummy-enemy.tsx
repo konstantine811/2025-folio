@@ -7,7 +7,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { playerQuery } from "../../../character-controller/ecs";
 import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
-import { fireJoints, registerTarget } from "../../../character-controller/rifle/rifle-targets";
+import { fireJoints, registerTarget, type BladeBlow } from "../../../character-controller/rifle/rifle-targets";
 import { isBlade } from "../../../character-controller/rifle/weapons";
 import { ENEMY_BODY } from "../physics-layers";
 import { heroRig } from "../level.types";
@@ -131,14 +131,15 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     rig.root.rotation.y = object.rotation[1];
     rig.sample(0);
 
-    function land(bone: Object3D | undefined, point: Vector3, dir: Vector3, weapon: string, impulse: number, damage: number, blade = false, boot = false) {
+    function land(bone: Object3D | undefined, point: Vector3, dir: Vector3, weapon: string, impulse: number, damage: number, blade?: BladeBlow, boot = false) {
       const dummy = live.current;
       if (!dummy) return;
       const lying = dummy.mode === "down";
       const thrown = boot && dummy.throwOff(dir, impulse);
+      if (blade && !lying) dummy.cut(dir, blade);
       const fell = !thrown && dummy.strike(bone, point, dir, impulse);
       if (impulse < 4) return;
-      guide.current?.hurt(blade);
+      guide.current?.hurt(!!blade);
       const force = impulse * settings.force;
       const { blow, series } = useDummyBlow.getState();
       // The kick that follows a heavy cut belongs to the same blow.
@@ -164,17 +165,18 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
       const met = hit.contact ?? rig.surface.locate(hit.point, hit.dir);
       const point = met?.point ?? hit.point, normal = met?.normal ?? hit.normal;
       const { name: weapon, impulse } = blowOf(hit, useRifle.getState().weapon);
-      land(met?.bone, point, hit.dir, weapon, impulse, hit.damage ?? 10, !!hit.blade);
+      land(met?.bone, point, hit.dir, weapon, impulse, hit.damage ?? 10, hit.blade);
       if (!settings.blood) return { metal: true, point, normal };
       return { point, normal, bone: met?.bone, headshot: /head|neck/i.test(met?.bone.name ?? "") };
     }, {
       surface: rig.surface, feet: actor.feet, alive: () => true,
       proneTorso: () => live.current?.low ? { center: torso, ends } : undefined,
       canKick: () => !!live.current?.standing && !guide.current?.airborne,
-      kick: dir => {
+      kick: (dir, stop) => {
         const cut = isBlade(useRifle.getState().weapon) && useRifle.getState().firing && !rifleRuntime.kick;
         const point = torso.getWorldPosition(new Vector3());
-        land(torso, point, dir, "Удар ногою", kickImpulse(cut), 0, false, true);
+        land(torso, point, dir, "Удар ногою", kickImpulse(cut), 0, undefined, true);
+        live.current?.hold(stop);
         audio.current.sfx?.stalker(point, "hit");
       },
     }, fireJoints(rig.root));

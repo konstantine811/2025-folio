@@ -87,9 +87,9 @@ export class CameraRecoil {
   }
 
   /** The leaping strike lands: the view drops and trembles for a moment. */
-  slam() {
-    this.dip.v += .03*2*Math.PI*RECOIL.spring*Math.E;
-    this.trauma = Math.max(this.trauma,.62);
+  slam(weight = 0) {
+    this.dip.v += (.03+.012*weight)*2*Math.PI*RECOIL.spring*Math.E;
+    this.trauma = Math.max(this.trauma,.62+.2*weight);
   }
 
   /** Incoming hits have a separate downward kick and bank away from

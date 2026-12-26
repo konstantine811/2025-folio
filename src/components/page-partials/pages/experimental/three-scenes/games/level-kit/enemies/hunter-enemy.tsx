@@ -112,6 +112,8 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       const { point, normal, dir, damage, saw, blade, contact } = hit;
       if (life.fall) return;
       const met = contact ?? actor.surface.locate(point, dir);
+      // The cut opens under the blade, not on a tendril hanging behind the body.
+      if (blade && met && met.point.distanceTo(point) > 0.5) met.point.copy(point);
       const surface = met ?? { point, normal };
       const wound = ENEMY_KINDS[kind].remains === "metal"
         ? { metal: true as const, point: surface.point, normal: surface.normal }
@@ -127,7 +129,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       // Every round that lands checks the Stalker's stride for a moment, so each hit is felt.
       if (!fatal && kind === "stalker") flinch.current = FLINCH.time;
       if (!fatal) {
-        life.reel(brain, rig.model, injury, hit, !robot?.mount);
+        life.reel(brain, rig.model, injury, kind, hit, !robot?.mount);
         return wound;
       }
       life.stagger.reset();
@@ -180,6 +182,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
     const p = brain.position;
     life.reaction.restore();
     life.stagger.restore();
+    life.relax(dt);
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
       life.reaction.reset();
       if (weapon === "saw") audio.current.sfx?.stopSaw(brain);
@@ -203,12 +206,12 @@ function HunterEnemy({ object, deployment, index, terrain, audio, blood, encount
       rig.model.position.setScalar(0);
       placeModel();
       rig.model.rotation.y = brain.yaw;
-      const beat = stagger.holding ? 0 : dt;
+      const beat = stagger.beat(dt);
       if (robot) robot.pose(brain.motion, brain.time, beat, undefined, brain.pivot);
       else rig.pose(brain.motion, brain.time, beat);
       injury.recover(dt);
       stagger.apply(rig.model);
-      life.reaction.apply(rig.model, dt, 0.6, false);
+      life.reaction.apply(rig.model, dt, 1, false);
       return;
     }
     if (injury.missing.size && body.current) {

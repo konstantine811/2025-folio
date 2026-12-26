@@ -25,6 +25,8 @@ export type SwordMove = {
   /** Follow-through frame that returns to guard when the series stops here. */
   rest: number;
   seconds: number;
+  /** The body is already in the air by itself: leave out the recorded hop. */
+  falling?: boolean;
   /** Bends the back this far down at contact, in radians. */
   lean?: number;
 };
@@ -46,6 +48,9 @@ const LOW: SwordMove[] = [
   { clip: 5, start: 49, hit: 72, end: 124, rest: 124, seconds: 1.02 },
 ];
 const FINISHER: SwordMove = { clip: 4, start: 19, hit: 53, end: 96, rest: 96, seconds: 1.84 };
+
+// From a height: the blade stays over the head for the whole fall and comes down with the landing.
+export const PLUNGE: SwordMove = { clip: 4, start: 30, hit: 53, end: 96, rest: 96, seconds: 1.5, falling: true };
 
 export const lowMove = (attack: number) => LOW[attack] ?? FINISHER;
 

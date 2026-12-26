@@ -84,7 +84,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
         dropWeapon(object.id, "ak", brain.position, brain.yaw, terrain);
       }
       if (!fatal) {
-        life.reel(brain, rig.root, injury, hit, false);
+        life.reel(brain, rig.root, injury, "guard", hit, false);
         return wound;
       }
       life.stagger.reset();
@@ -166,6 +166,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     if (!player || !simulating()) return;
     life.reaction.restore();
     life.stagger.restore();
+    life.relax(dt);
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
       life.reaction.reset();
       actor.fired = false;
@@ -181,10 +182,10 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       rig.root.parent?.worldToLocal(rig.root.position);
       rig.root.rotation.y = brain.yaw;
       actor.fired = false;
-      rig.animate(stagger.holding ? 0 : dt, brain.velocity, null, false, -1, terrain.ground);
+      rig.animate(stagger.beat(dt), brain.velocity, null, false, -1, terrain.ground);
       injury.recover(dt);
       stagger.apply(rig.root);
-      life.reaction.apply(rig.root, dt, 0.6, false);
+      life.reaction.apply(rig.root, dt, 1, false);
       return;
     }
     if (injury.missing.size && body.current) {

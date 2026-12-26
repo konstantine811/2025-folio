@@ -67,6 +67,22 @@ export function scanGround(physics: Physics, player: Vector3Like, view: Vector3L
   return prey?.low ? prey : undefined;
 }
 
+const DROP = 60;
+/** For BladeCombat: how long the player will still fall, at the pull it falls with. */
+export function measureFall({ world, rapier }: Physics, player: Vector3Like, vy: number, gravity: number, standing: number, grounded: boolean) {
+  const b = r.blades;
+  if (grounded) {
+    b.air = undefined;
+    return;
+  }
+  const floor = world.castRay(new rapier.Ray(player, { x: 0, y: -1, z: 0 }), DROP, true, undefined, SCENERY);
+  const height = Math.max(0, (floor?.timeOfImpact ?? DROP) - standing);
+  // Rising first counts too: a jump into the strike.
+  b.air = (vy + Math.sqrt(vy * vy + 2 * gravity * height)) / gravity;
+  if (!b.plunge || r.sinceShot >= CUT_TIME) b.drop = 0;
+  b.drop = Math.max(b.drop, height);
+}
+
 /** Pick the enemy for a new strike and keep turning into it until contact. */
 export function aimBlade(physics: Physics, player: Vector3Like, view: Vector3) {
   const { world, rapier } = physics;
@@ -107,6 +123,8 @@ export function swordDrive(fallback: GuidedMovement, walking: () => boolean): Gu
   return (p, yaw, grounded, dt) => {
     const guided = fallback(p, yaw, grounded, dt);
     const b = r.blades;
+    // In the air gravity owns the travel. The step goes on from the landing.
+    if (!grounded && swordSteps() && state.serial === b.serial) state.moved = swordTravel(b.move.clip, swordFrame(b.move, r.sinceShot, b.flow));
     if (guided || !swordSteps() || b.yaw === undefined || !grounded || state.serial !== b.serial
       || (r.sinceShot > .78 && !b.flowing && walking())) {
       state.speed = Math.hypot(p.x - state.x, p.z - state.z) / dt;

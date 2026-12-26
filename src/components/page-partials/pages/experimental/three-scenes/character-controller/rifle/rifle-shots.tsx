@@ -147,7 +147,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
   onFlame?: (muzzle: Vector3, end: Vector3) => void;
   onCasing?: CasingContact;
   /** A leaping sword strike has reached the ground. */
-  onSlam?: (point:Vector3) => void;
+  onSlam?: (point:Vector3, weight:number) => void;
   onBladeHit?: (point:Vector3, metal:boolean, force:number, side:number) => void;
   onSawHit?: (point: Vector3, metal: boolean) => void;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
@@ -178,7 +178,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     });
 
     const spindle = new OctahedronGeometry(0.5);
-    const cutMaterial = new MeshBasicMaterial({ color: "#e9f6ff", blending: AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+    const cutMaterial = new MeshBasicMaterial({ color: "#f4fbff", transparent: true, opacity: 0.92, depthWrite: false, depthTest: false, toneMapped: false });
     const cuts = Array.from({ length: CUTS }, () => {
       const mesh = new Mesh(spindle, cutMaterial);
       mesh.visible = false;
@@ -368,7 +368,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
   }
 
   /** The leap ends with the edge in the floor: a ring of dust and chips. */
-  function slam(player: Vector3Like, facing: Vector3) {
+  function slam(player: Vector3Like, facing: Vector3, weight = 0) {
     ray.origin = v2.set(player.x + 1.25 * facing.x, player.y, player.z + 1.25 * facing.z);
     ray.dir = DOWN;
     const hit = world.castRayAndGetNormal(ray, 2.2, true, undefined, SHOT_FILTER, undefined, undefined,
@@ -377,14 +377,15 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     const point = v2.addScaledVector(DOWN, hit.timeOfImpact).clone();
     const normal = new Vector3().copy(hit.normal);
     const sand = hit.collider.shapeType() === HEIGHTFIELD;
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * Math.PI * 2;
+    const ring = 12 + Math.round(10 * weight);
+    for (let i = 0; i < ring; i++) {
+      const a = i / ring * Math.PI * 2;
       const out = new Vector3(Math.cos(a), .24, Math.sin(a));
-      spawnPuff(point.clone().addScaledVector(out, .3), out, sand ? SAND : DUST, .3, 1.1, 2.6, sand ? .7 : .42);
+      spawnPuff(point.clone().addScaledVector(out, .3), out, sand ? SAND : DUST, .3 + .16 * weight, 1.1, 2.6 + 2.4 * weight, sand ? .7 : .42);
     }
     spawnParticles(fx.grains, "grain", 34, point, normal, sand ? SAND : CHIP, { speed: 5.2, spread: 1.1, life: .9, size: .024, gravity: 9.8 });
     if (!sand) spawnParticles(fx.sparks, "spark", 16, point, normal, SPARK, { speed: 7, spread: 1.3, life: .2, size: .014, gravity: 5 });
-    onSlam?.(point);
+    onSlam?.(point, weight);
   }
 
   function fire(camera: Object3D) {
@@ -457,7 +458,9 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       const { blades } = rifleRuntime;
       if (player && blades.slam && !blades.landed && rifleRuntime.sinceShot >= CUT_TIME) {
         blades.landed = true;
-        slam(player, facing);
+        // The landing itself arrests the blade, whether or not it met anybody.
+        if (blades.plunge) rifleRuntime.bite = Math.max(rifleRuntime.bite, 0.12);
+        slam(player, facing, blades.plunge ? Math.min(1, blades.drop / 5) : 0);
       }
     }
     if (boot.hit) {

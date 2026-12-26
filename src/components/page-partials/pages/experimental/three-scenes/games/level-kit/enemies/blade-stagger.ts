@@ -26,6 +26,9 @@ const q = new Quaternion(), turn = new Quaternion(), basis = new Quaternion(), i
 const yawOf = (d: Vector3) => Math.atan2(d.x, d.z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** `power` overrides the share of the recorded throw, for blows lighter than a blade. */
+export type Blow = BladeBlow & { power?: number };
+
 /** The recordings a blow plays: which, how much of each, and turned by how much. */
 type Layer = { clip: Clip; weight: number; yaw: number; mirror: boolean };
 
@@ -44,18 +47,20 @@ export class ThrownPose {
   get active() { return this.age < this.seconds; }
   /** Time stands still for both fighters. */
   get holding() { return this.age < this.stop; }
+  /** Time for the enemy's own pose: it drops what it was doing at once, then hangs frozen. */
+  beat(dt: number) { return this.age <= SNAP ? dt * 2.6 : this.holding ? 0 : dt; }
   get sinceStop() { return Math.max(0, this.age - this.stop); }
   private get seconds() {
     return this.layers.length ? this.stop + Math.max(...this.layers.map(({ clip }) => (curves[clip].length - 1 - PEAK[clip].frame) / 30 / RATE)) : 0;
   }
 
   /** `dir` is where the blade drives the body, `facing` the yaw of the body. */
-  start(dir: Vector3, facing: number, { side, force, stop }: BladeBlow) {
+  start(dir: Vector3, facing: number, { side, force, stop, power: share }: Blow) {
     for (const joint of this.joints) joint.from.copy(joint.last);
     this.fromShift.copy(this.shift);
     this.facing = facing;
     const way = wrap(yawOf(dir) - facing);
-    const power = MathUtils.clamp(0.72 + 0.28 * force, 0.8, 1.15);
+    const power = share ?? MathUtils.clamp(0.72 + 0.28 * force, 0.8, 1.15);
     // Struck from behind it folds over its own feet, otherwise it opens up.
     const behind = Math.abs(way) < 1.05;
     const main: Clip = behind ? "fold" : "back";
@@ -66,7 +71,7 @@ export class ThrownPose {
     const drag = side ? wrap(way + 0.62 * side) : 0;
     const mirror = Math.sin(drag) > 0;
     this.layers = side ? [layer("side", 0.95, drag, mirror), layer(main, 0.5, way)] : [layer(main, 1, way)];
-    this.stop = stop;
+    this.stop = Math.max(stop, SNAP);
     this.age = 0;
   }
 
@@ -79,8 +84,25 @@ export class ThrownPose {
     return peak + this.sinceStop * 30 * RATE;
   }
 
-  /** Add the throw to the pose. Call `save` on every joint before it is changed. */
-  apply(model: Object3D, hipsHeight: number, arms: boolean, save: (bone: Object3D) => void) {
+  /** Throw the body above its legs. Returns where the ankles were, for the
+   * steps that catch it. `save` is called on every joint before it changes. */
+  lay(model: Object3D, hipsHeight: number, arms: boolean, save: (bone: Object3D) => void) {
+    const hips = model.getObjectByName("mixamorigHips")!;
+    const legs = ["Left", "Right"].map(side => {
+      const [thigh, knee, ankle] = ["UpLeg", "Leg", "Foot"].map(name => model.getObjectByName("mixamorig" + side + name)!);
+      for (const bone of [thigh, knee, ankle]) save(bone);
+      return { thigh, turn: thigh.getWorldQuaternion(new Quaternion()), sole: ankle.getWorldPosition(new Vector3()) };
+    });
+    const shift = this.apply(model, hipsHeight, arms, save);
+    hips.position.copy(hips.parent!.worldToLocal(hips.getWorldPosition(v).add(shift)));
+    hips.updateWorldMatrix(false, true);
+    // The pelvis turns over the legs, the legs stay under it.
+    for (const { thigh, turn: own } of legs) setBoneWorldQuaternion(thigh, own);
+    return legs.map(leg => leg.sole);
+  }
+
+  /** Add the throw to the pose. */
+  private apply(model: Object3D, hipsHeight: number, arms: boolean, save: (bone: Object3D) => void) {
     const blend = MathUtils.smoothstep(this.age, 0, SNAP);
     const samples = this.layers.map(layer => {
       const frames = curves[layer.clip], at = Math.min(this.frame(layer.clip), frames.length - 1.001);
@@ -143,10 +165,12 @@ export class BladeStagger {
   private height = 1;
 
   get active() { return this.pose.active; }
-  get holding() { return this.pose.holding; }
+  /** Old enough for the next round of a burst to throw the body again. */
+  get spent() { return this.pose.sinceStop > 0.26; }
+  beat(dt: number) { return this.pose.beat(dt); }
 
   /** `arms`: nothing in the hands, so they fly out with the blow. */
-  start(model: Object3D, yaw: number, dir: Vector3, blow: BladeBlow, arms: boolean) {
+  start(model: Object3D, yaw: number, dir: Vector3, blow: Blow, arms: boolean) {
     this.heading.copy(dir).setY(0).normalize();
     if (!this.heading.lengthSq()) return;
     this.arms = arms;
@@ -175,17 +199,7 @@ export class BladeStagger {
     model.updateWorldMatrix(true, true);
     const save = (bone: Object3D) => { if (!this.saved.has(bone)) this.saved.set(bone, bone.quaternion.clone()); };
     this.seat.copy(hips.position);
-    const legs = ["Left", "Right"].map(side => {
-      const [thigh, knee, ankle] = ["UpLeg", "Leg", "Foot"].map(name => model.getObjectByName("mixamorig" + side + name)!);
-      for (const bone of [thigh, knee, ankle]) save(bone);
-      return { thigh, turn: thigh.getWorldQuaternion(new Quaternion()), sole: ankle.getWorldPosition(new Vector3()) };
-    });
-    const shift = this.pose.apply(model, this.height, this.arms, save);
-    hips.position.copy(hips.parent!.worldToLocal(hips.getWorldPosition(v).add(shift)));
-    hips.updateWorldMatrix(false, true);
-    // The pelvis turns over the legs, the legs stay under it.
-    for (const { thigh, turn: own } of legs) setBoneWorldQuaternion(thigh, own);
-    steps.pose(this.pose.sinceStop, legs.map(leg => leg.sole));
+    steps.pose(this.pose.sinceStop, this.pose.lay(model, this.height, this.arms, save));
   }
 
   /** Before the enemy poses itself again. */

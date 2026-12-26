@@ -1,6 +1,7 @@
-import type { Ray, World } from "@dimforge/rapier3d-compat";
+import { interactionGroups } from "@react-three/rapier";
+import { Ball, type Ray, type World } from "@dimforge/rapier3d-compat";
 import { MathUtils, Vector3, type Vector3Like } from "three";
-import { rifleTarget, targetOf, type TargetHit } from "./rifle-targets";
+import { rifleTarget, TARGET_GROUP, targetOf, type TargetHit } from "./rifle-targets";
 import { kickContact } from "./boot-kick";
 import { groundBladeTargets, groundSawTarget } from "./saw-contact";
 import type { rifleRuntime } from "./rifle-store";
@@ -17,7 +18,7 @@ function meetEdge({edge,serial}:typeof rifleRuntime.blades, point:Vector3, feet?
   across.subVectors(edge.tip,edge.base);
   const flat = across.x**2+across.z**2;
   const t = flat < 1e-4 ? .5 : ((point.x-edge.base.x)*across.x+(point.z-edge.base.z)*across.z)/flat;
-  point.y = MathUtils.clamp(edge.base.y+across.y*MathUtils.clamp(t,0,1), Math.max(feet.y+.55,point.y-.55), Math.min(feet.y+2.1,point.y+.6));
+  point.y = MathUtils.clamp(edge.base.y+across.y*MathUtils.clamp(t,0,1), Math.max(feet.y+.85,point.y-.4), Math.min(feet.y+2.1,point.y+.6));
 }
 
 // The turn accelerates through the first half of the Mixamo pivot.
@@ -35,6 +36,41 @@ function leapProgress(t:number) {
   if(t<b) return .3*(t-a)/(b-a);
   if(t<c) return .3+.49*(t-b)/(c-b);
   return Math.min(1,.79+.21*(t-c)/(d-c));
+}
+
+const VICTIMS = interactionGroups(0,[TARGET_GROUP]);
+const BLAST = 2.5;
+/** A strike from a height: whoever stands under the edge takes all of it,
+ * everybody around is thrown outwards by the landing. */
+function plungeContacts(world:World, ray:Ray, filter:number, player:Vector3Like, forward:Vector3, drop:number,
+  r:typeof rifleRuntime, stop:number, damage:number, apply:(hit:Contact)=>void) {
+  const found:{target:string;at:Vector3;away:number;edge:boolean}[] = [];
+  world.intersectionsWithShape(player,{x:0,y:0,z:0,w:1},new Ball(BLAST),collider=>{
+    const body = collider.parent(), target = targetOf(body?.userData);
+    if (!body || !target || r.blades.struck.has(target) || (body.userData as {prop?:boolean}).prop) return true;
+    const at = new Vector3().copy(body.worldCom?.() ?? body.translation());
+    at.y = MathUtils.clamp(collider.translation().y,player.y-.6,player.y+.5);
+    const x = at.x-player.x, z = at.z-player.z, away = Math.hypot(x,z);
+    r.blades.struck.add(target);
+    ray.origin = player;
+    ray.dir = at.clone().sub(player).normalize();
+    if (away > .3 && world.castRay(ray,away,true,undefined,filter,undefined,undefined,
+      c=>!targetOf(c.parent()?.userData))) return true;
+    found.push({target,at,away,edge:away < .55 || (away < 1.95 && (x*forward.x+z*forward.z)/away > .8)});
+    return true;
+  },undefined,VICTIMS);
+  const power = 1+Math.min(1,drop/6);
+  for (const {target,at,away,edge} of found.sort((a,b)=>Number(b.edge)-Number(a.edge) || a.away-b.away)) {
+    const out = at.clone().sub(player).setY(0);
+    if (out.lengthSq() < .01) out.copy(forward);
+    out.normalize();
+    const dir = edge ? out.clone().setY(-.75).normalize() : out.clone();
+    const aim = rifleTarget(target)?.aim;
+    const point = at.clone().addScaledVector(out,-.36);
+    if (edge) point.y += .35;
+    apply({target,saw:edge,damage:damage*(edge ? power : .4*power),dir,point,normal:out.clone().negate()});
+    if (aim?.alive() && aim.canKick?.()) aim.kick?.(out,stop);
+  }
 }
 
 /** Sweep each sector exactly once, including sectors crossed between two
@@ -59,6 +95,10 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   if (r.groundCut) {
     const hit = groundSawTarget(world,ray,filter,player,facing,r.groundCut.target);
     if (hit) apply({...hit,damage});
+    return;
+  }
+  if (b.plunge) {
+    plungeContacts(world,ray,filter,player,facing.clone().setY(0).normalize(),b.drop,r,b.blow(weapon,r.attack).stop,damage,apply);
     return;
   }
   if (b.low) {

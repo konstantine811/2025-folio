@@ -3,6 +3,7 @@ import type { DummySettings } from "./dummy-settings";
 import type { DummyRig } from "./dummy-rig";
 import { EnemyFall, type Link, type Physics } from "./enemy-fall";
 import type { Terrain } from "./enemy-navigation";
+import { ThrownPose, type Blow } from "./blade-stagger";
 import { catchingSteps } from "./injured-motion";
 import { flightShare, LAUNCH, RISE } from "./knockdown";
 
@@ -85,6 +86,10 @@ export class LiveBody extends EnemyFall {
   private rising = 0;
   private lead = 0;
   private stepping?: ReturnType<typeof catchingSteps> & { dir: Vector3; time: number };
+  private readonly thrown = new ThrownPose();
+  /** The blade stops in the body this long after contact, for so long. */
+  private stopIn = 0;
+  private stopFor = 0;
   private readonly spot = new Vector3();
   /** Speed the recent blows have given the body, fading in about half a second. */
   private readonly drift = new Vector3();
@@ -157,6 +162,13 @@ export class LiveBody extends EnemyFall {
       const pa = v.copy(this.bodies[a.link.index].translation()).distanceToSquared(point);
       return v.copy(this.bodies[b.link.index].translation()).distanceToSquared(point) < pa ? b : a;
     });
+  }
+
+  /** A blade: the muscles give way along the cut, and time stands still for a moment. */
+  cut(dir: Vector3, blow: Blow) {
+    if (this.mode === "stand" && !this.guide?.airborne) this.thrown.start(dir, this.yaw, blow);
+    this.stopIn = 0.045;
+    this.stopFor = blow.stop;
   }
 
   /** Land `impulse` newton-seconds along `dir`. True when it knocks the body over. */
@@ -248,6 +260,7 @@ export class LiveBody extends EnemyFall {
 
   private topple(dir: Vector3, speed: number) {
     this.letGo();
+    this.thrown.reset();
     this.mode = "down";
     this.lying = 0;
     this.stepping = undefined;
@@ -290,6 +303,8 @@ export class LiveBody extends EnemyFall {
   think(dt: number, terrain: Pick<Terrain, "ground" | "step">) {
     const pelvis = this.bodies[0], hips = this.spot.copy(pelvis.translation());
     if (hips.y < this.home.y - 25) return this.respawn();
+    if (this.stopIn > 0 && (this.stopIn -= dt) <= 0) this.hold(this.stopFor);
+    if (this.hanging(dt)) return;
     this.clock += dt;
     this.since += dt;
     this.drift.multiplyScalar(Math.exp(-2.6 * dt));
@@ -334,8 +349,13 @@ export class LiveBody extends EnemyFall {
       if (gain > 0 && terrain.step(this.feet, step.dir.x * gain, step.dir.z * gain, v)) this.feet.copy(v);
     }
     this.pose();
+    let soles: Vector3[] | undefined;
+    if (this.thrown.active) {
+      this.thrown.step(dt);
+      if (this.mode === "stand") soles = this.thrown.lay(this.rig.root, this.hipsHeight, true, () => {});
+    }
     if (step) {
-      step.pose(step.time);
+      step.pose(step.time, soles);
       this.rig.root.updateMatrixWorld(true);
       if (step.time >= step.seconds) this.stepping = undefined;
     }
@@ -423,6 +443,7 @@ export class LiveBody extends EnemyFall {
 
   /** Before every physics step: the pull of the muscles. */
   pull(dt: number) {
+    if (this.frozen) return;
     const strength = this.settings.muscle;
     const limp = this.grip < 0.02, lead = this.firm;
     // Take the whole body along with the guide, as if the ground moved.

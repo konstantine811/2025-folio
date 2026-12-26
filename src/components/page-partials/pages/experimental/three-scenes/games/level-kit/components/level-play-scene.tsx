@@ -622,8 +622,8 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
               if (!encounter.reduceMotion) encounter.recoil.blade(force,side);
               audio.current.sfx?.bladeHit(point,metal,force);
             }}
-            onSlam={point => {
-              if (!encounter.reduceMotion) encounter.recoil.slam();
+            onSlam={(point, weight) => {
+              if (!encounter.reduceMotion) encounter.recoil.slam(weight);
               audio.current.sfx?.swordSlam(point);
             }}
             onSawHit={(point, metal) => audio.current.sfx?.sawHit(rifleRuntime, point, metal)}

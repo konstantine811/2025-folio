@@ -71,7 +71,7 @@ export function buildSwordMotion(asset: Object3D, sources: Group[]) {
     asset.updateMatrixWorld(true);
     side = MathUtils.damp(side, swordTravel(clip, frame, "x"), 26, dt);
     offset.set(side * weight, 0, 0).applyQuaternion(asset.getWorldQuaternion(heading));
-    offset.y += floor - ground() + swordTravel(clip, frame, "air") * weight * enter;
+    offset.y += floor - ground() + (b.move.falling ? 0 : swordTravel(clip, frame, "air") * weight * enter);
     hips.position.copy(hips.parent!.worldToLocal(offset.add(hips.getWorldPosition(point))));
     return weight;
   };
