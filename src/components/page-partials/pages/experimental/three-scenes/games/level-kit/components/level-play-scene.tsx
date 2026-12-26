@@ -60,7 +60,7 @@ import { masonry, MasonryField } from "../greenhouse/wall/fracture";
 import { BunkerSurface, Rubble } from "../greenhouse/wall/masonry";
 import { bunkerBlackout, GREENHOUSE_SPRINT, onRailcar, startGreenhouse } from "../greenhouse/run";
 import { GreenhouseWorks, StaticDetails } from "../greenhouse/works";
-import { GreenhouseOutland, LandmarkMesh } from "../greenhouse/outland";
+import { GreenhouseOutland, SurfaceWorld, LandmarkMesh } from "../greenhouse/outland";
 import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
 import { RockMesh } from "../landscape/rock-mesh";
 import { DesertWindow } from "../landscape/desert-mesh";
@@ -481,11 +481,11 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           {(review || room) && field && interior && <interior.WallReview field={field} room={room} />}
           {field && <Rubble field={field} review={review} origin={room?.origin} floor={slab ? slab.position[1]+slab.scale[1]/2 : 0} />}
           {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
-          {level.scenery === "greenhouse" && <group visible={!blackout}>
+          {level.scenery === "greenhouse" && <SurfaceWorld run={greenhouse} blackout={blackout}>
             <GreenhouseCanopy />
             <GreenhouseOutland run={greenhouse} fog={env.fogDensity} />
             {scenery.surface}
-          </group>}
+          </SurfaceWorld>}
           {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} audio={audio} blood={blood} />}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {scenery.local}

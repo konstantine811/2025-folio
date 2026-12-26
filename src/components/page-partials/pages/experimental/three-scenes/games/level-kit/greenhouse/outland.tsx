@@ -1,16 +1,16 @@
 import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { Suspense, useMemo } from "react";
+import { Suspense, useMemo, useRef, type ReactNode } from "react";
 import { IndustrialFinish } from "./industrial-finish";
 import { BatchGeometry } from "./batch-geometry";
-import { DoubleSide, FogExp2 } from "three";
+import { DoubleSide, FogExp2, type Group } from "three";
 import { SCENERY_GROUPS } from "../physics-layers";
 import type { Vec3 } from "../level.types";
 import { Batch, pond, randomSequence } from "./geometry";
 import { banks, elevation, inYard, route, shoulders, VERGE } from "./terrain";
 import { GATE_AT } from "./layout";
 import { landmarks, roadOffset, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
-import { Chasm } from "./chasm-view";
+import { Chasm, GorgeFinish } from "./chasm-view";
 import { usePlaySession } from "../play-session";
 import { strata } from "./depths";
 import type { Route } from "./route";
@@ -310,6 +310,16 @@ function buildLandmark(kind?: Landmark, glow = false) {
 
 const ignore = () => {};
 
+/** The world above ground. From inside the gorge only the roots of its hills
+ * would show, so it rests between the first metres of the climb and the last. */
+export function SurfaceWorld({ run, blackout, children }: { run?: GreenhouseRun; blackout: boolean; children: ReactNode }) {
+  const group = useRef<Group>(null);
+  useFrame(() => {
+    if (group.current) group.current.visible = !blackout && !(run?.stage === "ascent" && run.lift > 1.5 && run.lift < 60);
+  });
+  return <group ref={group} visible={!blackout}>{children}</group>;
+}
+
 // This scenery is well above the closed bunker. Let the player start
 // before requesting the relief map or building the walls and spray.
 function ShaftVista() {
@@ -322,6 +332,7 @@ export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; sele
   // Fungus, portholes and crystals light themselves in the dark of the shaft.
   const lights = useMemo(() => buildLandmark(landmark, true), [landmark]);
   if (!geometry) return null;
+  const buried = landmark && DEPTH_LANDMARKS.includes(landmark);
   return <>
     {landmark==="shaft" && selected===undefined && <ShaftVista />}
     {lights && <mesh raycast={ignore}>
@@ -331,8 +342,8 @@ export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; sele
     <mesh receiveShadow castShadow={!landmark?.startsWith("grove-")} {...(selected === undefined && { raycast: ignore })}>
       {landmark==="shaft" && selected===undefined ? <IndustrialFinish source={geometry} station /> : <>
         <BatchGeometry source={geometry} />
-        <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
-          emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />
+        {buried && selected===undefined ? <GorgeFinish /> : <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
+          emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />}
       </>}
     </mesh>
   </>;

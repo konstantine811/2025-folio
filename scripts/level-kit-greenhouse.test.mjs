@@ -13,7 +13,7 @@ import { ATTACKS, FIRST_WAVE, LEAP, PACK_LIMIT } from "../src/components/page-pa
 import { crawlway, GALLOP_STRIDE, HIND_PLANT, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
 import { CRY_LEAD, EXIT_INTERVAL, HALL_KILLS, RUSH_COUNT, RUSH_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
 import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Ray, Vector3 } from "three";
-import { chasm } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/chasm.ts";
+import { chasm, GORGE, HANGED, openAir, outcrops } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/chasm.ts";
 import { startRoom } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/start-room.ts";
 import { Fracture, MasonryField, masonry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/fracture.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -833,28 +833,35 @@ const rushTime = (RUSH_COUNT-1)*RUSH_INTERVAL;
 const spawnAt = i => Math.min(i,RUSH_COUNT-1)*RUSH_INTERVAL + Math.max(0,i-RUSH_COUNT+1)*EXIT_INTERVAL;
 const spawnCount = seconds => RUSH_COUNT-1+Math.ceil((seconds-CRY_LEAD-rushTime)/EXIT_INTERVAL);
 
-// The visual throat may widen but never choke the platform's path or
-// cover the daylight opening. Check the interiors of faces as well as vertices.
+// Nothing in the gorge may stand in the platform's path, reach into the
+// hall or come up into the lagoon. Check faces as well as vertices.
 {
-  const cave=chasm();
-  const p=cave.attributes.position;
-  assert.ok(p.count>0);
-  const ray=new Ray(new Vector3(),new Vector3(0,1,0));
-  const a=new Vector3(), b=new Vector3(), c=new Vector3(), hit=new Vector3();
-  for(let i=0;i<p.count;i+=3) {
-    a.fromBufferAttribute(p,i);
-    b.fromBufferAttribute(p,i+1);
-    c.fromBufferAttribute(p,i+2);
-    for(const v of [a,b,c]) {
-      assert.ok(Number.isFinite(v.lengthSq()));
-      assert.ok(v.y>=8 && v.y<72,"intrusion into hall or lagoon");
+  const a=new Vector3(), b=new Vector3(), c=new Vector3(), hit=new Vector3(), ray=new Ray(new Vector3(),new Vector3(0,1,0));
+  for(const [name,shape] of [["gorge",chasm()],["open air",openAir()]]) {
+    const p=shape.attributes.position, index=shape.index, count=index?.count ?? p.count;
+    assert.ok(count>0 && count%3===0);
+    for(let i=0;i<p.count;i++) {
+      a.fromBufferAttribute(p,i);
+      assert.ok(Number.isFinite(a.lengthSq()));
+      assert.ok(a.y>=8 && a.y<69,`${name}: intrusion into hall or lagoon`);
     }
-    for(const x of [-3,0,3]) for(const z of [-3,0,3]) {
-      ray.origin.set(x,0,z);
-      assert.equal(ray.intersectTriangle(a,b,c,false,hit),null,"blocked lift shaft");
+    for(let i=0;i<count;i+=3) {
+      [a,b,c].forEach((v,k)=>v.fromBufferAttribute(p,index ? index.getX(i+k) : i+k));
+      for(const x of [-3,0,3]) for(const z of [-3,0,3]) {
+        ray.origin.set(x,0,z);
+        assert.equal(ray.intersectTriangle(a,b,c,false,hit),null,`${name}: blocked lift shaft`);
+      }
     }
+    shape.dispose();
   }
-  cave.dispose();
+  const stones=outcrops();
+  assert.equal(Object.values(stones).flat().some(m=>m.elements.some(v=>!Number.isFinite(v)) || m.determinant()<=0),false);
+  // The far copies carry a sixth of the triangles: most of the rock must use them.
+  assert.ok(stones.blocks_far.length+stones.crag_far.length>stones.blocks.length+stones.crag.length);
+  for(const [x,y,z,rope] of HANGED) {
+    assert.ok(Math.max(Math.abs(x),Math.abs(z))>5.4,"a body in the path of the car");
+    assert.ok(y>10 && y<GORGE.roof && rope>0 && Math.abs(z)<GORGE.width);
+  }
 }
 console.log("PASS open chasm, lift corners and sightlines");
 

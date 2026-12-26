@@ -2,6 +2,7 @@ import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry,
   Matrix4, Quaternion, Vector3,
 } from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Vec3 } from "../level.types";
 
 const up = new Vector3(0,1,0);
@@ -59,13 +60,16 @@ export class Batch {
     this.stamp(direction ? leaf : crown,color,pos.set(...centre),scale,rot);
   }
 
-  build() {
+  /** `smooth` shares corners, so round bodies lose their facets. */
+  build(smooth = false) {
     if (!this.points.length) return null;
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(this.points,3));
     geometry.setAttribute("color", new Float32BufferAttribute(this.colors,3));
-    geometry.computeVertexNormals();
-    return geometry;
+    if (!smooth) { geometry.computeVertexNormals(); return geometry; }
+    const joined = mergeVertices(geometry, 1e-3);
+    joined.computeVertexNormals();
+    return joined;
   }
 }
 

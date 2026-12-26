@@ -39,7 +39,10 @@ class NearLightsNode extends LightsNode {
 
   override setLights(lights: Light[]) {
     this.lamps = lights.filter(isLamp);
-    return super.setLights(lights.filter(l => !isLamp(l)));
+    // three sorts this list in place while it builds a shader, and its order is
+    // part of the key of every material. Unsorted, one new object in view made
+    // the whole scene compile again: a second without a frame.
+    return super.setLights(lights.filter(l => !isLamp(l)).sort((a, b) => a.id - b.id));
   }
 
   override get hasLights() {
