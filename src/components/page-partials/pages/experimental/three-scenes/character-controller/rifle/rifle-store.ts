@@ -1,7 +1,7 @@
 import { Vector3, type Vector3Like } from "three";
 import { create } from "zustand";
 import { BladeCombat, type Technique } from "./blade-combat";
-import { isBlade } from "./weapons";
+import { isBlade, type SwordLook } from "./weapons";
 import { RIFLE } from "./rifle-config";
 import { CUT_TIME, KICK, READY_SAW, SAW_ATTACKS, SAW_BITE, loaded, WEAPONS, type Loadout } from "./weapons";
 
@@ -18,6 +18,8 @@ type RifleState = Loadout & {
   /** A push kick with a gun or empty hands (boot-kick.ts). */
   kicking: boolean;
   reloading: boolean;
+  /** The long sword last taken. The number key draws the same one. */
+  look: SwordLook;
 };
 
 /** What React needs (controller props, HUD). Re-renders only on change. */
@@ -31,6 +33,7 @@ export const useRifle = create<RifleState>(() => ({
   kicking: false,
   ...loaded("ak"),
   reloading: false,
+  look: "flat",
 }));
 
 /**
@@ -122,6 +125,7 @@ export function equipWeapon(next: Loadout, armed = true): Loadout {
 export function resetRifle() {
   rifleRuntime.shots = 0;
   equipWeapon(loaded("ak"), false);
+  useRifle.setState({ look: "flat" });
 }
 
 export function toggleRifle() {

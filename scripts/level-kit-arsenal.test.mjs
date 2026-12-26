@@ -87,16 +87,19 @@ assert.equal(gear().enabled,false);
 console.log("PASS stowed weapon on loot exchange, grenade limit, restock, throw lock, menu, death and restart");
 
 // The stand holds every weapon of the game, gives whatever it is pointed at, and never runs out.
-assert.deepEqual(RACK_SLOTS.map(o=>o.weapon).sort(),Object.keys(WEAPONS).sort());
-for (const {weapon,at:[x,y]} of RACK_SLOTS) assert.equal(rackChoice({x,y},9),weapon);
-assert.equal(rackChoice(null,1.1),"saw");
+assert.deepEqual([...new Set(RACK_SLOTS.map(o=>o.weapon))].sort(),Object.keys(WEAPONS).sort());
+for (const slot of RACK_SLOTS) assert.equal(rackChoice({x:slot.at[0],y:slot.at[1]},9),slot);
+assert.equal(rackChoice(null,1.3).weapon,"saw");
 assert.ok(besideRack(0,0,1.2) && !besideRack(0,0,-1) && !besideRack(3,0,1) && !besideRack(0,3,1));
 useVitals.setState({hp:100});
 resetRifle();
 resetLoadout();
 assert.ok(takeWeapon("machineGun"));
-assert.ok(takeWeapon("sword"));
+assert.ok(takeWeapon("sword","medieval"));
+assert.equal(hand().look,"medieval");
 assert.equal(gear().sheathed.weapon,"machineGun","the sword is drawn over the gun");
+assert.ok(takeWeapon("sword","flat"),"the other long sword");
+assert.equal(hand().look,"flat");
 assert.ok(takeWeapon("dual"));
 assert.equal(gear().sheathed.weapon,"machineGun");
 assert.ok(takeWeapon("flamethrower"));

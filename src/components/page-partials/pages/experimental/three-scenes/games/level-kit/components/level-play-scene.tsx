@@ -29,7 +29,7 @@ import { RifleShots, type Surface } from "../../../character-controller/rifle/ri
 import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { swordDrive } from "../../../character-controller/rifle/sword-lunge";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
-import { isBlade, loaded, swordWeight, WEAPONS } from "../../../character-controller/rifle/weapons";
+import { isBlade, isSwordLook, loaded, swordWeight, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { equipWeapon, rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { FOUNDRY_URL } from "../foundry-model";
@@ -447,6 +447,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     if (testPose?.startsWith("rifle.")) useRifle.setState({ armed: true });
     else if (!testPose && start && isBlade(start.blade)) {
       useLoadout.setState({sheathed:loaded(start.weapon ?? "ak")});
+      if (isSwordLook(start.swordLook)) useRifle.setState({ look: start.swordLook });
       equipWeapon(loaded(start.blade));
     }
     else if (!testPose && start?.weapon) equipWeapon(loaded(start.weapon));

@@ -579,9 +579,9 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       {melee && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
       {weapon === "sword" && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
       <group ref={anchor}>
-        {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={offhand}><WeaponModel weapon="dual" /></LeadingEdge></Suspense>,offhand)}
-        {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder}><group position-z={.06}><WeaponModel weapon="dual"/></group></LeadingEdge></Suspense>,holder)}
-        {weapon === "sword" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder}><WeaponModel weapon="sword"/></LeadingEdge></Suspense>,holder)}
+        {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={offhand} blade="dual"><WeaponModel weapon="dual" /></LeadingEdge></Suspense>,offhand)}
+        {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder} blade="dual"><group position-z={.06}><WeaponModel weapon="dual"/></group></LeadingEdge></Suspense>,holder)}
+        {weapon === "sword" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder} blade="sword"><WeaponModel weapon="sword"/></LeadingEdge></Suspense>,holder)}
         {weapon !== "ak" && !isBlade(weapon) && createPortal(
           <Suspense fallback={null}>
             <WeaponModel weapon={weapon} swingTime={() => held.current ? (rifleRuntime.kick ? Infinity : rifleRuntime.sinceShot) : null} />

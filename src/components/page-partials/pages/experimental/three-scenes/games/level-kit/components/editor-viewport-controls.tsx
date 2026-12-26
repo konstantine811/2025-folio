@@ -18,7 +18,7 @@ import { useLevelEditorStore } from "../use-level-editor-store";
  * Unreal-style perspective viewport navigation:
  *  RMB + mouse        look around;  + W/A/S/D/Q/E fly, Shift faster, wheel = fly speed
  *  LMB drag (empty)   move forward/back + turn
- *  LMB click          select (Shift/Ctrl — add/remove)
+ *  LMB click          select (Shift/Ctrl — add/remove); a locked object is only marked in the Outliner
  *  LMB drag selected  slide it over surfaces (Surface Snapping) / along the grid
  *  Ctrl+Alt+LMB drag  box selection (Shift — add)
  *  MMB drag / LMB+RMB pan
@@ -196,9 +196,14 @@ export function EditorViewportControls() {
     const endDrag = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
       if (drag.kind === "pending" && e.button === 0) {
-        const id = pickAt(e.clientX, e.clientY, lockedIds());
+        const locked = lockedIds();
+        const id = pickAt(e.clientX, e.clientY, locked);
         const additive = e.shiftKey || e.ctrlKey || e.metaKey;
-        useLevelEditorStore.getState().select(id, additive);
+        const store = useLevelEditorStore.getState();
+        store.select(id, additive);
+        // the click went through a locked object: show which row it is
+        const front = locked.length ? pickAt(e.clientX, e.clientY) : null;
+        if (front && front !== id) store.mark(front, additive);
       }
       if (drag.kind === "move") endSurfaceMove();
       if (drag.kind === "marquee") {

@@ -11,7 +11,7 @@ import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/f
 import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
 import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
-import { isBlade, WEAPONS } from "../../../character-controller/rifle/weapons";
+import { isBlade, WEAPONS, weaponLabel } from "../../../character-controller/rifle/weapons";
 import { Debrief, RunHud } from "../../arah/run-hud";
 import { DummyHud } from "./dummy-hud";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
@@ -36,7 +36,7 @@ function PickupPrompt() {
   const weapon = useRifle(s => s.weapon);
   const primary = useLoadout(s=>s.sheathed?.weapon) ?? weapon;
   const reserve = useLoadout(s => s.spare?.weapon);
-  const offer = useLoadout(s => s.offer?.weapon);
+  const offer = useLoadout(s => s.offer?.slot);
   if (!pickup && !drop && !offer) return null;
   return (
     <div className="arah-pickup pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
@@ -46,7 +46,7 @@ function PickupPrompt() {
           <span>{t("swap")} · {t(primary === "pistol" && reserve ? reserve : primary)} → {t(drop.weapon)}
             {!WEAPONS[drop.weapon].melee && ` (${drop.ammo})`}</span>
         )}
-        {!pickup && !drop && offer && <span>{t("take")} · {t(offer)}</span>}
+        {!pickup && !drop && offer && <span>{t("take")} · {t(offer.look ?? offer.weapon)}</span>}
       </div>
     </div>
   );
@@ -159,7 +159,7 @@ function RifleHud() {
   const ammo = useRifle((s) => s.ammo);
   const weapon = useRifle(s => s.weapon);
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
-  const name = t(weapon);
+  const name = t(weaponLabel(weapon, useRifle(s => s.look)));
   const { magazine, melee } = WEAPONS[weapon];
   const blocking = useRifle(s => s.blocking && !s.firing);
   const counter = useRifle(s=>s.counterReady);

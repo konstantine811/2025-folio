@@ -43,19 +43,27 @@ export function swordWeight(t: number, action: SawPose) {
 
 /** The models in the hands. Each GLB comes from scripts/level-kit-blade.py: tip
  * along +Z, the middle of the handle at the origin. A new model needs only its
- * own row. `scale` shortens the blade for one hand; `roll` turns the edge about
- * the handle; `trail` is the lit part of the edge, from and to. */
+ * own row. `roll` turns the edge about the handle to the +Y of the socket, a blade
+ * with two edges cuts with either; `trail` is the lit part of the edge, from and to. */
+type BladeLook = { url: string; roll: number; twoEdged: boolean; trail: [[number, number, number], [number, number, number]] };
 export const BLADES = {
-  sword: { url: "/3d-models/props/sword-flat.glb", scale: 1, roll: Math.PI, trail: [[0, .16, .42], [0, .17, .93]] },
-  dual: { url: "/3d-models/props/sword-flat.glb", scale: .66, roll: Math.PI, trail: [[0, .1, .26], [0, .11, .61]] },
-} as const;
+  flat: { url: "/3d-models/props/sword-flat.glb", roll: Math.PI, twoEdged: false, trail: [[0, .16, .42], [0, .17, .93]] },
+  medieval: { url: "/3d-models/props/sword-medieval.glb", roll: 0, twoEdged: true, trail: [[0, .05, .42], [0, .03, .97]] },
+  uruk: { url: "/3d-models/props/sword-uruk.glb", roll: Math.PI, twoEdged: false, trail: [[0, .035, .28], [0, .045, .72]] },
+} as const satisfies Record<string, BladeLook>;
+/** The long sword comes in two models that fight alike. */
+export type SwordLook = "flat" | "medieval";
+export const isSwordLook = (look: unknown): look is SwordLook => look === "flat" || look === "medieval";
+export const bladeModel = (blade: Blade, look: SwordLook): BladeLook => BLADES[blade === "dual" ? "uruk" : look];
+/** Its key among the game translations. */
+export const weaponLabel = (weapon: Weapon, look: SwordLook) => weapon === "sword" ? look : weapon;
 
 /** Code that asks about a trait (`melee`, `heavy`) works for a new weapon too.
  * Only the AK's magazine drop and the saw's chain depend on their models. */
 export const WEAPONS = {
   ak: { name: "AK", url: RIFLE_MODEL, magazine: RIFLE.magazine, fireRate: RIFLE.fireRate, damage: 10, melee: false, heavy: false },
-  sword: { name: "Клинок", url: BLADES.sword.url, magazine: 0, fireRate: 1.55, damage: 32, melee: true, heavy: false },
-  dual: { name: "Парні клинки", url: BLADES.dual.url, magazine: 0, fireRate: 2.3, damage: 20, melee: true, heavy: false },
+  sword: { name: "Довгий меч", url: null, magazine: 0, fireRate: 1.55, damage: 32, melee: true, heavy: false },
+  dual: { name: "Парні тесаки", url: null, magazine: 0, fireRate: 2.3, damage: 20, melee: true, heavy: false },
   saw: { name: "Ланцюгова пила", url: "/3d-models/props/chainsword.glb", magazine: 0, fireRate: 1 / SAW_PERIOD, damage: 45, melee: true, heavy: false },
   machineGun: { name: "Кулемет", url: "/3d-models/props/machine-gun.glb", magazine: 60, fireRate: 12, damage: 14, melee: false, heavy: true },
   flamethrower: { name: "Вогнемет", url: null, magazine: 80, fireRate: 10, damage: 2, melee: false, heavy: true },

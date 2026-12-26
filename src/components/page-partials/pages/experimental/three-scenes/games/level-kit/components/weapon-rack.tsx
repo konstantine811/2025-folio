@@ -6,14 +6,13 @@ import { useCarry } from "../../../character-controller/carry/carry-store";
 import { playerQuery } from "../../../character-controller/ecs";
 import { typing } from "../../../character-controller/hud/use-game-menu";
 import { WeaponModel } from "../../../character-controller/rifle/weapon-model";
-import type { Weapon } from "../../../character-controller/rifle/weapons";
 import { useLoot } from "../enemies/weapon-loot";
 import { BatchGeometry } from "../greenhouse/batch-geometry";
 import { Batch } from "../greenhouse/geometry";
 import type { LevelObject } from "../level.types";
 import { SCENERY_GROUPS } from "../physics-layers";
 import { takeWeapon, useLoadout } from "../player-loadout";
-import { besideRack, RACK, rackChoice, RACK_SLOTS } from "../weapon-rack";
+import { besideRack, RACK, rackChoice, RACK_SLOTS, type RackSlot } from "../weapon-rack";
 
 const FRONT = .13;
 
@@ -56,8 +55,8 @@ function Hung({ children }: { children: ReactNode }) {
   return <group ref={group}>{children}</group>;
 }
 
-function Weapons({ weapon, upright }: { weapon: Weapon; upright: boolean }) {
-  const one = <Suspense fallback={null}><Hung><WeaponModel weapon={weapon} /></Hung></Suspense>;
+function Weapons({ slot: { weapon, look, upright } }: { slot: RackSlot }) {
+  const one = <Suspense fallback={null}><Hung><WeaponModel weapon={weapon} look={look} /></Hung></Suspense>;
   // The point goes down and the flat side faces the room.
   const turned = upright ? <group rotation-y={Math.PI / 2}><group rotation-x={Math.PI / 2}>{one}</group></group>
     : <group rotation-y={Math.PI / 2}>{one}</group>;
@@ -65,20 +64,20 @@ function Weapons({ weapon, upright }: { weapon: Weapon; upright: boolean }) {
 }
 
 /** The stand with one of every weapon. The origin is on the floor, the front faces +Z. */
-export function WeaponRackModel({ offered = null }: { offered?: Weapon | null }) {
+export function WeaponRackModel({ offered = null }: { offered?: RackSlot | null }) {
   const frame = useMemo(fittings, []);
   return <>
     <mesh castShadow receiveShadow>
       <BatchGeometry source={frame} />
       <meshStandardMaterial vertexColors roughness={.68} />
     </mesh>
-    {RACK_SLOTS.map(({ weapon, at: [x, y], upright, plate: [w, h] }) => <group key={weapon} position={[x, y, 0]}>
-      <mesh position-z={.018} visible={offered === weapon}>
+    {RACK_SLOTS.map((slot, i) => { const { at: [x, y], plate: [w, h] } = slot; return <group key={i} position={[x, y, 0]}>
+      <mesh position-z={.018} visible={offered === slot}>
         <planeGeometry args={[w, h]} />
         <meshBasicMaterial color="#f9b865" transparent opacity={.5} depthWrite={false} toneMapped={false} />
       </mesh>
-      <group position-z={FRONT}><Weapons weapon={weapon} upright={upright} /></group>
-    </group>)}
+      <group position-z={FRONT}><Weapons slot={slot} /></group>
+    </group>; })}
   </>;
 }
 
@@ -90,14 +89,14 @@ const ray = new Vector3();
 /** In Play the stand never runs out: E takes the weapon the player looks at. */
 export function WeaponRack({ object }: { object: LevelObject }) {
   const place = useRef<Group>(null);
-  const mine = useRef<Weapon | null>(null);
+  const mine = useRef<RackSlot | null>(null);
   const camera = useThree(s => s.camera);
   const offer = useLoadout(s => s.offer);
-  const offered = offer?.rack === object.id ? offer.weapon : null;
+  const offered = offer?.rack === object.id ? offer.slot : null;
 
   useFrame(() => {
     const p = playerQuery.first?.rigidBody?.translation();
-    let next: Weapon | null = null;
+    let next: RackSlot | null = null;
     if (p && place.current) {
       inverse.copy(place.current.matrixWorld).invert();
       // Translation of the capsule is about a metre above the floor.
@@ -114,14 +113,14 @@ export function WeaponRack({ object }: { object: LevelObject }) {
     if (next === mine.current) return;
     mine.current = next;
     // Another stand may already offer its own weapon. Leave that alone.
-    if (next) useLoadout.setState({ offer: { rack: object.id, weapon: next } });
+    if (next) useLoadout.setState({ offer: { rack: object.id, slot: next } });
     else if (useLoadout.getState().offer?.rack === object.id) useLoadout.setState({ offer: null });
   });
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.code !== "KeyE" || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
-      if (mine.current && takeWeapon(mine.current)) e.preventDefault();
+      if (mine.current && takeWeapon(mine.current.weapon, mine.current.look)) e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
     return () => {

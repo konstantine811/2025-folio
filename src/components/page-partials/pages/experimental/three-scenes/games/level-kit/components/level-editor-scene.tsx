@@ -34,6 +34,7 @@ import { Foundry, Banner } from "./foundry";
 import { WeaponRackModel } from "./weapon-rack";
 import { RACK } from "../weapon-rack";
 import { EnemyMarker } from "../enemies/enemy-marker";
+import { OutlinerMarks } from "./outliner-marks";
 
 // Brings physics and the textures of the bunker, so it waits for the first visit.
 const BunkerPreview = lazy(() => import("../greenhouse/bunker-preview"));
@@ -553,6 +554,7 @@ export function LevelEditorScene() {
 
       {!gameView && <SelectionGizmo />}
       {!gameView && <GroupBounds />}
+      {!gameView && <OutlinerMarks />}
       <VertexSnapMarker />
       <ContentPreview />
       <EditorViewportControls />

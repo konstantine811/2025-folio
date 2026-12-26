@@ -1,4 +1,4 @@
-import type { Blade, RobotWeapon } from "../../character-controller/rifle/weapons";
+import type { Blade, RobotWeapon, SwordLook } from "../../character-controller/rifle/weapons";
 import type { EnemyKind } from "./enemies/enemy-kinds";
 import type { DummySettings } from "./enemies/dummy-settings";
 import type { PoseLibrary } from "../../character-controller/character-animation/pose-corrections";
@@ -65,6 +65,8 @@ export type LevelObject = {
   weapon?: RobotWeapon;
   /** Optional sword drawn over the primary weapon at PlayerStart. */
   blade?: Blade;
+  /** Which long sword, for `blade: "sword"`. */
+  swordLook?: SwordLook;
   /** Missing in older saves and on the default rifle guard. */
   enemyKind?: EnemyKind;
   /** Foundry controls. Spawned units belong to Play only. */

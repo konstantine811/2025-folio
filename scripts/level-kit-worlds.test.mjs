@@ -65,6 +65,34 @@ assert.equal(portalWorlds([])[0].level.name,"Чернетка");
 removeWorld(map.id,true);
 assert.deepEqual(portalWorlds([shipped]),[shipped]);
 assert.equal(portalWorlds([]).length,0);
+{
+  const picks = () => [store().selectedIds, store().markedIds];
+  store().setLevel(fromTemplate("winter","arah"));
+  const [a,b,c] = store().level.objects.filter(o=>o.type!=="playerStart" && !o.groupId && !o.locked).map(o=>o.id);
+  store().pickRows([a,b]);
+  store().setLocked([a,b],true);
+  assert.deepEqual(picks(),[[],[a,b]],"locked rows stay picked but cannot be edited");
+  store().deleteSelected();
+  assert.ok(store().level.objects.some(o=>o.id===a),"a marked object is never deleted");
+  store().pickRows([c],true);
+  assert.deepEqual(picks(),[[c],[a,b]]);
+  store().setHidden([a,b,c],true);
+  assert.ok([a,b,c].every(id=>store().level.objects.find(o=>o.id===id).hidden));
+  store().undo();
+  assert.ok([a,b,c].every(id=>!store().level.objects.find(o=>o.id===id).hidden),"one undo step for all rows");
+  store().setLocked([a,b,c],false);
+  assert.deepEqual(new Set(store().selectedIds),new Set([a,b,c]));
+  store().undo();
+  assert.deepEqual(new Set(store().markedIds),new Set([a,b]),"undo marks them again");
+  store().select(c);
+  assert.deepEqual(picks(),[[c],[]]);
+  store().select(a);
+  assert.deepEqual(picks(),[[c],[]],"a locked object is not selected from the viewport");
+  store().mark(a); store().mark(b,true); store().mark(a,true);
+  assert.deepEqual(store().markedIds,[b]);
+  store().select(null);
+  assert.deepEqual(picks(),[[],[]]);
+}
 console.log("PASS independent template copies, heroes, draft, undo, import, shelf, portal snapshots, updates and removal");
 
 await RAPIER.init();

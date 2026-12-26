@@ -15,7 +15,6 @@ import {
 import {
   expandToGroups,
   groupsOf,
-  membersOf,
   nextGroupName,
   pruneGroups,
   regroupCopies,
@@ -56,6 +55,10 @@ type LevelEditorState = {
   level: LevelDocument;
   preview?: LevelDocument;
   selectedIds: string[];
+  /** Locked objects picked in the Outliner or clicked in the viewport. Shown, but never edited. */
+  markedIds: string[];
+  /** Objects under the cursor in the Outliner, outlined in the viewport. */
+  pointedIds: string[];
   transformMode: EditorTransformMode;
   space: EditorTransformSpace;
   snap: SnapSettings;
@@ -90,7 +93,11 @@ type LevelEditorState = {
    * `exact` skips the group expansion (Outliner member rows).
    */
   select: (id: string | null, additive?: boolean, exact?: boolean) => void;
-  selectGroup: (groupId: string, additive?: boolean) => void;
+  /** Outliner rows: exactly these objects, locked ones included. `toggle` adds or removes them. */
+  pickRows: (ids: string[], toggle?: boolean) => void;
+  /** A click met this locked object: show which one it is. */
+  mark: (id: string, additive?: boolean) => void;
+  pointAt: (ids: string[]) => void;
   /** Box selection result (groups expand to all members). */
   selectMany: (ids: string[], additive?: boolean) => void;
   setDuplicateOffset: (offset: Vec3 | null) => void;
@@ -114,8 +121,9 @@ type LevelEditorState = {
   copySelected: () => void;
   pasteClipboard: () => void;
   hideSelected: () => void;
-  /** A locked object leaves the selection and cannot be selected again. */
+  /** A picked object stays picked: locking moves it to `markedIds`, unlocking back to the selection. */
   setLocked: (ids: string[], locked: boolean) => void;
+  setHidden: (ids: string[], hidden: boolean) => void;
   unhideAll: () => void;
 
   /** Ctrl+G — group the selection around `pivot` (bounds bottom-center). */
@@ -146,6 +154,18 @@ export const activeLevel = (state: LevelEditorState) => state.preview ?? state.l
 function selectable(level: LevelDocument, ids: string[]) {
   const locked = new Set(level.objects.filter((o) => o.locked).map((o) => o.id));
   return locked.size ? ids.filter((id) => !locked.has(id)) : ids;
+}
+
+/** Everything picked, locked or not, in the order of the level's two lists. */
+export const pickedIds = (state: Pick<LevelEditorState, "selectedIds" | "markedIds">) => [...state.selectedIds, ...state.markedIds];
+
+/** Editable objects are selected, locked ones only marked. */
+function split(level: LevelDocument, ids: string[]) {
+  const locked = new Map(level.objects.map((o) => [o.id, !!o.locked]));
+  return {
+    selectedIds: ids.filter((id) => locked.get(id) === false),
+    markedIds: ids.filter((id) => locked.get(id)),
+  };
 }
 
 function withSpawn(level: LevelDocument): LevelDocument {
@@ -190,6 +210,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       state.lastCommitKey === coalesceKey &&
       now - state.lastCommitAt < COALESCE_MS;
     set({
+      ...(extra.selectedIds && { markedIds: [] }),
       ...extra,
       level: next,
       past: coalesce ? state.past : [...state.past, state.level].slice(-HISTORY_LIMIT),
@@ -208,6 +229,8 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     mode: "edit",
     level: initialLevel,
     selectedIds: [],
+    markedIds: [],
+    pointedIds: [],
     transformMode: "translate",
     space: "world",
     snap: {
@@ -262,7 +285,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
 
     select: (id, additive = false, exact = false) =>
       set((state) => {
-        if (id === null) return additive ? state : { selectedIds: [], duplicateOffset: null };
+        if (id === null) return additive ? state : { selectedIds: [], markedIds: [], duplicateOffset: null };
         const object = state.level.objects.find((o) => o.id === id);
         const groupId = object?.groupId;
         // drill down: everything selected is inside this object's group
@@ -272,23 +295,30 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
           state.selectedIds.every((sid) => state.level.objects.find((o) => o.id === sid)?.groupId === groupId);
         const ids = selectable(state.level, exact || insideGroup ? [id] : expandToGroups(state.level, [id]));
         if (!ids.length) return state;
-        if (!additive) return { selectedIds: ids, duplicateOffset: null };
+        if (!additive) return { selectedIds: ids, markedIds: [], duplicateOffset: null };
         const allIn = ids.every((i) => state.selectedIds.includes(i));
         return allIn
           ? { selectedIds: state.selectedIds.filter((s) => !ids.includes(s)) }
           : { selectedIds: [...new Set([...state.selectedIds, ...ids])] };
       }),
-    selectGroup: (groupId, additive = false) =>
+    pickRows: (ids, toggle = false) =>
       set((state) => {
-        const ids = selectable(state.level, membersOf(state.level, groupId).map((o) => o.id));
-        if (!ids.length) return state;
-        return { selectedIds: additive ? [...new Set([...state.selectedIds, ...ids])] : ids, duplicateOffset: null };
+        if (!toggle) return { ...split(state.level, ids), duplicateOffset: null };
+        const picked = pickedIds(state);
+        const allIn = ids.every((id) => picked.includes(id));
+        return split(state.level, allIn ? picked.filter((id) => !ids.includes(id)) : [...new Set([...picked, ...ids])]);
       }),
+    mark: (id, additive = false) =>
+      set(({ markedIds }) => ({
+        markedIds: !additive ? [id] : markedIds.includes(id) ? markedIds.filter((m) => m !== id) : [...markedIds, id],
+      })),
+    pointAt: (pointedIds) => set({ pointedIds }),
     selectMany: (ids, additive = false) =>
       set((state) => {
         const expanded = selectable(state.level, expandToGroups(state.level, ids));
         return {
           selectedIds: additive ? [...new Set([...state.selectedIds, ...expanded])] : expanded,
+          ...(!additive && { markedIds: [] }),
           duplicateOffset: null,
         };
       }),
@@ -296,6 +326,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     selectAll: () =>
       set((state) => ({
         selectedIds: state.level.objects.filter((o) => !o.hidden && !o.locked).map((o) => o.id),
+        markedIds: [],
         duplicateOffset: null,
       })),
     setTransformMode: (transformMode) => set({ transformMode }),
@@ -468,11 +499,13 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       );
     },
 
-    setLocked: (ids, locked) =>
-      commit(
-        (level) => ({ ...level, objects: level.objects.map((o) => (ids.includes(o.id) ? { ...o, locked: locked || undefined } : o)) }),
-        locked ? { selectedIds: get().selectedIds.filter((id) => !ids.includes(id)) } : {},
-      ),
+    setLocked: (ids, locked) => {
+      commit((level) => ({ ...level, objects: level.objects.map((o) => (ids.includes(o.id) ? { ...o, locked: locked || undefined } : o)) }));
+      set((state) => split(state.level, pickedIds(state)));
+    },
+
+    setHidden: (ids, hidden) =>
+      commit((level) => ({ ...level, objects: level.objects.map((o) => (ids.includes(o.id) ? { ...o, hidden } : o)) })),
 
     groupSelected: (pivot) => {
       const ids = selectedObjects()
@@ -530,27 +563,27 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       })),
 
     undo: () => {
-      const { past, level, future, selectedIds } = get();
+      const { past, level, future } = get();
       const previous = past[past.length - 1];
       if (!previous) return;
       set({
         level: previous,
         past: past.slice(0, -1),
         future: [level, ...future].slice(0, HISTORY_LIMIT),
-        selectedIds: selectedIds.filter((id) => previous.objects.some((o) => o.id === id)),
+        ...split(previous, pickedIds(get())),
         lastCommitKey: null,
       });
     },
 
     redo: () => {
-      const { past, level, future, selectedIds } = get();
+      const { past, level, future } = get();
       const next = future[0];
       if (!next) return;
       set({
         level: next,
         past: [...past, level].slice(-HISTORY_LIMIT),
         future: future.slice(1),
-        selectedIds: selectedIds.filter((id) => next.objects.some((o) => o.id === id)),
+        ...split(next, pickedIds(get())),
         lastCommitKey: null,
       });
     },
@@ -568,7 +601,7 @@ let receiving = false;
 export function receiveStudioLevel(level: LevelDocument) {
   receiving = true;
   const changed = useLevelEditorStore.getState().level.id !== level.id;
-  try { useLevelEditorStore.setState(changed ? { level, selectedIds: [], past: [], future: [] } : { level }); }
+  try { useLevelEditorStore.setState(changed ? { level, selectedIds: [], markedIds: [], past: [], future: [] } : { level }); }
   finally { receiving = false; }
 }
 

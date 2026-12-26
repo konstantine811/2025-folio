@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { equipWeapon, rifleRuntime, useRifle } from "../../character-controller/rifle/rifle-store";
-import { isBlade, WEAPONS, loaded, type Loadout, type Weapon } from "../../character-controller/rifle/weapons";
+import { isBlade, WEAPONS, loaded, type Loadout, type SwordLook, type Weapon } from "../../character-controller/rifle/weapons";
 import { useVitals } from "./enemies/level-combat";
 import { usePlaySession } from "./play-session";
+import type { RackSlot } from "./weapon-rack";
 
 export const GRENADE_LIMIT = 4;
 type Inventory = {
@@ -15,7 +16,7 @@ type Inventory = {
   grenades: number;
   throwing: boolean;
   /** What the weapon stand beside the player offers on E. */
-  offer: { rack: string; weapon: Weapon } | null;
+  offer: { rack: string; slot: RackSlot } | null;
 };
 export const useLoadout = create<Inventory>(() => ({
   enabled: false, near: false, rack: [loaded("machineGun"),loaded("flamethrower")], spare: null, sheathed: null, grenades: 0, throwing: false, offer: null,
@@ -66,11 +67,12 @@ export function selectBlade(code:"Digit6" | "Digit7") {
 
 /** From a stand that never runs out. A gun goes to the holster and arrives loaded;
  * a sword is drawn over it. */
-export function takeWeapon(weapon: Weapon) {
+export function takeWeapon(weapon: Weapon, look?: SwordLook) {
   const session = usePlaySession.getState();
   const current = useRifle.getState();
   if (session.playStatus !== "ready" || session.playMenu || useVitals.getState().hp <= 0
       || useLoadout.getState().throwing || (isBlade(current.weapon) && current.firing)) return false;
+  if (weapon === "sword" && look) useRifle.setState({ look });
   if (!isBlade(weapon)) replacePrimary(loaded(weapon));
   else if (current.weapon !== weapon || !current.armed) {
     const old = equipWeapon(loaded(weapon));

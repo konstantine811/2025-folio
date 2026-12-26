@@ -36,7 +36,9 @@ Frame the viewport and select **Світи → Підключити до OBRII**
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | Ctrl+C / Ctrl+V, Ctrl+A | copy / paste, select all |
 | H / Ctrl+H | hide selected / unhide all (editor only) |
-| Lock icon in the Outliner | the object can no longer be selected in the viewport or the list until it is unlocked |
+| Lock icon in the Outliner | the object can no longer be moved, edited or deleted. A click goes through it to what is behind, and marks its row and outline in amber (`markedIds`) |
+| Hover an Outliner row | outline the object in the viewport, through walls |
+| Shift / Ctrl + click in the Outliner | take a range of rows / add or remove one, locked rows included. The bar under the list locks, unlocks, hides or shows them all, and so does the icon on any of these rows |
 | G | game view (hide grid, gizmo, markers) |
 | F2 | rename |
 | Alt+P or F5 / Esc | play / stop |
@@ -69,7 +71,7 @@ Three lanes release robots every four seconds until twelve are alive by default.
 - **Стійка зі зброєю** (Content Browser → Items) holds one of every weapon and never runs out. Look at a weapon and press **E**. A new weapon needs a row in `RACK_SLOTS` (`weapon-rack.ts`).
 - Approach a fallen robot’s marked weapon and press **E** to swap. The previous weapon stays there with its remaining ammo. Drops last for this Play session.
 
-BlenderKit sources for the game models are Chainsword by Grudgebearer iZerat (`0df5d4af-0100-4d67-ab56-92911511b4cd`) Machine Gun by CG ASTONISHED (`c6cb8c87-8278-44a3-bc7e-342238bbed0f`) and Flat Great Sword by Nano Casado (`acb25e1e-1746-4fea-b61e-9f3ad401caea`), fitted to the hand by `scripts/level-kit-blade.py`. The grip, orientation and textures are adapted for the game. Run the command atop `scripts/level-kit-weapons.test.mjs` for the weapon tests.
+BlenderKit sources for the game models are Chainsword by Grudgebearer iZerat (`0df5d4af-0100-4d67-ab56-92911511b4cd`) Machine Gun by CG ASTONISHED (`c6cb8c87-8278-44a3-bc7e-342238bbed0f`) Flat Great Sword by Nano Casado (`acb25e1e-1746-4fea-b61e-9f3ad401caea`), Engraved Medieval Sword by Dr toxic (`83023902-ba60-4b79-9d3d-1e30b1f99c59`) and Uruk-hai sword by Eleanie (`307d5f25-e8cb-4f9b-a421-81b3a40d3a85`). The swords are fitted to the hand by `scripts/level-kit-blade.py`. The grip, orientation and textures are adapted for the game. Run the command atop `scripts/level-kit-weapons.test.mjs` for the weapon tests.
 
 The robot uses `enemyKind: "robot"` and the level's shared starting HP. The editor and Play start with LOD1. Play streams LOD0 within 5 m of the camera and LOD2 beyond 24 m. Mesh changes keep the same skeleton, attack phase and damage state. Run the command at the top of `scripts/level-kit-robot.test.mjs` to test the compressed models, both player rigs, dodges and the follow-up after knockback.
 

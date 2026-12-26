@@ -1,4 +1,4 @@
-import { isBlade, ROBOT_WEAPONS, WEAPONS } from "../../../character-controller/rifle/weapons";
+import { isBlade, isSwordLook, ROBOT_WEAPONS, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { Folder, Lock, Ungroup, Unlock, Group as GroupIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Row, ScrubField, Section } from "./details-ui";
@@ -410,14 +410,15 @@ function WeaponDetails({ object }: { object: LevelObject }) {
   return (
     <Section title={player ? "Стартова зброя" : "Зброя робота"}>
       <select aria-label="Озброєння" className="w-full rounded border border-border/30 bg-background p-1.5 text-xs"
-        value={(player && object.blade) || object.weapon || ""}
+        value={player && object.blade === "sword" ? object.swordLook ?? "flat" : (player && object.blade) || object.weapon || ""}
         onChange={e => {
           const weapon = e.target.value;
-          patchSelected(player && isBlade(weapon) ? { blade:weapon,weapon:undefined }
-            : { blade:undefined,weapon:(weapon || undefined) as LevelObject["weapon"] });
+          patchSelected(player && isSwordLook(weapon) ? { blade:"sword",swordLook:weapon,weapon:undefined }
+            : player && isBlade(weapon) ? { blade:weapon,swordLook:undefined,weapon:undefined }
+            : { blade:undefined,swordLook:undefined,weapon:(weapon || undefined) as LevelObject["weapon"] });
         }}>
         <option value="">{player ? "AK" : "Кігті"}</option>
-        {player && <><option value="sword">Клинок</option><option value="dual">Парні клинки</option></>}
+        {player && <><option value="flat">Клинок</option><option value="medieval">Меч</option><option value="dual">Парні тесаки</option></>}
         {ROBOT_WEAPONS.map(weapon => <option key={weapon} value={weapon}>{WEAPONS[weapon].name}</option>)}
       </select>
       {!player && object.weapon && (
@@ -435,13 +436,19 @@ export function LevelDetailsPanel() {
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
   const patchSelected = useLevelEditorStore((s) => s.patchSelected);
   const level = useLevelEditorStore((s) => s.level);
+  const locked = useLevelEditorStore((s) => s.markedIds.length);
   const selected = objects.filter((o) => selectedIds.includes(o.id));
   const group = selectedGroup(level, selectedIds);
 
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {selected.length === 0 && (
+        {selected.length === 0 && locked > 0 && (
+          <p className="px-3 py-4 text-[11px] leading-relaxed text-muted-foreground">
+            {locked === 1 ? "Об'єкт заблоковано." : `Заблоковано: ${locked}.`} Натисніть «Розблокувати» під списком, щоб редагувати.
+          </p>
+        )}
+        {selected.length === 0 && !locked && (
           <p className="px-3 py-4 text-[11px] leading-relaxed text-muted-foreground">
             Виберіть об'єкт у вікні перегляду або в Outliner.
             <br />

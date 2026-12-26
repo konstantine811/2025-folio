@@ -15,7 +15,7 @@ import type { TransformControls as TransformControlsImpl } from "three-stdlib";
 import { selectedGroup } from "./level-groups";
 import { bottomOffset, contentItemByKey, createObject } from "./level-objects";
 import type { LevelObject, Vec3 } from "./level.types";
-import { useLevelEditorStore, type ObjectTransform } from "./use-level-editor-store";
+import { pickedIds, useLevelEditorStore, type ObjectTransform } from "./use-level-editor-store";
 
 /**
  * Mutable, non-reactive editor state shared between the viewport controls,
@@ -258,10 +258,12 @@ export function boundsOf(ids: string[]): Box3 | null {
   return selectionBounds(ids);
 }
 
-/** F — frame the selection (or the whole level). */
+/** F — frame what is picked, locked or not (or the whole level). */
 export function focusSelection() {
-  const { selectedIds, level } = useLevelEditorStore.getState();
-  const ids = selectedIds.length ? selectedIds : level.objects.map((o) => o.id);
+  const state = useLevelEditorStore.getState();
+  const { level } = state;
+  const picked = pickedIds(state);
+  const ids = picked.length ? picked : level.objects.map((o) => o.id);
   const box = selectionBounds(ids);
   if (!box) return;
   const sphere = box.getBoundingSphere(new Sphere());

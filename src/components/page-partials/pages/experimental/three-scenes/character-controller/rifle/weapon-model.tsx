@@ -5,12 +5,15 @@ import { InstancedMesh } from "three";
 import { gameMenu } from "../hud/use-game-menu";
 import { createSawChain } from "./saw-chain";
 import { fieldGeometry, type FieldProp } from "./field-models";
-import { BLADES, isBlade, WEAPONS, type Blade, type Weapon } from "./weapons";
+import { useRifle } from "./rifle-store";
+import { bladeModel, isBlade, WEAPONS, type Blade, type SwordLook, type Weapon } from "./weapons";
 
 type Props = {
   weapon: Weapon;
   /** A dropped saw has no motor. Null means the weapon is hidden. */
   swingTime?: () => number | null;
+  /** A sword on display. Missing: the one the player last took. */
+  look?: SwordLook;
 };
 
 export function FieldModel({ prop }: {prop: FieldProp}) {
@@ -23,21 +26,22 @@ export function FieldModel({ prop }: {prop: FieldProp}) {
 
 export function WeaponModel(props: Props) {
   const { weapon } = props;
-  if (isBlade(weapon)) return <BladeModel blade={weapon} />;
+  if (isBlade(weapon)) return <BladeModel blade={weapon} look={props.look} />;
   if (weapon === "flamethrower" || weapon === "pistol") return <FieldModel prop={weapon} />;
   return <ImportedWeapon {...props} url={WEAPONS[weapon].url} />;
 }
 
 /** One sword, or one of the pair, held at its own origin. */
-export function BladeModel({ blade }: { blade: Blade }) {
-  const { url, scale, roll } = BLADES[blade];
+function BladeModel({ blade, look }: { blade: Blade; look?: SwordLook }) {
+  const own = useRifle(s => s.look);
+  const { url, roll } = bladeModel(blade, look ?? own);
   const { scene } = useGLTF(url);
   const model = useMemo(() => {
     const copy = scene.clone(true);
     copy.traverse(o => { o.castShadow = o.receiveShadow = true; });
     return copy;
   }, [scene]);
-  return <group rotation-z={roll} scale={scale}><primitive object={model} dispose={null} /></group>;
+  return <group rotation-z={roll}><primitive object={model} dispose={null} /></group>;
 }
 
 function ImportedWeapon({ weapon, swingTime, url }: Props & {url:string}) {

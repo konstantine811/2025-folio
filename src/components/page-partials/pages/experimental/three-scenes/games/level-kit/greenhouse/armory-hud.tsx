@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCarry } from "../../../character-controller/carry/carry-store";
+import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { WEAPONS, type Weapon } from "../../../character-controller/rifle/weapons";
 import { useVitals } from "../enemies/level-combat";
 import { usePlaySession } from "../play-session";
@@ -36,6 +37,7 @@ export function ArmoryHud() {
   const hidden=usePlaySession(s=>s.playMenu);
   const alive=useVitals(s=>s.hp>0);
   const busy=useCarry(s=>s.busy);
+  const look = useRifle(s=>s.look);
   if (hidden || !alive || busy) return null;
   return <>
     {near && <section className="gh-arsenal" aria-label="Арсенал">
@@ -46,7 +48,7 @@ export function ArmoryHud() {
         count={spare ? "⇄" : String(WEAPONS.pistol.magazine)} disabled={throwing}/>
       <GearButton code="Digit5" item="grenade" label={grenades===GRENADE_LIMIT ? "Гранати" : "Взяти гранату"}
         count={grenades+" / "+GRENADE_LIMIT} disabled={throwing || grenades===GRENADE_LIMIT}/>
-      <GearButton code="Digit6" item="sword" label={t("sword")} disabled={throwing}/>
+      <GearButton code="Digit6" item="sword" label={t(look)} disabled={throwing}/>
       <GearButton code="Digit7" item="dual" label={t("dual")} disabled={throwing}/>
     </section>}
     {((!near && spare) || grenades>0) && <div className="gh-belt" aria-live="polite">

@@ -144,7 +144,7 @@ export const LEVEL_DEMOS = {
     robot.rotation[1] = Math.PI;
     for (const side of [-1,1]) level.objects.push({...robot,id:crypto.randomUUID(),
       position:[3+side*3,1,side>0 ? 9 : 11],rotation:[0,Math.atan2(-side*3,-16),0]});
-    level.objects.push(weaponRack([-1.4, start.position[1] + .1, -5.6], Math.PI / 2 + .3));
+    level.objects.push(weaponRack([-1.4, start.position[1] + .2, -5.6], Math.PI / 2 + .3));
     return level;
   },
   dummy: trainingYard,

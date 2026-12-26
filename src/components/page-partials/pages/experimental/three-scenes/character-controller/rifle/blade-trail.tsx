@@ -2,8 +2,8 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
 import { AdditiveBlending, BufferAttribute, DoubleSide, Vector3, type Group } from "three";
 import { edgeTurn } from "./leading-edge";
-import { rifleRuntime as r } from "./rifle-store";
-import { BLADES } from "./weapons";
+import { rifleRuntime as r, useRifle } from "./rifle-store";
+import { bladeModel } from "./weapons";
 
 const HANDLE = new Vector3(0,0,1);
 
@@ -29,7 +29,7 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
     if (active && socket.visible && !r.kick && r.sinceShot>.17 && r.sinceShot<.78) {
       const head = samples.pop()!;
       head.age=0;
-      const [base,tip] = BLADES[pair ? "dual" : "sword"].trail, ahead = pair && !left ? .06 : 0;
+      const [base,tip] = bladeModel(pair ? "dual" : "sword", useRifle.getState().look).trail, ahead = pair && !left ? .06 : 0;
       const turn = edgeTurn(socket);
       socket.localToWorld(head.point.set(tip[0],tip[1],tip[2]+ahead).applyAxisAngle(HANDLE,turn));
       socket.localToWorld(head.base.set(base[0],base[1],base[2]+ahead).applyAxisAngle(HANDLE,turn));
