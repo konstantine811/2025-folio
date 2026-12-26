@@ -403,6 +403,14 @@ export class LevelSfx {
     });
   }
 
+  /** The edge and both boots land on the floor at once. */
+  swordSlam(at:Point) {
+    if (!this.ready()) return;
+    this.slice("contacts",CONTACT,6+this.take("stone",2),{at,gain:1.25,rate:.5,lowpass:900});
+    this.slice("contacts",CONTACT,3+this.take("landing",3),{at,gain:.95,rate:.62,delay:.012});
+    this.slice("contacts",CONTACT,this.take("drop",3),{at,gain:.5,rate:.78,lowpass:3800,delay:.02});
+  }
+
   bladeClash() {
     if (this.ready()) this.slice("contacts",CONTACT,this.take("drop",3),{gain:.82,rate:rand(1.1,1.35)});
   }

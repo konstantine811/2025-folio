@@ -21,7 +21,7 @@ for (const name of ["namaqualand_cliff_01", "mountainside"]) {
   await Promise.all(Object.entries(file.include).map(([path, f]) => save(f.url, join(cache, name, path))));
 }
 const log = execFileSync("/Applications/Blender.app/Contents/MacOS/Blender", ["-b", "--factory-startup", "--python", "scripts/blender/shaft_assets.py", "--",
-  cache, resolve("public/3d-models/arah/pilot.glb"), resolve("public/3d-models/greenhouse-9/shaft.glb")], { encoding: "utf8" });
+  cache, resolve("public/3d-models/obrii/pilot.glb"), resolve("public/3d-models/greenhouse-9/shaft.glb")], { encoding: "utf8" });
 console.log(log.match(/^MESH.*$/gm)?.join("\n"));
 
 // The grey tile for the arches, bridges and dripstone.

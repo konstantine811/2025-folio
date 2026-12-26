@@ -7,7 +7,7 @@ import type { RobotWeapon } from "../../../character-controller/rifle/weapons";
  * actor (`ENEMY_ACTORS` in level-enemies.tsx) and the editor preview
  * (`PREVIEWS` in enemy-marker.tsx).
  */
-export type EnemyKind = "guard" | "stalker" | "robot";
+export type EnemyKind = "guard" | "stalker" | "robot" | "dummy";
 
 export type EnemyKindInfo = {
   /** Default object name, also the Content Browser label. */
@@ -55,6 +55,14 @@ export const ENEMY_KINDS: Record<EnemyKind, EnemyKindInfo> = {
     capsule: { half: 0.68, centre: 1.04 },
     remains: "metal", footprints: false, armed: true,
     hint: "Вистежує гравця на звук пострілів. З розбігу стрибає, а зблизька б’є кігтями. Ухиляйся вбік під час замаху.",
+  },
+  dummy: {
+    name: "Манекен", option: "Манекен для тренувань", tag: "Dummy",
+    content: { key: "dummy", icon: "♟" },
+    marker: { color: "#e3a13c", arrow: 0.55 },
+    capsule: { half: 0.6, centre: 0.96 },
+    remains: "organic", footprints: false, armed: false,
+    hint: "Не нападає й не гине. Тіло тримає рівновагу м’язами, відступає від ударів, падає й підводиться. Панель у Play показує останній удар.",
   },
 };
 

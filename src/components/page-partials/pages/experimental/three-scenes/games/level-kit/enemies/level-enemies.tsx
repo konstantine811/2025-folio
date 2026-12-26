@@ -14,6 +14,7 @@ import type { EnemyActorProps } from "./enemy-actor";
 import { enemyKindOf, type EnemyKind } from "./enemy-kinds";
 import { enemyTerrain } from "./enemy-navigation";
 import { EnemyRemains } from "./enemy-remains";
+import { TrainingDummy } from "./dummy-enemy";
 import { GuardEnemy } from "./guard-enemy";
 import { SandStalker, SkeletonRobot } from "./hunter-enemy";
 import { advanceMission } from "../../arah/artillery";
@@ -30,6 +31,7 @@ const ENEMY_ACTORS: Record<EnemyKind, ComponentType<EnemyActorProps>> = {
   guard: GuardEnemy,
   stalker: SandStalker,
   robot: SkeletonRobot,
+  dummy: TrainingDummy,
 };
 
 type LevelEnemiesProps = {

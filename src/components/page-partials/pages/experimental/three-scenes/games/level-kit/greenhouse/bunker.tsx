@@ -5,9 +5,12 @@ import { Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, type Mesh
 import { playerQuery } from "../../../character-controller/ecs";
 import { ShapeMesh } from "../components/level-object-view";
 import { SCENERY_GROUPS } from "../physics-layers";
+import { depthsLook, EDITOR_FOG_SCALE, type LevelEnvironment } from "../level-environment";
 import type { LevelObject } from "../level.types";
+import { useLevelSource } from "../play-session";
 import { Details } from "./details";
 import { liftThreshold } from "./cabin";
+import { DEPTH } from "./landmarks";
 import { Batch } from "./geometry";
 import { IndustrialFinish } from "./industrial-finish";
 import { Victim } from "./victim";
@@ -110,8 +113,9 @@ function Shaft({ cage, doorway }: { cage: LevelObject; doorway: number }) {
 const DARK = new Color("#060b0d"), MIST=new Color("#566e6b");
 
 // Daylight does not reach the bunker. Fade the sky's light, fog and backdrop with
-// the camera's depth, and hand them back at the lip of the shaft.
-function Gloom({ run }: { run: GreenhouseRun }) {
+// the camera's depth, and hand them back at the lip of the shaft. The editor
+// passes its World Settings: there they change while the camera is below.
+export function Gloom({ run, editor }: { run: GreenhouseRun; editor?: LevelEnvironment }) {
   const rig = useRef<{ scene: Scene; sky: Color; fog: number; env: number; hemi?: HemisphereLight; sun?: DirectionalLight;
     hemiBase: number; sunBase: number }>(undefined);
   const restore = () => {
@@ -124,9 +128,11 @@ function Gloom({ run }: { run: GreenhouseRun }) {
     if (r.scene.fog instanceof FogExp2) { r.scene.fog.color.copy(r.sky); r.scene.fog.density = r.fog; }
   };
   useEffect(() => restore, []);
+  const known = useRef(editor);
+  const { level } = useLevelSource(), fill = depthsLook(level.environment).fill;
   useFrame(({ scene, camera }, dt) => {
     if (!(scene.background instanceof Color)) return;
-    if (!rig.current) {
+    if (!rig.current || known.current !== editor) {
       let hemi: HemisphereLight | undefined, sun: DirectionalLight | undefined;
       scene.traverse(o => {
         if (o instanceof HemisphereLight) hemi ??= o;
@@ -134,20 +140,25 @@ function Gloom({ run }: { run: GreenhouseRun }) {
       });
       rig.current = { scene, sky: scene.background.clone(), fog: scene.fog instanceof FogExp2 ? scene.fog.density : 0, env: scene.environmentIntensity,
         hemi, sun, hemiBase: hemi?.intensity ?? 0, sunBase: sun?.intensity ?? 0 };
+      if (editor) Object.assign(rig.current, { sky: new Color(editor.skyColor), fog: editor.fogDensity*EDITOR_FOG_SCALE, env: editor.envIntensity,
+        hemiBase: editor.ambientIntensity, sunBase: editor.sunIntensity });
+      known.current = editor;
     }
     const r = rig.current;
     const k = Math.max(0, Math.min(1, (-camera.position.y - 4) / 9));
-    if (!k && !underground(run.stage)) {
+    // In the editor the camera itself rides up the shaft.
+    const lift = editor ? Math.max(0, camera.position.y+DEPTH-9) : run.lift;
+    if (!k && (editor || !underground(run.stage))) {
       if (r.scene.environmentIntensity !== r.env) restore();
       return;
     }
     // Leave just enough reflected light for outlines. Once the cabin
     // climbs, the shaft returns to its usual fill and then to daylight.
-    const dark = run.horde ? 1-MathUtils.smoothstep(run.lift,0,5) : 0;
-    const well=MathUtils.smoothstep(run.lift,0,10);
-    if (r.hemi) r.hemi.intensity = r.hemiBase * MathUtils.lerp(1,MathUtils.lerp(.16+.16*well,.016,dark),k);
+    const dark = run.horde ? 1-MathUtils.smoothstep(lift,0,5) : 0;
+    const well=MathUtils.smoothstep(lift,0,10);
+    if (r.hemi) r.hemi.intensity = r.hemiBase * MathUtils.lerp(1,MathUtils.lerp(.16+.16*well,.016*fill,dark),k);
     if (r.sun) r.sun.intensity = r.sunBase * (1 - k);
-    scene.environmentIntensity = r.env * MathUtils.lerp(1,MathUtils.lerp(.08,.006,dark),k);
+    scene.environmentIntensity = r.env * MathUtils.lerp(1,MathUtils.lerp(.08,.006*fill,dark),k);
     scene.background.copy(r.sky).lerp(DARK, k).lerp(MIST,k*well);
     if (!(scene.fog instanceof FogExp2)) return;
     scene.fog.color.copy(scene.background);
@@ -157,7 +168,8 @@ function Gloom({ run }: { run: GreenhouseRun }) {
   return null;
 }
 
-export function BunkerWorks({ run }: { run: GreenhouseRun }) {
+/** `still` is the editor's: nothing moves and it dims the sky by itself. */
+export function BunkerWorks({ run, still=false }: { run: GreenhouseRun; still?: boolean }) {
   const { hatch, cage, hoist, headRail } = run.parts;
   const depth = run.depth;
   return <>
@@ -169,6 +181,6 @@ export function BunkerWorks({ run }: { run: GreenhouseRun }) {
     {run.horde && <Armory cell={run.horde.site.cell} />}
     {cage && <Shaft cage={cage} doorway={8} />}
     {headRail && <Slider object={headRail} tall={2} rise={() => depth ? -4.5*Math.max(0, Math.min(1, (run.lift-depth+3)/3)) : 0} />}
-    {cage && <Gloom run={run} />}
+    {cage && !still && <Gloom run={run} />}
   </>;
 }

@@ -86,6 +86,12 @@ export class CameraRecoil {
     this.roll.v += side*.009*impulse;
   }
 
+  /** The leaping strike lands: the view drops and trembles for a moment. */
+  slam() {
+    this.dip.v += .03*2*Math.PI*RECOIL.spring*Math.E;
+    this.trauma = Math.max(this.trauma,.62);
+  }
+
   /** Incoming hits have a separate downward kick and bank away from
    * the attacker. Never feed them into the weapon's upward spring. */
   hurt(bearing: number | null, damage: number) {

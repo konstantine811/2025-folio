@@ -1,10 +1,11 @@
 import { BLOCKOUT } from "../blockout";
 import { lampTints, upgradeBlockout } from "./upgrade-blockout";
 import { presetEnvironment } from "../level-environment";
-import { DEPTH, DEPTH_LANDMARKS, landmarks } from "./landmarks";
+import { DEPTH, DEPTH_LANDMARKS, isProp, landmarks } from "./landmarks";
 import type { LevelDocument, LevelObject, Vec3 } from "../level.types";
 import { Route, type RailSection } from "./route";
 import { panelPosition } from "./cabin";
+import { depthProps } from "./props";
 
 export type GreenhousePart =
   | "lookout" | "walk" | "depot" | "gallery" | "slope" | "service" | "shortcut" | "exit"
@@ -31,7 +32,7 @@ export const railway = (x = railStart[0], z = railStart[2]) => new Route(x, z, s
 export const junction = (u: number, v: number, h = 0): Vec3 => at(gateX + 48 + u, 52 + v, h);
 const halfTurn = Math.PI / 2;
 
-const REVISION = 6;
+const REVISION = 7;
 
 /** The bunker under the lookout: plan metres like `at`, heights above its floor. */
 export const deep = (x: number, y: number, h = 0): Vec3 => at(x, y, h - DEPTH);
@@ -240,6 +241,7 @@ function plan() {
   }
   const bunkerObjects = bunker();
   objects.push(...bunkerObjects, ...landmarks(railway(), GATE_AT));
+  objects.push(...depthProps(objects));
   level.spawn = [start.position[0], start.position[1] + 1.3, start.position[2]];
   return { level, stationObjects, bunkerObjects };
 }
@@ -253,6 +255,13 @@ export function greenhouse(): LevelDocument {
  * first junction build reused those IDs for the three floors. */
 export function upgradeGreenhouse(level: LevelDocument): LevelDocument {
   if (level.scenery !== "greenhouse" || (level.greenhouseRevision ?? 0) >= REVISION) return level;
+  const upgraded = (level.greenhouseRevision ?? 0) >= 6 ? level : upgradePlan(level);
+  // Revision 7 turned the gorge and the drums into objects of the level.
+  const ids = new Set(upgraded.objects.map(o => o.id));
+  return { ...upgraded, objects: [...upgraded.objects, ...depthProps(upgraded.objects).filter(o => !ids.has(o.id))], greenhouseRevision: REVISION };
+}
+
+function upgradePlan(level: LevelDocument): LevelDocument {
   const current = level.greenhouseRevision === 5 ? level.objects.slice() : level.objects.map(upgradeBlockout);
   const oldStart = deep(-51.4,10);
   const index = current.findIndex(o => o.type === "playerStart" && o.rotation[1] === halfTurn
@@ -293,7 +302,7 @@ export function upgradeGreenhouse(level: LevelDocument): LevelDocument {
   }
   for (const o of template.level.objects) {
     // Landmarks deleted from a copy stay deleted. Add only the ones this revision introduced.
-    if (o.type === "landmark" && !ids.has(o.id) && (since < 2 || DEPTH_LANDMARKS.includes(o.landmark!))) objects.push(o);
+    if (o.type === "landmark" && !isProp(o.landmark) && !ids.has(o.id) && (since < 2 || DEPTH_LANDMARKS.includes(o.landmark!))) objects.push(o);
   }
   return { ...level, objects, greenhouseRevision: REVISION };
 }

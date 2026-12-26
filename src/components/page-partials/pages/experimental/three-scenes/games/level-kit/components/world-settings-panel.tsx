@@ -1,12 +1,14 @@
 import { Mountain, Cloud, Moon, RotateCcw, Sun, Sunset } from "lucide-react";
 import type { ComponentType } from "react";
 import {
+  depthsLook,
   ENV_MAPS,
   ENVIRONMENT_PRESETS,
   environmentValues,
   FLASHLIGHT_DEFAULTS,
   isPresetModified,
   levelEnvironment,
+  type DepthsLook,
   type EnvironmentPresetId,
   type EnvMapPreset,
   type LevelEnvironment,
@@ -52,6 +54,11 @@ export function WorldSettingsPanel() {
     patch({ [key]: value } as Partial<LevelEnvironment>, key);
   const setParticles = (value: Partial<LevelParticles>) =>
     patch({ particles: value as LevelParticles }, `particles:${Object.keys(value).join(",")}`);
+
+  const greenhouse = useLevelEditorStore((s) => s.level.scenery === "greenhouse");
+  const depths = depthsLook(env);
+  const setDepths = (value: Partial<DepthsLook>) =>
+    patch({ depths: { ...env.depths, ...value } }, `depths:${Object.keys(value).join(",")}`);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -191,6 +198,22 @@ export function WorldSettingsPanel() {
           </div>
         </Row>
       </Section>
+
+      {greenhouse && <Section title="Ущелина і бункер">
+        {([["mist","Туман ущелини",4],["light","Світло згори",4],["motes","Частинки ×",2],["haze","Туман у залі",4],["fill","Фонове світло",40]] as const).map(([key,label,most]) =>
+          <Row key={key} label={label}>
+            <ScrubField label="×" labelClass="bg-teal-700" value={depths[key]} step={key === "fill" ? .1 : .02}
+              onChange={(v) => setDepths({ [key]: clamp(v, 0, most) })} />
+          </Row>)}
+        <Row label="Відтінок туману">
+          <ColorField value={depths.tint} onChange={(tint) => setDepths({ tint })} />
+        </Row>
+        <p className="text-[10px] text-muted-foreground">
+          Видно, коли камера внизу: кнопки «Кімната», «Зала», «Шахта». Лампи зали — об’єкти «00 · Лампа» в Outliner.
+        </p>
+        {env.depths && <button type="button" className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-foreground/80 hover:bg-foreground/10"
+          onClick={() => set("depths", undefined)}><RotateCcw className="size-3" /> Скинути</button>}
+      </Section>}
 
       <Section title="Ліхтарик (Play, F)">
         <Row label="Яскравість">

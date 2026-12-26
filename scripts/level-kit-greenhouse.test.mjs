@@ -13,7 +13,8 @@ import { ATTACKS, FIRST_WAVE, LEAP, PACK_LIMIT } from "../src/components/page-pa
 import { crawlway, GALLOP_STRIDE, HIND_PLANT, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
 import { CRY_LEAD, EXIT_INTERVAL, HALL_KILLS, RUSH_COUNT, RUSH_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
 import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Ray, Vector3 } from "three";
-import { chasm, GORGE, HANGED, openAir, outcrops } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/chasm.ts";
+import { isProp } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/landmarks.ts";
+import { carved, CARVED, GORGE, HANGED, NEAR, openAir, outcrops, pitFloor, weld } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/chasm.ts";
 import { startRoom } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/start-room.ts";
 import { Fracture, MasonryField, masonry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/fracture.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -32,7 +33,7 @@ import { validWorld } from "../src/components/page-partials/pages/experimental/t
 import { fixtures, hallCircuit, hallPower } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/emergency-power.ts";
 import { hallFittings } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/hall-fittings.ts";
 
-import { hallRoom, barrelSpots, clear } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/hall.ts";
+import { hallRoom, barrelSpots, clear, DRUM } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/hall.ts";
 import { dressing, pools, smears } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/hall-dressing.ts";
 import { roomDrips, rot } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/rot.ts";
 import { areaWeapons } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/area-weapons.ts";
@@ -837,7 +838,8 @@ const spawnCount = seconds => RUSH_COUNT-1+Math.ceil((seconds-CRY_LEAD-rushTime)
 // hall or come up into the lagoon. Check faces as well as vertices.
 {
   const a=new Vector3(), b=new Vector3(), c=new Vector3(), hit=new Vector3(), ray=new Ray(new Vector3(),new Vector3(0,1,0));
-  for(const [name,shape] of [["gorge",chasm()],["open air",openAir()]]) {
+  const rock=weld([{geometry:pitFloor(),matrix:new Matrix4()},...CARVED.map(([kind,,p])=>({geometry:carved(kind),matrix:new Matrix4().makeTranslation(...p)}))]);
+  for(const [name,shape] of [["gorge",rock],["open air",openAir()]]) {
     const p=shape.attributes.position, index=shape.index, count=index?.count ?? p.count;
     assert.ok(count>0 && count%3===0);
     for(let i=0;i<p.count;i++) {
@@ -854,15 +856,38 @@ const spawnCount = seconds => RUSH_COUNT-1+Math.ceil((seconds-CRY_LEAD-rushTime)
     }
     shape.dispose();
   }
-  const stones=outcrops();
-  assert.equal(Object.values(stones).flat().some(m=>m.elements.some(v=>!Number.isFinite(v)) || m.determinant()<=0),false);
+  const stones=outcrops(), far=stones.filter(o=>Math.hypot(o.position[0],o.position[2])>NEAR);
+  assert.ok(stones.every(o=>[...o.position,...o.rotation,...o.scale].every(Number.isFinite) && o.scale.every(v=>v>0)));
   // The far copies carry a sixth of the triangles: most of the rock must use them.
-  assert.ok(stones.blocks_far.length+stones.crag_far.length>stones.blocks.length+stones.crag.length);
-  for(const [x,y,z,rope] of HANGED) {
+  assert.ok(far.length>stones.length/2);
+  for(const [x,y,z] of HANGED) {
     assert.ok(Math.max(Math.abs(x),Math.abs(z))>5.4,"a body in the path of the car");
-    assert.ok(y>10 && y<GORGE.roof && rope>0 && Math.abs(z)<GORGE.width);
+    assert.ok(y>10 && y<GORGE.roof && Math.abs(z)<GORGE.width);
   }
 }
+// Every piece of the gorge and every drum is an object of the level. A copy
+// from before gains them once, by its own pillars, and keeps later deletions.
+{
+  const props=level.objects.filter(o=>isProp(o.landmark));
+  assert.equal(props.length,HANGED.length+CARVED.length+3+outcrops().length+props.filter(o=>o.landmark==="barrel").length);
+  assert.ok(props.filter(o=>o.landmark==="barrel").length>=16);
+  assert.equal(new Set(level.objects.map(o=>o.id)).size,level.objects.length);
+  const six=structuredClone(level);
+  six.greenhouseRevision=6;
+  six.objects=six.objects.filter(o=>!isProp(o.landmark));
+  assert.deepEqual(migrateLevel(six).objects,level.objects);
+  const moved=structuredClone(six);
+  moved.objects.find(o=>o.greenhouse==="pillar").position[2]+=2;
+  const drums=l=>l.objects.filter(o=>o.landmark==="barrel").map(o=>o.position.join());
+  assert.notDeepEqual(drums(migrateLevel(moved)),drums(level));
+  const bare=structuredClone(six);
+  bare.objects=bare.objects.filter(o=>o.landmark!=="shaft");
+  assert.ok(migrateLevel(bare).objects.every(o=>!isProp(o.landmark) || o.landmark==="barrel"),"no gorge around a deleted shaft");
+  const cut={...level,objects:level.objects.filter(o=>o.id!=="gh9-hanged-3" && o.id!=="gh9-barrel-0")};
+  assert.equal(migrateLevel(cut),cut);
+  assert.ok(JSON.stringify(props).length<70000,"the save stays small");
+}
+console.log("PASS gorge and drums as level objects, upgrade of revision 6, deletions kept");
 console.log("PASS open chasm, lift corners and sightlines");
 
 // The bunker: door, hall, lift, and the hand-over to the greenhouse above.
@@ -1472,8 +1497,8 @@ console.log("PASS camera sweep, moving gate, shoulder clearance and zoom recover
   }
   const spots = barrelSpots(hall,[-96,-72,26]);
   assert.ok(spots.length>=16);
-  for (const [i,{at:[x,y,z]}] of spots.entries()) {
-    assert.equal(y,-72);
+  for (const [i,{at:[x,y,z],rotation:[tilt]}] of spots.entries()) {
+    assert.ok(Math.abs(y+72-.012-(tilt ? DRUM.radius : DRUM.height/2))<1e-9,"a drum stands on the floor");
     assert.ok(i>=spots.length-2 || clear(hall,x,z,.33),"drum blocks a way");
     for (const {at:[u,,w]} of spots.slice(i+1)) assert.ok(Math.hypot(x-u,z-w)>.62,"drums overlap");
   }

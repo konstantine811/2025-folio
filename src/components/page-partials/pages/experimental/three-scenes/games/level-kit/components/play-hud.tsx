@@ -13,6 +13,7 @@ import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { isBlade, WEAPONS } from "../../../character-controller/rifle/weapons";
 import { Debrief, RunHud } from "../../arah/run-hud";
+import { DummyHud } from "./dummy-hud";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
 import { useLoot } from "../enemies/weapon-loot";
 import { useLoadout } from "../player-loadout";
@@ -135,6 +136,7 @@ function PlayerHealth({ top }: { top: number }) {
         <IncomingHit key={hit} bearing={bearing} />
       )}
       <HitMarker />
+      <DummyHud />
       <div className="arah-health absolute bottom-6 left-4 flex h-9 items-center gap-2 rounded-full border border-border/20 bg-background/85 px-4 font-mono text-xs text-foreground backdrop-blur-md">
         <span className={hp > 30 ? "text-emerald-500" : "text-red-500"}>✚</span>
         <div role="meter" aria-label={t("health")} aria-valuenow={hp} aria-valuemin={0} aria-valuemax={MAX_HP}

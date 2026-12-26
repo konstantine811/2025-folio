@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { CylinderCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { AdditiveBlending, MathUtils, Vector3, type Group, type Sprite } from "three";
+import { AdditiveBlending, Euler, MathUtils, Vector3, type Group, type Sprite } from "three";
 import { playerQuery } from "../../../../character-controller/ecs";
 import { registerTarget } from "../../../../character-controller/rifle/rifle-targets";
 import type { PlayAudio } from "../../audio/level-play-sounds";
@@ -11,9 +11,9 @@ import { groups, LAYER, SCENERY_QUERY } from "../../physics-layers";
 import { usePlaySession } from "../../play-session";
 import type { GreenhouseRun } from "../run";
 import { flames, floorMarks } from "./barrel-marks";
-import { barrelKit, DRUM } from "./barrel-model";
+import { barrelKit } from "./barrel-model";
 import type { MasonryField } from "./fracture";
-import type { BarrelSpot } from "./hall";
+import { DRUM, type BarrelSpot } from "./hall";
 import { useBunkerTiles } from "./tiles";
 import { useRoomResource } from "./use-room-resource";
 
@@ -24,7 +24,13 @@ const REACH=4.4, HARM=38;
 // Solid like scenery, and also found by blasts and the flamethrower.
 const DRUM_GROUPS=groups([LAYER.scenery,LAYER.target],[LAYER.player,LAYER.scenery,LAYER.enemy,LAYER.looseItem]);
 
-type Drum={ hp:number; fuse:number; spent:boolean; at:Vector3; spot:BarrelSpot };
+type Drum={ hp:number; fuse:number; spent:boolean; at:Vector3; floor:number };
+
+/** Height of the ground a drum was put on, whichever way it was turned. */
+function under({ at,rotation,scale=1 }:BarrelSpot) {
+  const up=Math.abs(new Vector3(0,1,0).applyEuler(new Euler(...rotation)).y);
+  return at[1]-.012-scale*(up*DRUM.height/2+Math.sqrt(1-up*up)*DRUM.radius);
+}
 
 export function Barrels({ spots,run,field,encounter,audio }:{
   spots:BarrelSpot[]; run:GreenhouseRun; field:MasonryField; encounter:Encounter; audio:RefObject<PlayAudio>;
@@ -34,7 +40,7 @@ export function Barrels({ spots,run,field,encounter,audio }:{
   const kit=useMemo(()=>barrelKit(tiles,spots.length),[tiles,spots]);
   useRoomResource(kit);
   const bodies=useRef<(RapierRigidBody|null)[]>([]), frames=useRef<(Group|null)[]>([]), fires=useRef<(Sprite|null)[]>([]);
-  const drums=useMemo(()=>spots.map((spot):Drum=>({ hp:HP,fuse:Infinity,spent:false,at:new Vector3(...spot.at),spot })),[spots]);
+  const drums=useMemo(()=>spots.map((spot):Drum=>({ hp:HP,fuse:Infinity,spent:false,at:new Vector3(...spot.at),floor:under(spot) })),[spots]);
   const marks=useMemo(()=>floorMarks(spots.length),[spots]), fuel=useMemo(flames,[]);
   useRoomResource(marks);
   useRoomResource(fuel);
@@ -142,7 +148,7 @@ export function Barrels({ spots,run,field,encounter,audio }:{
         fire.scale.set(s*.82,s*1.5,1);
         fire.material.rotation=Math.sin(t*5+i)*.07;
       }
-      const low=p.y-d.spot.at[1];
+      const low=p.y-d.floor;
       marks.shade.put(i,p.x,p.y-low+.006,p.z,low<.9 ? 1.05 : 0);
       frame.updateWorldMatrix(true,false);
       kit.place(i,frame.matrixWorld,d.spent);
@@ -151,10 +157,9 @@ export function Barrels({ spots,run,field,encounter,audio }:{
 
   return <group>
     {spots.map((spot,i)=><RigidBody key={i} ref={b=>{ bodies.current[i]=b; }} colliders={false} userData={{ target:"gh9-drum-"+i,prop:true }}
-      position={[spot.at[0],spot.at[1]+(spot.lying ? DRUM.radius : DRUM.height/2)+.012,spot.at[2]]}
-      rotation={spot.lying ? [Math.PI/2,0,spot.yaw] : [0,spot.yaw,0]} linearDamping={.35} angularDamping={.7} ccd>
-      <CylinderCollider args={[DRUM.height/2,DRUM.radius]} mass={42} friction={.75} restitution={.12} collisionGroups={DRUM_GROUPS} />
-      <group ref={g=>{ frames.current[i]=g; }} />
+      position={spot.at} rotation={spot.rotation} linearDamping={.35} angularDamping={.7} ccd>
+      <CylinderCollider args={[DRUM.height/2*(spot.scale ?? 1),DRUM.radius*(spot.scale ?? 1)]} mass={42} friction={.75} restitution={.12} collisionGroups={DRUM_GROUPS} />
+      <group ref={g=>{ frames.current[i]=g; }} scale={spot.scale ?? 1} />
     </RigidBody>)}
     <group userData={{ camExcludeCollision:true }}>
       {[...kit.meshes,marks.burn.mesh,marks.shade.mesh].map(m=><primitive key={m.uuid} object={m} dispose={null} />)}

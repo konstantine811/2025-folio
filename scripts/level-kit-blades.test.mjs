@@ -1,7 +1,7 @@
 // node_modules/.bin/esbuild scripts/level-kit-blades.test.mjs --bundle --platform=node --format=esm --external:@dimforge/rapier3d-compat | node --input-type=module
 import assert from "node:assert/strict";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Vector3 } from "three";
+import { Group, Vector3 } from "three";
 import { bladeContacts } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/blade-contact.ts";
 import { rifleRuntime as r, useRifle, pressTrigger, equipWeapon, stepRifle, bladeMove, blockMelee, setSawGuard } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
 import { registerTarget } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
@@ -93,6 +93,55 @@ for(const fps of [10,30,60,120]) for(const style of ["sword","dual"]) {
   let dist=0;
   while(runner.shoveTime)dist+=runner.pushDistance(1/fps);
   assert.ok(Math.abs(dist-1.85)<.001);
+}
+// A body on the ground: two low cuts and a leap that ends the series. The
+// heavy strike and a long gap leap at once, and a wall still protects it.
+{
+  const lying=new Group(), ends=[new Group(),new Group()];
+  ends[0].position.set(0,.2,1); ends[1].position.set(.2,.2,1.5);
+  lying.position.set(.1,.2,1.25);
+  let prone=true;
+  registerTarget("lying",()=>{},{surface:undefined,feet:new Vector3(),alive:()=>true,proneTorso:()=>prone ? {center:lying,ends} : undefined});
+  const open=new RAPIER.World({x:0,y:0,z:0});
+  for(const fps of [10,30,60,120]) {
+    const cut=(technique,distance)=>{
+      const hit=[];
+      r.blades.scan=()=>prone ? {distance} : undefined;
+      bladeMove(technique);
+      let leaps=0;
+      for(let i=0;i<3*fps && (!i || hand().firing);i++) {
+        stepRifle(1/fps);
+        if(hand().firing) bladeContacts(open,ray,0xffffffff,p,front,"sword",r,h=>hit.push(h));
+        leaps=r.blades.slam ? 1 : leaps;
+      }
+      return {leaps,hits:hit.length,damage:hit[0]?.damage,down:hit[0]?.dir.y};
+    };
+    equipWeapon(loaded("sword"));
+    const series=["light","light","light"].map(t=>cut(t,1.25));
+    assert.deepEqual(series.map(s=>s.leaps),[0,0,1]);
+    assert.deepEqual(series.map(s=>s.hits),[1,1,1]);
+    assert.ok(series[2].damage>series[0].damage*2 && series.every(s=>s.down<-.9));
+    equipWeapon(loaded("sword"));
+    assert.equal(cut("heavy",1.25).leaps,1);
+    equipWeapon(loaded("sword"));
+    assert.equal(cut("light",2.6).leaps,1);
+    prone=false;
+    equipWeapon(loaded("sword"));
+    assert.deepEqual(cut("heavy",1.25),{leaps:0,hits:0,damage:undefined,down:undefined});
+    prone=true;
+  }
+  open.createCollider(RAPIER.ColliderDesc.cuboid(2,1,.05).setTranslation(0,1,.6));
+  open.step();
+  const blocked=[];
+  equipWeapon(loaded("sword"));
+  r.blades.scan=()=>({distance:1.25});
+  bladeMove("heavy");
+  for(let i=0;i<120;i++) { stepRifle(1/60); if(hand().firing) bladeContacts(open,ray,0xffffffff,p,front,"sword",r,h=>blocked.push(h)); }
+  assert.equal(blocked.length,0);
+  r.blades.scan=undefined;
+  prone=false;
+  open.free();
+  console.log("PASS strikes at a body on the ground: two low cuts, the leap, reach and cover");
 }
 world.free();
 for(const fps of [30,60,120]){

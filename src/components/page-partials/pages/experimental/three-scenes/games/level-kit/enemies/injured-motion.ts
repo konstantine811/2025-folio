@@ -11,8 +11,9 @@ const ease = MathUtils.smoothstep;
 export const CRAWL_STRIDE = 0.76;
 
 /** Recoil around the actual push axis. Restore the interrupted pose
- * before every sample so the kick cannot accumulate joint rotations. */
-export function staggerMotion(model: Object3D, direction: Vector3) {
+ * before every sample so the kick cannot accumulate joint rotations.
+ * `lean` scales the bend of the back when physics already supplies one. */
+export function staggerMotion(model: Object3D, direction: Vector3, lean = 1) {
   const axis = new Vector3(direction.z, 0, -direction.x);
   const turn = new Quaternion();
   function bend(name: string) {
@@ -29,7 +30,7 @@ export function staggerMotion(model: Object3D, direction: Vector3) {
   }));
   return (t: number) => {
     const recoil = ease(t, 0, 0.11) * (1 - ease(t, 0.19, 0.83));
-    chest(0.46 * recoil);
+    chest(0.46 * recoil * lean);
     neck(0.19 * ease(t, 0.04, 0.16) * (1 - ease(t, 0.16, 0.45)) - 0.17 * recoil);
     for (const [i, leg] of steps.entries()) {
       const phase = (t - i * 0.21) / 0.36;

@@ -1,9 +1,9 @@
-import type { RapierContext, RapierRigidBody } from "@react-three/rapier";
+import type { RapierContext } from "@react-three/rapier";
 import { interactionGroups } from "@react-three/rapier";
-import { MathUtils, type Vector3, type Vector3Like } from "three";
+import { MathUtils, Vector3, type Vector3Like } from "three";
 import type { GuidedMovement } from "../useCharacterControllerPhysics";
 import { rifleRuntime as r, useRifle } from "./rifle-store";
-import { TARGET_GROUP, targetOf } from "./rifle-targets";
+import { rifleTarget, TARGET_GROUP, targetOf } from "./rifle-targets";
 import { swordFrame, swordTravel } from "./sword-moves";
 import { CUT_TIME, isBlade } from "./weapons";
 
@@ -13,57 +13,88 @@ const SCENERY = interactionGroups(0, [1]);
 const SEEK = 3.5, CONE = .92;
 /** Distance between the bodies at which the edge, not the hilt, lands. */
 const SPACING = 1.3;
+/** The same down to a body on the ground, where the edge meets the floor. */
+const LOW_SPACING = 1.18;
 /** The most a step can stretch past the recorded one to close a gap. */
 const EXTRA = .95;
 
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const state = { serial: 0, moved: 0, stretch: 1, inertia: 0, speed: 0, x: 0, z: 0, blocked: false, body: null as RapierRigidBody | null };
+const spot = new Vector3();
+const state = { serial: 0, moved: 0, stretch: 1, inertia: 0, speed: 0, x: 0, z: 0, blocked: false, prey: undefined as Prey | undefined };
 
 export const swordSteps = () => {
   const { weapon, firing } = useRifle.getState();
   return firing && weapon === "sword" && !r.kick && !r.groundCut;
 };
 
+type Physics = Pick<RapierContext, "world" | "rapier">;
+type Prey = { distance: number; low: boolean; at: () => Vector3Like | undefined };
+
+/** The enemy a new strike goes for: the nearest one close to the view. A
+ * body on the ground gives way to an opponent who is still on their feet. */
+function seek({ world, rapier }: Physics, player: Vector3Like, facing: number) {
+  let best = Infinity;
+  let prey: Prey | undefined;
+  world.intersectionsWithShape(player, { x: 0, y: 0, z: 0, w: 1 }, new rapier.Ball(SEEK), collider => {
+    const body = collider.parent();
+    const id = body && targetOf(body.userData);
+    // Never lunge at a prop, such as an oil drum.
+    if (!body || !id || (body.userData as { prop?: boolean }).prop) return true;
+    const aim = rifleTarget(id)?.aim;
+    const lying = () => aim?.alive() ? aim.proneTorso?.()?.center : undefined;
+    const low = !!lying();
+    const at = () => {
+      const torso = lying();
+      return torso ? torso.getWorldPosition(spot) : body.isValid() ? body.translation() : undefined;
+    };
+    const p = at()!, dx = p.x - player.x, dz = p.z - player.z;
+    const away = Math.hypot(dx, dz), off = Math.abs(angle(Math.atan2(dx, dz) - facing));
+    // Straight below, the direction says nothing.
+    const score = away * (1 + off) + (low ? .5 : 0);
+    if ((off > CONE && away > .45) || Math.abs(p.y - player.y) > 1.6 || score >= best) return true;
+    const wall = world.castRay(new rapier.Ray(player, { x: dx, y: 0, z: dz }), 1, true, undefined, SCENERY);
+    if (wall) return true;
+    best = score;
+    prey = { distance: away, low, at };
+    return true;
+  }, undefined, TARGETS);
+  return prey;
+}
+
+/** For BladeCombat: is the next strike one against a body on the ground? */
+export function scanGround(physics: Physics, player: Vector3Like, view: Vector3Like) {
+  const prey = seek(physics, player, Math.atan2(view.x, view.z));
+  return prey?.low ? prey : undefined;
+}
+
 /** Pick the enemy for a new strike and keep turning into it until contact. */
-export function aimBlade({ world, rapier }: Pick<RapierContext, "world" | "rapier">, player: Vector3Like, view: Vector3) {
+export function aimBlade(physics: Physics, player: Vector3Like, view: Vector3) {
+  const { world, rapier } = physics;
   const { weapon, firing } = useRifle.getState();
   const b = r.blades;
   if (!firing || !isBlade(weapon)) {
     b.yaw = undefined;
-    state.body = null;
+    state.prey = undefined;
     return;
   }
   const facing = Math.atan2(view.x, view.z);
   if (state.serial !== b.serial) {
     state.serial = b.serial;
-    state.body = null;
-    let best = Infinity, distance = 0;
-    world.intersectionsWithShape(player, { x: 0, y: 0, z: 0, w: 1 }, new rapier.Ball(SEEK), collider => {
-      const body = collider.parent();
-      // Never lunge at a prop, such as an oil drum.
-      if (!body || !targetOf(body.userData) || (body.userData as { prop?: boolean }).prop) return true;
-      const p = body.translation(), dx = p.x - player.x, dz = p.z - player.z;
-      const away = Math.hypot(dx, dz), off = Math.abs(angle(Math.atan2(dx, dz) - facing));
-      const score = away * (1 + off);
-      if (off > CONE || Math.abs(p.y - player.y) > 1.6 || score >= best) return true;
-      const wall = world.castRay(new rapier.Ray(player, { x: dx, y: 0, z: dz }), 1, true, undefined, SCENERY);
-      if (wall) return true;
-      best = score;
-      distance = away;
-      state.body = body;
-      return true;
-    }, undefined, TARGETS);
+    const prey = state.prey = seek(physics, player, facing);
     const move = b.move;
     state.moved = swordTravel(move.clip, move.start);
     const step = swordTravel(move.clip, move.hit) - state.moved;
-    state.stretch = state.body ? MathUtils.clamp(distance - SPACING, 0, step + EXTRA) / Math.max(.05, step) : 1;
-    state.inertia = state.body && distance < SPACING + .4 ? 0 : Math.min(4, state.speed);
+    const spacing = b.low ? LOW_SPACING : SPACING;
+    // Too close to a body on the ground, step back to bring the edge onto it.
+    state.stretch = prey ? MathUtils.clamp(prey.distance - spacing, b.low ? -.55 : 0, step + EXTRA) / Math.max(.05, step) : 1;
+    state.inertia = prey && prey.distance < spacing + .4 ? 0 : Math.min(4, state.speed);
     b.yaw = facing;
   }
   if (r.sinceShot < CUT_TIME) {
-    if (state.body && !state.body.isValid()) state.body = null;
-    const p = state.body?.translation();
-    b.yaw = p ? Math.atan2(p.x - player.x, p.z - player.z) : facing;
+    const p = state.prey?.at();
+    if (!p) state.prey = undefined;
+    // Hold the heading once the body is under the feet.
+    if (!p || Math.hypot(p.x - player.x, p.z - player.z) > .3) b.yaw = p ? Math.atan2(p.x - player.x, p.z - player.z) : facing;
   }
   // A committed step must not carry the player over an edge.
   const ahead = { x: player.x + .55 * Math.sin(b.yaw!), y: player.y, z: player.z + .55 * Math.cos(b.yaw!) };
@@ -91,7 +122,7 @@ export function swordDrive(fallback: GuidedMovement, walking: () => boolean): Gu
     const at = swordTravel(move.clip, swordFrame(move, r.sinceShot, b.flow));
     const scale = r.sinceShot > CUT_TIME ? Math.min(1, state.stretch) : state.stretch;
     state.inertia *= Math.exp(-7 * dt);
-    const v = state.blocked ? 0 : MathUtils.clamp((at - state.moved) * scale / dt + state.inertia, -1, 7);
+    const v = state.blocked ? 0 : MathUtils.clamp((at - state.moved) * scale / dt + state.inertia, -1.6, 7);
     state.moved = at;
     return { vx: v * Math.sin(b.yaw), vz: v * Math.cos(b.yaw), facing: b.yaw };
   };

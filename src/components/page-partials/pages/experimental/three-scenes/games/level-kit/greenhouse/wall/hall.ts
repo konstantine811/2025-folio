@@ -47,12 +47,16 @@ export function clear(hall:HallRoom, x:number, z:number, r:number) {
   });
 }
 
-export type BarrelSpot = { at:Vec3; yaw:number; lying?:boolean };
+export const DRUM = { radius:.31, height:.92 };
+/** `at` is the middle of the drum, `scale` counts from one. */
+export type BarrelSpot = { at:Vec3; rotation:Vec3; scale?:number };
 /** Oil drums by the pillars and in the corners, two of them in the start room. */
 export function barrelSpots(hall:HallRoom, origin?:Vec3):BarrelSpot[] {
   const { area, floor } = hall, spots:BarrelSpot[] = [];
+  const stand = ([x,y,z]:Vec3,yaw:number,lying=false) =>
+    spots.push({ at:[x,y+(lying ? DRUM.radius : DRUM.height/2)+.012,z], rotation:lying ? [Math.PI/2,0,yaw] : [0,yaw,0] });
   const put = (x:number,z:number,lying=false) => {
-    if (clear(hall,x,z,.38)) spots.push({ at:[x,floor,z], yaw:spots.length*2.4, lying });
+    if (clear(hall,x,z,.38)) stand([x,floor,z],spots.length*2.4,lying);
   };
   hall.pillars.forEach((o,i) => {
     const [x,,z]=o.position, w=o.scale[0]/2+.43, d=o.scale[2]/2+.43;
@@ -67,6 +71,6 @@ export function barrelSpots(hall:HallRoom, origin?:Vec3):BarrelSpot[] {
   }
   put(area.x0+22,area.z1-.7); put(area.x0+22.9,area.z1-.62);
   if (origin) for (const [x,z] of [[3.25,6.73],[3.92,8.14]])
-    spots.push({ at:[origin[0]-z,origin[1],origin[2]+x], yaw:x });
+    stand([origin[0]-z,origin[1],origin[2]+x],x);
   return spots;
 }

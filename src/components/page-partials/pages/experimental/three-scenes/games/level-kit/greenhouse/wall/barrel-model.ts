@@ -6,9 +6,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 import { float, hash, instanceIndex, mix, positionGeometry, smoothstep, texture, uv, varying, vec2, vec3 } from "three/tsl";
 import { randomSequence } from "../geometry";
+import { DRUM } from "./hall";
 import type { Tiles } from "./tiles";
-
-export const DRUM={ radius:.31, height:.92 };
 
 // Rolled hoops and a sunken lid from one profile. `torn` opens it like a can.
 function shell(torn:boolean) {

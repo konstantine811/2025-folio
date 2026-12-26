@@ -72,7 +72,9 @@ export function Details({ object, editor = false, run }: { object: LevelObject; 
   const { geometry, signs } = useMemo(() => trim(object, editor), [object, editor]);
   const [w,h,d] = object.scale;
   const fittings = <group scale={editor ? [1/w,1/h,1/d] : undefined} userData={{ camExcludeCollision: true }}>
-    {geometry && <mesh receiveShadow castShadow>
+    {/* A new mesh for a new shape. Swapping the buffers of the old one leaves three
+        with a stale list of them: WebGPU refuses the frame and the view freezes. */}
+    {geometry && <mesh key={geometry.uuid} receiveShadow castShadow>
       {!editor && (object.greenhouse==="vent" || object.greenhouse==="cage" || object.greenhouse==="hoist")
         ? <IndustrialFinish source={geometry} metal={object.greenhouse!=="vent"} />
         : <><BatchGeometry source={geometry} /><meshStandardMaterial vertexColors roughness={.69} metalness={.16} /></>}

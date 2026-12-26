@@ -1,7 +1,8 @@
 import { useGLTF } from "@react-three/drei";
 import { useLoader } from "@react-three/fiber";
 import { useMemo } from "react";
-import { Box3, CanvasTexture, type Group, SRGBColorSpace, Vector3, type Object3D, type SkinnedMesh } from "three";
+import { Box3, CanvasTexture, Color, type Group, Mesh, type MeshStandardMaterial, SRGBColorSpace, Vector3, type Object3D, type SkinnedMesh } from "three";
+import { FLASHLIGHT_HEAD_RADIUS, FLASHLIGHT_LENS_Z, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "../../../character-controller/character-attachment/flashlight-model";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { obriiPilotRig } from "../components/obrii-pilot-rig";
@@ -75,28 +76,43 @@ function pool() {
   return map;
 }
 
+const torchHeight=FLASHLIGHT_HEAD_RADIUS*FLASHLIGHT_SCALE+.008;
+/** The same flashlight the player carries, still on, lying along +X. */
+function droppedTorch(source:Object3D) {
+  const model=source.clone(true), skins:MeshStandardMaterial[]=[];
+  model.traverse(o=>{
+    if(!(o instanceof Mesh)) return;
+    const skin=(o.material as MeshStandardMaterial).clone();
+    skin.emissive=new Color("#ffedc5");
+    skin.emissiveIntensity=3;
+    o.material=skin;
+    o.castShadow=true;
+    skins.push(skin);
+  });
+  model.scale.setScalar(FLASHLIGHT_SCALE);
+  model.rotation.y=Math.PI/2;
+  return { model,dispose() { skins.forEach(m=>m.dispose()); } };
+}
+
 export function Victim({ horde }: { horde:Horde }) {
   const {scene}=useGLTF(obriiPilotRig.modelPath);
   const takes=useLoader(FBXLoader,FALL_URLS);
   const worker=useMemo(()=>fallenWorker(scene,takes),[scene,takes]);
   const stain=useMemo(pool,[]);
+  const lamp=useGLTF(FLASHLIGHT_URL).scene;
+  const torch=useMemo(()=>droppedTorch(lamp),[lamp]);
+  useRoomResource(torch);
   useRoomResource(stain);
   useRoomResource(worker);
   const {x,y,z}=horde.victim;
   return <group position={[x,y,z]} userData={{camExcludeCollision:true}}>
     <primitive object={worker.body} dispose={null} />
     {/* A dropped inspection light catches the face even on the dim part of the ceiling cycle. */}
-    <group position={[-.86,.082,1.06]} rotation-y={.98}>
-      <mesh rotation-z={Math.PI/2}>
-        <cylinderGeometry args={[.055,.055,.38,12]} />
-        <meshStandardMaterial color="#504737" metalness={.48} />
-      </mesh>
-      <mesh position-x={.16} rotation-z={-Math.PI/2}>
-        <cylinderGeometry args={[.086,.055,.12,12]} />
-        <meshStandardMaterial color="#292524" />
-      </mesh>
-      <mesh position-x={.223} rotation-y={Math.PI/2}>
-        <circleGeometry args={[.064,12]} />
+    <group position={[-.86,torchHeight,1.06]} rotation-y={.98}>
+      <primitive object={torch.model} dispose={null} />
+      {/* The model glows only at its diodes. From aside the glass has to look lit too. */}
+      <mesh position-x={FLASHLIGHT_LENS_Z*FLASHLIGHT_SCALE} rotation-y={Math.PI/2}>
+        <circleGeometry args={[FLASHLIGHT_HEAD_RADIUS*FLASHLIGHT_SCALE*.8,20]} />
         <meshBasicMaterial color="#ffedc5" toneMapped={false} />
       </mesh>
       <pointLight position={[.57,.36,0]} color="#ffd8ae" intensity={.79} distance={2.65} />

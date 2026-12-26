@@ -1,5 +1,10 @@
 import { useGLTF } from "@react-three/drei";
+import { useLoader } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, type ComponentType } from "react";
+import type { Group } from "three";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { dummyRig, DUMMY_MODELS, DUMMY_URLS } from "./dummy-rig";
+import { dummySettings } from "./dummy-settings";
 import { stalkerRig, STALKER_URL } from "./stalker-rig";
 import { RobotPreview } from "./robot-model";
 import type { LevelObject } from "../level.types";
@@ -12,16 +17,29 @@ function StalkerPreview() {
   return <primitive object={rig.model} dispose={null} />;
 }
 
-type PreviewProps = { weapon?: LevelObject["weapon"] };
+function DummyPreview({ dummy }: PreviewProps) {
+  const { look } = dummySettings(dummy);
+  const { scene } = useGLTF(DUMMY_MODELS[look]);
+  const sources = useLoader(FBXLoader, DUMMY_URLS) as Group[];
+  const rig = useMemo(() => dummyRig(scene, sources, look), [scene, sources, look]);
+  useEffect(() => {
+    rig.sample(0);
+    return rig.dispose;
+  }, [rig]);
+  return <primitive object={rig.root} dispose={null} />;
+}
+
+type PreviewProps = Pick<LevelObject, "weapon" | "dummy">;
 
 /** The posed model the editor shows for each kind. Null keeps the translucent capsule. */
 const PREVIEWS: Record<EnemyKind, ComponentType<PreviewProps> | null> = {
   guard: null,
   stalker: StalkerPreview,
   robot: RobotPreview,
+  dummy: DummyPreview,
 };
 
-type Props = { object: Pick<LevelObject, "enemyKind" | "weapon">; selected: boolean; selectionColor: string };
+type Props = { object: Pick<LevelObject, "enemyKind" | "weapon" | "dummy">; selected: boolean; selectionColor: string };
 
 /** Editor stand-in for an enemy: where it starts and which way it faces (+Z). */
 export function EnemyMarker({ object, selected, selectionColor }: Props) {
@@ -38,7 +56,7 @@ export function EnemyMarker({ object, selected, selectionColor }: Props) {
   return (
     <group>
       <Suspense fallback={capsule}>
-        {Preview ? <Preview weapon={object.weapon} /> : capsule}
+        {Preview ? <Preview weapon={object.weapon} dummy={object.dummy} /> : capsule}
       </Suspense>
       <mesh position={[0, 0.9, marker.arrow]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[0.16, 0.35, 12]} />

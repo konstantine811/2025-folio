@@ -20,7 +20,7 @@ import { LOOSE_ITEM_GROUP, LOOSE_ITEM_GROUPS } from "../carry/carry-store";
 import { AIM_WALK, BASE, buildRig, NAMES, URLS, restoreRifle, sampleRifle, type Rig } from "./rifle-animation";
 import { buildSawMotion, SAW_URLS } from "./saw-motion";
 import { boot, buildBootMotion, KICK_URLS } from "./boot-kick";
-import { aimBlade } from "./sword-lunge";
+import { aimBlade, scanGround } from "./sword-lunge";
 import { buildSwordMotion } from "./sword-motion";
 import { SWORD_URLS } from "./sword-moves";
 import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
@@ -289,6 +289,10 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     b.equip = motion.clipWeight;
     if (motion.active !== useRifle.getState().equipping) useRifle.setState({ equipping: motion.active });
     boot.step(Math.min(delta, .1));
+    rifleRuntime.blades.scan = () => {
+      const player = usePlayerPositionStore.getState().position;
+      return player && isGrounded ? scanGround({ world, rapier }, player, camera.getWorldDirection(vA)) : undefined;
+    };
     stepRifle(delta, () => {
       const player = usePlayerPositionStore.getState().position;
       if (!player || !isGrounded || !swordClips.current) return;
@@ -436,7 +440,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     b.phase = (reloading ? b.reloadTime : firing ? fireTime : b.times[index]) / r.clips[index].duration;
     sampleRifle(r, b, fireTime);
     b.sawBlend = 0;
-    if (melee && attacking && (weapon === "saw" || rifleRuntime.attack !== 4) && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
+    if (melee && attacking && weapon !== "sword" && (weapon === "saw" || rifleRuntime.attack !== 4) && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
       const player = usePlayerPositionStore.getState().position;
       const locked = rifleRuntime.groundCut;
       if (player && (locked || rifleRuntime.sinceShot <= 0.15)) {

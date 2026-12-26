@@ -1,5 +1,6 @@
 import type { Blade, RobotWeapon } from "../../character-controller/rifle/weapons";
 import type { EnemyKind } from "./enemies/enemy-kinds";
+import type { DummySettings } from "./enemies/dummy-settings";
 import type { PoseLibrary } from "../../character-controller/character-animation/pose-corrections";
 import type { RockSettings } from "./landscape/rocks";
 import type { DesertSettings } from "./landscape/desert";
@@ -42,6 +43,10 @@ export type LevelObject = {
   /** shapes: Unreal-style world-aligned grid texture (default on) */
   gridTexture?: boolean;
   physics: LevelPhysics;
+  /** Static box: rounds chip concrete off it in Play. Missing: upright blocks do, slabs do not. */
+  breakable?: boolean;
+  /** Settings of a training dummy (`enemyKind: "dummy"`). Missing fields use the defaults. */
+  dummy?: Partial<DummySettings>;
   /** Hidden only inside the editor viewport (Unreal "H"). */
   hidden?: boolean;
   /** Desert uses scale for width, dune height and depth in metres. */

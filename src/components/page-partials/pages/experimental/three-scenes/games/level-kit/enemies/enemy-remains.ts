@@ -10,7 +10,7 @@ import { ENEMY_KINDS } from "./enemy-kinds";
 const MAX_FALLEN = 50;
 const MAX_FULL_BREAKUPS = 3;
 const random = MathUtils.randFloat;
-const CELL = { guard: 0.16, robot: 0.18, stalker: 0.24 };
+const CELL = { guard: 0.16, robot: 0.18, stalker: 0.24, dummy: 0.16 };
 const DUST_PER_SHARD = 6;
 const METAL = [0x343d46, 0x747f87, 0xff8125, 0xffdc80];
 const ORGANIC = [0x331319, 0x651118, 0xa31916, 0xe34520];

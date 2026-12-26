@@ -82,6 +82,34 @@ function snowField(): LevelDocument {
   return level;
 }
 
+/** Three dummies of different weight among concrete blocks that crumble. */
+function trainingYard(): LevelDocument {
+  const block = (name: string, x: number, z: number, scale: [number, number, number]) =>
+    createObject({ ...contentItemByKey("cube")!.make(), name, scale }, [x, scale[1] / 2, z]);
+  const dummy = (name: string, x: number, z: number, mass: number) => {
+    const made = createObject({ ...contentItemByKey("dummy")!.make(), name, dummy: { mass } }, [x, 0, z]);
+    made.rotation = [0, Math.PI, 0];
+    return made;
+  };
+  const start = createObject({ type: "playerStart", name: "PlayerStart", rotation: [0, 0, 0], scale: [1, 1, 1], physics: "none" }, [0, 0, -5]);
+  start.blade = "sword";
+  start.weapon = "machineGun";
+  return {
+    version: 1, id: "dummy-preview", name: "Полігон", updatedAt: new Date().toISOString(),
+    hero: "arah", spawn: [0, 1.3, -5], environment: presetEnvironment("day"),
+    objects: [
+      createObject({ ...contentItemByKey("cube")!.make(), name: "Підлога", scale: [40, 0.2, 40] }, [0, -0.1, 0]),
+      start,
+      dummy("Манекен · 80 кг", 0, 0, 80),
+      dummy("Легкий · 50 кг", -3.5, 1.5, 50),
+      dummy("Важкий · 150 кг", 3.5, 1.5, 150),
+      block("Колона", -6, 6, [1, 4, 1]),
+      block("Стіна", 0, 7, [5, 3, 0.6]),
+      block("Колона", 6, 6, [1, 4, 1]),
+    ],
+  };
+}
+
 /**
  * Encounters `/three-level-kit?demo=<name>` opens straight into Play. They
  * never enter the editor's draft, history or JSON export. Add a level here
@@ -109,6 +137,7 @@ export const LEVEL_DEMOS = {
       position:[3+side*3,1,side>0 ? 9 : 11],rotation:[0,Math.atan2(-side*3,-16),0]});
     return level;
   },
+  dummy: trainingYard,
   rocks: rockPass,
   snow: snowField,
   arah: loadArah,

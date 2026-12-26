@@ -19,6 +19,7 @@ export function buildSwordMotion(asset: Object3D, sources: Group[]) {
     curves: clips.map(clip => (clip.tracks.find(t => t.name === bone.name + ".quaternion") as unknown as
       { createInterpolant(): Interpolant } | undefined)?.createInterpolant()),
   }));
+  const spine = asset.getObjectByName("mixamorigSpine");
   const feet = ["Left", "Right"].flatMap(side => ["Foot", "ToeBase"].map(end => asset.getObjectByName("mixamorig" + side + end)!));
   const point = new Vector3(), offset = new Vector3(), heading = new Quaternion(), pose = new Quaternion();
   // Rest heights differ, so compare each joint with its own standing height.
@@ -58,6 +59,14 @@ export function buildSwordMotion(asset: Object3D, sources: Group[]) {
         bone.quaternion.slerp(pose, weight);
       }
       shown.copy(bone.quaternion);
+    }
+    const { lean, start, hit, end } = b.move;
+    if (lean && spine) {
+      const bow = lean * weight * MathUtils.smoothstep(frame, start, hit - 1) * (1 - MathUtils.smoothstep(frame, hit + 3, end));
+      asset.updateMatrixWorld(true);
+      pose.setFromAxisAngle(offset.set(1, 0, 0).applyQuaternion(asset.getWorldQuaternion(heading)), bow);
+      spine.parent!.getWorldQuaternion(heading);
+      spine.quaternion.premultiply(heading.clone().invert().multiply(pose).multiply(heading));
     }
     asset.updateMatrixWorld(true);
     side = MathUtils.damp(side, swordTravel(clip, frame, "x"), 26, dt);

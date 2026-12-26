@@ -58,14 +58,36 @@ export type LevelEnvironment = {
   flashlightIntensity?: number;
   /** play: flashlight reach (m) */
   flashlightRange?: number;
+  /** Under Greenhouse 9 there is no time of day: these stay when it changes. */
+  depths?: Partial<DepthsLook>;
 };
+
+/** The bunker and the gorge around its lift. Numbers count from one. */
+export type DepthsLook = {
+  /** density of the mist in the gorge, and what its colour is multiplied by */
+  mist: number;
+  tint: string;
+  /** daylight from the opening above */
+  light: number;
+  /** dust and ash around the lift, up to twice the usual number */
+  motes: number;
+  /** mist over the floor of the hall */
+  haze: number;
+  /** light that reaches the hall and the room past the lamps */
+  fill: number;
+};
+export const DEPTHS: DepthsLook = { mist: 1, tint: "#ffffff", light: 1, motes: 1, haze: 1, fill: 1 };
+export const depthsLook = (env: LevelDocument["environment"]): DepthsLook => ({ ...DEPTHS, ...env?.depths });
+
+/** The editor shows the same look, but with thinner fog so the level stays readable. */
+export const EDITOR_FOG_SCALE = 0.3;
 
 export const FLASHLIGHT_DEFAULTS = { intensity: 1, range: 40 } as const;
 
 export type EnvironmentPresetId = "day" | "sunset" | "night" | "overcast" | "desert";
 
 /** The tunable part of an environment (no preset bookkeeping). */
-export type EnvironmentValues = Omit<LevelEnvironment, "preset" | "saved">;
+export type EnvironmentValues = Omit<LevelEnvironment, "preset" | "saved" | "depths">;
 
 const dust: LevelParticles = {
   enabled: true,
@@ -173,6 +195,7 @@ export function environmentValues(env: LevelEnvironment): EnvironmentValues {
   const values: Partial<LevelEnvironment> = { ...env, particles: { ...env.particles } };
   delete values.preset;
   delete values.saved;
+  delete values.depths;
   return values as EnvironmentValues;
 }
 
@@ -200,6 +223,7 @@ export function switchEnvironmentPreset(current: LevelEnvironment, id: Environme
     particles: { ...base.particles, ...own?.particles },
     preset: id,
     saved,
+    ...(current.depths && { depths: current.depths }),
   };
 }
 
@@ -208,7 +232,7 @@ export function resetEnvironmentPreset(current: LevelEnvironment): LevelEnvironm
   const id = current.preset === "custom" ? "day" : current.preset;
   const saved = { ...current.saved };
   delete saved[id];
-  return { ...presetEnvironment(id), saved };
+  return { ...presetEnvironment(id), saved, ...(current.depths && { depths: current.depths }) };
 }
 
 /** The level's environment, filled in for older saves that lack (part of) it. */

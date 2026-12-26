@@ -2,7 +2,9 @@ import { isBlade, ROBOT_WEAPONS, WEAPONS } from "../../../character-controller/r
 import { Folder, Lock, Ungroup, Unlock, Group as GroupIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Row, ScrubField, Section } from "./details-ui";
+import { DummyDetails } from "./dummy-details";
 import { EnemyHealthSettings } from "./enemy-health-settings";
+import { masonry } from "../greenhouse/wall/fracture";
 import { MathUtils } from "three";
 import { groupSelection } from "../editor-runtime";
 import { selectedGroup } from "../level-groups";
@@ -167,6 +169,19 @@ function SingleDetails({ object }: { object: LevelObject }) {
                   onChange={(e) => patchObject(object.id, { gridTexture: e.target.checked })}
                 />
                 Сітка-текстура (1 м, як в Unreal)
+              </label>
+            </Row>
+          )}
+          {canCrumble(object) && (
+            <Row label="Бетон">
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground/85" title="Кулі відколюють бетон у Play">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 cursor-pointer accent-primary"
+                  checked={masonry(object)}
+                  onChange={(e) => patchObject(object.id, { breakable: e.target.checked })}
+                />
+                Кришиться від куль
               </label>
             </Row>
           )}
@@ -358,6 +373,10 @@ function PhysicsPicker({ value, onChange }: { value: LevelPhysics; onChange: (v:
   );
 }
 
+const isDummy = (o: LevelObject) => o.type === "enemy" && enemyKindOf(o) === "dummy";
+/** The greenhouse picks its own breakable walls. */
+const canCrumble = (o: LevelObject) => o.type === "box" && o.physics === "static" && !o.id.startsWith("gh9-");
+
 const NOTE = "mt-2 text-[11px] leading-relaxed text-muted-foreground";
 
 function EnemyKindDetails({ object }: { object: LevelObject }) {
@@ -433,7 +452,8 @@ export function LevelDetailsPanel() {
         {selected.length === 1 && (selected[0].type === "playerStart" || selected[0].type === "enemy" && ENEMY_KINDS[enemyKindOf(selected[0])].armed) && (
           <WeaponDetails object={selected[0]} />
         )}
-        {selected.length > 0 && selected.every((o) => o.type === "enemy" || o.type === "foundry") && <EnemyHealthSettings />}
+        {selected.length > 0 && selected.every((o) => (o.type === "enemy" && !isDummy(o)) || o.type === "foundry") && <EnemyHealthSettings />}
+        {selected.length > 0 && selected.every(isDummy) && <DummyDetails objects={selected} />}
         {selected.length === 1 && <SingleDetails key={selected[0].id} object={selected[0]} />}
         {selected.length > 1 && (
           <>
@@ -473,6 +493,19 @@ export function LevelDetailsPanel() {
                       onChange={(e) => patchSelected({ gridTexture: e.target.checked })}
                     />
                     Сітка-текстура
+                  </label>
+                </Row>
+              )}
+              {selected.some(canCrumble) && (
+                <Row label="Бетон">
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-foreground/85" title="Кулі відколюють бетон у Play">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 cursor-pointer accent-primary"
+                      checked={selected.filter(canCrumble).every(masonry)}
+                      onChange={(e) => patchSelected({ breakable: e.target.checked })}
+                    />
+                    Кришиться від куль
                   </label>
                 </Row>
               )}

@@ -3,9 +3,9 @@
     "version": 1,
     "id": "greenhouse-9",
     "name": "Теплиця №9",
-    "updatedAt": "2026-12-24T22:58:04.669Z",
+    "updatedAt": "2026-12-26T15:47:05.295Z",
     "scenery": "greenhouse",
-    "greenhouseRevision": 6,
+    "greenhouseRevision": 7,
     "hero": "arah",
     "spawn": [
       -101.78,
@@ -4652,6 +4652,5264 @@
         "rotation": [
           0,
           0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-0",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -39.6,
+          -57.5,
+          23.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-1",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -38.2,
+          -54.8,
+          27.9
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-2",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -54.2,
+          -49.5,
+          22.6
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-3",
+        "type": "landmark",
+        "landmark": "caught",
+        "name": "00 · Повішений за руку",
+        "position": [
+          -32.5,
+          -47.5,
+          22.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-4",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -40,
+          -40.5,
+          29.1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-5",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -55.6,
+          -36.5,
+          28.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-6",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -35.5,
+          -34,
+          24.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-7",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -33.8,
+          -32.8,
+          26.9
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-8",
+        "type": "landmark",
+        "landmark": "caught",
+        "name": "00 · Повішений за руку",
+        "position": [
+          -54.8,
+          -27,
+          23.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-9",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -39.7,
+          -21.5,
+          23
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-10",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -57.5,
+          -18.5,
+          29.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-11",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -28,
+          -42,
+          29.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-12",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -25.5,
+          -39,
+          30.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-13",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -64,
+          -45,
+          27.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-14",
+        "type": "landmark",
+        "landmark": "hanged",
+        "name": "00 · Повішений",
+        "position": [
+          -67,
+          -31,
+          22
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-15",
+        "type": "landmark",
+        "landmark": "caught",
+        "name": "00 · Повішений за руку",
+        "position": [
+          -19,
+          -35,
+          20
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-hanged-16",
+        "type": "landmark",
+        "landmark": "slumped",
+        "name": "00 · Повішений схилений",
+        "position": [
+          -16,
+          -53,
+          28
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-gate-0",
+        "type": "landmark",
+        "landmark": "gate-0",
+        "name": "00 · Кам’яне кільце",
+        "position": [
+          -24,
+          -27,
+          28
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-gate-1",
+        "type": "landmark",
+        "landmark": "gate-1",
+        "name": "00 · Кам’яне кільце",
+        "position": [
+          -10,
+          -47,
+          23
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-gate-2",
+        "type": "landmark",
+        "landmark": "gate-2",
+        "name": "00 · Кам’яне кільце",
+        "position": [
+          7,
+          -22,
+          29
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-gate-3",
+        "type": "landmark",
+        "landmark": "gate-3",
+        "name": "00 · Кам’яне кільце",
+        "position": [
+          -74,
+          -41,
+          25
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-gate-4",
+        "type": "landmark",
+        "landmark": "gate-4",
+        "name": "00 · Кам’яне кільце",
+        "position": [
+          -94,
+          -23,
+          29
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-bridge-0",
+        "type": "landmark",
+        "landmark": "bridge-0",
+        "name": "00 · Кам’яний міст",
+        "position": [
+          -33,
+          -13.5,
+          26
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-bridge-1",
+        "type": "landmark",
+        "landmark": "bridge-1",
+        "name": "00 · Кам’яний міст",
+        "position": [
+          -16,
+          -10,
+          26
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-bridge-2",
+        "type": "landmark",
+        "landmark": "bridge-2",
+        "name": "00 · Кам’яний міст",
+        "position": [
+          -62,
+          -20,
+          26
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-bridge-3",
+        "type": "landmark",
+        "landmark": "bridge-3",
+        "name": "00 · Кам’яний міст",
+        "position": [
+          -83,
+          -12,
+          26
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-bridge-4",
+        "type": "landmark",
+        "landmark": "bridge-4",
+        "name": "00 · Кам’яний міст",
+        "position": [
+          -2,
+          -60,
+          26
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-fin-0",
+        "type": "landmark",
+        "landmark": "fin-0",
+        "name": "00 · Кам’яний стовп",
+        "position": [
+          -30,
+          -63.9,
+          16
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-fin-1",
+        "type": "landmark",
+        "landmark": "fin-1",
+        "name": "00 · Кам’яний стовп",
+        "position": [
+          -66,
+          -63.9,
+          37
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-fin-2",
+        "type": "landmark",
+        "landmark": "fin-2",
+        "name": "00 · Кам’яний стовп",
+        "position": [
+          -14,
+          -63.9,
+          37
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-fin-3",
+        "type": "landmark",
+        "landmark": "fin-3",
+        "name": "00 · Кам’яний стовп",
+        "position": [
+          -81,
+          -63.9,
+          15
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-fin-4",
+        "type": "landmark",
+        "landmark": "fin-4",
+        "name": "00 · Кам’яний стовп",
+        "position": [
+          2,
+          -63.9,
+          18
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-fin-5",
+        "type": "landmark",
+        "landmark": "fin-5",
+        "name": "00 · Кам’яний стовп",
+        "position": [
+          -99,
+          -63.9,
+          34
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-0",
+        "type": "landmark",
+        "landmark": "cable-0",
+        "name": "00 · Трос",
+        "position": [
+          -86.192,
+          -5.5,
+          23.787
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-1",
+        "type": "landmark",
+        "landmark": "cable-1",
+        "name": "00 · Трос",
+        "position": [
+          -18.027,
+          -5.5,
+          21.064
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-2",
+        "type": "landmark",
+        "landmark": "cable-2",
+        "name": "00 · Трос",
+        "position": [
+          -77.989,
+          -5.5,
+          20.75
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-3",
+        "type": "landmark",
+        "landmark": "cable-3",
+        "name": "00 · Трос",
+        "position": [
+          -34.782,
+          -5.5,
+          21.76
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-4",
+        "type": "landmark",
+        "landmark": "cable-4",
+        "name": "00 · Трос",
+        "position": [
+          -64.471,
+          -5.5,
+          28.926
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-5",
+        "type": "landmark",
+        "landmark": "cable-5",
+        "name": "00 · Трос",
+        "position": [
+          -10.106,
+          -5.5,
+          25.081
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-6",
+        "type": "landmark",
+        "landmark": "cable-6",
+        "name": "00 · Трос",
+        "position": [
+          -89.023,
+          -5.5,
+          22.718
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-7",
+        "type": "landmark",
+        "landmark": "cable-7",
+        "name": "00 · Трос",
+        "position": [
+          -8.627,
+          -5.5,
+          28.546
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-8",
+        "type": "landmark",
+        "landmark": "cable-8",
+        "name": "00 · Трос",
+        "position": [
+          -87.48,
+          -5.5,
+          34.257
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-9",
+        "type": "landmark",
+        "landmark": "cable-9",
+        "name": "00 · Трос",
+        "position": [
+          -36.674,
+          -5.5,
+          22.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-10",
+        "type": "landmark",
+        "landmark": "cable-10",
+        "name": "00 · Трос",
+        "position": [
+          -60.4,
+          -5.5,
+          28.492
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-11",
+        "type": "landmark",
+        "landmark": "cable-11",
+        "name": "00 · Трос",
+        "position": [
+          -9.32,
+          -5.5,
+          16.595
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-12",
+        "type": "landmark",
+        "landmark": "cable-12",
+        "name": "00 · Трос",
+        "position": [
+          -76.899,
+          -5.5,
+          17.421
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-13",
+        "type": "landmark",
+        "landmark": "cable-13",
+        "name": "00 · Трос",
+        "position": [
+          -15.904,
+          -5.5,
+          25.328
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-14",
+        "type": "landmark",
+        "landmark": "cable-14",
+        "name": "00 · Трос",
+        "position": [
+          -91.245,
+          -5.5,
+          30.758
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-15",
+        "type": "landmark",
+        "landmark": "cable-15",
+        "name": "00 · Трос",
+        "position": [
+          -27.167,
+          -5.5,
+          26.822
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-16",
+        "type": "landmark",
+        "landmark": "cable-16",
+        "name": "00 · Трос",
+        "position": [
+          -80.332,
+          -5.5,
+          19.851
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-17",
+        "type": "landmark",
+        "landmark": "cable-17",
+        "name": "00 · Трос",
+        "position": [
+          -34.979,
+          -5.5,
+          22.633
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-18",
+        "type": "landmark",
+        "landmark": "cable-18",
+        "name": "00 · Трос",
+        "position": [
+          -89.193,
+          -5.5,
+          17.766
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-19",
+        "type": "landmark",
+        "landmark": "cable-19",
+        "name": "00 · Трос",
+        "position": [
+          -24.697,
+          -5.5,
+          18.65
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-20",
+        "type": "landmark",
+        "landmark": "cable-20",
+        "name": "00 · Трос",
+        "position": [
+          -73.188,
+          -5.5,
+          33.74
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-21",
+        "type": "landmark",
+        "landmark": "cable-21",
+        "name": "00 · Трос",
+        "position": [
+          -24.625,
+          -5.5,
+          17.091
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-22",
+        "type": "landmark",
+        "landmark": "cable-22",
+        "name": "00 · Трос",
+        "position": [
+          -67.913,
+          -5.5,
+          32.195
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-23",
+        "type": "landmark",
+        "landmark": "cable-23",
+        "name": "00 · Трос",
+        "position": [
+          -14.362,
+          -5.5,
+          18.76
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-24",
+        "type": "landmark",
+        "landmark": "cable-24",
+        "name": "00 · Трос",
+        "position": [
+          -85.462,
+          -5.5,
+          15.742
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-cable-25",
+        "type": "landmark",
+        "landmark": "cable-25",
+        "name": "00 · Трос",
+        "position": [
+          -20.904,
+          -5.5,
+          27.997
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-waterfall-0",
+        "type": "landmark",
+        "landmark": "waterfall",
+        "name": "00 · Водоспад",
+        "position": [
+          -30,
+          -15,
+          14
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-waterfall-1",
+        "type": "landmark",
+        "landmark": "waterfall",
+        "name": "00 · Водоспад",
+        "position": [
+          -68,
+          -22,
+          37
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-waterfall-2",
+        "type": "landmark",
+        "landmark": "waterfall",
+        "name": "00 · Водоспад",
+        "position": [
+          -11,
+          -12,
+          35
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-0",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -111.377,
+          -56.589,
+          -2.891
+        ],
+        "rotation": [
+          0,
+          -0.187,
+          0.017
+        ],
+        "scale": [
+          19.606,
+          24.508,
+          20.587
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-1",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -113.081,
+          -37.152,
+          -3.957
+        ],
+        "rotation": [
+          0,
+          -0.266,
+          -0.074
+        ],
+        "scale": [
+          21.03,
+          26.288,
+          22.082
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-2",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -111.722,
+          -17.433,
+          -2.129
+        ],
+        "rotation": [
+          0,
+          0.099,
+          -0.018
+        ],
+        "scale": [
+          17.538,
+          21.923,
+          18.415
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-3",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -112.696,
+          0,
+          -2.426
+        ],
+        "rotation": [
+          0,
+          0.009,
+          0.019
+        ],
+        "scale": [
+          19.018,
+          23.772,
+          19.969
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-4",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -102.023,
+          -56.121,
+          -0.148
+        ],
+        "rotation": [
+          0,
+          0.323,
+          0.073
+        ],
+        "scale": [
+          21.686,
+          27.108,
+          22.771
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-5",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -101.103,
+          -34.937,
+          -0.869
+        ],
+        "rotation": [
+          0,
+          0.257,
+          -0.041
+        ],
+        "scale": [
+          21.864,
+          27.33,
+          22.957
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-6",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -103.171,
+          -13.929,
+          -1.274
+        ],
+        "rotation": [
+          0,
+          0.007,
+          -0.002
+        ],
+        "scale": [
+          20.488,
+          25.61,
+          21.513
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-7",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -101.405,
+          5.866,
+          -1.396
+        ],
+        "rotation": [
+          0,
+          0.241,
+          0.026
+        ],
+        "scale": [
+          19.683,
+          24.604,
+          20.667
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-8",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -89.394,
+          -56.618,
+          1.603
+        ],
+        "rotation": [
+          0,
+          0.257,
+          -0.076
+        ],
+        "scale": [
+          19.473,
+          24.342,
+          20.447
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-9",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -90.413,
+          -38.512,
+          1.145
+        ],
+        "rotation": [
+          0,
+          -0.278,
+          0.059
+        ],
+        "scale": [
+          20.474,
+          19.45,
+          18.427
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-10",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -90.345,
+          -28.17,
+          1.182
+        ],
+        "rotation": [
+          0,
+          -0.124,
+          0.011
+        ],
+        "scale": [
+          18.303,
+          22.879,
+          19.218
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-11",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -89.417,
+          -10.494,
+          1.928
+        ],
+        "rotation": [
+          0,
+          -0.34,
+          0.039
+        ],
+        "scale": [
+          17.55,
+          21.937,
+          18.427
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-12",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -78.593,
+          -57.568,
+          0.327
+        ],
+        "rotation": [
+          0,
+          0.053,
+          -0.077
+        ],
+        "scale": [
+          20.069,
+          19.065,
+          18.062
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-13",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -80.47,
+          -46.516,
+          0.166
+        ],
+        "rotation": [
+          0,
+          -0.131,
+          0.026
+        ],
+        "scale": [
+          22.005,
+          27.507,
+          23.106
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-14",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -80.037,
+          -26.596,
+          0.375
+        ],
+        "rotation": [
+          0,
+          0.119,
+          -0.068
+        ],
+        "scale": [
+          19.976,
+          18.977,
+          17.978
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-15",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -77.81,
+          -17.12,
+          -0.372
+        ],
+        "rotation": [
+          0,
+          0.081,
+          0.028
+        ],
+        "scale": [
+          19.906,
+          18.911,
+          17.915
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-16",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -79.822,
+          -6.43,
+          -0.417
+        ],
+        "rotation": [
+          0,
+          0.333,
+          0.035
+        ],
+        "scale": [
+          20.612,
+          25.766,
+          21.643
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-17",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -64.287,
+          -57.832,
+          1.172
+        ],
+        "rotation": [
+          0,
+          0.004,
+          -0.026
+        ],
+        "scale": [
+          18.525,
+          17.599,
+          16.672
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-18",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -61.787,
+          -47.109,
+          2.16
+        ],
+        "rotation": [
+          0,
+          0.117,
+          -0.055
+        ],
+        "scale": [
+          22.631,
+          28.289,
+          23.763
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-19",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -61.913,
+          -26.968,
+          1.447
+        ],
+        "rotation": [
+          0,
+          -0.335,
+          0.034
+        ],
+        "scale": [
+          18.522,
+          17.596,
+          16.67
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-20",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -63.179,
+          -16.894,
+          2.456
+        ],
+        "rotation": [
+          0,
+          -0.29,
+          0.069
+        ],
+        "scale": [
+          19.747,
+          24.684,
+          20.734
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-21",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -64.236,
+          2.285,
+          1.49
+        ],
+        "rotation": [
+          0,
+          -0.041,
+          -0.009
+        ],
+        "scale": [
+          19.417,
+          24.271,
+          20.388
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-22",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -53.792,
+          -57.437,
+          2.682
+        ],
+        "rotation": [
+          0,
+          -0.077,
+          0.018
+        ],
+        "scale": [
+          20.837,
+          19.795,
+          18.753
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-23",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -53.988,
+          -47.712,
+          1.052
+        ],
+        "rotation": [
+          0,
+          -0.051,
+          0.068
+        ],
+        "scale": [
+          19.828,
+          18.837,
+          17.845
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-24",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -53.65,
+          -36.894,
+          2.548
+        ],
+        "rotation": [
+          0,
+          -0.019,
+          -0.031
+        ],
+        "scale": [
+          21.288,
+          26.61,
+          22.353
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-25",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -53.599,
+          -15.754,
+          2.181
+        ],
+        "rotation": [
+          0,
+          -0.07,
+          0.074
+        ],
+        "scale": [
+          22.995,
+          28.744,
+          24.145
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-26",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -53.854,
+          6.228,
+          2.23
+        ],
+        "rotation": [
+          0,
+          -0.237,
+          -0.062
+        ],
+        "scale": [
+          21.048,
+          26.31,
+          22.1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-27",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -38.341,
+          -56.32,
+          1.766
+        ],
+        "rotation": [
+          0,
+          0.326,
+          0.061
+        ],
+        "scale": [
+          20.8,
+          26,
+          21.84
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-28",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -39.018,
+          -36.295,
+          2.235
+        ],
+        "rotation": [
+          0,
+          0.118,
+          0.064
+        ],
+        "scale": [
+          19.667,
+          24.584,
+          20.651
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-29",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -39.036,
+          -16.529,
+          2.044
+        ],
+        "rotation": [
+          0,
+          -0.146,
+          0.041
+        ],
+        "scale": [
+          22.292,
+          27.865,
+          23.406
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-30",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -39.271,
+          5.346,
+          1.75
+        ],
+        "rotation": [
+          0,
+          0.04,
+          0.026
+        ],
+        "scale": [
+          22.913,
+          28.641,
+          24.059
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-31",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -28.779,
+          -55.828,
+          1.617
+        ],
+        "rotation": [
+          0,
+          0.221,
+          -0.037
+        ],
+        "scale": [
+          22.987,
+          28.734,
+          24.137
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-32",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -28.997,
+          -33.963,
+          -0.16
+        ],
+        "rotation": [
+          0,
+          -0.228,
+          0.049
+        ],
+        "scale": [
+          20.554,
+          25.693,
+          21.582
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-33",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -29.521,
+          -15.501,
+          -0.137
+        ],
+        "rotation": [
+          0,
+          -0.317,
+          0.005
+        ],
+        "scale": [
+          17.813,
+          16.923,
+          16.032
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-34",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -28.435,
+          -5.047,
+          1.308
+        ],
+        "rotation": [
+          0,
+          0.137,
+          -0.019
+        ],
+        "scale": [
+          22.395,
+          27.994,
+          23.515
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-35",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -16.62,
+          -57.928,
+          0.246
+        ],
+        "rotation": [
+          0,
+          0.26,
+          0.049
+        ],
+        "scale": [
+          17.963,
+          17.065,
+          16.167
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-36",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -16.629,
+          -49.084,
+          -0.727
+        ],
+        "rotation": [
+          0,
+          0.095,
+          0.008
+        ],
+        "scale": [
+          19.787,
+          18.798,
+          17.808
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-37",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -18.977,
+          -39.891,
+          -1.338
+        ],
+        "rotation": [
+          0,
+          -0.238,
+          0.033
+        ],
+        "scale": [
+          18.582,
+          17.653,
+          16.724
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-38",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -19.179,
+          -31.245,
+          -1.321
+        ],
+        "rotation": [
+          0,
+          0.208,
+          0.047
+        ],
+        "scale": [
+          17.525,
+          16.648,
+          15.772
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-39",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -18.118,
+          -22.025,
+          0.554
+        ],
+        "rotation": [
+          0,
+          0.253,
+          0.057
+        ],
+        "scale": [
+          17.304,
+          21.63,
+          18.169
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-40",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -16.762,
+          -4.035,
+          0.324
+        ],
+        "rotation": [
+          0,
+          -0.333,
+          0.078
+        ],
+        "scale": [
+          22.275,
+          27.844,
+          23.389
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-41",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -3.899,
+          -57.467,
+          -1.411
+        ],
+        "rotation": [
+          0,
+          -0.127,
+          0.059
+        ],
+        "scale": [
+          20.658,
+          19.625,
+          18.592
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-42",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -3.691,
+          -47.475,
+          -0.111
+        ],
+        "rotation": [
+          0,
+          -0.161,
+          0.005
+        ],
+        "scale": [
+          21.712,
+          20.626,
+          19.54
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-43",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -5.731,
+          -36.902,
+          -0.422
+        ],
+        "rotation": [
+          0,
+          0.16,
+          -0.054
+        ],
+        "scale": [
+          17.654,
+          22.067,
+          18.537
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-44",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -4.295,
+          -18.809,
+          -1.604
+        ],
+        "rotation": [
+          0,
+          0.289,
+          -0.036
+        ],
+        "scale": [
+          21.568,
+          26.96,
+          22.646
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-45",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -5.263,
+          0.909,
+          -1.432
+        ],
+        "rotation": [
+          0,
+          0.327,
+          0.037
+        ],
+        "scale": [
+          20.714,
+          19.678,
+          18.643
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-46",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          5.091,
+          -57.145,
+          0.453
+        ],
+        "rotation": [
+          0,
+          -0.182,
+          -0.071
+        ],
+        "scale": [
+          22.543,
+          21.416,
+          20.289
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-47",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          6.528,
+          -46.682,
+          1.538
+        ],
+        "rotation": [
+          0,
+          -0.312,
+          0.059
+        ],
+        "scale": [
+          21.112,
+          20.057,
+          19.001
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-48",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          5.275,
+          -37.075,
+          0.061
+        ],
+        "rotation": [
+          0,
+          -0.189,
+          0.023
+        ],
+        "scale": [
+          18.647,
+          17.715,
+          16.782
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-49",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          7.145,
+          -26.776,
+          0.309
+        ],
+        "rotation": [
+          0,
+          0.302,
+          -0.063
+        ],
+        "scale": [
+          20.58,
+          25.725,
+          21.609
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-50",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          5.847,
+          -6.884,
+          1.152
+        ],
+        "rotation": [
+          0,
+          -0.335,
+          -0.02
+        ],
+        "scale": [
+          19.809,
+          24.761,
+          20.8
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-51",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          18.665,
+          -56.618,
+          -2.458
+        ],
+        "rotation": [
+          0,
+          0.072,
+          0.032
+        ],
+        "scale": [
+          19.478,
+          24.347,
+          20.452
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-52",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          21.114,
+          -38.196,
+          -2.338
+        ],
+        "rotation": [
+          0,
+          -0.163,
+          0.074
+        ],
+        "scale": [
+          22.299,
+          21.184,
+          20.069
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-53",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          20.19,
+          -26.345,
+          -2.081
+        ],
+        "rotation": [
+          0,
+          -0.161,
+          0.039
+        ],
+        "scale": [
+          22.544,
+          28.179,
+          23.671
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-54",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          20.335,
+          -5.257,
+          -1.697
+        ],
+        "rotation": [
+          0,
+          0.315,
+          -0.046
+        ],
+        "scale": [
+          18.578,
+          23.222,
+          19.507
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-55",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -112.503,
+          -57.536,
+          51.824
+        ],
+        "rotation": [
+          -3.142,
+          0.04,
+          -3.135
+        ],
+        "scale": [
+          20.255,
+          19.242,
+          18.229
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-56",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -113.809,
+          -46.746,
+          52.986
+        ],
+        "rotation": [
+          -3.142,
+          0.043,
+          3.085
+        ],
+        "scale": [
+          20.591,
+          25.739,
+          21.621
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-57",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -114.331,
+          -26.548,
+          52.953
+        ],
+        "rotation": [
+          -3.142,
+          -0.256,
+          -3.114
+        ],
+        "scale": [
+          21.13,
+          26.412,
+          22.186
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-58",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -114.343,
+          -7.114,
+          52.076
+        ],
+        "rotation": [
+          -3.142,
+          0.074,
+          3.14
+        ],
+        "scale": [
+          20.977,
+          19.928,
+          18.88
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-59",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -113.176,
+          3.908,
+          52.38
+        ],
+        "rotation": [
+          -3.142,
+          -0.318,
+          -3.084
+        ],
+        "scale": [
+          20.642,
+          25.802,
+          21.674
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-60",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -102.164,
+          -57.944,
+          53.723
+        ],
+        "rotation": [
+          -3.142,
+          0.248,
+          -3.064
+        ],
+        "scale": [
+          17.871,
+          16.977,
+          16.084
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-61",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -100.363,
+          -49.073,
+          54.412
+        ],
+        "rotation": [
+          -3.142,
+          -0.076,
+          -3.14
+        ],
+        "scale": [
+          20.108,
+          19.102,
+          18.097
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-62",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -101.476,
+          -38.054,
+          53.713
+        ],
+        "rotation": [
+          3.142,
+          0.345,
+          -3.137
+        ],
+        "scale": [
+          21.806,
+          27.258,
+          22.897
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-63",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -100.83,
+          -17.385,
+          53.094
+        ],
+        "rotation": [
+          -3.142,
+          -0.158,
+          3.131
+        ],
+        "scale": [
+          19.175,
+          23.969,
+          20.134
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-64",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -101.86,
+          0.536,
+          54.188
+        ],
+        "rotation": [
+          -3.142,
+          -0.268,
+          -3.113
+        ],
+        "scale": [
+          20.697,
+          19.662,
+          18.627
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-65",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -88.718,
+          -56.149,
+          52.992
+        ],
+        "rotation": [
+          -3.142,
+          -0.121,
+          3.127
+        ],
+        "scale": [
+          21.559,
+          26.949,
+          22.637
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-66",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -91.138,
+          -36.33,
+          53.388
+        ],
+        "rotation": [
+          -3.142,
+          -0.209,
+          -3.112
+        ],
+        "scale": [
+          21.344,
+          20.276,
+          19.209
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-67",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -88.979,
+          -26.614,
+          53.141
+        ],
+        "rotation": [
+          -3.142,
+          0.309,
+          -3.113
+        ],
+        "scale": [
+          18.875,
+          17.931,
+          16.987
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-68",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -90.638,
+          -16.835,
+          53.172
+        ],
+        "rotation": [
+          -3.142,
+          -0.326,
+          -3.119
+        ],
+        "scale": [
+          17.959,
+          22.449,
+          18.857
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-69",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -89.928,
+          -0.03,
+          54.187
+        ],
+        "rotation": [
+          3.142,
+          -0.09,
+          -3.106
+        ],
+        "scale": [
+          19.511,
+          18.535,
+          17.56
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-70",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -79.291,
+          -56.348,
+          52.305
+        ],
+        "rotation": [
+          -3.142,
+          0.024,
+          3.063
+        ],
+        "scale": [
+          20.674,
+          25.843,
+          21.708
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-71",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -76.893,
+          -36.633,
+          51.447
+        ],
+        "rotation": [
+          -3.142,
+          -0.02,
+          3.11
+        ],
+        "scale": [
+          18.71,
+          23.388,
+          19.646
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-72",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -76.989,
+          -17.824,
+          52.394
+        ],
+        "rotation": [
+          3.142,
+          -0.057,
+          -3.074
+        ],
+        "scale": [
+          21.224,
+          26.531,
+          22.286
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-73",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -76.5,
+          1.47,
+          52.729
+        ],
+        "rotation": [
+          -3.142,
+          0.073,
+          -3.114
+        ],
+        "scale": [
+          19.743,
+          18.756,
+          17.769
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-74",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -67.262,
+          -57.055,
+          49.971
+        ],
+        "rotation": [
+          -3.142,
+          -0.056,
+          3.115
+        ],
+        "scale": [
+          17.535,
+          21.918,
+          18.411
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-75",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -65.175,
+          -39.311,
+          49.731
+        ],
+        "rotation": [
+          -3.142,
+          0.054,
+          -3.082
+        ],
+        "scale": [
+          20.415,
+          25.518,
+          21.435
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-76",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -64.425,
+          -19.114,
+          49.265
+        ],
+        "rotation": [
+          -3.142,
+          0.252,
+          -3.094
+        ],
+        "scale": [
+          21.712,
+          27.14,
+          22.798
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-77",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -65.565,
+          2.14,
+          49.521
+        ],
+        "rotation": [
+          -3.142,
+          0.106,
+          -3.111
+        ],
+        "scale": [
+          22.088,
+          27.61,
+          23.193
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-78",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -50.193,
+          -56.054,
+          51.883
+        ],
+        "rotation": [
+          -3.142,
+          -0.027,
+          -3.123
+        ],
+        "scale": [
+          21.981,
+          27.477,
+          23.08
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-79",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -50.098,
+          -35.215,
+          51.702
+        ],
+        "rotation": [
+          -3.142,
+          -0.281,
+          3.133
+        ],
+        "scale": [
+          19.348,
+          24.185,
+          20.315
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-80",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -51.868,
+          -16.695,
+          51.288
+        ],
+        "rotation": [
+          -3.142,
+          -0.274,
+          -3.065
+        ],
+        "scale": [
+          17.821,
+          22.277,
+          18.712
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-81",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -52.617,
+          -0.089,
+          51.218
+        ],
+        "rotation": [
+          3.142,
+          -0.214,
+          3.115
+        ],
+        "scale": [
+          18.948,
+          18,
+          17.053
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-82",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -43.479,
+          -57.372,
+          51.468
+        ],
+        "rotation": [
+          -3.142,
+          -0.257,
+          3.14
+        ],
+        "scale": [
+          21.214,
+          20.153,
+          19.093
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-83",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -41.975,
+          -47.442,
+          51.594
+        ],
+        "rotation": [
+          3.142,
+          0.159,
+          -3.066
+        ],
+        "scale": [
+          20.357,
+          19.339,
+          18.321
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-84",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -41.519,
+          -36.596,
+          52.048
+        ],
+        "rotation": [
+          -3.142,
+          -0.339,
+          -3.112
+        ],
+        "scale": [
+          20.703,
+          25.879,
+          21.738
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-85",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -43.398,
+          -17.686,
+          52.213
+        ],
+        "rotation": [
+          3.142,
+          -0.122,
+          3.092
+        ],
+        "scale": [
+          19.78,
+          18.791,
+          17.802
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-86",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -43.751,
+          -8.234,
+          52.649
+        ],
+        "rotation": [
+          -3.142,
+          -0.019,
+          -3.084
+        ],
+        "scale": [
+          20.109,
+          19.104,
+          18.098
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-87",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -43.785,
+          1.642,
+          52.111
+        ],
+        "rotation": [
+          -3.142,
+          -0.142,
+          -3.1
+        ],
+        "scale": [
+          22.01,
+          20.909,
+          19.809
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-88",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -30.198,
+          -56.613,
+          51.421
+        ],
+        "rotation": [
+          -3.142,
+          0.205,
+          3.068
+        ],
+        "scale": [
+          19.497,
+          24.371,
+          20.472
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-89",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -28.123,
+          -37.7,
+          51.733
+        ],
+        "rotation": [
+          -3.142,
+          0.141,
+          3.079
+        ],
+        "scale": [
+          19.069,
+          23.837,
+          20.023
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-90",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -28.673,
+          -20.145,
+          52.193
+        ],
+        "rotation": [
+          -3.142,
+          0.331,
+          3.105
+        ],
+        "scale": [
+          19.02,
+          18.069,
+          17.118
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-91",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -29.867,
+          -9.867,
+          51.104
+        ],
+        "rotation": [
+          -3.142,
+          0.258,
+          3.076
+        ],
+        "scale": [
+          19.982,
+          24.977,
+          20.981
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-92",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -16.464,
+          -57.539,
+          51.824
+        ],
+        "rotation": [
+          -3.142,
+          0.065,
+          -3.063
+        ],
+        "scale": [
+          20.243,
+          19.23,
+          18.218
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-93",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -16.487,
+          -46.406,
+          52.981
+        ],
+        "rotation": [
+          -3.142,
+          -0.234,
+          -3.117
+        ],
+        "scale": [
+          22.127,
+          27.659,
+          23.233
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-94",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -17.339,
+          -24.746,
+          53.075
+        ],
+        "rotation": [
+          -3.142,
+          0.073,
+          -3.093
+        ],
+        "scale": [
+          22.511,
+          28.138,
+          23.636
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-95",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -16.31,
+          -3.787,
+          52.265
+        ],
+        "rotation": [
+          -3.142,
+          -0.112,
+          -3.082
+        ],
+        "scale": [
+          18.114,
+          22.643,
+          19.02
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-96",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -4.035,
+          -57.236,
+          54.394
+        ],
+        "rotation": [
+          -3.142,
+          -0.08,
+          3.072
+        ],
+        "scale": [
+          22.015,
+          20.914,
+          19.813
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-97",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -3.858,
+          -47.11,
+          53.771
+        ],
+        "rotation": [
+          -3.142,
+          -0.233,
+          3.082
+        ],
+        "scale": [
+          20.075,
+          19.072,
+          18.068
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-98",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -2.934,
+          -37.875,
+          54.593
+        ],
+        "rotation": [
+          -3.142,
+          0.106,
+          -3.097
+        ],
+        "scale": [
+          18.316,
+          17.4,
+          16.484
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-99",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -3.937,
+          -27.878,
+          54.845
+        ],
+        "rotation": [
+          -3.142,
+          -0.281,
+          -3.084
+        ],
+        "scale": [
+          19.684,
+          24.604,
+          20.668
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-100",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -4.139,
+          -10.127,
+          53.665
+        ],
+        "rotation": [
+          -3.142,
+          -0.163,
+          -3.137
+        ],
+        "scale": [
+          17.48,
+          16.606,
+          15.732
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-101",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          -2.631,
+          0.244,
+          53.611
+        ],
+        "rotation": [
+          -3.142,
+          0.035,
+          3.115
+        ],
+        "scale": [
+          22.475,
+          28.094,
+          23.599
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-102",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          9.291,
+          -57.423,
+          52.893
+        ],
+        "rotation": [
+          3.142,
+          -0.298,
+          -3.102
+        ],
+        "scale": [
+          20.918,
+          19.872,
+          18.827
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-103",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          7.782,
+          -46.232,
+          52.976
+        ],
+        "rotation": [
+          3.142,
+          -0.103,
+          -3.137
+        ],
+        "scale": [
+          21.476,
+          26.845,
+          22.55
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-104",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          8.85,
+          -25.211,
+          51.963
+        ],
+        "rotation": [
+          3.142,
+          -0.015,
+          3.125
+        ],
+        "scale": [
+          21.839,
+          27.299,
+          22.931
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-105",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          8.671,
+          -5.176,
+          53.53
+        ],
+        "rotation": [
+          3.142,
+          -0.252,
+          -3.113
+        ],
+        "scale": [
+          21.377,
+          20.308,
+          19.239
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-106",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          7.082,
+          5.403,
+          52.501
+        ],
+        "rotation": [
+          3.142,
+          -0.323,
+          -3.125
+        ],
+        "scale": [
+          18.136,
+          22.67,
+          19.043
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-107",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          19.942,
+          -57.753,
+          53.203
+        ],
+        "rotation": [
+          -3.142,
+          0.338,
+          3.082
+        ],
+        "scale": [
+          18.987,
+          18.038,
+          17.088
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-108",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          19.638,
+          -48.499,
+          53.955
+        ],
+        "rotation": [
+          3.142,
+          0.116,
+          3.088
+        ],
+        "scale": [
+          20.365,
+          19.347,
+          18.329
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-109",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          19.57,
+          -38.747,
+          52.204
+        ],
+        "rotation": [
+          -3.142,
+          0.322,
+          -3.137
+        ],
+        "scale": [
+          20.821,
+          19.78,
+          18.739
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-110",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          19.855,
+          -27.938,
+          53.604
+        ],
+        "rotation": [
+          -3.142,
+          0.272,
+          -3.12
+        ],
+        "scale": [
+          19.909,
+          24.887,
+          20.905
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-111",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          18.656,
+          -9.143,
+          52.497
+        ],
+        "rotation": [
+          -3.142,
+          -0.317,
+          3.072
+        ],
+        "scale": [
+          22.59,
+          21.46,
+          20.331
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-112",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Стіна ущелини",
+        "position": [
+          18.089,
+          1.843,
+          53.972
+        ],
+        "rotation": [
+          -3.142,
+          -0.197,
+          3.069
+        ],
+        "scale": [
+          18.306,
+          22.883,
+          19.221
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-113",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Скеля",
+        "position": [
+          -37,
+          -46,
+          12.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0.027
+        ],
+        "scale": [
+          9,
+          40,
+          9.9
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-114",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Скеля",
+        "position": [
+          -36,
+          -48,
+          40
+        ],
+        "rotation": [
+          -3.142,
+          0,
+          -3.113
+        ],
+        "scale": [
+          8,
+          34,
+          8.8
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-115",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Скеля",
+        "position": [
+          -59,
+          -47,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0.027
+        ],
+        "scale": [
+          9,
+          38,
+          9.9
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-116",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Скеля",
+        "position": [
+          -57.5,
+          -39,
+          40.5
+        ],
+        "rotation": [
+          -3.142,
+          0,
+          -3.124
+        ],
+        "scale": [
+          8,
+          46,
+          8.8
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-117",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Скеля",
+        "position": [
+          -25,
+          -34,
+          11
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.049
+        ],
+        "scale": [
+          11,
+          54,
+          12.1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-118",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Скеля",
+        "position": [
+          -71,
+          -36,
+          41
+        ],
+        "rotation": [
+          -3.142,
+          0,
+          3.116
+        ],
+        "scale": [
+          12,
+          56,
+          13.2
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-119",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -49.386,
+          -63.328,
+          16.616
+        ],
+        "rotation": [
+          -0.253,
+          -0.142,
+          -0.037
+        ],
+        "scale": [
+          5.724,
+          5.724,
+          5.724
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-120",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -37.443,
+          -63.23,
+          34.015
+        ],
+        "rotation": [
+          -2.817,
+          -0.684,
+          -2.932
+        ],
+        "scale": [
+          6.701,
+          6.701,
+          6.701
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-121",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -53.733,
+          -63.194,
+          20.762
+        ],
+        "rotation": [
+          -0.41,
+          0.902,
+          0.329
+        ],
+        "scale": [
+          7.055,
+          7.055,
+          7.055
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-122",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -40.426,
+          -63.303,
+          16.763
+        ],
+        "rotation": [
+          -0.366,
+          -0.806,
+          -0.27
+        ],
+        "scale": [
+          5.969,
+          5.969,
+          5.969
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-123",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -69.269,
+          -63.072,
+          14.626
+        ],
+        "rotation": [
+          -0.564,
+          1.089,
+          0.511
+        ],
+        "scale": [
+          8.278,
+          8.278,
+          8.278
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-124",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -54.732,
+          -63.16,
+          17.848
+        ],
+        "rotation": [
+          -0.259,
+          0.263,
+          0.069
+        ],
+        "scale": [
+          7.398,
+          7.398,
+          7.398
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-125",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -28.189,
+          -63.107,
+          41
+        ],
+        "rotation": [
+          -2.569,
+          -1.097,
+          -2.62
+        ],
+        "scale": [
+          7.928,
+          7.928,
+          7.928
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-126",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -35.768,
+          -63.35,
+          34.394
+        ],
+        "rotation": [
+          -2.836,
+          -0.607,
+          -2.963
+        ],
+        "scale": [
+          5.501,
+          5.501,
+          5.501
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-127",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -32.01,
+          -63.148,
+          39.171
+        ],
+        "rotation": [
+          -2.764,
+          -0.836,
+          -2.855
+        ],
+        "scale": [
+          7.523,
+          7.523,
+          7.523
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-128",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -49.905,
+          -63.27,
+          13.273
+        ],
+        "rotation": [
+          -0.257,
+          0.228,
+          0.059
+        ],
+        "scale": [
+          6.296,
+          6.296,
+          6.296
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-129",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -36.708,
+          -63.364,
+          31.814
+        ],
+        "rotation": [
+          -2.816,
+          -0.687,
+          -2.93
+        ],
+        "scale": [
+          5.358,
+          5.358,
+          5.358
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-130",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -64.883,
+          -63.229,
+          23.926
+        ],
+        "rotation": [
+          -0.868,
+          1.241,
+          0.84
+        ],
+        "scale": [
+          6.711,
+          6.711,
+          6.711
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-131",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -38.189,
+          -63.361,
+          25.709
+        ],
+        "rotation": [
+          -2.226,
+          -1.253,
+          -2.251
+        ],
+        "scale": [
+          5.387,
+          5.387,
+          5.387
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-132",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -15.015,
+          -63.007,
+          22.6
+        ],
+        "rotation": [
+          -0.622,
+          -1.132,
+          -0.575
+        ],
+        "scale": [
+          8.932,
+          8.932,
+          8.932
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-133",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -37.52,
+          -63.248,
+          25.95
+        ],
+        "rotation": [
+          -2.09,
+          -1.282,
+          -2.109
+        ],
+        "scale": [
+          6.517,
+          6.517,
+          6.517
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-134",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -56.472,
+          -63.078,
+          31.254
+        ],
+        "rotation": [
+          -2.731,
+          0.902,
+          2.812
+        ],
+        "scale": [
+          8.217,
+          8.217,
+          8.217
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-135",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -71.983,
+          -63.044,
+          27.073
+        ],
+        "rotation": [
+          -2.265,
+          1.243,
+          2.292
+        ],
+        "scale": [
+          8.559,
+          8.559,
+          8.559
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-136",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -36.914,
+          -63.088,
+          11.644
+        ],
+        "rotation": [
+          -0.304,
+          -0.597,
+          -0.174
+        ],
+        "scale": [
+          8.118,
+          8.118,
+          8.118
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-137",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -57.888,
+          -63.303,
+          24.433
+        ],
+        "rotation": [
+          -0.736,
+          1.193,
+          0.699
+        ],
+        "scale": [
+          5.972,
+          5.972,
+          5.972
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-138",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -30.407,
+          -63.015,
+          23.485
+        ],
+        "rotation": [
+          -1.831,
+          -1.312,
+          -1.839
+        ],
+        "scale": [
+          8.845,
+          8.845,
+          8.845
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-139",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -33.49,
+          -63.401,
+          31.671
+        ],
+        "rotation": [
+          -2.696,
+          -0.959,
+          -2.769
+        ],
+        "scale": [
+          4.995,
+          4.995,
+          4.995
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-140",
+        "type": "landmark",
+        "landmark": "blocks",
+        "name": "00 · Брила",
+        "position": [
+          -24.645,
+          -63.215,
+          26.333
+        ],
+        "rotation": [
+          -2.509,
+          -1.139,
+          -2.555
+        ],
+        "scale": [
+          6.851,
+          6.851,
+          6.851
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-141",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          -118.375,
+          -54,
+          4
+        ],
+        "rotation": [
+          0,
+          1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-142",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          -118.359,
+          -32,
+          4
+        ],
+        "rotation": [
+          0,
+          1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-143",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          -120.726,
+          -54,
+          19
+        ],
+        "rotation": [
+          0,
+          1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-144",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          -118.304,
+          -32,
+          19
+        ],
+        "rotation": [
+          0,
+          1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-145",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          -118.649,
+          -54,
+          34
+        ],
+        "rotation": [
+          0,
+          1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-146",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          -117.209,
+          -32,
+          34
+        ],
+        "rotation": [
+          0,
+          1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-147",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          22.125,
+          -54,
+          4
+        ],
+        "rotation": [
+          0,
+          -1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-148",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          24.755,
+          -32,
+          4
+        ],
+        "rotation": [
+          0,
+          -1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-149",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          26.113,
+          -54,
+          19
+        ],
+        "rotation": [
+          0,
+          -1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-150",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          26.021,
+          -32,
+          19
+        ],
+        "rotation": [
+          0,
+          -1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-151",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          22.602,
+          -54,
+          34
+        ],
+        "rotation": [
+          0,
+          -1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-rock-152",
+        "type": "landmark",
+        "landmark": "crag",
+        "name": "00 · Край ущелини",
+        "position": [
+          22.512,
+          -32,
+          34
+        ],
+        "rotation": [
+          0,
+          -1.571,
+          0
+        ],
+        "scale": [
+          21,
+          30,
+          18
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-0",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -84.67,
+          -71.528,
+          33.65
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-1",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -84.61,
+          -71.528,
+          34.47
+        ],
+        "rotation": [
+          0,
+          2.4,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-2",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -86.3,
+          -71.528,
+          16.67
+        ],
+        "rotation": [
+          0,
+          4.8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-3",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -77.33,
+          -71.528,
+          34.1
+        ],
+        "rotation": [
+          0,
+          7.2,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-4",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -78.05,
+          -71.678,
+          33.62
+        ],
+        "rotation": [
+          1.571,
+          0,
+          9.6
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-5",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -75.9,
+          -71.528,
+          16.67
+        ],
+        "rotation": [
+          0,
+          12,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-6",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -75.08,
+          -71.528,
+          16.57
+        ],
+        "rotation": [
+          0,
+          14.4,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-7",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -64.67,
+          -71.528,
+          33.65
+        ],
+        "rotation": [
+          0,
+          16.8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-8",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -64.61,
+          -71.528,
+          34.47
+        ],
+        "rotation": [
+          0,
+          19.2,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-9",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -66.3,
+          -71.528,
+          16.67
+        ],
+        "rotation": [
+          0,
+          21.6,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-10",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -58.33,
+          -71.528,
+          34.1
+        ],
+        "rotation": [
+          0,
+          24,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-11",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -59.05,
+          -71.678,
+          33.62
+        ],
+        "rotation": [
+          1.571,
+          0,
+          26.4
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-12",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -56.9,
+          -71.528,
+          16.67
+        ],
+        "rotation": [
+          0,
+          28.8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-13",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -56.08,
+          -71.528,
+          16.57
+        ],
+        "rotation": [
+          0,
+          31.2,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-14",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -93.3,
+          -71.528,
+          10.75
+        ],
+        "rotation": [
+          0,
+          33.6,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-15",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -92.48,
+          -71.528,
+          10.62
+        ],
+        "rotation": [
+          0,
+          36,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-16",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -93.34,
+          -71.528,
+          11.6
+        ],
+        "rotation": [
+          0,
+          38.4,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-17",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -51.2,
+          -71.528,
+          41.25
+        ],
+        "rotation": [
+          0,
+          40.8,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-18",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -52.02,
+          -71.528,
+          41.38
+        ],
+        "rotation": [
+          0,
+          43.2,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-19",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -51.16,
+          -71.528,
+          40.4
+        ],
+        "rotation": [
+          0,
+          45.6,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-20",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -72,
+          -71.528,
+          41.3
+        ],
+        "rotation": [
+          0,
+          48,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-21",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -71.1,
+          -71.528,
+          41.38
+        ],
+        "rotation": [
+          0,
+          50.4,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-22",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -102.73,
+          -71.528,
+          29.25
+        ],
+        "rotation": [
+          0,
+          3.25,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "physics": "none"
+      },
+      {
+        "id": "gh9-barrel-23",
+        "type": "landmark",
+        "landmark": "barrel",
+        "name": "00 · Бочка",
+        "position": [
+          -104.14,
+          -71.528,
+          29.92
+        ],
+        "rotation": [
+          0,
+          3.92,
           0
         ],
         "scale": [

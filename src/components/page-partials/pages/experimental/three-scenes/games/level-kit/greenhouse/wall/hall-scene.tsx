@@ -2,7 +2,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { useMemo, type RefObject } from "react";
 import type { PlayAudio } from "../../audio/level-play-sounds";
 import type { Encounter } from "../../enemies/level-combat";
-import type { LevelObject, Vec3 } from "../../level.types";
+import type { LevelObject } from "../../level.types";
 import { SCENERY_GROUPS } from "../../physics-layers";
 import { Plate } from "../details";
 import { fixtures } from "../emergency-power";
@@ -11,7 +11,7 @@ import type { GreenhouseRun } from "../run";
 import { trim } from "../trim";
 import { Barrels } from "./barrels";
 import type { MasonryField } from "./fracture";
-import { barrelSpots, type HallRoom } from "./hall";
+import type { BarrelSpot, HallRoom } from "./hall";
 import { HallAir } from "./hall-air";
 import { dressing, hallStrips, smears } from "./hall-dressing";
 import { hallSurfaces } from "./hall-surfaces";
@@ -20,9 +20,10 @@ import { Rot } from "./room-rot";
 import { useBunkerTiles } from "./tiles";
 import { useRoomResource } from "./use-room-resource";
 
-/** The hall in the start room's finish. The editor keeps its grey plan. */
-export default function Hall({ hall,run,field,encounter,audio,objects,origin }:{
-  hall:HallRoom; run:GreenhouseRun; field:MasonryField; encounter:Encounter; audio:RefObject<PlayAudio>; objects:LevelObject[]; origin?:Vec3;
+/** The hall in the start room's finish. The editor turns `drums` off and draws
+ * them itself, one by one, so that each can be picked. */
+export default function Hall({ hall,run,field,encounter,audio,objects,drums=true }:{
+  hall:HallRoom; run:GreenhouseRun; field:MasonryField; encounter:Encounter; audio:RefObject<PlayAudio>; objects:LevelObject[]; drums?:boolean;
 }) {
   const tiles=useBunkerTiles();
   const still=encounter.reduceMotion;
@@ -35,8 +36,9 @@ export default function Hall({ hall,run,field,encounter,audio,objects,origin }:{
   useRoomResource(dress);
   const { lamps,strips,signs,spots }=useMemo(()=>({
     lamps:fixtures(objects,run.horde!.site), strips:hallStrips(hall),
-    signs:trim(run.horde!.site.vault).signs, spots:barrelSpots(hall,origin),
-  }),[objects,run,hall,origin]);
+    signs:trim(run.horde!.site.vault).signs,
+    spots:objects.filter(o=>o.landmark==="barrel").map((o):BarrelSpot=>({ at:o.position,rotation:o.rotation,scale:Math.cbrt(o.scale[0]*o.scale[1]*o.scale[2]) })),
+  }),[objects,run,hall]);
   const vault=run.horde!.site.vault;
   return <>
     {[...hall.walls,...hall.pillars].map(o=><RigidBody key={o.id} type="fixed" position={o.position} colliders={false} friction={.8}>
@@ -61,6 +63,6 @@ export default function Hall({ hall,run,field,encounter,audio,objects,origin }:{
     <Rot pipes={dress.drips} seed={2207} still={still} />
     <HallAir hall={hall} lamps={lamps} run={run} still={still} />
     <HallLighting run={run} encounter={encounter} objects={objects} finish={finish} />
-    <Barrels spots={spots} run={run} field={field} encounter={encounter} audio={audio} />
+    {drums && <Barrels spots={spots} run={run} field={field} encounter={encounter} audio={audio} />}
   </>;
 }

@@ -64,7 +64,7 @@ export class EnemyLife {
   }
 
   /** Take a round and turn towards the player. True when it was fatal. */
-  hit(brain: EnemyAgent, kind: EnemyKind, injury: EnemyInjury, velocity: Vector3,
+  hit(brain: EnemyAgent, kind: Exclude<EnemyKind, "dummy">, injury: EnemyInjury, velocity: Vector3,
     audio: PlayAudio, hit: TargetHit) {
     const { dir, point, damage, saw, contact } = hit;
     if (this.hp <= 0) return true;

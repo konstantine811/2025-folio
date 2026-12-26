@@ -1,12 +1,12 @@
 import type { ColliderDesc, JointData, RevoluteImpulseJoint, RigidBodyDesc, Shape } from "@dimforge/rapier3d-compat";
 import type { RapierContext, RapierRigidBody } from "@react-three/rapier";
-import { Box3, Quaternion, Vector3, type Object3D, type Vector3Like } from "three";
+import { Box3, Quaternion, Vector3, type Object3D, type QuaternionLike, type Vector3Like } from "three";
 import { RIFLE_POINTS } from "../../../character-controller/rifle/rifle-config";
 import { DROPPED_PROP_GROUPS, RAGDOLL_GROUPS } from "../physics-layers";
 import type { Limb } from "./enemy-limbs";
 import type { EnemyKind } from "./enemy-kinds";
 
-type Physics = Pick<RapierContext, "world" | "rapier">;
+export type Physics = Pick<RapierContext, "world" | "rapier">;
 type Impact = {
   model: Object3D;
   rifle?: Object3D;
@@ -18,7 +18,7 @@ type Impact = {
   bias: number;
 };
 
-type Link = {
+export type Link = {
   bone: Object3D;
   index: number;
   desc: RigidBodyDesc;
@@ -45,15 +45,15 @@ const between = (a: Vector3, b: Vector3, t: number) => a.clone().lerp(b, t);
  * Each body starts with world-aligned axes at its joint. Its rotation is
  * therefore a delta that also works on rigs with different bind axes. */
 export class EnemyFall {
-  private readonly links: Link[] = [];
-  private readonly bodies: RapierRigidBody[] = [];
+  protected readonly links: Link[] = [];
+  protected readonly bodies: RapierRigidBody[] = [];
   private readonly bounds = new Box3();
   private readonly riflePosition = new Vector3();
   private rifleSupported = false;
-  private readonly offset: Vector3;
+  protected readonly offset: Vector3;
   readonly model: Object3D;
   readonly kind: Impact["kind"];
-  private readonly world: Physics["world"];
+  protected readonly world: Physics["world"];
   private readonly rifle?: Object3D;
   private elapsed = 0;
   private still = 0;
@@ -218,7 +218,7 @@ export class EnemyFall {
     struck.applyImpulseAtPoint(shot.multiplyScalar(Math.min(16, 2.6 * struck.mass())), hit, true);
   }
 
-  private activate() {
+  protected activate() {
     this.elapsed = this.still = 0;
     for (const part of this.links) {
       const body = this.world.createRigidBody(part.desc);
@@ -282,6 +282,16 @@ export class EnemyFall {
     }
   }
 
+  /** Turn one bone to its body. Parents precede their children, and
+   * `rotation` keeps the inverse for the child joints. */
+  protected bend({ bone, parent, rotation, parentInverse, initial }: Link, body: QuaternionLike) {
+    rotation.copy(body);
+    bone.quaternion.copy(parentInverse);
+    if (parent) bone.quaternion.multiply(parent.rotation);
+    bone.quaternion.multiply(rotation).multiply(initial).normalize();
+    rotation.invert();
+  }
+
   update(dt: number, detailPosition?: Vector3) {
     if (this.settled()) return;
     this.elapsed += dt;
@@ -297,14 +307,9 @@ export class EnemyFall {
       && speedSq(this.bodies[1].linvel()) < 0.06;
     let moving = false;
     for (const part of this.links) {
-      const { bone, parent, rotation } = part;
+      const { bone } = part;
       const body = this.bodies[part.index];
-      rotation.copy(body.rotation());
-      bone.quaternion.copy(part.parentInverse);
-      if (parent) bone.quaternion.multiply(parent.rotation);
-      bone.quaternion.multiply(rotation).multiply(part.initial).normalize();
-      // Parents precede their children. Cache the inverse for child joints.
-      rotation.invert();
+      this.bend(part, body.rotation());
       if (bone === this.rifle) {
         // A quiet torso says nothing about a gun slipping off a platform.
         this.riflePosition.copy(body.translation());
@@ -336,7 +341,7 @@ export class EnemyFall {
     } else this.model.visible = false;
   }
 
-  private removeBodies() {
+  protected removeBodies() {
     // Removing a Rapier body also releases its colliders and attached joints.
     for (const body of this.bodies) if (body.isValid()) this.world.removeRigidBody(body);
     this.bodies.length = 0;

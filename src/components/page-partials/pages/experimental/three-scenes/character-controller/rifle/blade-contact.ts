@@ -2,7 +2,7 @@ import type { Ray, World } from "@dimforge/rapier3d-compat";
 import { Vector3, type Vector3Like } from "three";
 import { rifleTarget, targetOf, type TargetHit } from "./rifle-targets";
 import { kickContact } from "./boot-kick";
-import { groundSawTarget } from "./saw-contact";
+import { groundBladeTargets, groundSawTarget } from "./saw-contact";
 import type { rifleRuntime } from "./rifle-store";
 import { CUT_TIME, WEAPONS, type Blade } from "./weapons";
 
@@ -32,10 +32,10 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   weapon:Blade, r:typeof rifleRuntime, apply:(hit:Contact)=>void) {
   const b = r.blades, pair = weapon === "dual", kick = !!r.kick;
   const spin = r.attack === 4 && !kick, finisher = r.attack === 2 && !pair && !b.riposte;
-  const narrow = (r.attack === 2 && !finisher) || r.attack === 3;
+  const narrow = (r.attack === 2 && !finisher) || r.attack === 3 || b.low;
   const t = r.sinceShot;
   const slash = !narrow && !spin && !kick && !r.groundCut;
-  const reverse = r.attack===1 || finisher;
+  const reverse = !b.low && (r.attack===1 || finisher);
   const first = spin ? (pair ? .18 : .30) : slash ? (reverse ? .37 : .35) : CUT_TIME;
   if (t < first || b.swept >= 1) return;
   const prev = b.swept;
@@ -44,11 +44,17 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
     kickContact(world,ray,filter,player,facing);
     return;
   }
-  const damage = WEAPONS[weapon].damage * (b.riposte ? 2.5 : r.attack === 3 ? 2 : spin ? 1.25 : r.attack === 2 ? 1.4 : 1);
+  const damage = WEAPONS[weapon].damage * (b.slam ? 3.2 : b.low ? 1.5 : b.riposte ? 2.5 : r.attack === 3 ? 2 : spin ? 1.25 : r.attack === 2 ? 1.4 : 1);
   if (r.groundCut) {
     const hit = groundSawTarget(world,ray,filter,player,facing,r.groundCut.target);
     if (hit) apply({...hit,damage});
     return;
+  }
+  if (b.low) {
+    const found = groundBladeTargets(world,ray,filter,player,facing,b.slam);
+    for (const hit of found) apply({...hit,damage});
+    // It may have got up in the meantime. Then the edge meets it standing.
+    if (found.length) return;
   }
   const origin = new Vector3().copy(player);
   origin.y += .21;

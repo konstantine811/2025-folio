@@ -1,6 +1,6 @@
 import { TransformControls } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box3, Box3Helper, Color, Euler, Group, MathUtils, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { TransformControls as TransformControlsImpl } from "three-stdlib";
 import { boundsOf, collectVertices, editorRuntime, nearestVertex, otherIds } from "../editor-runtime";
@@ -13,7 +13,9 @@ import { EditorDesert } from "../landscape/desert-mesh";
 import { EditorViewportControls } from "./editor-viewport-controls";
 import { ArahRuins } from "./arah-ruins";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
-import { GreenhouseOutland, LandmarkMesh } from "../greenhouse/outland";
+import { GreenhouseOutland, LandmarkMesh, useDepthsView } from "../greenhouse/outland";
+import { DEPTH_LANDMARKS, isBunkerPart, isProp } from "../greenhouse/landmarks";
+import { PropView } from "../greenhouse/prop-view";
 import { Details as GreenhouseDetails } from "../greenhouse/details";
 import { EditorGrid } from "./editor-grid";
 import { DeformableBounds, DeformableSurface } from "./deformable-surface";
@@ -24,22 +26,38 @@ import {
   LightMarker,
   PlayerStartMarker,
   SELECTION_COLOR,
+  SelectionEdges,
   ShapeMesh,
 } from "./level-object-view";
 import { foundryYaw } from "../foundry-shape";
 import { Foundry, Banner } from "./foundry";
 import { EnemyMarker } from "../enemies/enemy-marker";
 
+// Brings physics and the textures of the bunker, so it waits for the first visit.
+const BunkerPreview = lazy(() => import("../greenhouse/bunker-preview"));
+
 const UNSCALABLE = new Set(["pointLight", "playerStart", "foundry", "enemy"]);
+
+/** The gorge stays out of the plan seen from above, the hills out of the gorge. */
+function placed({ landmark }: LevelObject, below: boolean) {
+  if (!landmark || landmark === "barrel") return true;
+  return below ? isProp(landmark) || DEPTH_LANDMARKS.includes(landmark) : !isProp(landmark);
+}
 
 const EditorObject = memo(function EditorObject({
   object,
   selected,
   gameView,
+  gorge = false,
+  dressed = false,
 }: {
   object: LevelObject;
   selected: boolean;
   gameView: boolean;
+  /** Landmarks only: the camera is in the gorge under the greenhouse. */
+  gorge?: boolean;
+  /** The bunker preview shows this part as in Play. It stays here to be picked. */
+  dressed?: boolean;
 }) {
   const register = useCallback(
     (node: Group | null) => {
@@ -57,7 +75,7 @@ const EditorObject = memo(function EditorObject({
       // deformable layers are axis aligned (their depth camera is)
       rotation={object.type === "deformable" ? NO_ROTATION : object.type === "foundry" ? [0, foundryYaw(object.rotation), 0] : object.rotation}
       scale={object.scale}
-      visible={!object.hidden}
+      visible={!object.hidden && placed(object, gorge)}
     >
       {object.type === "deformable" && (
         <>
@@ -67,15 +85,19 @@ const EditorObject = memo(function EditorObject({
       )}
       {object.type === "rocks" && <RockMesh object={object} selected={selected && !gameView} />}
       {object.type === "desert" && <EditorDesert object={object} selected={selected && !gameView} />}
-      {isShape(object) && object.greenhouse!=="hoist" && <ShapeMesh object={object} selected={selected && !gameView} />}
-      {object.greenhouse && isShape(object) && <GreenhouseDetails object={object} editor />}
+      {isShape(object) && <group visible={!dressed}>
+        {object.greenhouse!=="hoist" && <ShapeMesh object={object} selected={selected && !dressed && !gameView} />}
+        {object.greenhouse && <GreenhouseDetails object={object} editor />}
+      </group>}
+      {dressed && selected && !gameView && isShape(object) && <SelectionBox />}
       {object.type === "foundry" && <Foundry object={object} selected={selected && !gameView} />}
       {object.type === "banner" && <Banner />}
-      {object.type === "landmark" && <LandmarkMesh landmark={object.landmark} selected={selected && !gameView} />}
+      {isProp(object.landmark) ? <PropView object={object} selected={selected && !gameView} below={gorge} dressed={dressed} />
+        : object.type === "landmark" && <LandmarkMesh landmark={object.landmark} selected={selected && !gameView} gorge={gorge} />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} ground={!object.pickup && object.physics !== "dynamic"} />}
       {object.type === "pointLight" && (
         <>
-          <LevelPointLight object={object} />
+          {!dressed && <LevelPointLight object={object} />}
           {!gameView && <LightMarker object={object} selected={selected} />}
         </>
       )}
@@ -84,6 +106,15 @@ const EditorObject = memo(function EditorObject({
     </group>
   );
 });
+
+/** Outline of a unit block whose own faces are not drawn. */
+function SelectionBox() {
+  return <mesh raycast={() => {}}>
+    <boxGeometry />
+    <meshBasicMaterial visible={false} />
+    <SelectionEdges />
+  </mesh>;
+}
 
 const NO_ROTATION: Vec3 = [0, 0, 0];
 const startPivot = new Matrix4();
@@ -463,6 +494,14 @@ export function LevelEditorScene() {
   const selectedIds = useLevelEditorStore((s) => s.selectedIds);
   const gameView = useLevelEditorStore((s) => s.gameView);
   const snap = useLevelEditorStore((s) => s.snap);
+  const level = useLevelEditorStore((s) => s.level);
+  const below = useDepthsView(greenhouse, objects);
+  const [visited, setVisited] = useState(false);
+  if (below && !visited) setVisited(true);
+  // The grey plan stays until the finished rooms have loaded.
+  const [furnished, setFurnished] = useState(false);
+  const onFurnished = useCallback(() => setFurnished(true), []);
+  const dressed = below && furnished && greenhouse;
   // the grid shows the move snap step (Unreal)
   const cell = snap.translateOn ? Math.max(0.1, snap.translate) : 0.5;
   const section = cell < 0.25 ? 1 : cell * 4;
@@ -484,16 +523,21 @@ export function LevelEditorScene() {
       {/* snowDeformers: these meshes dig into snow / sand */}
       <group userData={{ snowDeformers: true }}>
         {ruins && <ArahRuins editor />}
-        {greenhouse && <GreenhouseCanopy editor={!gameView} />}
-        {greenhouse && <GreenhouseOutland />}
+        {greenhouse && <group visible={!below}>
+          <GreenhouseCanopy editor={!gameView} />
+          <GreenhouseOutland />
+        </group>}
         {objects.map((object) => (
           <EditorObject
             key={object.id}
             object={object}
             selected={selectedIds.includes(object.id)}
             gameView={gameView}
+            gorge={below && object.type === "landmark"}
+            dressed={dressed && (isBunkerPart(object) || object.landmark === "barrel")}
           />
         ))}
+        {visited && greenhouse && <Suspense fallback={null}><BunkerPreview level={level} shown={below} onReady={onFurnished} /></Suspense>}
       </group>
 
       {!gameView && <SelectionGizmo />}

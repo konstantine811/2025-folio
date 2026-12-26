@@ -1,15 +1,16 @@
 import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { Suspense, useMemo, useRef, type ReactNode } from "react";
+import { Suspense, useMemo, useRef, useState, type ReactNode } from "react";
 import { IndustrialFinish } from "./industrial-finish";
 import { BatchGeometry } from "./batch-geometry";
 import { DoubleSide, FogExp2, type Group } from "three";
 import { SCENERY_GROUPS } from "../physics-layers";
-import type { Vec3 } from "../level.types";
+import type { LevelObject, Vec3 } from "../level.types";
 import { Batch, pond, randomSequence } from "./geometry";
 import { banks, elevation, inYard, route, shoulders, VERGE } from "./terrain";
 import { GATE_AT } from "./layout";
-import { landmarks, roadOffset, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
+import { landmarks, roadOffset, DEPTH, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
+import { insideGorge } from "./chasm";
 import { Chasm, GorgeFinish } from "./chasm-view";
 import { usePlaySession } from "../play-session";
 import { strata } from "./depths";
@@ -327,14 +328,26 @@ function ShaftVista() {
   return ready ? <Suspense fallback={null}><Chasm /></Suspense> : null;
 }
 
-export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; selected?: boolean }) {
+/** From above the editor shows the plan of the level. Once its camera is in the
+ * bunker or in the gorge, everything there looks as in Play, and the hills
+ * above, whose roots reach down here, go. */
+export function useDepthsView(enabled: boolean, objects: LevelObject[]) {
+  const [inside,setInside] = useState(false);
+  const floors = useMemo(() => objects.filter(o => o.greenhouse==="cell" || o.greenhouse==="vault"), [objects]);
+  useFrame(({ camera: { position: p } }) => setInside(enabled && (insideGorge(p.x-SHAFT[0], p.y+DEPTH, p.z-SHAFT[1])
+    || floors.some(({ position: [x,y,z], scale: [w,,d] }) => Math.abs(p.x-x)<w/2+1.2 && Math.abs(p.z-z)<d/2+1.2 && p.y>y-.5 && p.y<y+8.8))));
+  return inside;
+}
+
+/** `selected` is given by the editor only, `gorge` when its camera is down there. */
+export function LandmarkMesh({ landmark, selected, gorge=selected===undefined }: { landmark?: Landmark; selected?: boolean; gorge?: boolean }) {
   const geometry = useMemo(() => buildLandmark(landmark), [landmark]);
   // Fungus, portholes and crystals light themselves in the dark of the shaft.
   const lights = useMemo(() => buildLandmark(landmark, true), [landmark]);
   if (!geometry) return null;
   const buried = landmark && DEPTH_LANDMARKS.includes(landmark);
   return <>
-    {landmark==="shaft" && selected===undefined && <ShaftVista />}
+    {landmark==="shaft" && gorge && (selected===undefined ? <ShaftVista /> : <Suspense fallback={null}><Chasm roam /></Suspense>)}
     {lights && <mesh raycast={ignore}>
       <BatchGeometry source={lights} />
       <meshBasicMaterial vertexColors toneMapped={false} />
@@ -342,7 +355,7 @@ export function LandmarkMesh({ landmark, selected }: { landmark?: Landmark; sele
     <mesh receiveShadow castShadow={!landmark?.startsWith("grove-")} {...(selected === undefined && { raycast: ignore })}>
       {landmark==="shaft" && selected===undefined ? <IndustrialFinish source={geometry} station /> : <>
         <BatchGeometry source={geometry} />
-        {buried && selected===undefined ? <GorgeFinish /> : <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
+        {buried && gorge && !selected ? <GorgeFinish /> : <meshStandardMaterial vertexColors roughness={.86} metalness={.06}
           emissive={selected ? "#9c581a" : "#000000"} side={landmark === "arch" ? DoubleSide : undefined} />}
       </>}
     </mesh>

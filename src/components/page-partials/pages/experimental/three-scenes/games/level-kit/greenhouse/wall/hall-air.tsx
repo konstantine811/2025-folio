@@ -1,11 +1,12 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { AdditiveBlending, Vector3 } from "three";
 import { attribute, cameraWorldMatrix, cos, dot, float, fract, positionView, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { SpriteNodeMaterial } from "three/webgpu";
 import { hallPower, type Fixture } from "../emergency-power";
 import type { GreenhouseRun } from "../run";
-import { usePlaySession } from "../../play-session";
+import { depthsLook } from "../../level-environment";
+import { useLevelSource, usePlaySession } from "../../play-session";
 import { randomSequence } from "../geometry";
 import { atmosphere } from "./daylight";
 import type { HallRoom } from "./hall";
@@ -19,7 +20,7 @@ const MIST=54, DUST=640, FLIES=150;
  * how much every lamp circuit lights it, so the haze dims with the lamps. */
 function air(hall:HallRoom, lamps:Fixture[]) {
   const { area:{x0,x1,z0,z1}, floor, roof }=hall, rand=randomSequence(4021);
-  const seconds=uniform(0), power=uniform(new Vector3());
+  const seconds=uniform(0), power=uniform(new Vector3()), haze=uniform(1);
   const overhead=lamps.filter(l=>l.circuit<3), strips=hallStrips(hall), map=atmosphere(false);
   const meshes:ReturnType<typeof spriteCloud>[]=[];
   function cloud(name:string,count:number,seat:(i:number)=>[x:number,y:number,z:number,size:number],material:SpriteNodeMaterial) {
@@ -43,7 +44,7 @@ function air(hall:HallRoom, lamps:Fixture[]) {
   mist.scaleNode=vec2(seat.w,seat.w.mul(.42));
   mist.rotationNode=sin(t.mul(.05).add(phase)).mul(.22);
   mist.colorNode=lit.mul(.52).add(vec3(.018,.024,.024));
-  mist.opacityNode=texture(map,uv()).a.mul(.3).mul(nearby).mul(smoothstep(0,.9,above));
+  mist.opacityNode=texture(map,uv()).a.mul(.3).mul(haze).mul(nearby).mul(smoothstep(0,.9,above));
   cloud("mist",MIST,()=>[x0+2.4+rand()*(x1-x0-4.8),floor+.5+rand()**2*2.1,z0+2.4+rand()*(z1-z0-4.8),4.6+rand()*4.6],mist);
 
   const dust=new SpriteNodeMaterial({ transparent:true,depthWrite:false,blending:AdditiveBlending });
@@ -72,7 +73,7 @@ function air(hall:HallRoom, lamps:Fixture[]) {
     const p=swarms[i%swarms.length];
     return [p.x+(rand()-.5)*.8,floor+.45+rand()*.95,p.z+(rand()-.5)*.8,.016+rand()*.012];
   },flies);
-  return { meshes,seconds,power,dispose() {
+  return { meshes,seconds,power,haze,dispose() {
     for (const m of [...meshes,map]) m.dispose();
   }};
 }
@@ -80,6 +81,8 @@ function air(hall:HallRoom, lamps:Fixture[]) {
 export function HallAir({ hall,lamps,run,still }:{ hall:HallRoom; lamps:Fixture[]; run:GreenhouseRun; still:boolean }) {
   const cloud=useMemo(()=>air(hall,lamps),[hall,lamps]);
   useRoomResource(cloud);
+  const { level }=useLevelSource(), { haze }=depthsLook(level.environment);
+  useEffect(()=>{ cloud.haze.value=haze; },[cloud,haze]);
   useFrame((_,dt)=>{
     if (!usePlaySession.getState().playMenu) cloud.seconds.value+=Math.min(.05,dt)*(still ? .25 : 1);
     for (const i of [0,1,2]) cloud.power.value.setComponent(i,hallPower(i,run.hallSeconds,run.lift,still));

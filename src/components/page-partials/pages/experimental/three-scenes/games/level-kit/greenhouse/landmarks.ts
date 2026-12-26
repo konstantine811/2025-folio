@@ -1,12 +1,27 @@
 import type { LevelObject, Vec3 } from "../level.types";
 import type { Route } from "./route";
 
+/** Pieces of the gorge around the lift and the drums of the hall. Each is an
+ * object of its own: the editor picks and copies them one by one. */
+export type Carved = `gate-${number}` | `bridge-${number}` | `fin-${number}` | `cable-${number}`;
+export type Scan = "blocks" | "crag";
+export type Figure = "hanged" | "slumped" | "caught";
+export type Prop = Carved | Scan | Figure | "waterfall" | "barrel";
+export const isCarved = (kind?: string): kind is Carved => /^(gate|bridge|fin|cable)-\d+$/.test(kind ?? "");
+export const isScan = (kind?: string): kind is Scan => kind === "blocks" || kind === "crag";
+export const isFigure = (kind?: string): kind is Figure => kind === "hanged" || kind === "slumped" || kind === "caught";
+export const isProp = (kind?: string): kind is Prop =>
+  kind === "barrel" || kind === "waterfall" || isScan(kind) || isFigure(kind) || isCarved(kind);
+
 export type Landmark = "arch" | "tower" | "gantry" | "portal" | "cutting" | "dome"
   | "shaft" | "fossil" | "hull" | "crystals" | "roots"
-  | `grove-${number}` | `wreck-${number}`;
+  | `grove-${number}` | `wreck-${number}` | Prop;
 
 /** The bunker floor lies this far below the decks. Its lift rises beside the lookout. */
 export const DEPTH = 72, SHAFT: [x: number, z: number] = [-47, 26];
+/** Solid parts and lamps of the bunker. Landmarks draw themselves. */
+export const isBunkerPart = (o: LevelObject) => o.position[1] < 12 - DEPTH
+  && (o.type === "pointLight" || o.type === "box" || o.type === "cylinder" || o.type === "sphere" || o.type === "ramp" || o.type === "stairs");
 /** What the lift passes on its way up, with the height of each above the bunker floor. */
 export const DEPTH_LANDMARKS: Landmark[] = ["shaft", "fossil", "hull", "crystals", "roots"];
 export const STRATA = { fossil: 20, hull: 36, crystals: 51, roots: 63 };

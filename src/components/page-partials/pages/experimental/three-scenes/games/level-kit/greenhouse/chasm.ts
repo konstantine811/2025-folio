@@ -1,11 +1,15 @@
-import { BufferGeometry, Euler, Float32BufferAttribute, Matrix4, Quaternion, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Euler, Float32BufferAttribute, Matrix4, Quaternion, Vector3 } from "three";
 import type { Vec3 } from "../level.types";
 import { randomSequence } from "./geometry";
+import type { Carved, Figure, Scan } from "./landmarks";
 
 /** The gorge around the lift, in the shaft landmark's local frame: metres from
  * the axis of the car, y above the lower landing. It runs along x, past the
  * hall on one side and into the mist on the other. */
 export const GORGE = { length:66, width:17, floor:8.1, roof:66.5 };
+/** Is a point, in the frame of the shaft, among the rocks of the gorge? */
+export const insideGorge = (x:number,y:number,z:number) =>
+  Math.abs(x)<GORGE.length-2 && Math.abs(z)<GORGE.width-1 && y>0 && y<GORGE.roof;
 const tau=2*Math.PI;
 
 const hash=(x:number,y:number,z:number)=>{
@@ -64,10 +68,12 @@ class Dripstone {
     this.points.push(...a,...b,...c,...d);
     this.index.push(n,n+1,n+2,n,n+2,n+3);
   }
-  build() {
+  /** `at` becomes the origin of the piece. */
+  build(at:Vec3=[0,0,0]) {
     const g=new BufferGeometry();
     g.setAttribute("position",new Float32BufferAttribute(this.points,3));
     g.setIndex(this.index);
+    g.translate(-at[0],-at[1],-at[2]);
     g.computeVertexNormals();
     return g;
   }
@@ -78,6 +84,28 @@ const gates=[ // distance along the gorge, height, sideways, radius
   [23,45,2,7.4],[37,25,-3,8.6],[54,50,3,10],[-27,31,-1,8.8],[-47,49,3,10],
 ] as const;
 const bridges=[[14,58.5,3.1],[31,62,3.6],[-15,52,2.6],[-36,60,3.4],[45,12,2.6]] as const;
+// Lone fins stand off the walls and give the eye a scale to measure by.
+const fins=[[17,-10,1.7,37],[-19,11,2,30],[33,11,2.4,46],[-34,-11,2.3,52],[49,-8,2.6,34],[-52,8,3,40]] as const;
+// Cables. Their slant leads the eye to the opening.
+const cables=(()=>{
+  const rand=randomSequence(9307);
+  return Array.from({length:26},(_,i)=>{
+    const x=(i%2 ? 1 : -1)*(8+rand()*37), lean=(rand()-.5)*9;
+    // None may swing towards the car.
+    return { x,z:(rand()*2-1)*11,lean:Math.abs(x+lean)<7 ? -lean : lean,bottom:rand()<.4 ? GORGE.floor : 14+rand()*28,r:.035+rand()*.04+Math.abs(x)*.0012 };
+  });
+})();
+
+/** Every carved piece of the gorge and where it stands at first. */
+type Piece=[kind:Carved,name:string,at:Vec3];
+export const CARVED:Piece[]=[
+  ...gates.map(([x,y,z],i):Piece=>[`gate-${i}`,"Кам’яне кільце",[x,y,z]]),
+  ...bridges.map(([x,y],i):Piece=>[`bridge-${i}`,"Кам’яний міст",[x,y,0]]),
+  ...fins.map(([x,z],i):Piece=>[`fin-${i}`,"Кам’яний стовп",[x,GORGE.floor,z]]),
+  ...cables.map(({ x,z },i):Piece=>[`cable-${i}`,"Трос",[x,GORGE.roof,z]]),
+];
+/** Where the water breaks out of the rock. */
+export const FALLS:readonly Vec3[]=[[17,57,-12],[-21,50,11],[36,60,9]];
 
 /** The bright mist behind the rock. Its roof hangs just under the lagoon and
  * hides the surface world, which would otherwise show from below. */
@@ -91,80 +119,122 @@ export function openAir() {
   return m.build();
 }
 
-/** Arches, bridges, dripstone and cables. */
-export function chasm() {
-  const m=new Dripstone(), rand=randomSequence(9307), { width,floor }=GORGE;
-  for(const [x,y,z,r] of gates) {
-    m.sweep(t=>new Vector3(x+.7*Math.sin(t*tau*2),y+(r+2.2)*Math.sin(t*tau),z+(r+2.2)*Math.cos(t*tau)),
-      t=>[2.3+.8*Math.abs(Math.cos(t*tau)),2.4],150,24,.2,true);
-    // Shoulders tie the breach into both walls, thicker below than above.
-    for(const s of [-1,1]) for(const [lift,thick] of [[-.45,4.2],[.5,2.7]]) {
-      const from=new Vector3(x,y+(r+3)*lift,z+s*(r+2)*Math.sqrt(1-lift*lift)), to=new Vector3(x+2,y+(r+3)*lift*1.7,s*(width+9));
-      m.sweep(t=>from.clone().lerp(to,t),t=>[thick*(1+t*.7),2.3+t*1.6],34,22,.22);
-    }
-    for(let i=0;i<13;i++) {
-      const a=Math.PI*(1.12+.76*rand());
-      m.drip(x+rand()*2-1,y+(r+3.6)*Math.sin(a),z+(r+3.4)*Math.cos(a),2+rand()*rand()*13,.3+rand()*.6);
-    }
+function gate(i:number) {
+  const m=new Dripstone(), rand=randomSequence(9310+i), [x,y,z,r]=gates[i];
+  m.sweep(t=>new Vector3(x+.7*Math.sin(t*tau*2),y+(r+2.2)*Math.sin(t*tau),z+(r+2.2)*Math.cos(t*tau)),
+    t=>[2.3+.8*Math.abs(Math.cos(t*tau)),2.4],150,24,.2,true);
+  // Shoulders tie the breach into both walls, thicker below than above.
+  for(const s of [-1,1]) for(const [lift,thick] of [[-.45,4.2],[.5,2.7]]) {
+    const from=new Vector3(x,y+(r+3)*lift,z+s*(r+2)*Math.sqrt(1-lift*lift)), to=new Vector3(x+2,y+(r+3)*lift*1.7,s*(GORGE.width+9));
+    m.sweep(t=>from.clone().lerp(to,t),t=>[thick*(1+t*.7),2.3+t*1.6],34,22,.22);
   }
-  for(const [x,y,h] of bridges) {
-    m.sweep(t=>new Vector3(x+1.6*Math.sin(t*5),y+2.6*Math.sin(t*Math.PI),(2*t-1)*(width+9)),t=>[h*(1+.6*(2*t-1)**2),h*1.3],100,24,.2);
-    for(let i=0;i<12;i++) {
-      const z=(rand()*2-1)*width;
-      m.drip(x+rand()*3-1.5,y+2.2-h*.9,z,1.5+rand()*rand()*12,.24+rand()*.5);
-    }
+  for(let k=0;k<13;k++) {
+    const a=Math.PI*(1.12+.76*rand());
+    m.drip(x+rand()*2-1,y+(r+3.6)*Math.sin(a),z+(r+3.4)*Math.cos(a),2+rand()*rand()*13,.3+rand()*.6);
   }
-  // Lone fins stand off the walls and give the eye a scale to measure by.
-  for(const [x,z,r,top] of [[17,-10,1.7,37],[-19,11,2,30],[33,11,2.4,46],[-34,-11,2.3,52],[49,-8,2.6,34],[-52,8,3,40]])
-    m.sweep(t=>new Vector3(x+Math.sin(t*4+z)*.8,floor+(top-floor)*t,z+Math.sin(t*3)*.7),t=>[r*(1.5-t*.95),r*(1.4-t*.85)],70,18,.24);
-  // Cables. Their slant leads the eye to the opening.
-  for(let i=0;i<26;i++) {
-    const x=(i%2 ? 1 : -1)*(7+rand()*38), z=(rand()*2-1)*11, lean=(rand()-.5)*9, bottom=rand()<.4 ? floor : 14+rand()*28;
-    const a=new Vector3(x,GORGE.roof,z), b=new Vector3(x+lean,bottom,z+lean*.3), r=.035+rand()*.04+Math.abs(x)*.0012;
-    m.sweep(t=>a.clone().lerp(b,t),()=>[r,r],1,5,0);
+  return m.build([x,y,z]);
+}
+function bridge(i:number) {
+  const m=new Dripstone(), rand=randomSequence(9330+i), [x,y,h]=bridges[i];
+  m.sweep(t=>new Vector3(x+1.6*Math.sin(t*5),y+2.6*Math.sin(t*Math.PI),(2*t-1)*(GORGE.width+9)),t=>[h*(1+.6*(2*t-1)**2),h*1.3],100,24,.2);
+  for(let k=0;k<12;k++) {
+    const z=(rand()*2-1)*GORGE.width;
+    m.drip(x+rand()*3-1.5,y+2.2-h*.9,z,1.5+rand()*rand()*12,.24+rand()*.5);
   }
-  // The pit floor around the square landing.
-  m.plate(floor,3.55,GORGE.length+11,width+19);
+  return m.build([x,y,0]);
+}
+function fin(i:number) {
+  const m=new Dripstone(), [x,z,r,top]=fins[i], { floor }=GORGE;
+  m.sweep(t=>new Vector3(x+Math.sin(t*4+z)*.8,floor+(top-floor)*t,z+Math.sin(t*3)*.7),t=>[r*(1.5-t*.95),r*(1.4-t*.85)],70,18,.24);
+  return m.build([x,floor,z]);
+}
+function cable(i:number) {
+  const m=new Dripstone(), { x,z,lean,bottom,r }=cables[i];
+  const a=new Vector3(x,GORGE.roof,z), b=new Vector3(x+lean,bottom,z+lean*.3);
+  m.sweep(t=>a.clone().lerp(b,t),()=>[r,r],1,5,0);
+  return m.build([x,GORGE.roof,z]);
+}
+
+const built=new Map<Carved,BufferGeometry>();
+/** Arches, bridges, fins and cables, each around its own origin. Built once:
+ * the editor draws them one by one, Play merges them. */
+export function carved(kind:Carved) {
+  let g=built.get(kind);
+  if(!g) {
+    const [shape,i]=kind.split("-");
+    g=({ gate,bridge,fin,cable } as Record<string,(i:number)=>BufferGeometry>)[shape](Number(i));
+    built.set(kind,g);
+  }
+  return g;
+}
+
+/** The pit floor around the square landing. */
+export function pitFloor() {
+  const m=new Dripstone();
+  m.plate(GORGE.floor,3.55,GORGE.length+11,GORGE.width+19);
   return m.build();
 }
 
-export type Scan="blocks"|"crag"|"blocks_far"|"crag_far";
-/** Where each rock scan stands. Those near the car keep their detail and the
- * rest use a sixth of it: nobody ever comes closer than the car. */
+/** One mesh of many pieces. Materials read only position and normal. */
+export function weld(parts:{ geometry:BufferGeometry; matrix:Matrix4 }[]) {
+  const total=(of:(g:BufferGeometry)=>number)=>parts.reduce((n,p)=>n+of(p.geometry),0);
+  const points=new Float32Array(3*total(g=>g.attributes.position.count)), normals=new Float32Array(points.length);
+  const index=new Uint32Array(total(g=>g.index!.count));
+  let base=0, next=0;
+  for(const { geometry,matrix } of parts) {
+    const g=geometry.clone().applyMatrix4(matrix), order=g.index!;
+    points.set(g.attributes.position.array,3*base);
+    normals.set(g.attributes.normal.array,3*base);
+    for(let i=0;i<order.count;i++) index[next++]=base+order.getX(i);
+    base+=g.attributes.position.count;
+    g.dispose();
+  }
+  const g=new BufferGeometry();
+  g.setAttribute("position",new Float32BufferAttribute(points,3));
+  g.setAttribute("normal",new Float32BufferAttribute(normals,3));
+  g.setIndex(new BufferAttribute(index,1));
+  return g;
+}
+
+/** Beyond this distance from the car a rock shows its light copy, with a sixth
+ * of the triangles: nobody ever comes closer than the car. */
+export const NEAR=27;
+export type Outcrop={ kind:Scan; name:string; position:Vec3; rotation:Vec3; scale:Vec3 };
+/** Where each rock scan stands at first. */
 export function outcrops() {
-  const rand=randomSequence(4127), sets:Record<Scan,Matrix4[]>={ blocks:[],crag:[],blocks_far:[],crag_far:[] };
-  const turn=new Quaternion();
-  const put=(kind:"blocks"|"crag",p:Vec3,yaw:number,scale:Vec3,pitch=0,roll=0)=>{
-    const far=Math.hypot(p[0],p[2])>27;
-    sets[(far ? kind+"_far" : kind) as Scan].push(new Matrix4().compose(new Vector3(...p),turn.setFromEuler(new Euler(pitch,yaw,roll,"YXZ")),new Vector3(...scale)));
+  const rand=randomSequence(4127), rocks:Outcrop[]=[], turn=new Quaternion(), euler=new Euler();
+  const put=(kind:Scan,name:string,position:Vec3,yaw:number,scale:Vec3,pitch=0,roll=0)=>{
+    const { x,y,z }=euler.setFromQuaternion(turn.setFromEuler(euler.set(pitch,yaw,roll,"YXZ")),"XYZ");
+    rocks.push({ kind,name,position,rotation:[x,y,z],scale });
   };
   for(const s of [-1,1]) for(let x=-66;x<=66;x+=12) {
     const recess=rand()*4+Math.abs(x)*.05, column=x+rand()*4-2;
     for(let y=11;y<74;) {
       const blocks=rand()<(y<30 ? .55 : .25), w=17+rand()*6, h=blocks ? w*.95 : w*1.25;
-      put(blocks ? "blocks" : "crag",[column+rand()*3-1.5,y+h*.18,s*(GORGE.width+4.4+recess+rand()*2)],
+      put(blocks ? "blocks" : "crag","Стіна ущелини",[column+rand()*3-1.5,y+h*.18,s*(GORGE.width+4.4+recess+rand()*2)],
         (s>0 ? Math.PI : 0)+(rand()-.5)*.7,[w,h,w*(blocks ? .9 : 1.05)],0,(rand()-.5)*.16);
       y+=h*(blocks ? .5 : .78);
     }
   }
   // Dark buttresses frame both ends of the view.
   for(const [x,z,w,h,y] of [[10,-13.5,9,40,26],[11,14,8,34,24],[-12,-14,9,38,25],[-10.5,14.5,8,46,33],[22,-15,11,54,38],[-24,15,12,56,36]])
-    put("crag",[x,y,z],z>0 ? Math.PI : 0,[w,h,w*1.1],0,(rand()-.5)*.1);
+    put("crag","Скеля",[x,y,z],z>0 ? Math.PI : 0,[w,h,w*1.1],0,(rand()-.5)*.1);
   // Boulders on the pit floor.
   for(let i=0;i<22;i++) {
     const a=rand()*tau, r=8.5+rand()*rand()*30, w=4+rand()*5;
-    put("blocks",[r*Math.cos(a),GORGE.floor+w*.1,Math.max(-15,Math.min(15,r*Math.sin(a)))],Math.atan2(-Math.cos(a),-Math.sin(a))+rand()-.5,[w,w,w],-.25);
+    put("blocks","Брила",[r*Math.cos(a),GORGE.floor+w*.1,Math.max(-15,Math.min(15,r*Math.sin(a)))],Math.atan2(-Math.cos(a),-Math.sin(a))+rand()-.5,[w,w,w],-.25);
   }
   // The far ends, all but lost in the mist.
   for(const s of [-1,1]) for(let z=-22;z<=22;z+=15) for(const y of [18,40])
-    put("crag",[s*(GORGE.length+3+rand()*5),y,z],-s*Math.PI/2,[21,30,18]);
-  return sets;
+    put("crag","Край ущелини",[s*(GORGE.length+3+rand()*5),y,z],-s*Math.PI/2,[21,30,18]);
+  return rocks;
 }
 
-/** The workers of the station. x, height of the knot, z, length of rope, way of hanging. */
-export const HANGED:readonly (readonly [number,number,number,number,"hanged"|"caught"])[]=[
-  [7.4,14.5,-2.6,30,"hanged"],[8.8,17.2,1.9,36,"hanged"],[-7.2,22.5,-3.4,26,"hanged"],[14.5,24.5,-3.2,41,"caught"],
-  [7,31.5,3.1,24,"hanged"],[-8.6,35.5,2.5,15,"hanged"],[11.5,38,-1.2,19,"hanged"],[13.2,39.2,.9,20,"hanged"],
-  [-7.8,45,-2.2,21,"caught"],[7.3,50.5,-3,17,"hanged"],[-10.5,53.5,3.4,14,"hanged"],
-  [19,30,3.4,29,"hanged"],[21.5,33,4.8,26,"hanged"],[-17,27,1.5,23,"hanged"],[-20,41,-4,24,"hanged"],[28,37,-6,29,"caught"],[31,19,2,40,"hanged"],
+/** The workers of the station: x, height of the knot, z and the way of hanging.
+ * Each rope runs up to the roof. */
+export const HANGED:readonly (readonly [number,number,number,Figure])[]=[
+  [7.4,14.5,-2.6,"hanged"],[8.8,17.2,1.9,"slumped"],[-7.2,22.5,-3.4,"hanged"],[14.5,24.5,-3.2,"caught"],
+  [7,31.5,3.1,"slumped"],[-8.6,35.5,2.5,"hanged"],[11.5,38,-1.2,"slumped"],[13.2,39.2,.9,"hanged"],
+  [-7.8,45,-2.2,"caught"],[7.3,50.5,-3,"slumped"],[-10.5,53.5,3.4,"hanged"],
+  [19,30,3.4,"slumped"],[21.5,33,4.8,"hanged"],[-17,27,1.5,"slumped"],[-20,41,-4,"hanged"],[28,37,-6,"caught"],[31,19,2,"slumped"],
 ];

@@ -62,6 +62,7 @@ import { bunkerBlackout, GREENHOUSE_SPRINT, onRailcar, startGreenhouse } from ".
 import { GreenhouseWorks, StaticDetails } from "../greenhouse/works";
 import { GreenhouseOutland, SurfaceWorld, LandmarkMesh } from "../greenhouse/outland";
 import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
+import { isProp } from "../greenhouse/landmarks";
 import { RockMesh } from "../landscape/rock-mesh";
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
@@ -108,7 +109,7 @@ function BunkerAssets({ children }: { children: (module:typeof import("../greenh
   return children(use(interiors));
 }
 
-const PlayObject = memo(function PlayObject({ object, field }: { object: LevelObject; field?: MasonryField }) {
+export const PlayObject = memo(function PlayObject({ object, field }: { object: LevelObject; field?: MasonryField }) {
   const { position, rotation, scale, physics } = object;
 
   if (object.type === "playerStart" || object.type === "enemy" || object.type === "foundry") return null;
@@ -116,6 +117,8 @@ const PlayObject = memo(function PlayObject({ object, field }: { object: LevelOb
     return <group position={position} rotation={rotation}><RockMesh object={object} play /></group>;
   }
   if (object.type === "banner") return <group position={position} rotation={rotation} scale={scale}><Banner /></group>;
+  // The gorge and the hall draw these together: see `Chasm` and `Barrels`.
+  if (isProp(object.landmark)) return null;
   if (object.type === "landmark") return <group position={position} rotation={rotation} scale={scale} userData={{ camExcludeCollision: true }}>
     <LandmarkMesh landmark={object.landmark} />
   </group>;
@@ -155,7 +158,7 @@ const PlayObject = memo(function PlayObject({ object, field }: { object: LevelOb
 
   const visual = (
     <group scale={scale}>
-      {field && masonry(object) && object.gridTexture !== false
+      {field && masonry(object)
         ? <BunkerSurface field={field} object={object} />
         : isShape(object) && <ShapeMesh object={object} />}
       {object.type === "glb" && <GlbModel asset={object.asset} ground={physics !== "dynamic"} />}
@@ -379,7 +382,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   const room = useMemo(()=>startRoom(greenhouse?.horde?.site.cell,level.objects),[greenhouse,level.objects]);
   const hall = useMemo(()=>greenhouse?.horde && hallRoom(greenhouse.horde.site,level.objects,room?.replaced),[greenhouse,level.objects,room]);
   const review = level.id === "gh9-wall-review";
-  const field = useMemo(() => review || greenhouse?.horde ? new MasonryField() : undefined, [review,greenhouse]);
+  const field = useMemo(() => review || greenhouse?.horde || level.objects.some(masonry) ? new MasonryField() : undefined, [review,greenhouse,level.objects]);
   const slab = greenhouse?.horde && level.objects.find(o => o.greenhouse === "vault");
   const scenery = useMemo(() => {
     const surface: ReactNode[] = [], local: ReactNode[] = [];
@@ -479,7 +482,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
         <group ref={worldRef} userData={{ snowDeformers: true }}>
           {deserts.map(props => <DesertWindow key={props.object.id} {...props} />)}
           {(review || room) && field && interior && <interior.WallReview field={field} room={room} />}
-          {field && <Rubble field={field} review={review} origin={room?.origin} floor={slab ? slab.position[1]+slab.scale[1]/2 : 0} />}
+          {field && <Rubble field={field} review={review} origin={room?.origin} floor={slab ? slab.position[1]+slab.scale[1]/2 : review ? 0 : undefined} />}
           {(level.id === "arah" || level.scenery === "arah") && <ArahRuins />}
           {level.scenery === "greenhouse" && <SurfaceWorld run={greenhouse} blackout={blackout}>
             <GreenhouseCanopy />
@@ -489,7 +492,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} audio={audio} blood={blood} />}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {scenery.local}
-          {greenhouse && hall && field && interior && <interior.Hall hall={hall} run={greenhouse} field={field} encounter={encounter} audio={audio} objects={level.objects} origin={room?.origin} />}
+          {greenhouse && hall && field && interior && <interior.Hall hall={hall} run={greenhouse} field={field} encounter={encounter} audio={audio} objects={level.objects} />}
         </group>
 
         <SpawnGate spawn={spawn} onReady={setGrounded} />
@@ -615,6 +618,10 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
             onBladeHit={(point,metal,force,side) => {
               if (!encounter.reduceMotion) encounter.recoil.blade(force,side);
               audio.current.sfx?.bladeHit(point,metal,force);
+            }}
+            onSlam={point => {
+              if (!encounter.reduceMotion) encounter.recoil.slam();
+              audio.current.sfx?.swordSlam(point);
             }}
             onSawHit={(point, metal) => audio.current.sfx?.sawHit(rifleRuntime, point, metal)}
             onShot={(muzzle, end) => {

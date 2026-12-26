@@ -4,7 +4,7 @@ import { Component, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { DirectionalLight } from "three";
 import { SunShadows } from "./sun-shadows";
 import { useRenderQuality } from "./render-quality";
-import { levelEnvironment, sunDirection, type LevelEnvironment } from "../level-environment";
+import { EDITOR_FOG_SCALE, levelEnvironment, sunDirection, type LevelEnvironment } from "../level-environment";
 import { useLevelSource } from "../play-session";
 import { DesertSky } from "../landscape/desert-sky";
 import { AmbientParticles } from "./ambient-particles";
@@ -40,9 +40,6 @@ function FollowSun({ direction, mode, color, intensity }: {
     </>
   );
 }
-
-/** The editor shows the same look, but with thinner fog so the level stays readable. */
-const EDITOR_FOG_SCALE = 0.3;
 
 function Exposure({ value }: { value: number }) {
   const gl = useThree((s) => s.gl);

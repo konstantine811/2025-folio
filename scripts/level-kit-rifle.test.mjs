@@ -263,7 +263,10 @@ for (const [path, scale, joints] of [
   const r={blades,cooldown:0,sinceShot:Infinity,trigger:false,kickCooldown:0,guard:0,deflect:0,attack:0};
   const elbows={right:0,left:0};
   const slides=[];
-  for(const technique of ["light","heavy","spin"]) {
+  for(const strikes of ["light","heavy","spin","low light","low heavy"]) {
+    const technique=strikes.replace("low ","");
+    blades.scan=technique===strikes ? undefined : () => ({distance:1.2});
+    let peak=0, floor=9;
     blades.reset();
     Object.assign(r,{cooldown:0,sinceShot:Infinity,trigger:technique==="light"});
     blades.queue(technique,r);
@@ -275,13 +278,13 @@ for (const [path, scale, joints] of [
       const blend=motion(1/60,Infinity,1,0,0,true,{...r,attack:0},true);
       strike(1/60,r);
       solveSawGrip(root,rig.grip,Infinity,1,blend,0,{...r,attack:0},true,blades.weight);
-      const context=[path,technique,r.attack,r.sinceShot.toFixed(2)].join(" ");
+      const context=[path,strikes,r.attack,r.sinceShot.toFixed(2)].join(" ");
       for(const side of ["right","left"]) {
         const arm=rig.grip[side], socket=rig.grip.blade[side], wrist=position(arm.hand);
         const axis=new Vector3(0,1,0).applyQuaternion(arm.hand.getWorldQuaternion(new Quaternion()));
         const bend=axis.angleTo(wrist.clone().sub(position(arm.fore)));
         elbows[side]=Math.max(elbows[side],bend);
-        assert.ok(bend<1.6,"wrist folded "+side+" "+bend.toFixed(2)+" "+context);
+        assert.ok(bend<(blades.slam ? 1.75 : 1.6),"wrist folded "+side+" "+bend.toFixed(2)+" "+context);
         // The rear palm may tilt, but it has to stay closed around the axis.
         const palm=socket.wrist.clone().multiplyScalar(-rig.grip.blade.scale)
           .applyQuaternion(socket.rotation.clone().invert()).applyQuaternion(arm.hand.getWorldQuaternion(new Quaternion())).add(wrist);
@@ -291,7 +294,11 @@ for (const [path, scale, joints] of [
       }
       const move=blades.move, at=swordTravel(move.clip,swordFrame(move,r.sinceShot,blades.flow));
       const point=holder.localToWorld(new Vector3(0,0,1.2));
-      if(tip) assert.ok(point.distanceTo(tip)<(Math.abs(r.sinceShot-.46)<.16 ? 1.5 : 1.15),"blade jump "+point.distanceTo(tip).toFixed(2)+" "+context);
+      if(blades.low && r.cooldown) {
+        peak=Math.max(peak,Math.min(position(rig.grip.right.hand).y,position(rig.grip.left.hand).y)-position(bones.get("head")).y);
+        if(Math.abs(r.sinceShot-.46)<.09) floor=Math.min(floor,point.y-Math.min(...["left","right"].map(side=>position(bones.get(side+"toebase")).y)));
+      }
+      if(tip) assert.ok(point.distanceTo(tip)<(Math.abs(r.sinceShot-.46)<.16 ? (blades.slam ? 1.9 : 1.5) : 1.15),"blade jump "+point.distanceTo(tip).toFixed(2)+" "+context);
       tip=point;
       const soles=["Left","Right"].map(side=>position(bones.get(side.toLowerCase()+"toebase")).sub(root.position).applyQuaternion(root.quaternion.clone().invert()));
       const down=soles[0].y<soles[1].y ? 0 : 1;
@@ -299,6 +306,10 @@ for (const [path, scale, joints] of [
         slides.push(Math.hypot(soles[down].x-previous.soles[down].x,soles[down].z-previous.soles[down].z+at-previous.at));
       }
       previous={soles,down,at,serial:blades.serial};
+    }
+    if(technique!==strikes) {
+      assert.ok(peak>.2,"hands stay below the head "+strikes+" "+peak.toFixed(2));
+      assert.ok(floor<.45,"the edge stops above the body "+strikes+" "+floor.toFixed(2));
     }
   }
   console.log("PASS: recorded sword strikes on "+path, "wrist bend", elbows.right.toFixed(2), elbows.left.toFixed(2), "median sole drift cm/frame", (100*slides.sort((a,b)=>a-b)[slides.length>>1]).toFixed(2));

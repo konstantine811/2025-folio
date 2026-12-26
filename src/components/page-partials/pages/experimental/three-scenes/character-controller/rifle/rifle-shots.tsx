@@ -18,12 +18,13 @@ import {
   Quaternion,
   SRGBColorSpace,
   Vector3,
+  type Vector3Like,
 } from "three";
 import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore";
 import { boot, kickContact } from "./boot-kick";
 import { crowdKick, sawContact } from "./saw-contact";
 import { bladeContacts } from "./blade-contact";
-import { isBlade, muzzleOf, WEAPONS } from "./weapons";
+import { CUT_TIME, isBlade, muzzleOf, WEAPONS } from "./weapons";
 import { LOOSE_ITEM_GROUP } from "../carry/carry-store";
 import { useAimZoom } from "./aim-zoom";
 import { CameraRecoil } from "./camera-recoil";
@@ -50,6 +51,7 @@ const TRACER_LENGTH = 2.2;
 /** radians of cone: aimed, and from the hip */
 const SPREAD = { aimed: 0.002, hip: 0.012 };
 const PUSH = 0.35;
+const DOWN = new Vector3(0, -1, 0);
 
 const TRACERS = 12;
 const PUFFS = 56;
@@ -133,7 +135,7 @@ function scatter(normal: Vector3, spread: number, out: Vector3) {
   return out.normalize();
 }
 
-export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, onFracture, onSawHit, onBladeHit, bloodRef, cameraRecoil }: {
+export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, onFracture, onSawHit, onBladeHit, onSlam, bloodRef, cameraRecoil }: {
   cameraRecoil?: CameraRecoil;
   bloodRef?: Ref<BloodFx>;
   /** Set once the play camera, lights and rifle are ready. */
@@ -141,6 +143,8 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
   onShot?: (muzzle: Vector3, end: Vector3) => void;
   onFlame?: (muzzle: Vector3, end: Vector3) => void;
   onCasing?: CasingContact;
+  /** A leaping sword strike has reached the ground. */
+  onSlam?: (point:Vector3) => void;
   onBladeHit?: (point:Vector3, metal:boolean, force:number, side:number) => void;
   onSawHit?: (point: Vector3, metal: boolean) => void;
   /** The round lands (after the tracer's flight): sounds, reactions. `moved` = a loose body was pushed. */
@@ -337,6 +341,26 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     spawnParticles(fx.sparks, "spark", floor ? 5 : 8, point, normal, SPARK, { speed: 7, spread: 1.1, life: 0.18, size: 0.012, gravity: 4 });
   }
 
+  /** The leap ends with the edge in the floor: a ring of dust and chips. */
+  function slam(player: Vector3Like, facing: Vector3) {
+    ray.origin = v2.set(player.x + 1.25 * facing.x, player.y, player.z + 1.25 * facing.z);
+    ray.dir = DOWN;
+    const hit = world.castRayAndGetNormal(ray, 2.2, true, undefined, SHOT_FILTER, undefined, undefined,
+      collider => !targetOf(collider.parent()?.userData));
+    if (!hit) return;
+    const point = v2.addScaledVector(DOWN, hit.timeOfImpact).clone();
+    const normal = new Vector3().copy(hit.normal);
+    const sand = hit.collider.shapeType() === HEIGHTFIELD;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      const out = new Vector3(Math.cos(a), .24, Math.sin(a));
+      spawnPuff(point.clone().addScaledVector(out, .3), out, sand ? SAND : DUST, .3, 1.1, 2.6, sand ? .7 : .42);
+    }
+    spawnParticles(fx.grains, "grain", 34, point, normal, sand ? SAND : CHIP, { speed: 5.2, spread: 1.1, life: .9, size: .024, gravity: 9.8 });
+    if (!sand) spawnParticles(fx.sparks, "spark", 16, point, normal, SPARK, { speed: 7, spread: 1.3, life: .2, size: .014, gravity: 5 });
+    onSlam?.(point);
+  }
+
   function fire(camera: Object3D) {
     const holder = (state.current.holder?.parent ? state.current.holder : null) ?? scene.getObjectByName("rifle-holder") ?? null;
     state.current.holder = holder;
@@ -404,6 +428,11 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
       const facing = yaw === undefined ? camera.getWorldDirection(v1) : v1.set(Math.sin(yaw), 0, Math.cos(yaw));
       if (player) bladeContacts(world, ray, SHOT_FILTER, player, facing, weapon, rifleRuntime,
         hit => impact({...hit, blade:true, at:now, surface:"wall", decal:false}));
+      const { blades } = rifleRuntime;
+      if (player && blades.slam && !blades.landed && rifleRuntime.sinceShot >= CUT_TIME) {
+        blades.landed = true;
+        slam(player, facing);
+      }
     }
     if (boot.hit) {
       boot.hit = false;

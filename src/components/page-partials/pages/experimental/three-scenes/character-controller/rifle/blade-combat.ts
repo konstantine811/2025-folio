@@ -1,11 +1,13 @@
 import { MathUtils } from "three";
-import { swordMove } from "./sword-moves";
+import { lowMove, swordMove } from "./sword-moves";
 import { CUT_TIME, SAW_PERIOD, WEAPONS, type Blade, type SawPose } from "./weapons";
 
 export type Technique = "light" | "heavy" | "spin" | "kick";
 type Action = SawPose & { cooldown:number; sinceShot:number; trigger:boolean; kickCooldown:number };
 const combo = [0, 1, 2];
 const spinTime = 1.65;
+/** Farther than this from a body on the ground the sword leaps at once. */
+const LEAP_FROM = 2.05;
 // A click during the swing continues the series. Mashing is not required.
 const BUFFER = .5;
 
@@ -31,6 +33,12 @@ export class BladeCombat {
   /** World yaw of the strike, locked onto an enemy by sword-lunge.ts. */
   yaw?: number;
   swept = 0;
+  /** Looks for a body on the ground in front of the player (sword-lunge.ts). */
+  scan?: () => { distance: number } | undefined;
+  /** The strike goes down into a body on the ground, `slam` with a leap. */
+  low = false;
+  slam = false;
+  landed = false;
   private contact = false;
   private phase = Infinity;
   private load = 0;
@@ -49,15 +57,15 @@ export class BladeCombat {
   connect(weapon:Blade, attack:number, metal:boolean) {
     if (this.contact) return;
     this.contact = true;
-    const force = (attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
+    const force = (this.slam ? 2.1 : this.low ? 1.25 : attack===3 ? 1.4 : this.riposte ? 1.22 : attack===4 ? .87 : attack===2 ? .9 : 1)
       * (weapon==="dual" ? .68 : 1);
-    return {force, pause:(metal ? .082 : .064)*force, side:attack===1 ? -1 : attack===2 || attack===3 ? 0 : 1};
+    return {force, pause:(metal ? .082 : .064)*force, side:this.low ? 0 : attack===1 ? -1 : attack===2 || attack===3 ? 0 : 1};
   }
 
   reset() {
     this.request = undefined;
     this.chain = this.chainTime = this.guardAge = this.counter = this.special = this.swept = 0;
-    this.riposte = this.contact = false;
+    this.riposte = this.contact = this.low = this.slam = false;
     this.phase = Infinity;
     this.load = 0;
     this.struck.clear();
@@ -121,12 +129,20 @@ export class BladeCombat {
     if (!this.chainTime || this.riposte || move !== "light") this.chain = 0;
     const pair = weapon === "dual";
     r.attack = this.riposte ? 2 : move === "spin" ? 4 : move === "heavy" ? 3 : combo[this.chain];
+    const lying = pair || this.riposte || move === "kick" || move === "spin" ? undefined : this.scan?.();
+    this.low = !!lying;
+    this.slam = !!lying && (move === "heavy" || this.chain === 2 || lying.distance > LEAP_FROM);
+    this.landed = false;
+    if (this.slam) {
+      r.attack = 3;
+      this.chain = 2;
+    }
     if (move === "kick") {
       r.kick = "push";
       r.kickCooldown = 1.05;
     }
     if (move === "spin") this.special = spinTime;
-    if (!r.kick) this.move = swordMove(r.attack,this.riposte);
+    if (!r.kick) this.move = lying ? lowMove(r.attack) : swordMove(r.attack,this.riposte);
     const seconds = !pair && !r.kick ? this.move.seconds : this.riposte ? .43 : r.kick ? .72 : move === "spin" ? .93
       : move === "heavy" ? .76 : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
     this.chain = move === "light" && !this.riposte ? (this.chain+1)%combo.length : 0;

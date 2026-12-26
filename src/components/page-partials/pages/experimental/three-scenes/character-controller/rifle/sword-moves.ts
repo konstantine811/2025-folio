@@ -8,10 +8,12 @@ export const SWORD_URLS = [
   pack("Great Sword Pack/great sword slash"),
   pack("Great Sword Pack/great sword jump attack"),
   pack("Great_Sword/Great Sword High Spin Attack"),
+  pack("Equip/Pro Melee Axe Pack/standing melee run jump attack"),
+  pack("Great Sword Pack/great sword casting"),
 ];
 /** Pelvis travel of each recording: metres forward, metres sideways and
  * the height of the lower foot over the floor, per frame at 30 fps. */
-const TRAVEL = [baked.combo, baked.slash, baked.jump, baked.spin];
+const TRAVEL = [baked.combo, baked.slash, baked.jump, baked.spin, baked.leap, baked.kneel];
 
 export type SwordMove = {
   clip: number;
@@ -23,6 +25,8 @@ export type SwordMove = {
   /** Follow-through frame that returns to guard when the series stops here. */
   rest: number;
   seconds: number;
+  /** Bends the back this far down at contact, in radians. */
+  lean?: number;
 };
 
 // "slash (2)" is one recording of three linked cuts with three real steps.
@@ -35,6 +39,15 @@ const SERIES: SwordMove[] = [
 const COUNTER: SwordMove = { clip: 1, start: 10, hit: 19.7, end: 36, rest: 36, seconds: .62 };
 const LEAP: SwordMove = { clip: 2, start: 14, hit: 33.5, end: 58, rest: 58, seconds: 1.12 };
 const TURN: SwordMove = { clip: 3, start: 1, hit: 11.7, end: 48, rest: 48, seconds: 1.22 };
+// Against a body on the ground: the first cut of the series bent down to it,
+// both hands from above onto one knee, and the leap that drives the edge into the floor.
+const LOW: SwordMove[] = [
+  { clip: 0, start: 17, hit: 27, end: 41, rest: 31, seconds: .8, lean: .5 },
+  { clip: 5, start: 49, hit: 72, end: 124, rest: 124, seconds: 1.02 },
+];
+const FINISHER: SwordMove = { clip: 4, start: 19, hit: 53, end: 96, rest: 96, seconds: 1.84 };
+
+export const lowMove = (attack: number) => LOW[attack] ?? FINISHER;
 
 export function swordMove(attack: number, riposte: boolean) {
   return riposte ? COUNTER : attack === 3 ? LEAP : attack === 4 ? TURN : SERIES[attack];

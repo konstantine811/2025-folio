@@ -7,9 +7,14 @@ import type { LevelObject, Vec3 } from "../../level.types";
 // The load-bearing core still blocks bullets and the player. Only the outer
 // 16 cm of render geometry fracture. Build a dense grid only on the first hit.
 export function masonry(o: LevelObject) {
-  return o.type === "box" && o.physics === "static" && o.id.startsWith("gh9-bunker-")
+  if (o.type !== "box" || o.physics !== "static") return false;
+  // The greenhouse chooses its own walls. Elsewhere any upright block crumbles
+  // unless Details says otherwise. Slabs and thin sheets stay whole.
+  if (!o.id.startsWith("gh9-")) return o.breakable ?? standing(o);
+  return o.id.startsWith("gh9-bunker-") && o.gridTexture !== false
     && (o.greenhouse === "pillar" || (!o.greenhouse && o.scale[1] >= 4));
 }
+const standing = ({scale:[w,h,d]}: LevelObject) => h >= .8 && Math.min(w,d) >= .1;
 
 export function panelGeometry([w,h,d]: Vec3, detailed: boolean) {
   const divisions = (size: number) => detailed ? Math.min(500,Math.ceil(size/.055)) : 1;

@@ -423,7 +423,7 @@ for (const [url, scale, height, yaw] of [
   assert.equal(simulation.melee(body, new Vector3(), true, -0.7), true);
   assert.equal(useVitals.getState().hp, 70);
   const splash = useVitals.getState().splash;
-  assert.deepEqual(splash, { heavy: true, side: -0.7 });
+  assert.deepEqual(splash, { heavy: true, side: -0.7, mark: undefined });
   simulation.hit(body);
   assert.equal(useVitals.getState().splash, splash, "rifle hits do not replay claw blood");
   assert.ok(body.linvel().z > 3 && !body.linvel().y);
@@ -455,7 +455,7 @@ console.log("PASS Sprint stance, take-off momentum, ballistic flight and interce
 const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
 for (let i = 0; i < 5; i++) encounter.melee(body, new Vector3(0, 0, -1), false, 0.9);
 assert.equal(useVitals.getState().hp, 0);
-assert.deepEqual(useVitals.getState().splash, { heavy: false, side: 0.9 });
+assert.deepEqual(useVitals.getState().splash, { heavy: false, side: 0.9, mark: undefined });
 encounter.update(RESPAWN_DELAY);
 assert.equal(useVitals.getState().hp, 100);
 assert.equal(body.translation().z, 4);

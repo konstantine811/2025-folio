@@ -88,6 +88,43 @@ export function groundSawTarget(world: World, ray: Ray, filter: number, player: 
   return choice;
 }
 
+/** Everybody on the ground under a long blade that comes down in front of the
+ * player. A plain cut takes the nearest one, a slam all of them. */
+export function groundBladeTargets(world: World, ray: Ray, filter: number, player: Vector3Like, facing: Vector3, slam: boolean) {
+  const forward = facing.clone().setY(0).normalize();
+  const width = slam ? 0.75 : 0.5;
+  const hits: (TargetHit & { target: string; gap: number })[] = [];
+  const at = new Vector3();
+  for (const [target, { aim }] of livingTargets()) {
+    const torso = aim?.alive() ? aim.proneTorso?.() : undefined;
+    if (!torso) continue;
+    let gap = width;
+    let hit: (typeof hits)[number] | undefined;
+    for (const bone of [torso.center, ...torso.ends]) {
+      bone.getWorldPosition(at);
+      const x = at.x - player.x, z = at.z - player.z, drop = at.y - player.y;
+      const along = x * forward.x + z * forward.z;
+      // The edge lies on the floor between the hilt and the tip.
+      const away = Math.hypot(x * forward.z - z * forward.x, along - Math.max(0.35, Math.min(2, along)));
+      if (away >= gap || drop > 0.2 || drop < -1.6) continue;
+      const dir = at.clone().sub(player);
+      const reach = dir.length();
+      ray.origin = player;
+      ray.dir = dir.normalize();
+      if (world.castRay(ray, reach, true, undefined, filter, undefined, undefined,
+        collider => !targetOf(collider.parent()?.userData))) continue;
+      gap = away;
+      const point = at.clone();
+      const blow = forward.clone().multiplyScalar(0.3).setY(-1).normalize();
+      const normal = blow.clone().negate();
+      hit = { target, gap, point, dir: blow, normal, saw: slam, contact: { point, normal, bone } };
+    }
+    if (hit) hits.push(hit);
+  }
+  hits.sort((a, b) => a.gap - b.gap);
+  return slam ? hits : hits.slice(0, 1);
+}
+
 /** Sample the blade arc from the player's chest. A wall or a nearer
  * opponent blocks that ray. Only one opponent can take damage per cut. */
 export function sawContact(world: World, ray: Ray, filter: number, player: Vector3Like, facing: Vector3, camera?: Vector3, attack = 0, groundTarget?: string) {
