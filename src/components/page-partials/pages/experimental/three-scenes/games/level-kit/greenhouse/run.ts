@@ -63,9 +63,8 @@ export type GreenhouseHud = {
   note?: string;
   onFoot?: boolean;
   kills?: number;
-  /** Kills still needed to unlock the lift. The tunnels keep feeding the hall. */
+  /** Kills still needed to clear the hall and unlock the lift. */
   left?: number;
-  endless?: boolean;
   distance?: number;
   progress?: number;
 };
@@ -405,7 +404,6 @@ export class GreenhouseRun {
       return { stage: this.stage, title, action: action && actions[action], note,
         kills: this.stage === "wake" ? undefined : this.kills,
         left: this.stage === "purge" ? this.horde.remaining : undefined,
-        endless: this.horde.hasTunnels && (this.stage === "purge" || this.stage === "hoist"),
         distance: this.stage === "ascent" ? Math.ceil(this.depth - this.lift) :
           fixture && this.stage !== "purge" ? Math.ceil(this.reach(p, fixture)) : undefined };
     }

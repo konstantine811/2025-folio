@@ -11,7 +11,7 @@ import { greenhouseDrive, isMover } from "../src/components/page-partials/pages/
 import { aboard, relative, rideDeck } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/deck.ts";
 import { ATTACKS, FIRST_WAVE, LEAP, PACK_LIMIT } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
 import { crawlway, GALLOP_STRIDE, HIND_PLANT, TUNNEL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/crawlway.ts";
-import { CRY_LEAD, EXIT_INTERVAL, RUSH_COUNT, RUSH_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
+import { CRY_LEAD, EXIT_INTERVAL, HALL_KILLS, RUSH_COUNT, RUSH_INTERVAL, SLEEPERS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/horde.ts";
 import { DataUtils, Group, Matrix4, Mesh, PerspectiveCamera, Ray, Vector3 } from "three";
 import { chasm } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/chasm.ts";
 import { startRoom } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/wall/start-room.ts";
@@ -879,7 +879,7 @@ console.log("PASS open chasm, lift corners and sightlines");
     assert.equal(r.depth,72);
     assert.equal(pack.filter(q => q.alive).length,1);
     assert.equal(pack[0].feeding,1);
-    assert.equal(r.horde.remaining,40);
+    assert.equal(r.horde.remaining,HALL_KILLS);
     const cell = new Vector3(...deep(-49.2,10,1.2));
     // Behind the shut door nothing notices the pilot.
     for (let i=0;i<rate*4;i++) { r.step(dt,cell); r.horde.step(cell,dt,r.stage !== "wake",() => assert.fail("struck through the door")); }
@@ -893,7 +893,6 @@ console.log("PASS open chasm, lift corners and sightlines");
       r.step(dt,cell);
       assert.equal(r.horde.step(cell,dt,true,()=>assert.fail("quiet threshold")),undefined);
     }
-    assert.equal(r.hud(cell).endless,undefined);
     assert.equal(r.horde.alive,1);
     assert.equal(pack[0].feeding,1);
     const cry = r.horde.step(new Vector3(-92,-71,26),dt,true,()=>{});
@@ -933,7 +932,8 @@ console.log("PASS open chasm, lift corners and sightlines");
       near(calls[i+1].at.z,v.z);
     }
     assert.equal(r.stage,"hoist");
-    assert.equal(kills,40);
+    assert.equal(kills,HALL_KILLS);
+    assert.equal(r.horde.alive,0,"nobody is left once the lift unlocks");
     assert.ok(Math.abs(r.hallSeconds-startSeconds-seconds)<dt,"power clock continues across the lift unlock");
     assert.ok(bunkerBlackout(r.stage));
     assert.equal(r.horde.remaining,0);
@@ -990,8 +990,7 @@ console.log("PASS open chasm, lift corners and sightlines");
   assert.equal(r.horde.alive,SLEEPERS+spawnCount(20));
   assert.equal(r.stage,"purge");
   assert.match(r.hud(new Vector3(...deep(1,10,1.2))).note,/Ліфт заблоковано/);
-  assert.equal(r.hud(open).left,40);
-  assert.equal(r.hud(open).endless,true);
+  assert.equal(r.hud(open).left,HALL_KILLS);
 }
 console.log("PASS bunker door, hall horde, lift and hand-over at 30/60/120 Hz");
 
@@ -1156,7 +1155,7 @@ for (const hz of [30,60,120]) {
   for (let i=0;i<Math.round(spawnAt(46)*hz);i++) {
     run.step(dt,p);
     hall.step(p,dt,true,()=>{});
-    assert.equal(hall.remaining,40);
+    assert.equal(hall.remaining,HALL_KILLS);
     for (const q of hall.pack.filter(q=>q.alive)) {
       const prev = visits.get(q.id);
       if (prev) assert.ok(prev.distanceTo(q.position) < dt*6.5, "teleport at the lip");
@@ -1236,7 +1235,6 @@ for (const hz of [30,60,120]) {
   r.interact(p);
   assert.equal(r.horde.remaining,1);
   assert.equal(r.horde.step(new Vector3(-92,-71,26),1/60,true,()=>{}),undefined,"no orphan cry without a burrow");
-  assert.equal(r.hud(p).endless,false);
   r.horde.pack.filter(q=>q.alive).forEach(q=>q.wound(99));
   r.horde.step(p,1/60,true,()=>{});
   r.step(1/60,p);
@@ -1287,7 +1285,7 @@ console.log("PASS continuous timed exits, blocked and edited openings, and no sp
   const run=startGreenhouse(level), hall=run.horde, p=new Vector3(...deep(-49,10,1.2));
   run.interact(p);
   p.x=-92;
-  // Several minutes, well beyond both the former total and the live capacity.
+  // Several minutes, well beyond the time it takes the last one to come out.
   const dt=1/30, exits=new Set();
   for(let frame=0;frame<30*245;frame++) {
     run.step(dt,p);
@@ -1297,12 +1295,18 @@ console.log("PASS continuous timed exits, blocked and edited openings, and no sp
       if (q.targetable && !q.crouch) q.wound(100);
     }
   }
-  assert.equal(exits.size,spawnCount(245));
-  assert.ok(run.kills>200 && run.stage==="hoist");
+  assert.equal(exits.size,HALL_KILLS-SLEEPERS);
+  assert.equal(run.kills,HALL_KILLS);
+  assert.equal(run.stage,"hoist");
+  assert.equal(hall.alive,0);
   assert.equal(hall.remaining,0);
   assert.equal(run.hud(p).left,undefined);
-  assert.equal(run.hud(p).endless,true);
   assert.equal(run.hud(p).kills,hall.kills);
+}
+{
+  const run=startGreenhouse(level), hall=run.horde, p=new Vector3(...deep(-49,10,1.2)), dt=1/30;
+  run.interact(p);
+  p.x=-92;
   assert.equal(hall.pack.length,PACK_LIMIT);
   // Crowd saturation cannot make a living enemy disappear. After a kill,
   // one new occupant starts at the dark end of a tunnel without a catch-up burst.
@@ -1315,9 +1319,11 @@ console.log("PASS continuous timed exits, blocked and edited openings, and no sp
   assert.ok(hall.pack.find(q=>q.id>last).passage<-1.5);
   for(let i=0;i<30;i++) hall.step(p,dt,true,()=>{});
   assert.equal(hall.pack.filter(q=>q.id>last).length,1);
+  // Even with some still about, the closed gate and the arrival let go of them.
+  hall.kills=HALL_KILLS;
+  run.step(dt,p);
   const deck=new Vector3(...deep(1,10,1.2));
   assert.ok(run.interact(deck));
-  assert.equal(run.hud(deck).endless,false);
   for(let frame=0;frame<30*35 && run.stage==="ascent";frame++) {
     run.step(dt,deck);
     if(run.stage!=="ascent") break;
@@ -1328,7 +1334,7 @@ console.log("PASS continuous timed exits, blocked and edited openings, and no sp
   assert.equal(run.stage,"pump");
   assert.ok(hall.pack.every(q=>!q.active));
 }
-console.log("PASS unlimited reinforcements beyond lift unlock, bounded occupancy, release and closed gate");
+console.log("PASS eighty in all, then a quiet hall, bounded occupancy, release and closed gate");
 
 {
   const run=startGreenhouse(level), h=run.horde, deck=new Vector3(...deep(1,10,1.2));

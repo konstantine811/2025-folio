@@ -5,17 +5,12 @@ import type { WebGPURendererParameters } from "three/src/renderers/webgpu/WebGPU
 import LevelExperience from "./experience";
 import { AdaptiveQuality } from "./components/adaptive-quality";
 import { lightNearby } from "./components/near-lights";
-import { useLevelSource, usePlaySession } from "./play-session";
+import { usePlaySession } from "./play-session";
 
 export function LevelCanvas({ editor, children }: { editor?: ReactNode; children?: ReactNode }) {
-  const { level } = useLevelSource();
-  // In the bunker the custom light loop can drop every local light at once.
-  // Three chooses its lighting implementation at renderer initialization.
-  const standardLights = level.scenery === "greenhouse" || level.id === "gh9-wall-review";
   const ready = usePlaySession(s => s.playStatus === "ready" && !s.playMenu);
   return (
     <Canvas
-      key={standardLights ? "standard" : "nearby"}
       shadows
       // WebGPU (falls back to its WebGL2 backend where WebGPU is missing):
       // node materials everywhere + compute (snow / sand deformation)
@@ -27,7 +22,7 @@ export function LevelCanvas({ editor, children }: { editor?: ReactNode; children
           // item outlines mask themselves off the item with the stencil buffer
           stencil: true,
         });
-        if (!standardLights) lightNearby(renderer);
+        lightNearby(renderer);
         await renderer.init();
         return renderer;
       }}

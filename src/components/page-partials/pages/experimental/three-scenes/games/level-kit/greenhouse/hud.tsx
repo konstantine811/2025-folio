@@ -19,10 +19,6 @@ export function GreenhouseObjective({ top }: { top: number }) {
         <span>Знищено заражених</span>
         <strong className="ml-auto font-mono">{goal.kills}{goal.left !== undefined && " / "+(goal.kills+goal.left)}</strong>
       </div>}
-      {goal.endless && <div className="mt-1 flex items-center gap-4 text-xs text-[#ff9d88]">
-        <span>Підкріплення з тунелів</span>
-        <strong className="ml-auto text-xl leading-none" aria-label="Без кінця">∞</strong>
-      </div>}
       {goal.progress !== undefined && <div className="mt-2 h-1 bg-white/15">
         <div className="h-full bg-[#81e2b4]" style={{ width: goal.progress+"%" }} />
       </div>}

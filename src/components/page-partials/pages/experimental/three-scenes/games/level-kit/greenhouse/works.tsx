@@ -95,7 +95,7 @@ function Mechanics({ run, encounter }: { run: GreenhouseRun; encounter: Encounte
     const hud = run.hud(p), prev = usePlaySession.getState().greenhouse;
     if (prev?.stage !== hud.stage || prev.action !== hud.action || prev.note !== hud.note ||
         prev.title !== hud.title || prev.kills !== hud.kills || prev.left !== hud.left || prev.onFoot !== hud.onFoot ||
-        prev.endless !== hud.endless || prev.distance !== hud.distance || prev.progress !== hud.progress) {
+        prev.distance !== hud.distance || prev.progress !== hud.progress) {
       usePlaySession.setState({ greenhouse:hud, ...(run.stage === "done" ? {playStatus:"finished"} : {}) });
     }
     if (run.stage === "done" && document.pointerLockElement) document.exitPointerLock();

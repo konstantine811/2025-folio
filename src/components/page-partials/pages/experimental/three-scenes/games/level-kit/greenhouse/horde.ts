@@ -19,8 +19,9 @@ export type BunkerParts = {
   pillars: LevelObject[]; vents: LevelObject[];
 };
 
-/** The lift unlocks at this score. It never drains the tunnels. */
-export const SLEEPERS = 1, LIFT_KILLS = 40, EXIT_INTERVAL = 1.2, CRY_LEAD = 1.5;
+/** Everyone there is, the feeder included. With the last one dead the hall
+ * is quiet and the lift unlocks. */
+export const SLEEPERS = 1, HALL_KILLS = 80, EXIT_INTERVAL = 1.2, CRY_LEAD = 1.5;
 export const RUSH_COUNT = 6, RUSH_INTERVAL = .6;
 const VOICE = .19, RESPONSE = .88, SECOND = 1.25, ROAR = 1.5;
 type Alarm = { kind:"caller"; owner:Runner; at:Vector3Like } | { kind:"answer"; second:boolean; at:Vector3Like };
@@ -41,7 +42,7 @@ type Mind = {
 export class Horde {
   kills = 0;
   get hasTunnels() { return this.vents.length > 0; }
-  get remaining() { return Math.max(0,(this.hasTunnels ? LIFT_KILLS : SLEEPERS)-this.kills); }
+  get remaining() { return Math.max(0,(this.hasTunnels ? HALL_KILLS : SLEEPERS)-this.kills); }
   private readonly random = randomSequence(5113);
   private readonly hall: Rect;
   private readonly cell: Rect;
@@ -116,7 +117,7 @@ export class Horde {
   }
 
   private reinforce(dt: number) {
-    if (!this.hasTunnels) return;
+    if (!this.hasTunnels || this.remaining <= this.mind.size) return;
     if (this.delay > 0) this.delay -= dt;
     if (this.delay > 1e-8) return;
     const r = this.pack.find(q => !q.active);
