@@ -326,11 +326,12 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     holder.visible = held.current || stowed.current;
     offhand.visible = weapon === "dual" && holder.visible;
     if (offhand.visible) {
-      const parent = held.current ? r.grip.left.hand : holder;
-      if (offhand.parent !== parent) parent.add(offhand);
-      if (held.current) offhand.matrix.copy(r.grip.offhand);
-      else offhand.matrix.makeTranslation(-.31,0,0);
-      offhand.matrixWorldNeedsUpdate = true;
+      if (mount) mount.carryPair(r, holder, offhand);
+      else {
+        if (offhand.parent !== r.grip.left.hand) r.grip.left.hand.add(offhand);
+        offhand.matrix.copy(r.grip.offhand);
+        offhand.matrixWorldNeedsUpdate = true;
+      }
     }
 
     restoreRifle(r);
@@ -447,7 +448,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     b.clip = reloading ? "reload" : firing ? "fire" : base;
     const index = NAMES.indexOf(b.clip);
     b.phase = (reloading ? b.reloadTime : firing ? fireTime : b.times[index]) / r.clips[index].duration;
-    sampleRifle(r, b, fireTime);
+    sampleRifle(r, b, fireTime, weapon === "dual");
     b.sawBlend = 0;
     if (melee && attacking && weapon !== "sword" && (weapon === "saw" || rifleRuntime.attack !== 4) && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
       const player = usePlayerPositionStore.getState().position;
@@ -461,7 +462,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       sword.current ??= buildSawMotion(root, swordClips.current);
       // A recorded strike covers the carry pose, so the base must not swing too.
       const recorded = weapon === "sword" && !rifleRuntime.kick && !rifleRuntime.groundCut;
-      b.sawBlend = sword.current(delta, recorded ? Infinity : rifleRuntime.sinceShot, b.armed, isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime, isBlade(weapon));
+      b.sawBlend = sword.current(delta, recorded ? Infinity : rifleRuntime.sinceShot, b.armed * (1 - b.equip), isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime, isBlade(weapon));
     }
     if (weapon === "sword" && strikeClips.current) {
       strike.current ??= buildSwordMotion(root, strikeClips.current);
@@ -525,11 +526,13 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const height = origin.y - feet.y + dir.y * (depth + 1.4) / Math.max(0.15, 1 - dir.y * dir.y);
       const low = 1 - MathUtils.smoothstep(height, 0.42, 1.4);
       r.root.getWorldDirection(rifleRuntime.forward).setY(0).normalize();
-      if (weapon === "dual") solveDualGrip(r.root,r.grip,rifleRuntime.sinceShot,held.current ? 1 : b.armed,rifleRuntime);
+      // The stance lets go of the arms while they reach over the shoulder.
+      const hands = (held.current ? 1 : b.armed) * (1 - b.equip);
+      if (weapon === "dual") solveDualGrip(r.root,r.grip,rifleRuntime.sinceShot,hands,rifleRuntime);
       else if (weapon === "sword" && !rifleRuntime.kick && !rifleRuntime.groundCut)
-        solveSawGrip(r.root, r.grip, Infinity, held.current ? 1 : b.armed, b.sawBlend, 0,
+        solveSawGrip(r.root, r.grip, Infinity, hands, b.sawBlend, 0,
           { ...rifleRuntime, attack: 0 }, true, strikeClips.current ? rifleRuntime.blades.weight : 0);
-      else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, held.current ? 1 : b.armed, b.sawBlend, low, rifleRuntime, weapon==="sword");
+      else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, hands, b.sawBlend, low, rifleRuntime, weapon==="sword");
     } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed * (1 - b.equip), b.reload, phase >= 0 ? phase : 1, heavy, weapon === "pistol");
 
     for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);

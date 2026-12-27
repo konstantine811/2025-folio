@@ -1,7 +1,9 @@
+import { clipPlayer, takeBuild, zombieClip } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/zombie-takes.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { HitReaction } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/hit-reaction.ts";
+import { EnemyLife } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-actor.ts";
 import { EnemyBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-brain.ts";
 import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
@@ -58,7 +60,119 @@ export function checkGunBurst(model, kind, interval = 1 / WEAPONS.machineGun.fir
   console.log("PASS", kind, "12 individual impacts and recovery at 30, 60 and 120 fps");
 }
 
+/** The recordings turn whole limbs. Whatever the bone axes, pelvis, chest, thighs and head keep facing ahead together. */
+function checkBones(model, kind) {
+  let skin;
+  model.traverse(node => { if (!skin && node.isSkinnedMesh && node.skeleton.bones.some(b => b.name === "mixamorigHips")) skin = node; });
+  const { bones, boneInverses } = skin.skeleton, own = bones.map(b => [b, b.quaternion.clone(), b.position.clone()]);
+  const show = clipPlayer(model, zombieClip(model, "idle", "idle", takeBuild(model)));
+  const inverse = model.getWorldQuaternion(new Quaternion()).invert(), unbind = skin.bindMatrix.clone().invert();
+  for (const t of [0, 1.5, 3]) {
+    show(t);
+    model.updateMatrixWorld(true);
+    for (const name of ["Hips", "Spine2", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Head"]) {
+      const i = bones.findIndex(b => b.name === "mixamorig" + name), p = new Vector3(), s = new Vector3(), rest = new Quaternion();
+      boneInverses[i].clone().invert().premultiply(unbind).decompose(p, rest, s);
+      const ahead = new Vector3(0, 0, 1).applyQuaternion(rest.invert()).applyQuaternion(bones[i].getWorldQuaternion(new Quaternion())).applyQuaternion(inverse);
+      ahead.y = 0;
+      assert.ok(ahead.normalize().z > 0.6, `${kind} ${name} twisted ${ahead.z.toFixed(2)} at ${t}`);
+    }
+  }
+  for (const [bone, turn, place] of own) { bone.quaternion.copy(turn); bone.position.copy(place); }
+  model.updateMatrixWorld(true);
+}
+
+/** A cut or a burst throws the whole body back in real steps. One round does not. */
+function checkStagger(model, kind) {
+  checkBones(model, kind);
+  const at = name => model.getObjectByName("mixamorig" + name).getWorldPosition(new Vector3());
+  const home = model.position.clone(), head = at("Head"), low = Math.min(at("LeftFoot").y, at("RightFoot").y);
+  const dir = new Vector3(0, 0, -1), dt = 1 / 60;
+  const terrain = { advance: (brain, x, z, next) => { next.copy(brain.position).add(new Vector3(x, 0, z)); return true; } };
+  function play(seconds, hits) {
+    const life = new EnemyLife({ enemyHealth: 100 }, kind);
+    life.fire.prepare(model);
+    let interrupted = 0;
+    const brain = { yaw: 0, position: home.clone(), motion: "", interruptClaw: () => interrupted++ };
+    const injury = { missing: new Set(), canKick: () => true };
+    const heads = [], lean = [];
+    let slide = 0, feet, floored = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      life.restore();
+      life.relax(dt);
+      model.position.copy(brain.position);
+      model.updateWorldMatrix(true, true);
+      const hit = hits(i);
+      if (hit) life.reel(brain, model, injury, { dir, point: new Vector3(), normal: dir, ...hit }, true);
+      if (life.stagger.active) {
+        life.stagger.advance(dt, brain, terrain);
+        // From here on the ragdoll has it.
+        if (life.fire.falling && life.fire.toppled) { floored = i / 60; break; }
+        model.position.copy(brain.position);
+        life.stagger.beat(dt);
+        life.stagger.apply(model);
+      }
+      const now = [at("LeftFoot"), at("RightFoot")];
+      // A toe may dip while the reel starts over under steady fire.
+      assert.ok(now.every(f => f.y > low - (life.fire.falling ? 0.25 : life.fire.active ? 0.1 : 0.06)), kind + " foot in the floor");
+      if (feet) slide = Math.max(slide, Math.min(...now.map((f, n) => f.distanceTo(feet[n]))));
+      feet = now;
+      heads.push(at("Head"));
+      lean.push(at("Head").sub(head).sub(brain.position).add(home));
+    }
+    life.drop();
+    const back = home.z - brain.position.z;
+    model.position.copy(home);
+    model.updateWorldMatrix(true, true);
+    assert.ok(at("Head").distanceTo(head) < 1e-4, kind + " recovers");
+    return { interrupted, heads, lean, slide, back, floored };
+  }
+  { // At a run two rounds are enough and the feet slide on. In a leap the brain keeps flying it.
+    const life = new EnemyLife({ enemyHealth: 100 }, kind), injury = { missing: new Set(), canKick: b => !b.aloft };
+    life.fire.prepare(model);
+    const brain = { yaw: 0, position: home.clone(), motion: "Sprint", aloft: false, interruptClaw() { this.motion = "Idle"; } };
+    const round = () => life.reel(brain, model, injury, { dir, point: new Vector3(), normal: dir }, true, new Vector3(0, 0, 8));
+    round(); round();
+    assert.ok(life.fire.active && brain.motion === "Idle", kind + " thrown out of its run");
+    life.stagger.advance(dt, brain, terrain);
+    assert.ok(brain.position.z > home.z + 0.05, kind + " slides on");
+    for (let i = 0; i < 180; i++) { life.relax(dt); if (life.stagger.active) life.stagger.advance(dt, brain, terrain); }
+    assert.ok(!life.stagger.active);
+    Object.assign(brain, { motion: "Pounce", aloft: true });
+    round(); round();
+    assert.ok(life.tumble(brain, dt) && brain.motion === "Pounce", kind + " thrown in the air");
+    brain.aloft = false;
+    assert.ok(!life.tumble(brain, dt) && brain.motion === "Idle" && life.fire.active, kind + " reels on after the landing");
+    life.drop();
+  }
+  const cuts = [1, -1].map(side => play(1.6, i => i === 0 && { blade: { side, force: 1, stop: 0.1 } }));
+  for (const cut of cuts) {
+    assert.equal(cut.interrupted, 1);
+    assert.ok(cut.back > 0.3, kind + " stepped back " + cut.back);
+    assert.ok(Math.min(...cut.lean.map(l => l.z)) < -0.12, kind + " thrown along the cut");
+    // It snaps within 0.05 s, then all but hangs until the blade lets go.
+    const snap = cut.heads[2].distanceTo(head), creep = cut.heads[5].distanceTo(cut.heads[2]);
+    assert.ok(snap > 0.08 && creep < snap * 0.45, `${kind} frozen on contact ${snap} ${creep}`);
+    assert.ok(cut.slide < 0.03, kind + " both feet slide " + cut.slide);
+  }
+  assert.ok(cuts[0].lean[8].x * cuts[1].lean[8].x < 0, kind + " mirrored by the side of the cut");
+  const damage = WEAPONS.machineGun.damage, every = Math.round(60 / WEAPONS.machineGun.fireRate);
+  assert.equal(play(0.5, i => i === 0 && { damage }).interrupted, 0);
+  const burst = play(4, i => i < 180 && i % every === 0 && { damage });
+  // The third round of a burst takes the body off its feet, within a second or so.
+  assert.ok(burst.interrupted === 1 && burst.floored > 0.3 && burst.floored < 1.5 && burst.back > 0.2, `${kind} burst ${burst.interrupted} ${burst.back} ${burst.floored}`);
+  const rifle = play(3, i => [0, 8, 16].includes(i) && {});
+  assert.ok(rifle.floored > 0.3 && rifle.floored < 1.5, `${kind} three rounds of the AK ${rifle.floored}`);
+  // Two rounds, single shots and flames leave it standing.
+  assert.equal(play(3, i => [0, 8].includes(i) && {}).floored, 0);
+  assert.equal(play(4, i => i % 50 === 0 && {}).floored, 0);
+  assert.equal(play(3, i => i % 6 === 0 && { damage: WEAPONS.flamethrower.damage }).floored, 0);
+  assert.ok(Math.max(...burst.lean.map(l => l.length())) > 0.15, kind + " burst visible");
+  console.log("PASS", kind, "stagger", { cut: +cuts[0].back.toFixed(2), burst: +burst.back.toFixed(2), floored: +burst.floored.toFixed(2), slide: +burst.slide.toFixed(3) });
+}
+
 function checkReactions(model, kind) {
+  checkStagger(model, kind);
   checkGunBurst(model, kind);
   const at = name => model.getObjectByName("mixamorig" + name).getWorldPosition(new Vector3());
   const head = at("Head"), foot = at("LeftFoot"), right = at("RightFoot"), hips = at("Hips");

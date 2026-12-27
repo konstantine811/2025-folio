@@ -1,6 +1,5 @@
 import type { RapierContext, RapierRigidBody } from "@react-three/rapier";
 import { MathUtils, Vector3, type Object3D } from "three";
-import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { RIFLE_POINTS } from "../../../character-controller/rifle/rifle-config";
 import { ENEMY_SHOT } from "../physics-layers";
 import { isPlayerBody } from "./enemy-actor";
@@ -30,7 +29,7 @@ export class BurstGun {
   }
 
   /** True when a round left the muzzle this frame. */
-  step(dt: number, brain: StalkerBrain, target: Vector3, terrain: Terrain, body: RapierRigidBody, encounter: Encounter, blood?: BloodFx | null) {
+  step(dt: number, brain: StalkerBrain, target: Vector3, terrain: Terrain, body: RapierRigidBody, encounter: Encounter) {
     const { ray, direction, muzzle } = this;
     this.flash -= dt;
     const dx = target.x - brain.position.x, dz = target.z - brain.position.z;
@@ -53,8 +52,8 @@ export class BurstGun {
     ray.dir = direction.normalize();
     const hit = this.world.castRay(ray, 22, true, undefined, ENEMY_SHOT, undefined, body);
     const other = hit?.collider.parent();
-    if (hit && other && isPlayerBody(other) && encounter.hit(other, damage, undefined, direction)) {
-      blood?.playerHit(new Vector3().copy(ray.origin).addScaledVector(direction, hit.timeOfImpact), direction);
+    if (hit && other && isPlayerBody(other)) {
+      encounter.hit(other, damage, undefined, direction, new Vector3().copy(ray.origin).addScaledVector(direction, hit.timeOfImpact));
     }
     this.burst = (this.burst + 1) % BURST;
     this.cooldown = this.burst ? 0.11 : 1.65;

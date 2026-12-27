@@ -4,6 +4,7 @@ import type { BodySurface } from "../../../character-controller/rifle/body-surfa
 import type { EnemyAgent } from "./enemy-actor";
 import { EnemyLimbs } from "./enemy-limbs";
 import type { Terrain } from "./enemy-navigation";
+import type { JointMotion } from "./enemy-fall";
 import { layShell } from "./body-shell";
 import { ENEMY_KINDS, type EnemyKind } from "./enemy-kinds";
 import { CRAWL_STRIDE, injuredMotion } from "./injured-motion";
@@ -56,14 +57,21 @@ export class EnemyInjury extends EnemyLimbs {
   readonly proneTorso = () => this.down >= 0.45 || this.knock.low ? this.torso : undefined;
 
   canKick(brain: EnemyAgent) {
-    return !this.crawling && !this.knock.active &&
-      !("motion" in brain && (brain.motion === "Bound" || brain.motion === "Pounce"));
+    return !this.crawling && !this.knock.active && !("aloft" in brain && brain.aloft && !brain.climbing);
   }
 
   /** Thrown off its feet: it flies, falls and gets up where it landed. */
   kick(brain: EnemyAgent, dir: Vector3, velocity: Vector3, stop = 0) {
     if (!this.canKick(brain)) return;
     this.knock.start(dir, { velocity, missing: this.missing, power: POWER[this.kind], stop });
+    this.attack = Infinity;
+    interrupt(brain);
+  }
+
+  /** Rounds have taken its balance: it drops where it stands, and gets up again. */
+  drop(brain: EnemyAgent, dir: Vector3, reel: { motion: JointMotion; reset(): void }) {
+    if (!this.canKick(brain)) return;
+    this.knock.start(dir, { missing: this.missing, reel });
     this.attack = Infinity;
     interrupt(brain);
   }

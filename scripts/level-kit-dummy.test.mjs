@@ -317,6 +317,12 @@ for (const [name, dir, part] of [["back", [0, 0, 1], "Spine2"], ["face", [0, 0, 
   assert(deep > -0.08, name + " stays above the floor");
   assert(fast < 6, name + " rises without a jump");
 }
+for (const yaw of [0, Math.PI, 2.4]) { // The body faces where its marker points.
+  const s = stage({}, undefined, yaw);
+  s.run(0.5);
+  const toes = s.at("LeftToeBase").sub(s.at("LeftFoot")).add(s.at("RightToeBase")).sub(s.at("RightFoot"));
+  assert(toes.x * Math.sin(yaw) + toes.z * Math.cos(yaw) > 0.1, "faces backwards at " + yaw);
+}
 { // Heavier, and steadier, means less movement. A blow of no force does nothing.
   const push = options => { const s = stage(options); s.run(0.5); s.hit("Spine1", [0, 0, 1], 150); s.run(1.2); return s.live.hips.z; };
   const light = push({ mass: 50, balance: 1 }), heavy = push({ mass: 160 }), none = push({ force: 0 });

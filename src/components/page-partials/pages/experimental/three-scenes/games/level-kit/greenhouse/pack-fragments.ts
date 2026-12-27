@@ -8,7 +8,7 @@ import { DROPPED_PROP_GROUPS } from "../physics-layers";
 import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { settledFragments } from "./settled-fragments";
 import { randomSequence } from "./geometry";
-import { PackMaterial, poseBuffers, type PoseBuffers } from "./pack-poses";
+import { PackMaterial, PER_LAYER, poseBuffers, type PoseBuffers } from "./pack-poses";
 import { PACK_LIMIT, type Runner } from "./pursuit";
 
 export type FragmentWorld = Pick<RapierContext,"world"|"rapier">;
@@ -57,7 +57,7 @@ function partition(skin: Skin) {
 function capsuleFit(atlas: DataArrayTexture, {poseA:a,poseB:b}: PoseBuffers) {
   const {data,width,height}=atlas.image;
   const pixels=data as Uint16Array;
-  const stride=width*height*4;
+  const stride=width*height*4/PER_LAYER;
   const read=(frame:number,k:number)=>DataUtils.fromHalfFloat(pixels[frame*stride+k]);
   const points=Array.from({length:48},()=>new Vector3());
   const axis=new Vector3(), center=new Vector3(), rotation=new Quaternion();
@@ -149,7 +149,7 @@ export function packFragments({world,rapier}: FragmentWorld, skin: Skin, atlas: 
       release(oldest,true);
     }
   }
-  function launch(r:Runner,dir:Vector3,point:Vector3,damage:number,tint:Color) {
+  function launch(r:Runner,dir:Vector3,point:Vector3,damage:number,tint:Color,burst=1) {
     const size=r.size*(r.ground===undefined ? Math.min(1,r.age*5) : 1);
     if (size<=0) return;
     compact(LIMIT-1);
@@ -172,7 +172,8 @@ export function packFragments({world,rapier}: FragmentWorld, skin: Skin, atlas: 
       velocity.y=2.3+random()*2.4+velocity.y*.45;
       velocity.addScaledVector(dir,2.7+2.3*proximity).multiplyScalar(impulse);
       velocity.y=Math.max(1.4,velocity.y);
-      spin.set(random()-.5,random()-.5,random()-.5).normalize().multiplyScalar((6+random()*8)*impulse);
+      velocity.multiplyScalar(burst);
+      spin.set(random()-.5,random()-.5,random()-.5).normalize().multiplyScalar((6+random()*8)*impulse*burst);
       const body=world.createRigidBody(rapier.RigidBodyDesc.dynamic()
         .setTranslation(at.x,at.y,at.z).setRotation(yaw)
         .setLinvel(velocity.x,velocity.y,velocity.z).setAngvel(spin)

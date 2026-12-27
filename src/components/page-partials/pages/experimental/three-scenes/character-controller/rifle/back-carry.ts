@@ -18,6 +18,8 @@ const sockets = {
 };
 const firearm = new Quaternion(0, Math.SQRT1_2, -Math.SQRT1_2, 0);
 const blade = new Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+/** Where the second blade of a pair lies next to the first, in weapon metres. */
+const BESIDE = new Matrix4().makeTranslation(-.31, 0, 0);
 
 /** The same point in the two Mixamo clips, played in opposite directions. */
 export class EquipMotion {
@@ -58,6 +60,9 @@ export class BackMount extends Group {
   private readonly rotationOnPack = new Quaternion();
   private pending: Group | null = null;
   private hand: Object3D | null = null;
+  /** The second blade of a pair, on its way to the left hand. */
+  private second: { blade: Group; hand: Object3D } | null = null;
+  private readonly secondTarget = new Matrix4();
   private progress = 0;
 
   constructor() {
@@ -90,21 +95,42 @@ export class BackMount extends Group {
     return held;
   }
 
+  /** Call after `carry`. The second blade lies beside the first one and leaves with it. */
+  carryPair(rig: Rig, holder: Group, blade: Group) {
+    const { left: { hand }, offhand } = rig.grip;
+    const held = holder.parent !== this;
+    this.second = this.pending ? { blade, hand } : null;
+    this.secondTarget.copy(offhand);
+    if (held) blade.matrix.copy(offhand);
+    else blade.matrix.copy(holder.matrix).multiply(BESIDE);
+    const parent = held ? hand : this;
+    if (blade.parent !== parent) parent.add(blade);
+    blade.matrixWorldNeedsUpdate = true;
+  }
+
   /** Read the finished Mixamo pose and pack sway without writing to any bone. */
   updateTransfer() {
-    const holder = this.pending, hand = this.hand;
-    this.pending = this.hand = null;
+    const holder = this.pending, hand = this.hand, second = this.second;
+    this.pending = this.hand = this.second = null;
     if (!holder || !hand || holder.parent !== this) return;
     this.updateWorldMatrix(true, false);
+    this.inverse.copy(this.matrixWorld).invert();
+    if (second) this.pass(second.blade, second.hand, this.secondTarget);
+    this.pass(holder, hand, this.target);
+  }
+
+  /** Part of the way from the back, where the matrix has it now, to the grip in the hand. */
+  private pass(item: Group, hand: Object3D, inHand: Matrix4) {
     hand.updateWorldMatrix(true, false);
-    this.target.premultiply(hand.matrixWorld).premultiply(this.inverse.copy(this.matrixWorld).invert());
-    this.target.decompose(this.positionInHand, this.rotationInHand, this.size);
+    item.matrix.decompose(this.offset, this.rotationOnPack, this.size);
+    inHand.premultiply(hand.matrixWorld).premultiply(this.inverse);
+    inHand.decompose(this.positionInHand, this.rotationInHand, this.size);
     const t = MathUtils.smoothstep(this.progress, EQUIP.swap - EQUIP.blend, EQUIP.swap + EQUIP.blend);
     this.offset.lerp(this.positionInHand, t);
     // Clear the outer pockets as the muzzle sweeps across the back.
     this.offset.z += .19 * (4 * t * (1 - t));
     this.rotationOnPack.slerp(this.rotationInHand, t);
-    holder.matrix.compose(this.offset, this.rotationOnPack, this.size);
-    holder.matrixWorldNeedsUpdate = true;
+    item.matrix.compose(this.offset, this.rotationOnPack, this.size);
+    item.matrixWorldNeedsUpdate = true;
   }
 }

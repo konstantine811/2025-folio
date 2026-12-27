@@ -23,7 +23,7 @@ export const BASE: RifleClipName[] = ["idle", "walk", "run", "sprint", "aimIdle"
 const isUpper = (bone: string) => /^(spine|neck|head)/.test(bone) || (/^(left|right)/.test(bone) && !/(upleg|leg|foot|toe)/.test(bone));
 
 type Sampler = Interpolant | null;
-type Channel = { bone: Object3D; upper: boolean; samples: Sampler[]; animated: Quaternion; written: Quaternion };
+type Channel = { bone: Object3D; upper: boolean; samples: Sampler[]; animated: Quaternion; written: Quaternion; /** The same joint of the right arm. */ twin?: Channel };
 type Pelvis = { bone: Object3D; samples: Sampler[]; animated: Vector3; written: Vector3 };
 export type Rig = {
   root: Object3D;
@@ -109,6 +109,10 @@ export function buildRig(root: Object3D, sources: Group[] | { clips: AnimationCl
     if (!finger && !samples.some(Boolean)) continue;
     channels.push({ bone, upper: isUpper(name), samples, animated: new Quaternion(), written: new Quaternion(NaN, NaN, NaN, NaN) });
   }
+  for (const c of channels) {
+    const name = key(c.bone.name);
+    if (/^left(shoulder|arm|forearm|hand)$/.test(name)) c.twin = channels.find(o => key(o.bone.name) === name.replace("left", "right"));
+  }
   const hipSamples = clips.map((clip) => interpolant(clip, `${hips.name}.position`));
   return {
     root,
@@ -147,7 +151,8 @@ type Frame = {
   equip?: number; equipIndex?: number; equipTime?: number;
 };
 
-export function sampleRifle(r: Rig, b: Frame, fireTime: number) {
+/** `pair`: both hands reach for a blade of their own, the left one as a mirror of the right. */
+export function sampleRifle(r: Rig, b: Frame, fireTime: number, pair = false) {
   const p = r.pelvis;
   const fireIndex = NAMES.indexOf("fire");
   const reloadIndex = NAMES.indexOf("reload");
@@ -169,8 +174,11 @@ export function sampleRifle(r: Rig, b: Frame, fireTime: number) {
     if (b.fire > 0.002 && fire) c.bone.quaternion.slerp(q.fromArray(sample(fire, fireTime)), b.fire * b.armed);
     const reload = c.samples[reloadIndex];
     if (b.reload > 0.002 && reload) c.bone.quaternion.slerp(q.fromArray(sample(reload, b.reloadTime)), b.reload * b.armed);
-    const equip = b.equip && b.equip > 0.002 && b.equipIndex !== undefined && b.equipIndex >= 0 ? c.samples[b.equipIndex] : null;
-    if (equip) c.bone.quaternion.slerp(q.fromArray(sample(equip, b.equipTime ?? 0)), b.equip! * b.armed);
+    const equip = b.equip && b.equip > 0.002 && b.equipIndex !== undefined && b.equipIndex >= 0 ? (pair && c.twin || c).samples[b.equipIndex] : null;
+    if (!equip) continue;
+    q.fromArray(sample(equip, b.equipTime ?? 0));
+    if (pair && c.twin) q.set(q.x, -q.y, -q.z, q.w);
+    c.bone.quaternion.slerp(q, b.equip! * b.armed);
   }
   if (p) {
     let total = 0;

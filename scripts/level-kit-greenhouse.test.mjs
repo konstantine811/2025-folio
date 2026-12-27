@@ -22,7 +22,8 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { RISE_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/knockdown.ts";
 import { thrown } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/thrown-take.ts";
 import { STALKER_URL } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
-import { packMesh } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-mesh.ts";
+import { FALLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/fall-take.ts";
+import { packMesh, PACK_BODIES } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-mesh.ts";
 import { poses } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pack-poses.ts";
 import { at, deep, gardenerRoute, GATE_AT, junction, railway } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/layout.ts";
 import { bunkerBlackout, GREENHOUSE_SPRINT, startGreenhouse } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/run.ts";
@@ -651,6 +652,49 @@ await RAPIER.init();
     mesh.firePoints(r,points);
     assert.ok(Math.max(...points.map((p,i)=>p.distanceTo(before[i])))<.45,"stands up into its idle pose");
   }
+  for (const side of ["back","front"]) { // Rounds rock a body, and the last one lets it fall in its own time.
+    const cam = new PerspectiveCamera(75,1.5,.1,100), r = new Runner(), points = Array.from({length:8},()=>new Vector3());
+    Object.assign(r,{active:true,hp:30,size:.8,ground:0,yaw:0,age:2,id:3});
+    r.position.set(0,0,-6);
+    const dir = new Vector3(0,0,side==="back" ? -1 : 1), chest = r.position.clone().setY(1.1);
+    const batch = mesh.group.children[0], pose = () => batch.geometry.attributes.poseA.getX(0), take = poses[side==="back" ? "death" : "dying"];
+    for (let i=0;i<30;i++) { if (i%6===0 && i<18) r.wound(5,dir,chest); r.stagger(1/60); r.impact.step(1/60); }
+    assert.ok(r.reeling && r.reelWeight===1 && r.fallSide===side && r.reel<=FALLS[side].stand);
+    mesh.draw(cam,[r]);
+    assert.ok(pose()>=take.first && pose()<take.first+take.count,"staggers through the recording");
+    const calm = Object.assign(new Runner(),{active:true,hp:30,size:.8,ground:0});
+    calm.wound(5,dir,calm.position,true);
+    assert.ok(!calm.reeling,"a blade has its own reaction");
+    r.wound(99,dir,chest);
+    const from = r.reel, onFire = mesh.fell(r,dir,chest);
+    assert.ok(onFire && !r.alive);
+    let floor = 0, time = 0, low = 9, before;
+    const blood = { rupture:() => floor++, landing() {} };
+    while (!floor && time<4) {
+      mesh.draw(cam,[r]);
+      assert.equal(batch.geometry.instanceCount,1,"the falling body stays whole");
+      assert.ok(onFire(points));
+      if (before) assert.ok(points.every((q,i)=>q.distanceTo(before[i])<.4),"one continuous fall");
+      before = points.map(q=>q.clone());
+      low = Math.max(...points.map(q=>q.y));
+      mesh.step(1/60,blood); time += 1/60;
+    }
+    near(time,(FALLS[side].land-from)/1.2,.04);
+    assert.ok(low<.75,"flat on the floor at "+low);
+    mesh.draw(cam,[r]);
+    assert.equal(batch.geometry.instanceCount,0,"nothing intact is left");
+    assert.ok(onFire(points),"the embers move on to the pieces");
+    mesh.clear();
+    // A wall right behind it leaves no room to lie down.
+    const wall = world.createCollider(RAPIER.ColliderDesc.cuboid(2,2,.1).setTranslation(0,1,-6+dir.z*.9).setCollisionGroups(SCENERY_GROUPS));
+    world.step();
+    r.hp = 1;
+    assert.equal(mesh.fell(r,dir,chest),undefined);
+    world.removeCollider(wall,false);
+    world.step();
+    r.hp = 1; r.air = 1;
+    assert.equal(mesh.fell(r,dir,chest),undefined,"one in the air breaks at once");
+  }
   const camera = new PerspectiveCamera(75,1.5,.1,100);
   const pack = startGreenhouse(surface).pursuit.pack;
   for(let i=0;i<pack.length;i++){
@@ -664,7 +708,7 @@ await RAPIER.init();
   mesh.draw(camera,pack);
   const batch = mesh.group.children[0];
   assert.equal(batch.geometry.instanceCount,1);
-  assert.equal(batch.count,PACK_LIMIT);
+  assert.equal(batch.count,PACK_BODIES);
   pack.forEach(r=>r.active=true);
   mesh.draw(camera,pack);
   assert.equal(batch.geometry.instanceCount,PACK_LIMIT);
@@ -727,7 +771,7 @@ await RAPIER.init();
   for(let layer=poses.crawl.first;layer<poses.crawl.first+poses.crawl.count;layer++) {
     let bottom=Infinity,top=-Infinity;
     for(let j=0;j<batch.geometry.attributes.position.count;j++) {
-      const y=DataUtils.fromHalfFloat(data[4*width*height*layer+8*j+1]);
+      const y=DataUtils.fromHalfFloat(data[2*width*height*layer+8*j+1]);
       bottom=Math.min(bottom,y);top=Math.max(top,y);
     }
     assert.ok(Math.abs(bottom)<.035 && top*.93<opening,"crawl clears the lintel and stays on the floor");
@@ -739,7 +783,7 @@ await RAPIER.init();
     for(let layer=clip.first;layer<clip.first+clip.count;layer++) {
       let low=Infinity,high=-Infinity;
       for(let j=0;j<batch.geometry.attributes.position.count;j++) {
-        const y=DataUtils.fromHalfFloat(data[4*width*height*layer+8*j+1]);
+        const y=DataUtils.fromHalfFloat(data[2*width*height*layer+8*j+1]);
         low=Math.min(low,y); high=Math.max(high,y);
       }
       assert.ok(low>-.06 && high<(clip===poses.call ? 1.25 : 1.65));
@@ -748,14 +792,16 @@ await RAPIER.init();
     if (clip===poses.call) assert.ok(contacts.every(Boolean));
     else assert.equal(contacts.filter((v,i)=>v && !contacts[(i+contacts.length-1)%contacts.length]).length,2);
   }
-  assert.equal(depth,Math.max(...Object.values(poses).map(clip=>clip.first+clip.count)));
+  assert.equal(depth,Math.ceil(Math.max(...Object.values(poses).map(clip=>clip.first+clip.count))/2),"two poses share a layer");
+  assert.ok(depth<=256,"WebGPU has no more layers");
   // Baked bodies of the bite and the leap keep near the floor: the runner itself carries the flight.
   for (const clip of [poses.bite,poses.leap]) for (let layer=clip.first;layer<clip.first+clip.count;layer++) {
     let bottom=Infinity;
-    for(let j=0;j<batch.geometry.attributes.position.count;j++) bottom=Math.min(bottom,DataUtils.fromHalfFloat(data[4*width*height*layer+8*j+1]));
+    for(let j=0;j<batch.geometry.attributes.position.count;j++) bottom=Math.min(bottom,DataUtils.fromHalfFloat(data[2*width*height*layer+8*j+1]));
     const air=clip===poses.leap ? Math.min(1,Math.max(0,((layer-clip.first)/(clip.count-1)*ATTACKS.leap.end-LEAP.take)/(LEAP.land-LEAP.take))) : 0;
     const rise=bottom+4*air*(1-air)*LEAP.lift;
-    assert.ok(rise>-.06 && rise<(air ? 1.2 : .12),"attack layer "+layer+" at "+rise);
+    // The recorded bite steps into its prey, and a toe dips for a frame.
+    assert.ok(rise>(clip===poses.bite ? -.14 : -.06) && rise<(air ? 1.2 : .12),"attack layer "+layer+" at "+rise);
   }
   const {impact,tunnel} = batch.geometry.attributes;
   q.passage = Infinity;
@@ -1045,16 +1091,17 @@ console.log("PASS open chasm, lift corners and sightlines");
   // Standing in the open without firing is punished, and the crowd keeps its distance to aim.
   const r = startGreenhouse(level), open = new Vector3(...deep(-30,10,1.2));
   r.interact(new Vector3(...deep(-49.2,10,1.2)));
-  let hits = 0, first = 0, top = 0;
+  let hits = 0, first = 0, top = 0, harm = 0;
   const kinds = new Set();
   for (let t=0; t<20; t+=1/60) {
     r.step(1/60,open);
-    r.horde.step(open,1/60,true,(q,damage) => { assert.equal(damage,ATTACKS[q.attack].damage); kinds.add(q.attack); if (!hits++) first = t; });
+    r.horde.step(open,1/60,true,(q,damage) => { assert.ok(damage>=3 && damage<=ATTACKS[q.attack].damage); kinds.add(q.attack); harm += damage; if (!hits++) first = t; });
     for (const q of r.horde.pack) if (q.alive && q.swing && q.attack==="leap") top = Math.max(top,q.air);
   }
   assert.deepEqual([...kinds].sort(),["bite","claw","leap"],"they claw, bite and leap");
   assert.ok(top > .6 && top < 1.1,"leap height "+top);
-  assert.ok(hits >= 8 && hits <= 24 && first > 1, hits+" hits, first after "+first+" s");
+  assert.ok(hits >= 12 && hits <= 48 && first > 1, hits+" hits, first after "+first+" s");
+  assert.ok(harm > 90 && harm < 330,"many blows at once hurt no faster: "+harm);
   assert.equal(r.horde.alive,SLEEPERS+spawnCount(20));
   assert.equal(r.stage,"purge");
   assert.match(r.hud(new Vector3(...deep(1,10,1.2))).note,/Ліфт заблоковано/);
@@ -1101,7 +1148,10 @@ for (const hz of [30,60,120]) for (const [walk, sprint, stride] of [
           // Its old phase was invisible while the gallop had full weight.
           const from=last.gallop===1 && q.gallop<1 ? (1+last.gallopPhase-HIND_PLANT)%1 : last.phase;
           const steps=(1+q.phase-from)%1*120/dt;
-          assert.ok(v>6 && steps>155 && steps<185,"chase speed "+v+", steps/min "+steps);
+          // The upright third has shorter strides and keeps the pace of its recording.
+          // While one still drops from its gallop, the two cycles only cross-fade.
+          if (!q.upright) assert.ok(v>6 && steps>155 && steps<185,"chase speed "+v+", steps/min "+steps);
+          else if (!q.gallop) assert.ok(v>3.2 && steps>140 && steps<200,"upright speed "+v+", steps/min "+steps);
           if (!q.gallop) running.add(q.id);
         }
       }
@@ -1173,6 +1223,36 @@ for (const hz of [30,60,120]) {
   assert.deepEqual([...strikes].sort(),["bite","claw","overhead"]);
 }
 console.log("PASS distinct strides, rotating attacks and moving multi-level horde at 30/60/120 Hz");
+
+// A handful around the pilot swing together or climb each other. Nobody stands and watches.
+for (const cap of [5,9]) {
+  const h=startGreenhouse(level).horde, p=new Vector3(-80,-71,26), last=new Map(), waits=new Map();
+  let near=0, still=0, high=0, longest=0;
+  for (let i=0;i<60*(cap*1.3+22);i++) {
+    if (h.pack.filter(q=>q.alive).length>=cap) h.delay=1;
+    h.step(p,1/60,true,()=>{});
+    for (const q of h.pack) if (q.alive) {
+      const at=last.get(q.id), v=at ? 60*Math.hypot(q.position.x-at.x,q.position.z-at.z) : 9;
+      last.set(q.id,q.position.clone());
+      if (i<60*(cap*1.3+8) || q.position.distanceTo(p)>5) continue;
+      const idle=!q.climb && !q.swing && v<.5, wait=idle ? (waits.get(q.id) ?? 0)+1/60 : 0;
+      waits.set(q.id,wait); longest=Math.max(longest,wait);
+      near++; if (idle) still++; if (q.climb && q.air>1) high++;
+    }
+  }
+  assert.ok(still<near*.35 && longest<1.6 && high>60,`${cap} around: ${still/near} stand, longest ${longest}, ${high} on backs`);
+}
+{ // The jaws let go of a pilot who has stepped away, and hold one who stays.
+  const bite=range=>{ const q=Object.assign(new Runner(),{active:true,hp:20,size:.8,ground:0}); q.begin("bite",1/60); let t=0;
+    for (;q.swing && t<3;t+=1/60) { q.release(t<.3 ? 1.3 : range,1/60); if (q.swing) q.swing+=1/60; } return t; };
+  assert.ok(bite(1.2)>1.5 && bite(3)<.6,"a bite of the air stops at once");
+}
+{ // Rounds throw a galloping or a leaping body as well.
+  const dir=new Vector3(0,0,-1), q=()=>Object.assign(new Runner(),{active:true,hp:30,size:.8,ground:0,yaw:0});
+  for (const change of [{gallop:1},{air:.7},{}]) { const z=Object.assign(q(),change); z.wound(10,dir,z.position); assert.ok(z.reeling); }
+  const low=Object.assign(q(),{passage:.2}); low.wound(10,dir,low.position); assert.ok(!low.reeling,"not inside a crawlway");
+}
+console.log("PASS busy crowd, released bites and rounds at a run");
 
 // Lure the hall into the cabin, then retreat back through the opening.
 for (const hz of [30,60,120]) {

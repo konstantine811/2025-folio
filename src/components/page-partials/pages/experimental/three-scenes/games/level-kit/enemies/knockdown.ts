@@ -2,7 +2,7 @@ import { MathUtils, Quaternion, Vector3, type Group, type Interpolant, type Mesh
 import { adaptMixamoClip } from "../../../character-controller/character-animation/adapt-mixamo-clip";
 import { placeElbow, rotateBoneWorld } from "../../../character-controller/character-animation/ik-utils";
 import type { EnemyAgent } from "./enemy-actor";
-import { EnemyFall, type Physics } from "./enemy-fall";
+import { EnemyFall, type JointMotion, type Physics } from "./enemy-fall";
 import type { EnemyKind } from "./enemy-kinds";
 import type { Limb } from "./enemy-limbs";
 import type { Terrain } from "./enemy-navigation";
@@ -21,8 +21,8 @@ type Side = keyof typeof RISE;
 export const LAUNCH = { back: 6.2, up: 3.3 };
 /** The boot meets the belly: the hips lead, the head and the feet trail. */
 export const flightShare = (index: number, bone: string) => index === 0 ? 1.12 : index === 1 ? 1.04 : /Leg|Foot/.test(bone) ? 0.86 : 0.94;
-/** An enemy in a fight hurries to its feet. */
-const RISE_RATE = 1.45, LIE = 0.35, GATHER = 0.32, SETTLE = 0.3;
+/** An enemy in a fight hurries a little to its feet. */
+const RISE_RATE = 1.1, LIE = 0.35, GATHER = 0.32, SETTLE = 0.3;
 
 const UP = new Vector3(0, 1, 0);
 const v = new Vector3(), w = new Vector3(), q = new Quaternion(), turn = new Quaternion();
@@ -120,12 +120,11 @@ export class Knockdown {
   /** Close enough to the floor for a blade to strike down at it. */
   get low() { return this.fall ? this.age > 0.45 : this.rising >= 0 && this.rising < 0.9; }
 
-  start(dir: Vector3, options: { velocity?: Vector3; missing?: ReadonlySet<Limb>; power?: number; bias?: number; stop?: number } = {}) {
+  start(dir: Vector3, options: { velocity?: Vector3; missing?: ReadonlySet<Limb>; power?: number; bias?: number; stop?: number; reel?: { motion: JointMotion; reset(): void } } = {}) {
     if (this.active) return;
     this.restore();
     this.fade = 0;
-    for (const { joint, own } of this.body) own.copy(joint.quaternion);
-    this.ownHips.copy(this.hips.position);
+    this.keep();
     this.model.updateWorldMatrix(true, true);
     const point = this.torso.center.getWorldPosition(new Vector3());
     const heading = dir.clone().setY(0).normalize();
@@ -134,10 +133,25 @@ export class Knockdown {
       velocity: options.velocity ?? new Vector3(), bias: options.bias ?? MathUtils.randFloatSpread(1.6),
     });
     const power = options.power ?? 1;
-    this.fall.launch(heading.multiplyScalar(LAUNCH.back * power).setY(LAUNCH.up * power));
+    // A body that loses its balance goes on with the motion of its limbs. A blow launches it.
+    if (options.reel) {
+      this.fall.drive(options.reel.motion);
+      // Remember the enemy's own pose below the reel, and keep showing the body as it is.
+      for (const { joint, from } of this.body) from.copy(joint.quaternion);
+      this.fromHips.copy(this.hips.position);
+      options.reel.reset();
+      this.keep();
+      for (const { joint, from } of this.body) joint.quaternion.copy(from);
+      this.hips.position.copy(this.fromHips);
+    } else this.fall.launch(heading.multiplyScalar(LAUNCH.back * power).setY(LAUNCH.up * power));
     this.fall.hold(options.stop);
     this.age = this.lying = 0;
     this.rising = -1;
+  }
+
+  private keep() {
+    for (const { joint, own } of this.body) own.copy(joint.quaternion);
+    this.ownHips.copy(this.hips.position);
   }
 
   /** A blow on the body while it lies there. */
@@ -221,7 +235,7 @@ export class Knockdown {
     const { model } = this;
     model.position.copy(position);
     model.parent?.worldToLocal(model.position);
-    model.rotation.y = yaw;
+    model.rotation.set(0, yaw, 0);
     model.updateWorldMatrix(true, true);
   }
 

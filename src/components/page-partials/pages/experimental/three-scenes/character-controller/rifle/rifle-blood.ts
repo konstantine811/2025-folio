@@ -291,6 +291,10 @@ export class BloodFx {
   private readonly pools: Pool[];
   private readonly poolMaterials: MeshStandardMaterial[];
   private readonly splashes: Splash[] = [];
+  /** Share of the usual size for the drops thrown now. */
+  private fine = 1;
+  /** Fresh wounds of the hero that still spurt. */
+  private readonly leaks: { from: (out: Vector3) => Vector3; dir: Vector3; left: number; next: number }[] = [];
   private next = { mist: 0, drop: 0, stain: 0, spray: 0, pool: 0 };
   private readonly world: Physics["world"];
 
@@ -377,8 +381,40 @@ export class BloodFx {
     }
   }
 
+  /** Any wound of the hero. The camera is behind the back, so the blood goes out to
+   * both sides, onto the floor behind, and spurts a few more times from the moving body. */
+  hurt(from: (out: Vector3) => Vector3, dir: Vector3, heavy: boolean) {
+    const point = from(new Vector3());
+    // Some of it flies past the lens: large beads would look like pebbles.
+    this.fine = 0.6;
+    this.slash(point, dir, heavy);
+    this.playerHit(point, dir.clone().negate().setY(0.5).normalize());
+    this.fine = 1;
+    for (let i = 0; i < (heavy ? 3 : 2); i++) {
+      const spread = cone(dir, 0.5, new Vector3()).setY(random(-0.9, -0.35)).normalize();
+      this.splashes.push({ at: this.time, from: point.clone(), dir: spread, size: random(0.4, 0.7) });
+    }
+    if (this.leaks.length > 3) this.leaks.shift();
+    this.leaks.push({ from, dir: dir.clone(), left: heavy ? 5 : 3, next: 0.14 });
+  }
+
+  /** A few beats of the heart, each weaker than the last. */
+  private spurt(delta: number) {
+    for (let i = this.leaks.length - 1; i >= 0; i--) {
+      const leak = this.leaks[i];
+      if ((leak.next -= delta) > 0) continue;
+      leak.next = random(0.15, 0.24);
+      const point = leak.from(new Vector3()), power = 0.35 + 0.1 * leak.left;
+      const jet = lateral.crossVectors(leak.dir, UP).normalize().multiplyScalar(leak.left % 2 ? 1 : -1)
+        .addScaledVector(leak.dir, random(-0.7, -0.1)).setY(random(0.35, 0.9)).normalize().clone();
+      this.mist(point, jet, 3 * power, 0.2, 0.3, 0.8);
+      for (let k = 0; k < 12; k++) this.drop(point, cone(jet, 0.22, v1).multiplyScalar(random(1.6, 4.4) * power), random(0.008, 0.02));
+      if (!--leak.left) this.leaks.splice(i, 1);
+    }
+  }
+
   /** Keep the near-camera spray short enough to see the next shot. */
-  playerHit(point: Vector3, dir: Vector3) {
+  private playerHit(point: Vector3, dir: Vector3) {
     this.fan(point, dir, 10, 0.78);
   }
 
@@ -511,6 +547,7 @@ export class BloodFx {
   }
 
   private drop(at: Vector3, vel: Vector3, size: number) {
+    size *= this.fine;
     const d = this.drops[this.next.drop++ % DROPS];
     d.pos.copy(at);
     d.vel.copy(vel);
@@ -591,6 +628,7 @@ export class BloodFx {
 
   step(delta: number, camera: Camera) {
     this.time += delta;
+    this.spurt(delta);
     let mistChanged = false;
     for (let i = 0; i < this.mists.length; i++) {
       const p = this.mists[i];
@@ -716,7 +754,7 @@ export class BloodFx {
 
   dispose() {
     for (const w of this.wounds) w.mesh.removeFromParent();
-    this.wounds.length = 0;
+    this.wounds.length = this.leaks.length = 0;
     for (const t of Object.values(this.textures)) t.dispose();
     for (const mesh of [this.mistMesh, this.dropMesh, this.stains, this.sprays, ...this.landings]) {
       mesh.geometry.dispose();

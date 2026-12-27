@@ -113,7 +113,7 @@ console.log("PASS hit markers and voice cues, kill precedence and session reset"
 equipWeapon({weapon:"machineGun",ammo:13});
 pressTrigger();
 let respawns=0;
-assert.ok(enc.hit({setTranslation(){respawns++;},setLinvel(){}},100,undefined,dir));
+assert.ok(enc.hit({setTranslation(){respawns++;},setLinvel(){},linvel:()=>new Vector3()},100,undefined,dir));
 assert.equal(rifleRuntime.trigger,false);
 assert.ok(enc.down && enc.fatalDirection.equals(dir));
 enc.update(.66);

@@ -196,7 +196,7 @@ const FLASHLIGHT_BASE = 90;
 // sample, including before restoring saved Studio adjustments at priority -3.
 function PlayerDamage({ encounter, grounded, model }: { encounter: Encounter; grounded: boolean; model: string }) {
   const anchor = useRef<Group>(null);
-  const { reaction } = encounter;
+  const { reaction, bite } = encounter;
   const { scene } = useGLTF(model);
   const sources = useLoader(FBXLoader, FALL_URLS);
   const { world, rapier } = useRapier();
@@ -209,15 +209,17 @@ function PlayerDamage({ encounter, grounded, model }: { encounter: Encounter; gr
       return !world.castShape(origin,rotation,path,probe,0,1,false,rapier.QueryFilterFlags.EXCLUDE_SENSORS,SCENERY_QUERY);
     });
   }, [scene, sources, world, rapier]);
-  useFrame(() => { fall.restore(); reaction.restore(); }, -4);
-  useLayoutEffect(() => () => { fall.reset(); reaction.reset(); }, [reaction, fall]);
+  useFrame(() => { fall.restore(); bite.restore(); reaction.restore(); }, -4);
+  useLayoutEffect(() => () => { fall.reset(); bite.reset(); reaction.reset(); }, [reaction, bite, fall]);
   useFrame((_, dt) => {
     const root = anchor.current?.parent;
     if (!root) return;
     if (encounter.down) fall.apply(root, encounter.fatalDirection, encounter.deathTime);
     else {
       fall.reset();
-      reaction.apply(root, usePlaySession.getState().playMenu ? 0 : dt, 1, grounded);
+      const step = usePlaySession.getState().playMenu ? 0 : dt;
+      reaction.apply(root, step, 1, grounded);
+      bite.apply(root, step, grounded);
     }
   });
   return <group ref={anchor} />;
@@ -471,7 +473,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   const enemies = useMemo(() => level.objects.filter((o) => o.type === "enemy"), [level.objects]);
   const lines = useMemo(() => level.objects.filter(o => o.type === "foundry").map(o => new FoundryLine(o)), [level.objects]);
   const combat = !!greenhouse || enemies.length > 0 || lines.length > 0;
-  const encounter = useMemo(() => new Encounter(spawn, level.enemyHealth, level.id), [spawn, level.enemyHealth, level.id]);
+  const encounter = useMemo(() => Object.assign(new Encounter(spawn, level.enemyHealth, level.id), { blood }), [spawn, level.enemyHealth, level.id]);
   // the player waits until the floor under the start has a collider
   const [grounded, setGrounded] = useState(false);
   const onImpact = useCallback(

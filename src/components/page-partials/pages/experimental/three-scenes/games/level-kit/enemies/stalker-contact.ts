@@ -45,7 +45,7 @@ class Claw {
   }
 
   fit(attack: Attack, weight: number, approach: number, chest: Vector3, radius: number, contact: Vector3) {
-    const both = attack === "Pounce";
+    const both = attack !== "Claw";
     const sign = this.side === "Right" ? -1 : 1;
     const striking = both || this.leading;
     const guide = striking ? weight : 0;
@@ -110,12 +110,69 @@ class Claw {
   }
 }
 
+/** Joints that carry the jaws to the neck, from the bottom up, and how far each may bend. */
+const NECK: [string, number][] = [["Spine", 0.5], ["Spine1", 0.4], ["Spine2", 0.35], ["Neck", 0.45]];
+/** The mouth between the head joint and the crown, ahead of that line, in shares of its length. */
+const MOUTH = { up: 0.3, ahead: 0.42 };
+
+/** Bends the back and the neck until the mouth is on the throat of the prey. */
+class Jaws {
+  private readonly joints: { bone: Object3D; limit: number; pose: Quaternion }[];
+  private readonly head: Object3D;
+  private readonly crown: Object3D;
+  private readonly facing = new Quaternion();
+  private readonly tilt = new Quaternion();
+  private adjusted = false;
+
+  constructor(model: Object3D) {
+    const bone = (name: string) => model.getObjectByName("mixamorig" + name)!;
+    this.joints = NECK.map(([name, limit]) => ({ bone: bone(name), limit, pose: new Quaternion() }));
+    this.head = bone("Head");
+    this.crown = bone("HeadTop_End");
+  }
+
+  restore() {
+    if (!this.adjusted) return;
+    for (const { bone, pose } of this.joints) bone.quaternion.copy(pose);
+    this.adjusted = false;
+  }
+
+  /** Where the teeth are now. */
+  mouth(out: Vector3) {
+    this.head.getWorldPosition(out);
+    this.crown.getWorldPosition(delta).sub(out);
+    const length = delta.length();
+    // Ahead of the face: square to the line through the skull, towards the prey.
+    pole.copy(forward).addScaledVector(delta, -forward.dot(delta) / (length * length)).normalize();
+    return out.addScaledVector(delta, MOUTH.up).addScaledVector(pole, MOUTH.ahead * length);
+  }
+
+  fit(weight: number, throat: Vector3) {
+    for (const { bone, pose } of this.joints) pose.copy(bone.quaternion);
+    this.adjusted = true;
+    if (weight <= 0) return;
+    for (let pass = 0; pass < 3; pass++) for (const { bone, limit, pose } of this.joints) {
+      bone.getWorldPosition(from);
+      this.mouth(to).sub(from).normalize();
+      goal.copy(throat).sub(from).normalize();
+      rotateBoneWorld(bone, rotation.setFromUnitVectors(to, goal));
+      // No joint folds further than a back can.
+      const angle = pose.angleTo(bone.quaternion);
+      if (angle > limit) bone.quaternion.copy(this.tilt.copy(pose).slerp(bone.quaternion, limit / angle));
+    }
+    if (weight < 1) for (const { bone, pose } of this.joints) bone.quaternion.copy(this.facing.copy(pose).slerp(bone.quaternion, weight));
+  }
+}
+
 export class StalkerContact {
+  private readonly jaws?: Jaws;
   private readonly right: Claw;
   private readonly left: Claw;
   private readonly contact = new Vector3();
+  private readonly throat = new Vector3();
 
   constructor(private readonly model: Object3D, lead: "Right" | "Left" = "Right") {
+    if (model.getObjectByName("mixamorigHeadTop_End")) this.jaws = new Jaws(model);
     this.right = new Claw(model, "Right", lead === "Right");
     this.left = new Claw(model, "Left", lead === "Left");
   }
@@ -123,6 +180,7 @@ export class StalkerContact {
   restore() {
     this.right.restore();
     this.left.restore();
+    this.jaws?.restore();
   }
 
   fit(attack: Attack, frame: number, { chest, head }: Torso, impact = IMPACT_FRAME[attack]) {
@@ -132,6 +190,15 @@ export class StalkerContact {
     const depth = delta.dot(forward);
     if (depth < 0.35 || depth > 2.2 || Math.abs(delta.dot(across)) > 1.4) return null;
     const offset = frame - impact;
+    if (attack === "Bite") {
+      // The teeth stay in while the head tears, then let go.
+      const hold = smoothstep(offset, -9, 0) * (1 - smoothstep(offset, 20, 38))
+        * (1 - smoothstep(Math.abs(delta.dot(across)), 0.3, 0.65)) * (1 - smoothstep(depth, 1.6, 2));
+      // The side of the neck, on the near side.
+      this.throat.lerpVectors(chest, head, 0.62).addScaledVector(across, 0.07).addScaledVector(forward, -0.05);
+      this.jaws?.fit(hold, this.throat);
+      delta.subVectors(chest, this.model.getWorldPosition(point));
+    }
     const weight = smoothstep(offset, -6, 0) * (1 - smoothstep(offset, 0, 7))
       * (1 - smoothstep(Math.abs(delta.dot(across)), 0.3, 0.65))
       * (1 - smoothstep(depth, 1.85, 2.15))

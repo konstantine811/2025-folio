@@ -15,6 +15,8 @@ const BUFFER = .5;
 export const RAISED = .33;
 /** A fall shorter than this, in seconds, is an ordinary cut. */
 const PLUNGE_FROM = .16;
+/** The raised blade comes down in the last moments of the fall. */
+const SMASH = .12;
 
 /** Attack indices select the slash, return, finisher (a thrust for the pair
  * and for a riposte), chop and full turn. Their contact stays in clip time. */
@@ -122,7 +124,8 @@ export class BladeCombat {
     const { air } = this;
     if (air === undefined) return Math.max(step,CUT_TIME-this.phase);
     const left = CUT_TIME-this.phase;
-    if (air > left/this.rate) return Math.min(step,Math.max(0,RAISED-this.phase));
+    // Up at once, so that most of the fall is the frozen pose.
+    if (air > SMASH) return Math.min(step*1.9,Math.max(0,RAISED-this.phase));
     // Late: hurry. Never through the target before the feet are down.
     return Math.min(left-.012,Math.max(step,left*delta/Math.max(air,delta)));
   }

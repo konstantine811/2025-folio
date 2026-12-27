@@ -3,7 +3,7 @@ import { checkEnemyFall, checkGunBurst } from "./level-kit-fall-check.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Group, MeshStandardMaterial, Vector3 } from "three";
+import { Group, MathUtils, MeshStandardMaterial, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createStalkerPreview } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/default-level.ts";
 import { contentItemByKey, createObject, cloneObject, migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
@@ -12,7 +12,7 @@ import { DesertTracks, DesertTrail } from "../src/components/page-partials/pages
 import { StalkerTracks } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/stalker-tracks.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
 import { Encounter, RESPAWN_DELAY, useVitals } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
-import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
+import { biteRange, STALKER_PROFILE, StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
 import { SPRINT_STRIDE, SPRINT_CYCLE } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-motion.ts";
 import { STALKER_URL, stalkerRig } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-rig.ts";
 
@@ -31,9 +31,11 @@ const { scene, animations } = await loader.parseAsync(bytes.buffer.slice(bytes.b
 const a = stalkerRig(scene, animations), b = stalkerRig(scene, animations);
 const bone = (rig, name) => rig.model.getObjectByName("mixamorig" + name).getWorldPosition(new Vector3());
 const rest = bone(a, "Hips");
-for (const [name, end] of [["Idle", 96], ["SandWalk", 72], ["Bound", 78], ["Claw", 56], ["Pounce", 64]]) {
-  const clip = animations.find(c => c.name === "Stalker_" + name);
-  assert.ok(Math.abs(clip.duration * 30 - end) < 0.01);
+for (const [name, end] of [["Idle", 130], ["SandWalk", 121], ["Bound", 78], ["Claw", 76], ["Bite", 125], ["Scream", 84], ["Pounce", 64]]) {
+  if (name === "Bound" || name === "Pounce") {
+    const clip = animations.find(c => c.name === "Stalker_" + name);
+    assert.ok(Math.abs(clip.duration * 30 - end) < 0.01);
+  }
   for (let frame = 0; frame < end; ++frame) {
     a.pose(name, frame / 30, 1 / 30);
     assert.ok(Number.isFinite(bone(a, "Head").y));
@@ -41,7 +43,13 @@ for (const [name, end] of [["Idle", 96], ["SandWalk", 72], ["Bound", 78], ["Claw
       assert.ok(bone(a, "Hips").y > rest.y + 1.5);
       assert.ok(bone(a, "Hips").z < 0.4, "in-place clip, no double travel");
     }
-    if (name === "Claw" && frame === 23) assert.ok(bone(a, "RightHand").z > 1.2);
+    if (name === "Claw" && frame === 31) assert.ok(bone(a, "RightHand").z > 1.2, "the claws reach ahead on contact");
+    if (name === "Bite" && frame === 50) assert.ok(bone(a, "Head").z > 1, "the teeth reach the prey");
+    // The recorded feet stay on the floor of this much larger body.
+    if (frame > 12 && ["Idle", "SandWalk", "Claw", "Bite", "Scream"].includes(name)) {
+      const soles = ["Left", "Right"].map(side => bone(a, side + "ToeBase").y);
+      assert.ok(Math.min(...soles) > 0.03 && Math.min(...soles) < 0.13, name + " stands on the floor at " + frame);
+    }
   }
   assert.ok(bone(b, "Hips").equals(rest), "no cross-talk between clones");
 }
@@ -94,15 +102,15 @@ for (const fps of [10, 15, 30, 60, 120]) {
     const strike = agent.update(1 / fps, player, terrain);
     if (agent.cue && agent.cue !== "windup") contacts.push(agent.cue);
     if (agent.motion !== previous) {
-      if (previous === "Pounce" || previous === "Claw") assert.ok(hit, "attack connected");
+      if (["Pounce", "Claw", "Bite"].includes(previous)) assert.ok(hit, "attack connected");
       start = i;
       hit = false;
     }
     if (strike) {
       assert.ok(!hit, "one hit per attack at " + fps + " fps");
       const duration = (i - start) / fps;
-      if (agent.motion === "Pounce") assert.ok(duration > 0.55 && duration <= 0.75, "extended running jump");
-      else assert.ok(duration >= 0.3 && duration <= 0.41, "short claw windup");
+      if (agent.motion === "Pounce") assert.ok(duration > 0.6 && duration <= 1.2, "extended running jump");
+      else assert.ok(duration >= 0.6 && duration <= 0.8, "readable windup before the claws or the teeth");
       if (!impacts.length) assert.ok(i / fps < 1.6, "close the gap across the dunes");
       impacts.push(agent.motion);
       hit = true;
@@ -113,7 +121,8 @@ for (const fps of [10, 15, 30, 60, 120]) {
   assert.ok(phases.has("Sprint") && phases.has("Pounce"), "launch the attack directly from a sprint");
   assert.deepEqual(impacts.slice(0, 2), ["Pounce", "Claw"]);
   assert.deepEqual(contacts, ["step", "takeoff", "land"], "one cue per contact at " + fps + " fps");
-  assert.ok(impacts.length >= 6, "keep pressure on a stationary target");
+  assert.ok(impacts.includes("Bite"), "bites every third time");
+  assert.ok(impacts.length >= 4, "keep pressure on a stationary target");
 }
 {
   const trail = new DesertTrail(duneField.settings);
@@ -220,17 +229,20 @@ world.step();
     if (hunter.update(1 / fps, target, terrain)) break;
     const speed = (hunter.position.z - before) * fps;
     if (f === 0) assert.ok(speed > 0 && speed < 1, "push from rest");
-    if (hunter.motion === "Sprint" && speed >= 9.99) fullSpeed = true;
+    if (hunter.motion === "Sprint" && speed >= 8.59) fullSpeed = true;
     if (previous === "Sprint" && hunter.motion === "Pounce") {
-      assert.ok(speed > 8, "carry the run into take-off");
+      assert.ok(speed > 6.8, "carry the run into take-off");
       launch = true;
     }
     if (hunter.position.y > 0.01) air.push(hunter.position.clone());
   }
   assert.ok(launch && fullSpeed && air.length >= 28);
+  let fall;
   for (let i = 2; i < air.length; i++) {
     const delta = air[i].clone().add(air[i - 2]).addScaledVector(air[i - 1], -2).multiplyScalar(fps ** 2);
-    assert.ok(Math.abs(delta.y + 9.81 * 3) < 0.001, "player and hunter share gravity");
+    fall ??= delta.y;
+    assert.ok(fall < -12 && fall > -9.81 * 3 - 0.001, "a long pounce flies low, never heavier than the player: " + fall);
+    assert.ok(Math.abs(delta.y - fall) < 0.001, "one even arc");
     assert.ok(Math.abs(delta.z) < 0.001, "no midair acceleration on a clear jump");
   }
 }
@@ -283,13 +295,25 @@ for (const [motion, range] of [["Pounce", 4], ["Claw", 1.5]]) {
   assert.ok(dodged);
   assert.equal(b.position.x, -10, "committed attack does not steer");
 }
+{ // Stepping out of the jaws ends the bite at once. Rounds in flight do not stop the leap itself.
+  const open = { ground: (x, z) => ({ y: 0, ny: 1 }), clear: () => true, packSight: () => undefined, advance: (b, x, z, out) => { out.copy(b.position).add(new Vector3(x, 0, z)); return true; } };
+  const bite = away => {
+    const b = new StalkerBrain(new Vector3(), 0), prey = new Vector3(0, 1, 1.4);
+    b.start("Bite");
+    let t = 0;
+    for (; b.motion === "Bite" && t < 3; t += 1 / 60) { if (away && t > 0.3) prey.z += 5 / 60; b.update(1 / 60, prey, open); }
+    return t;
+  };
+  assert.ok(bite(false) > 1.5, "holds on to a still player");
+  assert.ok(bite(true) < 0.75, "lets go of a player who runs: " + bite(true));
+}
 const claw = new StalkerBrain(new Vector3(30, 0, 0), 0);
 player.set(30, 1.2, 1.5);
 for (let i = 0; i < 30 && claw.motion !== "Claw"; ++i) claw.update(1 / 60, player, terrain);
 assert.equal(claw.motion, "Claw");
 box(30, 1.5, 0.9, 2, 3, 0.2);
 world.step();
-for (let i = 0; i < 80 && claw.motion === "Claw"; ++i) {
+for (let i = 0; i < 110 && claw.motion === "Claw"; ++i) {
   assert.equal(claw.update(1 / 60, player, terrain), false, "late cover blocks attack");
 }
 assert.equal(claw.motion, "Idle");
@@ -317,10 +341,14 @@ for (const [url, scale, height, yaw] of [
   const { scene: model } = await skeletons.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), "");
   model.scale.setScalar(scale);
   model.rotation.y = yaw;
-  for (const [attack, key, distance] of [["Claw", 22, 1.33], ["Pounce", 41, 1.54]]) {
+  for (const [attack, key, distance] of [["Claw", 31, 1.33], ["Bite", 29, 0], ["Pounce", 41, 1.54]]) {
     model.position.z = distance;
     simulation.sight.sample(model);
     const upper = simulation.sight.upperBody;
+    if (attack === "Bite") {
+      model.position.z = biteRange(STALKER_PROFILE.mouth, MathUtils.lerp(upper.chest.y, upper.head.y, .62));
+      simulation.sight.sample(model);
+    }
     let closest = -Infinity;
     for (let frame = 0; frame < key + 21; frame++) {
       const hit = testRig.pose(attack, frame / 30, 1 / 30, upper);
@@ -335,13 +363,22 @@ for (const [url, scale, height, yaw] of [
       }
       closest = Math.max(closest, lead);
       if (frame === key) {
-        assert.ok(hit && lead > -0.245, url + " " + attack + " visibly reaches the torso");
+        assert.ok(hit && lead > (attack === "Bite" ? -0.255 : -0.245), url + " " + attack + " visibly reaches the torso");
+        if (attack === "Bite") {
+          const head = bone(testRig, "Head"), skull = bone(testRig, "HeadTop_End").sub(head), length = skull.length();
+          const ahead = new Vector3(0, 0, 1).addScaledVector(skull, -skull.z / length ** 2).normalize();
+          const mouth = head.addScaledVector(skull, .3).addScaledVector(ahead, .42 * length);
+          const neck = upper.chest.clone().lerp(upper.head, .62), gap = mouth.distanceTo(neck);
+          if (process.env.LOG) console.log("bite", url, "mouth", mouth.toArray().map(v => +v.toFixed(2)), "neck", neck.toArray().map(v => +v.toFixed(2)), +gap.toFixed(3));
+          assert.ok(gap < .16, url + " the teeth stop " + gap + " m from the neck");
+        }
         const wrist = bone(testRig, "RightHand");
         testRig.pose(attack, frame / 30, 0, upper);
         assert.ok(wrist.distanceTo(bone(testRig, "RightHand")) < 1e-5, "holding contact never accumulates IK");
       }
     }
-    assert.ok(closest < -0.13, url + " " + attack + " keeps both hands outside the torso through recovery");
+    // A bite holds on to the prey, so its fingers may close on the chest.
+    assert.ok(closest < (attack === "Bite" ? -0.05 : -0.13), url + " " + attack + " keeps both hands outside the torso through recovery");
     testRig.pose(attack, key / 30, 0.3, upper);
     const missed = { chest: upper.chest.clone().setX(0.9), head: upper.head.clone().setX(0.9) };
     assert.equal(testRig.pose(attack, key / 30, 0, missed), null, "no contact after a sidestep");
@@ -391,18 +428,18 @@ for (const [url, scale, height, yaw] of [
     model.rotation.y = 0;
     testRig.model.rotation.y = 0;
     let impact = false, burst = false;
-    for (let i = 0; i < fps * 5; i++) {
+    for (let i = 0; i < fps * 6; i++) {
       runner.z += 8 / fps;
       model.position.copy(runner).setY(0);
       simulation.sight.sample(model);
       const before = predator.position.z;
       const strike = predator.update(1 / fps, runner, terrain, simulation.sight.upperBody);
-      if (predator.motion === "Sprint" && (predator.position.z - before) * fps > 11) burst = true;
+      if (predator.motion === "Sprint" && (predator.position.z - before) * fps > 10.8) burst = true;
       testRig.model.position.copy(predator.position).y -= predator.lift;
       const contact = testRig.pose(predator.motion, predator.time, 1 / fps, simulation.sight.upperBody);
       if (!strike) continue;
       assert.equal(predator.motion, "Pounce");
-      assert.ok(i / fps < (fps >= 60 ? 3.5 : 5), "catch a fleeing player with a 15 m head start");
+      assert.ok(i / fps < 5.5, "catch a fleeing player with a 15 m head start");
       impact = !!contact;
       break;
     }

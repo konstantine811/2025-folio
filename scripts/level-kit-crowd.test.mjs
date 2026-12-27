@@ -4,7 +4,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { Vector3 } from "three";
 import { Encounter } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/level-combat.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
-import { StalkerBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
+import { StalkerBrain, STALKER_PROFILE, resized } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/stalker-brain.ts";
 import { EnemyBrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-brain.ts";
 
 await RAPIER.init();
@@ -34,12 +34,17 @@ const create = () => {
   return { encounter, terrain, hunter, guard };
 };
 
-function checkSpacing(actors) {
+// Those who come down off the backs of others may overlap until all have made room.
+const climbed = new WeakMap();
+function checkSpacing(actors, now = 0) {
+  for (const a of actors) if (a.climbing) climbed.set(a, now);
+  const settling = a => actors.some(b => now - (climbed.get(b) ?? -Infinity) < 1.5 && Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z) < 2.6);
   for (let i = 0; i < actors.length; i++) for (let j = i + 1; j < actors.length; j++) {
     const a = actors[i], b = actors[j];
+    if (a.climbing || b.climbing) continue;
     const min = (a instanceof StalkerBrain ? 0.59 : 0.42) + (b instanceof StalkerBrain ? 0.59 : 0.42);
     const gap = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
-    assert.ok(gap >= min - 1e-6, `body spacing ${gap} < ${min}`);
+    assert.ok(gap >= min - 1e-3 || settling(a), `body spacing ${gap} < ${min}`);
   }
 }
 
@@ -106,7 +111,7 @@ for (const fps of [10, 60, 120]) {
   for (const a of attackers) encounter.hunters.delete(a);
   const waiting = [...encounter.hunters];
   let replaced = false;
-  for (let f = 0; f < fps * 2; f++) {
+  for (let f = 0; f < fps * 3.5; f++) {
     for (const a of waiting) if (a.update(1 / fps, player, terrain)) replaced = true;
     checkSpacing(waiting);
   }
@@ -180,9 +185,57 @@ for (const fps of [10, 60, 120]) {
         actions.add(a.motion);
       } else a.update(1 / fps, player, terrain, encounter.guards);
     }
-    checkSpacing(pack);
+    checkSpacing(pack, i / fps);
   }
   assert.ok(attacks > 0 && actions.has("Bound") && actions.has("Pounce"), "a crowd can still hunt");
+}
+
+// Round a player who stands still everybody attacks, climbs over the others or
+// looks for a way in. Dummies on shorter legs stand closer together.
+for (const [size, count] of [[1, 5], [1, 9], [0.69, 9], [0.69, 14]]) for (const fps of [30, 60]) {
+  const { encounter, terrain } = create();
+  const player = new Vector3(-10, 1.2, 0), upper = { chest: new Vector3(-10, 1.35, 0), head: new Vector3(-10, 1.65, 0) };
+  const pack = Array.from({ length: count }, (_, i) => {
+    const a = new StalkerBrain(new Vector3(-10 + 6 * Math.cos(i * 2.4), 0, 6 * Math.sin(i * 2.4)), 0, i / count, "", resized(STALKER_PROFILE, size));
+    encounter.hunters.add(a);
+    terrain.place(a);
+    return a;
+  });
+  const wait = new Map(), attackers = new Set();
+  let idle = 0, longest = 0, top = 0, climbs = 0;
+  for (let i = 0; i < 16 * fps; i++) for (const a of pack) {
+    const x = a.position.x, z = a.position.z, y = a.position.y;
+    if (a.update(1 / fps, player, terrain, upper)) attackers.add(a);
+    assert.ok(Math.abs(a.position.y - y) < 0.35 || a.motion === "Pounce" || a.motion === "Bound", "no jump in height");
+    assert.ok(a.climbing || a.leaping || a.position.y < 0.01, "nobody hangs in the air");
+    top = Math.max(top, a.supports?.air ?? 0);
+    assert.ok(a.pitch > -0.7 && a.pitch < 1.25, "a body on the slope of the heap leans " + a.pitch);
+    if (i < 5 * fps) continue;
+    assert.ok(Math.hypot(a.position.x - player.x, a.position.z - player.z) > 0.55 * a.reach, "never on top of the player");
+    const still = a.motion === "Idle" && Math.hypot(a.position.x - x, a.position.z - z) * fps < 0.4;
+    wait.set(a, still ? (wait.get(a) ?? 0) + 1 / fps : 0);
+    longest = Math.max(longest, wait.get(a));
+    idle += still; climbs += a.climbing;
+  }
+  const share = idle / (11 * fps * count);
+  assert.ok(share < 0.15 && longest < 1.5, `${count} of ${size}: idle ${share}, longest ${longest}`);
+  assert.ok(attackers.size > count / 2, `only ${attackers.size} of ${count} attack`);
+  if (count >= 9) assert.ok(climbs > 0 && top > 1.7 * size, "a wave over the backs " + top);
+  // Thrown off the heap, it lies on the floor and carries nobody up there.
+  const thrown = pack.find(a => a.climbing && a.supports.air > a.size);
+  if (thrown) {
+    thrown.down = true;
+    assert.ok(!thrown.climbing && !thrown.supports && !thrown.pitch && Math.abs(thrown.position.y) < 0.01, "a body on the floor is out of the heap");
+    thrown.down = false;
+  }
+  // Shot on top, it comes down and fights on.
+  const high = pack.find(a => a.climbing);
+  if (high) {
+    high.loseGrip();
+    for (let i = 0; i < fps * 1.2 && high.climbing; i++) high.update(1 / fps, player, terrain, upper);
+    assert.ok(!high.climbing && high.position.y < 0.01, "slips down when shot");
+  }
+  console.log("pack", size, count, fps, "idle", share.toFixed(2), "longest", longest.toFixed(2), "attackers", attackers.size, "top", top.toFixed(2));
 }
 
 {

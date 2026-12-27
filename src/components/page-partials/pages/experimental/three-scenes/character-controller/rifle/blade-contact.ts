@@ -1,4 +1,3 @@
-import { interactionGroups } from "@react-three/rapier";
 import { Ball, type Ray, type World } from "@dimforge/rapier3d-compat";
 import { MathUtils, Vector3, type Vector3Like } from "three";
 import { rifleTarget, TARGET_GROUP, targetOf, type TargetHit } from "./rifle-targets";
@@ -38,7 +37,8 @@ function leapProgress(t:number) {
   return Math.min(1,.79+.21*(t-c)/(d-c));
 }
 
-const VICTIMS = interactionGroups(0,[TARGET_GROUP]);
+// Rapier packs the own groups into the high half and the mask into the low one.
+const VICTIMS = 1<<16 | 1<<TARGET_GROUP;
 const BLAST = 2.5;
 /** A strike from a height: whoever stands under the edge takes all of it,
  * everybody around is thrown outwards by the landing. */
@@ -60,7 +60,7 @@ function plungeContacts(world:World, ray:Ray, filter:number, player:Vector3Like,
     return true;
   },undefined,VICTIMS);
   const power = 1+Math.min(1,drop/6);
-  for (const {target,at,away,edge} of found.sort((a,b)=>Number(b.edge)-Number(a.edge) || a.away-b.away)) {
+  for (const {target,at,edge} of found.sort((a,b)=>Number(b.edge)-Number(a.edge) || a.away-b.away)) {
     const out = at.clone().sub(player).setY(0);
     if (out.lengthSq() < .01) out.copy(forward);
     out.normalize();

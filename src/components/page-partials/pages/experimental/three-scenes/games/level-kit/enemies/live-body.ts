@@ -1,9 +1,12 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
-import type { DummySettings } from "./dummy-settings";
+import { DUMMY, type DummySettings } from "./dummy-settings";
 import type { DummyRig } from "./dummy-rig";
 import { EnemyFall, type Link, type Physics } from "./enemy-fall";
 import type { Terrain } from "./enemy-navigation";
-import { ThrownPose, type Blow } from "./blade-stagger";
+import { DROPPED_PROP_GROUPS, RAGDOLL_GROUPS } from "../physics-layers";
+import type { BladeBlow } from "../../../character-controller/rifle/rifle-targets";
+import { ThrownPose } from "./blade-stagger";
+import { FireStagger, shotSide, Volley } from "./death-take";
 import { catchingSteps } from "./injured-motion";
 import { flightShare, LAUNCH, RISE } from "./knockdown";
 
@@ -13,6 +16,8 @@ export type Guide = {
   readonly yaw: number;
   /** In a leap. The body cannot step back until it lands. */
   readonly airborne: boolean;
+  /** Over the backs of others, whose limbs must not throw it off. */
+  readonly climbing?: boolean;
   /** Think and move. */
   step(dt: number): void;
   /** The body has lost its stride: wait at this spot. */
@@ -87,6 +92,9 @@ export class LiveBody extends EnemyFall {
   private lead = 0;
   private stepping?: ReturnType<typeof catchingSteps> & { dir: Vector3; time: number };
   private readonly thrown = new ThrownPose();
+  /** Rounds in a row: the recorded death, up to the fall. */
+  private readonly fire = new FireStagger();
+  private readonly volley: Volley;
   /** The blade stops in the body this long after contact, for so long. */
   private stopIn = 0;
   private stopFor = 0;
@@ -98,13 +106,19 @@ export class LiveBody extends EnemyFall {
   private readonly carried = new Vector3();
   /** 1 while nothing disturbs a guided body: it then shows the exact pose. */
   private calm = 0;
+  private among = 0;
+  private passing = false;
 
   constructor(physics: Physics, private readonly rig: DummyRig, private readonly settings: DummySettings, home: Vector3, yaw: number, private readonly guide?: Guide) {
     rig.root.position.copy(home);
-    rig.root.rotation.y = yaw;
+    rig.root.rotation.set(0, yaw, 0);
     rig.sample(0);
     rig.root.updateMatrixWorld(true);
     super(physics, { model: rig.root, kind: "dummy", point: home, dir: new Vector3(), velocity: new Vector3(), bias: 0, loose: !!guide });
+    // A heavier or steadier body than usual takes more rounds before it goes down.
+    this.volley = new Volley(settings.role === "none" ? "guard" : settings.role,
+      Math.max(1, Math.round(3 * settings.mass / DUMMY.mass * (0.4 + 1.2 * settings.balance) / Math.max(0.1, settings.force))));
+    this.fire.prepare(rig.root);
     this.home = home.clone();
     this.feet = home.clone();
     this.yaw = this.firstYaw = yaw;
@@ -144,6 +158,7 @@ export class LiveBody extends EnemyFall {
     this.mode = "stand";
     this.grip = this.poise = 1;
     this.stepping = undefined;
+    this.fire.reset();
     this.letGo();
     this.guide?.hold(this.feet, this.yaw);
     for (const muscle of this.muscles) muscle.tone = 1;
@@ -165,10 +180,26 @@ export class LiveBody extends EnemyFall {
   }
 
   /** A blade: the muscles give way along the cut, and time stands still for a moment. */
-  cut(dir: Vector3, blow: Blow) {
+  cut(dir: Vector3, blow: BladeBlow) {
+    this.fire.reset();
     if (this.mode === "stand" && !this.guide?.airborne) this.thrown.start(dir, this.yaw, blow);
     this.stopIn = 0.045;
     this.stopFor = blow.stop;
+  }
+
+  /** A round of `damage`. Several in a row throw the body into the recorded reel. */
+  riddle(dir: Vector3, damage: number) {
+    if (this.mode !== "stand") return;
+    const { fire, volley } = this, side = shotSide(this.yaw, dir);
+    const floored = volley.floors(damage);
+    if (!fire.active && !floored && !volley.land(damage, !!this.guide?.airborne || this.carry.lengthSq() > 6)) return;
+    if (!fire.active) {
+      this.thrown.reset();
+      this.stepping = undefined;
+      this.drift.setScalar(0);
+    }
+    fire.feed(side, true, volley.endless);
+    if (floored) fire.fell(side, true);
   }
 
   /** Land `impulse` newton-seconds along `dir`. True when it knocks the body over. */
@@ -218,11 +249,14 @@ export class LiveBody extends EnemyFall {
       }
       return false;
     }
+    // Out of footing under fire: the recording goes on until the body falls.
+    if (!this.poise && this.fire.active) return this.fire.dying || this.fire.die(shotSide(this.yaw, dir), true);
     if (!this.poise || (this.mode === "rise" && push > 0.5 * mass)) {
       this.topple(dir, push / mass);
       return true;
     }
     // Small blows add up: a burst makes it give ground like one heavy cut.
+    if (this.fire.active) return false;
     this.drift.addScaledVector(dir, push / mass);
     if (this.mode === "stand" && !this.guide?.airborne && this.stepBack(this.drift)) this.drift.multiplyScalar(0.25);
     return false;
@@ -261,6 +295,8 @@ export class LiveBody extends EnemyFall {
   private topple(dir: Vector3, speed: number) {
     this.letGo();
     this.thrown.reset();
+    this.fire.reset();
+    this.volley.clear();
     this.mode = "down";
     this.lying = 0;
     this.stepping = undefined;
@@ -288,15 +324,29 @@ export class LiveBody extends EnemyFall {
   /** Put the recorded pose on the bones, at the place the body wants. */
   private pose() {
     const { root } = this.rig;
+    this.fire.restore();
     root.position.copy(this.feet);
-    root.rotation.y = this.yaw;
+    root.rotation.set(0, this.yaw, 0);
     if (this.mode === "rise") {
       const { from, to } = RISE[this.side];
       this.rig.sample(this.clock, { side: this.side, at: Math.min(to, from + this.rising),
         weight: 1 - MathUtils.smoothstep(this.rising, to - from - 0.75, to - from) });
     } else if (this.guide && !this.stepping) this.guide.pose();
     else this.rig.sample(this.clock);
+    if (this.fire.active) this.fire.apply(root);
     root.updateMatrixWorld(true);
+  }
+
+  /** While it climbs over others, and until they have made room for it, their limbs pass each other. */
+  private press(dt: number) {
+    const near = !!this.guide?.climbing && this.mode === "stand";
+    if (near) this.among = 0.6;
+    else if (this.among > 0) this.among -= dt;
+    if (this.passing === this.among > 0) return;
+    this.passing = !this.passing;
+    for (const body of this.bodies) for (let i = 0; i < body.numColliders(); i++) {
+      body.collider(i).setCollisionGroups(this.passing ? DROPPED_PROP_GROUPS : RAGDOLL_GROUPS);
+    }
   }
 
   /** Once per frame, before the limbs are drawn. */
@@ -305,6 +355,7 @@ export class LiveBody extends EnemyFall {
     if (hips.y < this.home.y - 25) return this.respawn();
     if (this.stopIn > 0 && (this.stopIn -= dt) <= 0) this.hold(this.stopFor);
     if (this.hanging(dt)) return;
+    this.press(dt);
     this.clock += dt;
     this.since += dt;
     this.drift.multiplyScalar(Math.exp(-2.6 * dt));
@@ -328,18 +379,28 @@ export class LiveBody extends EnemyFall {
     } else {
       this.grip = Math.min(1, this.grip + dt * 3);
       const upright = v.copy(Y).applyQuaternion(q.copy(this.bodies[1].rotation()));
-      const lean = this.guide ? upright.dot(move.copy(Y).applyQuaternion(this.muscles[1].turn)) : upright.y;
+      // A guide or a recorded reel may lean far. Only a body that strays from that pose is falling.
+      const led = !!this.guide || this.fire.active;
+      const lean = led ? upright.dot(move.copy(Y).applyQuaternion(this.muscles[1].turn)) : upright.y;
       const floor = terrain.ground(hips.x, hips.z, this.feet.y + 0.6, 1.4);
-      const goal = this.guide ? this.muscles[0].at : this.feet;
+      const goal = led ? this.muscles[0].at : this.feet;
       const slip = Math.hypot(hips.x - goal.x, hips.z - goal.z);
-      const sunk = this.guide ? hips.y < goal.y - 0.45 * this.hipsHeight : hips.y - this.feet.y < 0.55 * this.hipsHeight;
+      const sunk = led ? hips.y < goal.y - 0.45 * this.hipsHeight : hips.y - this.feet.y < 0.55 * this.hipsHeight;
       if (!this.guide && floor && Math.abs(floor.y - this.feet.y) < 0.4) this.feet.y = floor.y;
-      if ((!floor && !this.guide?.airborne) || slip > 0.62 || lean < 0.5 || sunk) {
+      // In flight there is no footing to lose, and the limbs may trail a little further.
+      const aloft = !!this.guide?.airborne;
+      if ((!floor && !aloft) || slip > (aloft ? 1.3 : 0.62) || lean < 0.5 || sunk) {
         this.topple(v.copy(pelvis.linvel()).normalize().clone(), 0);
         return;
       }
     }
 
+    this.volley.relax(dt, this.fire.active);
+    if (this.fire.active && this.guide?.airborne && !this.fire.dying) this.fire.float(dt);
+    else if (this.fire.active) {
+      const clear = this.fire.advance(dt, { position: this.feet, yaw: this.yaw }, { advance: (_, x, z, out) => terrain.step(this.feet, x, z, out) });
+      if ((this.fire.dying || this.fire.falling) && (this.fire.toppled || !clear)) return this.topple(v.copy(pelvis.linvel()).normalize().clone(), 0);
+    }
     const step = this.stepping;
     if (this.guide) this.follow(this.guide, dt, terrain);
     if (step) {
@@ -376,10 +437,10 @@ export class LiveBody extends EnemyFall {
   }
 
   /** Walking with the guide, rather than catching a balance or getting up. */
-  private get leading() { return !!this.guide && this.mode === "stand" && !this.stepping; }
+  private get leading() { return !!this.guide && this.mode === "stand" && !this.stepping && (!this.fire.active || this.guide.airborne); }
 
   /** Legs that carry the body somewhere follow their motion closely. */
-  private get firm() { return this.leading || !!this.stepping; }
+  private get firm() { return this.leading || !!this.stepping || this.fire.active; }
 
   private follow(guide: Guide, dt: number, terrain: Pick<Terrain, "step">) {
     if (this.leading) {
@@ -501,7 +562,7 @@ export class LiveBody extends EnemyFall {
     const { root } = this.rig;
     for (const { joint, rotation } of this.rest) joint.quaternion.copy(rotation);
     this.rig.hips.position.copy(this.hipsRest);
-    root.rotation.y = this.firstYaw;
+    root.rotation.set(0, this.firstYaw, 0);
     root.position.lerpVectors(this.hipsBefore, this.hipsNow, alpha);
     const calm = MathUtils.smoothstep(this.calm, 0, 1);
     if (calm) root.position.lerp(this.muscles[0].at, calm);

@@ -26,9 +26,6 @@ const q = new Quaternion(), turn = new Quaternion(), basis = new Quaternion(), i
 const yawOf = (d: Vector3) => Math.atan2(d.x, d.z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** `power` overrides the share of the recorded throw, for blows lighter than a blade. */
-export type Blow = BladeBlow & { power?: number };
-
 /** The recordings a blow plays: which, how much of each, and turned by how much. */
 type Layer = { clip: Clip; weight: number; yaw: number; mirror: boolean };
 
@@ -55,12 +52,12 @@ export class ThrownPose {
   }
 
   /** `dir` is where the blade drives the body, `facing` the yaw of the body. */
-  start(dir: Vector3, facing: number, { side, force, stop, power: share }: Blow) {
+  start(dir: Vector3, facing: number, { side, force, stop }: BladeBlow) {
     for (const joint of this.joints) joint.from.copy(joint.last);
     this.fromShift.copy(this.shift);
     this.facing = facing;
     const way = wrap(yawOf(dir) - facing);
-    const power = share ?? MathUtils.clamp(0.72 + 0.28 * force, 0.8, 1.15);
+    const power = MathUtils.clamp(0.72 + 0.28 * force, 0.8, 1.15);
     // Struck from behind it folds over its own feet, otherwise it opens up.
     const behind = Math.abs(way) < 1.05;
     const main: Clip = behind ? "fold" : "back";
@@ -170,7 +167,7 @@ export class BladeStagger {
   beat(dt: number) { return this.pose.beat(dt); }
 
   /** `arms`: nothing in the hands, so they fly out with the blow. */
-  start(model: Object3D, yaw: number, dir: Vector3, blow: Blow, arms: boolean) {
+  start(model: Object3D, yaw: number, dir: Vector3, blow: BladeBlow, arms: boolean) {
     this.heading.copy(dir).setY(0).normalize();
     if (!this.heading.lengthSq()) return;
     this.arms = arms;
@@ -183,7 +180,7 @@ export class BladeStagger {
   }
 
   /** Driven back over open ground. */
-  advance(dt: number, brain: EnemyAgent, terrain: Pick<Terrain, "advance">) {
+  advance(dt: number, brain: EnemyAgent, terrain: Pick<Terrain, "advance">): boolean | void {
     const { steps, pose } = this;
     if (!steps) return;
     const before = steps.travel(pose.sinceStop);

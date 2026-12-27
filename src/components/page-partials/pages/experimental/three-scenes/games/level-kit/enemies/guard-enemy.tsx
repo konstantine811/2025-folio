@@ -40,7 +40,7 @@ export function useGuardAssets() {
 }
 
 /** The rifleman: patrols, takes cover, flanks and fires short bursts. */
-export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, audio, encounter, blood }: EnemyActorProps) {
+export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, audio, encounter }: EnemyActorProps) {
   const { source, rifle, clips } = useGuardAssets();
   const { world, rapier } = useRapier();
   const injuries = useLoader(FBXLoader, INJURY_URLS) as Group[];
@@ -55,10 +55,12 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase, label, encounter.experience);
     const rig = createEnemyRig(source, rifle, clips, phase);
     rig.root.rotation.y = brain.yaw;
+    const life = new EnemyLife(encounter, "guard");
+    life.fire.prepare(rig.root);
     return {
       torso: rig.root.getObjectByName("mixamorigSpine1") ?? rig.head,
       injury: new EnemyInjury({ world, rapier }, rig.root, rig.surface, injuries, "guard", rises),
-      brain, rig, life: new EnemyLife(encounter),
+      brain, rig, life, collapse: undefined as (() => void) | undefined,
       flash: 0, fired: false, onDuty: object.greenhouse !== "gardener",
       ray: new rapier.Ray(new Vector3(), new Vector3()), dir: new Vector3(),
     };
@@ -75,6 +77,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       const met = contact ?? rig.surface.locate(point, dir);
       const headshot = met ? /head|neck/i.test(met.bone.name) : point.y > rig.head.getWorldPosition(actor.dir).y - 0.13;
       const wound = { point: met?.point ?? point, normal: met?.normal ?? normal, bone: met?.bone, headshot };
+      if (life.dying) return wound;
       const armed = !injury.missing.size;
       const fatal = life.hit(brain, "guard", injury, brain.velocity, audio.current, {
         dir, point: wound.point, normal, damage, saw, contact: met ?? undefined,
@@ -84,24 +87,30 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
         dropWeapon(object.id, "ak", brain.position, brain.yaw, terrain);
       }
       if (!fatal) {
-        life.reel(brain, rig.root, injury, "guard", hit, false);
+        life.reel(brain, rig.root, injury, hit, false, brain.velocity);
         return wound;
       }
-      life.stagger.reset();
       crowd.delete(brain);
-      const flight = injury.release();
-      const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
-        model: rig.root, kind: "guard", missing: injury.missing, rifle: injury.missing.size ? undefined : rig.releaseRifle(),
-        point: wound.point, dir, velocity: flight ?? (injury.missing.size ? injury.velocity : brain.velocity), bias: MathUtils.randFloatSpread(2),
-      }));
-      fall.hold(hit.blade?.stop);
+      const collapse = () => {
+        const flight = injury.release();
+        const fall = life.die(body.current, new EnemyFall({ world, rapier }, {
+          model: rig.root, kind: "guard", missing: injury.missing, rifle: injury.missing.size ? undefined : rig.releaseRifle(),
+          point: wound.point, dir, velocity: flight ?? (injury.missing.size ? injury.velocity : brain.velocity), bias: MathUtils.randFloatSpread(2),
+        }));
+        fall.hold(hit.blade?.stop);
+      };
+      if (life.crumple(brain, injury, hit, false, brain.velocity)) actor.collapse = collapse;
+      else {
+        life.drop();
+        collapse();
+      }
       // the pool spreads under the chest once the body is down
-      return { ...wound, killed: { torso: actor.torso, settled: fall.settled } };
-    }, { surface: rig.surface, feet: brain.position, alive: () => !life.fall,
-      proneTorso: injury.proneTorso, canKick: () => injury.canKick(brain),
+      return { ...wound, killed: { torso: actor.torso, settled: () => life.fall?.settled() ?? false } };
+    }, { surface: rig.surface, feet: brain.position, alive: () => !life.dead,
+      proneTorso: injury.proneTorso, canKick: () => !life.dead && injury.canKick(brain),
       kick: (dir, stop) => {
         life.reaction.reset();
-        life.stagger.reset();
+        life.drop();
         injury.kick(brain, dir, injury.missing.size ? injury.velocity : brain.velocity, stop);
         audio.current.sfx?.pain(brain, "guard", "hit", brain.position);
         audio.current.sfx?.stalker(brain.position, "hit");
@@ -134,9 +143,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     actor.fired = true;
     actor.flash = 0.055;
     audio.current.sfx?.enemyShot(muzzle);
-    if (hit && other && isPlayerBody(other) && encounter.hit(other, undefined, undefined, dir)) {
-      blood.current?.playerHit(muzzle.clone().addScaledVector(dir, hit.timeOfImpact), dir);
-    }
+    if (hit && other && isPlayerBody(other)) encounter.hit(other, undefined, undefined, dir, muzzle.clone().addScaledVector(dir, hit.timeOfImpact));
     if (flash.current) {
       flash.current.position.copy(muzzle);
       flash.current.visible = true;
@@ -164,19 +171,19 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
     if (!life.settle(brain, terrain, body.current)) return;
     const player = usePlayerPositionStore.getState().position;
     if (!player || !simulating()) return;
-    life.reaction.restore();
-    life.stagger.restore();
+    life.restore();
     life.relax(dt);
     if (body.current && injury.stepKick(dt, brain, terrain, body.current)) {
       life.reaction.reset();
+      rig.belt();
       actor.fired = false;
       if (flash.current) flash.current.visible = false;
       return;
     }
-    if (injury.missing.size) life.stagger.reset();
+    if (injury.missing.size) life.drop();
     if (life.stagger.active) {
       const { stagger } = life;
-      stagger.advance(dt, brain, terrain);
+      const clear = stagger.advance(dt, brain, terrain);
       body.current?.setNextKinematicTranslation(brain.position);
       rig.root.position.copy(brain.position);
       rig.root.parent?.worldToLocal(rig.root.position);
@@ -185,6 +192,10 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
       rig.animate(stagger.beat(dt), brain.velocity, null, false, -1, terrain.ground);
       injury.recover(dt);
       stagger.apply(rig.root);
+      rig.belt();
+      // It has lost its balance, or its back is against a wall.
+      if (life.dying && (life.fire.toppled || clear === false)) return actor.collapse?.();
+      if (life.floor(brain, injury, clear)) return;
       life.reaction.apply(rig.root, dt, 1, false);
       return;
     }

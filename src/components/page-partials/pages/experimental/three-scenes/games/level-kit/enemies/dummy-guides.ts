@@ -3,6 +3,7 @@ import { playerQuery } from "../../../character-controller/ecs";
 import { usePlayerPositionStore } from "../../../character-controller/physics-world/usePlayerPositionStore";
 import { blockMelee } from "../../../character-controller/rifle/rifle-store";
 import type { PlayAudio } from "../audio/level-play-sounds";
+import type { PlayerSight } from "./level-combat";
 import { simulating, type EnemyAgent } from "./enemy-actor";
 import type { createEnemyRig } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
@@ -16,7 +17,7 @@ import type { stalkerRig } from "./stalker-rig";
 /** What a guide needs from Play. */
 export type Stage = {
   terrain: Terrain;
-  encounter: Pick<Encounter, "guards" | "hunters" | "sight" | "untouchable">;
+  encounter: Pick<Encounter, "guards" | "hunters" | "sight" | "untouchable" | "feel">;
   /** Called again on use: the sounds load after the level. */
   sfx: () => PlayAudio["sfx"];
 };
@@ -74,24 +75,34 @@ export function guardGuide(brain: EnemyBrain, rig: ReturnType<typeof createEnemy
   };
 }
 
-/** The hunt of the Stalker or the robot: every leap, pounce and claw swing, without the wound. */
+/** The hunt of the Stalker or the robot: every leap, pounce, claw swing and bite, without the
+ * wound. The enemy that is copied is `1 / ratio` times larger, and so must be the prey it reaches for. */
 export function hunterGuide(brain: StalkerBrain, rig: ReturnType<typeof stalkerRig> | ReturnType<typeof robotRig>, copy: Copy,
-  { terrain, encounter, sfx }: Stage): DummyGuide {
+  { terrain, encounter, sfx }: Stage, ratio = 1): DummyGuide {
   const crowd = encounter.hunters;
   crowd.add(brain);
   const robot = "detail" in rig ? rig : null;
   let checked = 0;
+  const away = new Vector3();
+  const prey = { chest: new Vector3(), head: new Vector3() };
+  /** The player as the larger body sees them, from where it stands. */
+  const seen = (upper: PlayerSight["upperBody"]) => {
+    if (!upper) return;
+    for (const part of ["chest", "head"] as const) prey[part].copy(upper[part]).sub(brain.position).divideScalar(ratio).add(brain.position);
+    return prey;
+  };
   function animate(dt: number, upper?: Encounter["sight"]["upperBody"]) {
     const { model } = rig;
     model.position.copy(brain.position);
-    if (!robot) model.position.y -= brain.lift;
-    model.rotation.set(0, brain.yaw, 0, "YXZ");
+    model.position.y += brain.rise / ratio - (robot ? 0 : brain.lift);
+    model.rotation.set(-brain.pitch, brain.yaw, 0, "YXZ");
     return robot ? robot.pose(brain.motion, brain.time, dt, upper, brain.pivot) : rig.pose(brain.motion, brain.time, dt, upper);
   }
   animate(0);
   return {
     brain, position: brain.position,
-    get airborne() { return brain.motion === "Bound" || brain.motion === "Pounce"; },
+    get airborne() { return brain.airborne; },
+    get climbing() { return brain.climbing; },
     get yaw() { return brain.yaw; },
     step(dt) {
       const player = usePlayerPositionStore.getState().position;
@@ -100,7 +111,7 @@ export function hunterGuide(brain: StalkerBrain, rig: ReturnType<typeof stalkerR
       brain.truce = encounter.untouchable;
       checked -= dt;
       const strike = brain.update(checked > 0 ? dt * 0.35 : dt, player, terrain, upper);
-      const contact = animate(dt, upper);
+      const contact = animate(dt, seen(upper));
       const { cue } = brain;
       if (cue && cue !== "takeoff") sfx()?.stalker(brain.position, cue);
       if (cue && !robot) sfx()?.growl(brain, brain.position, "monster", cue === "windup");
@@ -109,7 +120,11 @@ export function hunterGuide(brain: StalkerBrain, rig: ReturnType<typeof stalkerR
       const body = playerQuery.first?.rigidBody;
       if (body && blockMelee(body.translation(), brain.position)) return;
       brain.connected();
+      contact.sub(brain.position).multiplyScalar(ratio).add(brain.position);
       sfx()?.stalker(contact, "hit");
+      // The hero flinches and bleeds as from a real blow, and keeps the health.
+      const bite = brain.motion === "Bite";
+      if (body) encounter.feel(body, away.copy(body.translation()).sub(brain.position).setY(0), !bite, bite ? { heavy: false, side: 1, mark: "bite" } : undefined, bite ? undefined : contact);
     },
     hold(feet, yaw) {
       if (brain.motion !== "Idle") brain.interruptClaw();
@@ -124,7 +139,8 @@ export function hunterGuide(brain: StalkerBrain, rig: ReturnType<typeof stalkerR
       const player = usePlayerPositionStore.getState().position;
       if (player) brain.alert(player, true);
       checked = blade ? 0.11 : 0.06;
-      if (blade && brain.motion !== "Pounce" && brain.motion !== "Bound") brain.interruptClaw();
+      if (brain.climbing) brain.loseGrip();
+      else if (blade && !brain.leaping) brain.interruptClaw();
     },
     leave: () => { crowd.delete(brain); },
   };

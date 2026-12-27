@@ -35,7 +35,7 @@ export const strideRatio = (rest: Object3D, scale: number, rig: DummyRig) =>
 export function bodyDouble(rest: Object3D, actor: Object3D, rig: DummyRig) {
   const { root, hips } = rig;
   rest.updateMatrixWorld(true);
-  const before = { position: root.position.clone(), turn: root.quaternion.clone() };
+  const before = { position: root.position.clone(), turn: root.rotation.clone() };
   root.position.setScalar(0);
   root.quaternion.identity();
   rig.toRest();
@@ -75,7 +75,7 @@ export function bodyDouble(rest: Object3D, actor: Object3D, rig: DummyRig) {
   const ratio = strideRatio(rest, actor.scale.x, rig);
   const sink = legs(rest).ankle * actor.scale.x / rest.scale.x * ratio - legs(root).ankle;
   root.position.copy(before.position);
-  root.quaternion.copy(before.turn);
+  root.rotation.copy(before.turn);
 
   const inverse = new Quaternion(), place = new Vector3();
   /** Pose the dummy at its own root. `origin` is where the enemy stands, `yaw` where it faces. */

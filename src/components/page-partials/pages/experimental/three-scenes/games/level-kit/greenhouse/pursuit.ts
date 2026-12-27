@@ -1,11 +1,12 @@
 import { MathUtils, Vector3, type Vector3Like } from "three";
-import { CLAW_IMPACT, SPRINT_CYCLE, SPRINT_STRIDE, CLAW_END } from "../enemies/stalker-motion";
+import { BITE, CLAW_IMPACT, RUN_CYCLE, RUN_HURRY, RUN_STRIDE, SPRINT_CYCLE, SPRINT_STRIDE, CLAW_END } from "../enemies/stalker-motion";
 import { spring } from "../enemies/hit-reaction";
 import { randomSequence } from "./geometry";
 import { SHORE } from "./landmarks";
 import { railFloor } from "./terrain";
 import { relative, TAIL } from "./deck";
 import { CLEAR, TUNNEL } from "./crawlway";
+import { FALLS, type FallSide } from "./fall-take";
 import type { GreenhouseRun } from "./run";
 import { thrown, thrownPath } from "./thrown-take";
 
@@ -16,12 +17,17 @@ export const SWIPE = CLAW_END;
  * `to` the distance it starts at, `reach` the distance it still lands at. */
 export const ATTACKS = {
   claw: { hit: CLAW_IMPACT, end: SWIPE, from: 0, to: 2.05, reach: 1.95, damage: 12 },
-  bite: { hit: .44, end: 1.04, from: 0, to: 1.75, reach: 1.65, damage: 17 },
-  leap: { hit: .68, end: 1.04, from: 2.7, to: 4.6, reach: 1.75, damage: 20 },
+  bite: { hit: BITE.impact, end: BITE.end, from: 0, to: 1.75, reach: 1.65, damage: 17 },
+  leap: { hit: .86, end: 1.3, from: 2.7, to: 4.6, reach: 1.75, damage: 20 },
 };
 export type Attack = keyof typeof ATTACKS;
+/** What the baked bite closes on, for a body of size 1: the pilot, as a runner of
+ * average size sees him. `range` is how far away its feet stay. */
+export const PREY = { range: 1.31, chest: 1.58, head: 1.98 };
+/** Metres kept free around the pilot to aim. */
+const ROOM = 1.14;
 /** The leap crouches, flies between these two moments and rises this high. */
-export const LEAP = { take: .24, land: .66, lift: .94 };
+export const LEAP = { take: .32, land: .84, lift: .94 };
 export const closeAttack = (range: number, roll: number): Attack => range < ATTACKS.bite.to && roll < .4 ? "bite" : "claw";
 /** Health of the infected against the damage in `WEAPONS`: a rifle round takes
  * 10, so most fall apart on the second hit and the tough ones on the third. */
@@ -94,6 +100,15 @@ export class Runner {
   age = 0;
   paceVariation = 0;
   get strideStyle() { return this.id % 3; }
+  /** One in three runs upright like a man, slower than the rest. The rail chase leaves nobody time for that. */
+  get upright() { return this.strideStyle === 2 && this.ground !== undefined; }
+  /** Metres per cycle of the running pose for a body of size 1. */
+  get stride() { return this.upright ? RUN_STRIDE : SPRINT_STRIDE; }
+  /** Which way rounds drive the body, how far into the recorded death it is, and how much of it shows. */
+  fallSide: FallSide = "back";
+  reel = 0;
+  reelWeight = 0;
+  private reelLeft = 0;
   get attackRate() {
     return this.attack === "leap" || this.ground === undefined ? 1 : .84 + .32*this.paceVariation;
   }
@@ -110,6 +125,8 @@ export class Runner {
   gallopPhase = 0;
   /** Blend into the scramble cycle when riding over a packed rank. */
   climb = 0;
+  /** Lean of the whole body on the slope of the heap, nose up. */
+  pitch = 0;
   yaw = 0;
   hp = 0;
   recoil = 0;
@@ -136,6 +153,7 @@ export class Runner {
     // From behind it only stumbles: the shared take is of a blow to the front.
     if (thrown.seconds && dir.x*Math.sin(this.yaw)+dir.z*Math.cos(this.yaw) < -.2) {
       this.flying = true;
+      this.calm();
       this.shoveTime = thrown.seconds;
       this.yaw = Math.atan2(-dir.x,-dir.z);
       this.impact.reset();
@@ -143,6 +161,7 @@ export class Runner {
       this.rest = thrown.seconds+.25;
       return true;
     }
+    this.calm();
     this.impact.start(this,dir);
     this.recoil = .56;
     this.rest = .85;
@@ -178,12 +197,31 @@ export class Runner {
 
   // The sprint plants each foot for a quarter cycle. Longer legs cover
   // more ground at the same cadence. Only the railcar chase needs a burst.
-  get footSpeed() { return this.size * SPRINT_STRIDE / SPRINT_CYCLE * (.84 + .12*this.paceVariation); }
+  get footSpeed() {
+    const beast = this.size * SPRINT_STRIDE / SPRINT_CYCLE * (.84 + .12*this.paceVariation);
+    if (!this.upright) return beast;
+    // On all fours it is as fast as the others, and slows down as it rises.
+    return MathUtils.lerp(this.size * RUN_STRIDE / RUN_CYCLE * RUN_HURRY * (.9 + .2*this.paceVariation),beast,this.gallop);
+  }
   get railSpeed() { return 8.6 + this.paceVariation*4.5; }
+  /** How firmly the jaws hold on, 1–0. */
+  bite = 1;
   begin(attack: Attack, dt: number) {
     this.attack = attack;
+    this.bite = 1;
     if (attack === "claw" && this.ground !== undefined) this.overhead = !this.overhead;
     this.swing = dt*this.attackRate;
+  }
+
+  /** The pilot has stepped away: the jaws let go at once rather than chew the air. */
+  release(range: number, dt: number) {
+    if (!this.swing || this.attack !== "bite") return;
+    if (this.bite === 1 && range < (this.swing < .25 ? ATTACKS.bite.to+.3 : this.room+.5)) return;
+    this.bite -= dt/.16;
+    if (this.bite > 0) return;
+    this.swing = 0;
+    this.bite = 1;
+    this.rest = .15;
   }
 
   /** Follow the arc of a leap. A shot in mid-air drops the body, it never snaps down. */
@@ -199,7 +237,44 @@ export class Runner {
     if (this.call || (this.gallop && Number.isFinite(this.passage))) return 1;
     return this.feeding || this.climb || this.gallop || this.tunnelCrouch;
   }
+  /** How close it may stand to the pilot now. Teeth come as near as the neck, then make room again. */
+  get room() {
+    if (!this.swing || this.attack !== "bite" || this.bite < 1) return ROOM;
+    const near = MathUtils.smoothstep(this.swing,.1,.45)*(1-MathUtils.smoothstep(this.swing,1,1.6));
+    return MathUtils.lerp(ROOM,PREY.range*this.size,near);
+  }
   get targetable() { return this.alive && this.passage > -.65*this.size; }
+
+  /** Up from the floor and free to be thrown about by rounds. */
+  private get steady() { return this.ground !== undefined && !this.crouch && !this.air && !this.shoveTime && this.passage === Infinity; }
+  get reeling() { return this.reelWeight > 0 || this.reelLeft > 0; }
+
+  /** The side a round throws the body to. A run on all fours or a leap does not save it. */
+  private struck(dir?: Vector3Like): FallSide | undefined {
+    if (!dir || this.ground === undefined || this.shoveTime || this.call || this.feeding || this.climb || this.passage !== Infinity) return;
+    const along = (dir.x*Math.sin(this.yaw)+dir.z*Math.cos(this.yaw))/(Math.hypot(dir.x,dir.z) || 1);
+    return along > .35 ? "front" : "back";
+  }
+
+  /** The side a round knocks the body over, or nothing when it cannot go down in its own time. */
+  knocked(dir?: Vector3Like): FallSide | undefined {
+    if (!dir || !this.steady) return;
+    const along = (dir.x*Math.sin(this.yaw)+dir.z*Math.cos(this.yaw))/(Math.hypot(dir.x,dir.z) || 1);
+    return along < -.35 ? "back" : along > .5 ? "front" : undefined;
+  }
+
+  /** Stagger on through the recording while rounds keep landing. Returns seconds before and after. */
+  stagger(dt: number) {
+    const from = this.reel;
+    this.reelLeft -= dt;
+    this.reelWeight = Math.min(1,Math.max(0,this.reelWeight+(this.reelLeft > 0 ? dt/.08 : -dt/.28)));
+    const { stand } = FALLS[this.fallSide];
+    this.reel = Math.min(stand,this.reel+dt*1.25);
+    if (this.reel === stand) this.reelLeft = 0;
+    return from;
+  }
+
+  calm() { this.reel = this.reelWeight = this.reelLeft = 0; }
 
   wound(damage: number, dir?: Vector3Like, point?: Vector3Like, blade = false) {
     if (!this.targetable) return;
@@ -212,6 +287,11 @@ export class Runner {
       this.recoil += .16*force;
     }
     this.swing = 0;
+    const side = blade ? undefined : this.struck(dir);
+    if (side) {
+      if (!this.reeling) { this.fallSide = side; this.reel = 0; }
+      this.reelLeft = .32;
+    } else if (blade) this.calm();
     return !this.hp;
   }
 }
@@ -235,10 +315,11 @@ export class Pursuit {
     r.overhead = false;
     r.gait = 2;
     r.passage = Infinity;
-    r.feeding = r.call = r.climb = r.gallop = r.gallopPhase = 0;
+    r.feeding = r.call = r.climb = r.pitch = r.gallop = r.gallopPhase = 0;
     r.active = true;
     r.age = r.swing = r.rest = r.recoil = r.shoveTime = r.air = 0;
     r.impact.reset();
+    r.calm();
     r.hp = packHealth(rand());
     r.size = .72 + rand()*.21;
     r.phase = rand();
@@ -376,11 +457,12 @@ export class Pursuit {
       r.position.set(pose.x + pose.dz*r.side,railFloor(r.side)+leap,pose.z-pose.dx*r.side);
       if (r.swing) {
         const attack = ATTACKS[r.attack];
-        if (!safe && r.swing <= attack.hit && r.swing+dt > attack.hit &&
+        if (foot) r.release(Math.hypot(r.s-pilot,r.side-here.side),dt);
+        if (!safe && r.bite === 1 && r.swing && r.swing <= attack.hit && r.swing+dt > attack.hit &&
           Math.hypot(r.s-pilot,r.side-here.side) < (foot ? attack.reach-.09 : 2.55) && p.y-r.position.y < 2.28) {
           hit(r,foot ? attack.damage+4 : 5);
         }
-        r.swing += dt;
+        if (r.swing) r.swing += dt;
         if (r.swing >= attack.end) { r.swing = 0; r.rest = .46; }
       }
     }

@@ -3,37 +3,57 @@ import { WALKABLE_NORMAL_Y } from "../../../character-controller/physics/ray-cas
 import { RADIUS, type Terrain } from "./enemy-navigation";
 import { Waypoint } from "./enemy-pathfinding";
 import type { PlayerSight } from "./level-combat";
+import { CLIMB_CYCLE, CLIMB_STRIDE } from "./climb-pose";
+import { PackClimb } from "./pack-climb";
 import {
-  CLAW_END, CLAW_IMPACT, clawFrame, pounceImpact, SPRINT_CYCLE, SPRINT_STRIDE,
-  STALKER_SCALE, StalkerLeap, type Leap,
+  BITE, CLAW_END, CLAW_IMPACT, clawFrame, SCREAM, pounceImpact, SPRINT_CYCLE, SPRINT_STRIDE,
+  IDLE_CYCLE, WALK_CYCLE, WALK_STRIDE, StalkerLeap, type Leap,
 } from "./stalker-motion";
 
-export type StalkerMotion = "Idle" | "SandWalk" | "Sprint" | "Bound" | "Pounce" | "Claw";
+export type StalkerMotion = "Idle" | "SandWalk" | "Sprint" | "Bound" | "Pounce" | "Claw" | "Bite" | "Scream" | "Climb";
+/** Metres between the hunter and the player while it claws. */
 const STANDOFF = 1.33;
+/** How close it steps to bite a neck this high. A lower neck needs the back bent
+ * further, which carries the head ahead, so it keeps `bend` metres back for each metre. */
+const MOUTH = { range: 1.12, neck: 2.11, bend: 0.68 };
 const MAX_CLIMB = 3.2, MAX_BOUND = 8.6, MAX_DROP = 6.5;
 // Seconds without getting anywhere before a goal counts as unreachable,
 // and how long the same spot is then ignored in favour of a patrol.
 const STUCK = 5, IGNORE = 12;
 // The brain advances each gait by the distance travelled, independently of FPS.
 export const STALKER_PROFILE = {
-  eye: 2.32, chase: 10, burst: 12.85, pounceRange: MAX_BOUND + STANDOFF, prep: 0.15,
-  walkStride: 0.492 * STALKER_SCALE, sprintStride: SPRINT_STRIDE, walkCycle: 2.4, sprintCycle: SPRINT_CYCLE,
-  idleCycle: 3.2, clawRange: 1.7, clawImpact: CLAW_IMPACT, clawEnd: CLAW_END, clawFrame,
+  eye: 2.32, chase: 8.6, burst: 11.4, pounceRange: MAX_BOUND + STANDOFF, prep: 0.21,
+  walkStride: WALK_STRIDE, sprintStride: SPRINT_STRIDE, walkCycle: WALK_CYCLE, sprintCycle: SPRINT_CYCLE,
+  idleCycle: IDLE_CYCLE, clawRange: 1.7, clawImpact: CLAW_IMPACT, clawEnd: CLAW_END, clawFrame,
   // Fastest playback of a gait clip. Above it the feet slide a little
   // instead of the legs looking fast-forwarded. Turn rate is in rad/s.
   maxRate: Infinity, turnRate: 10,
+  /** Its measure beside a full-grown Stalker, and how high its shoulders carry another. */
+  size: 1, back: 1.84,
+  bite: BITE, scream: SCREAM, standoff: STANDOFF, mouth: MOUTH,
 };
-export type HunterProfile = typeof STALKER_PROFILE & {
+export type HunterProfile = Omit<typeof STALKER_PROFILE, "bite" | "scream" | "mouth"> & {
+  /** Every third blow at close quarters is a bite. */
+  bite?: typeof BITE;
+  mouth?: typeof MOUTH;
+  /** Screams once over a player who is down. */
+  scream?: typeof SCREAM;
   /** Seconds for a quarter turn on rigs that can step in place. */
   pivotDuration?: number;
   fireRange?: number;
 };
-/** The same hunter on legs of another length: shorter strides, a little slower and quicker on its feet. */
+/** The same hunter on legs of another length: shorter strides at the same cadence, so it is slower. Shorter arms and a shorter neck bring it closer. */
 export function resized(profile: HunterProfile, ratio: number): HunterProfile {
-  const pace = Math.sqrt(ratio);
-  return { ...profile, walkStride: profile.walkStride * ratio, sprintStride: profile.sprintStride * ratio,
-    chase: profile.chase * pace, burst: profile.burst * pace, maxRate: profile.maxRate / pace };
+  return { ...profile, size: profile.size * ratio, back: profile.back * ratio, walkStride: profile.walkStride * ratio, sprintStride: profile.sprintStride * ratio,
+    chase: profile.chase * ratio, burst: profile.burst * ratio,
+    pounceRange: profile.pounceRange && profile.pounceRange - profile.standoff * (1 - ratio),
+    standoff: profile.standoff * ratio, mouth: profile.mouth && { range: PREY_DEPTH + (profile.mouth.range - PREY_DEPTH) * ratio, neck: profile.mouth.neck * ratio, bend: profile.mouth.bend }, clawRange: profile.clawRange * ratio };
 }
+/** The depth of the player's own body, which does not shrink with a smaller hunter. */
+const PREY_DEPTH = 0.4;
+/** Distance at which the teeth of a hunter meet a neck `height` metres above its feet. */
+export const biteRange = ({ range, neck, bend }: typeof MOUTH, height = neck) =>
+  range + MathUtils.clamp((neck - height) * bend, -0.12 * range, 0.38 * range);
 export type Pivot = { from: number; angle: number; duration: number; phase: number; yaw: number };
 // Smaller corrections can blend straight into the next stride.
 const PIVOT = 0.6;
@@ -103,6 +123,45 @@ export class StalkerBrain {
   private windup: number;
   private retryLeap = 0;
   private hitStop = 0;
+  private blows = 0;
+  /** The way round the ring, and how long it stays with it. */
+  private circle: number;
+  private turned = 0;
+  private screamed = false;
+  private readonly climb = new PackClimb();
+  private fallen = false;
+  /** Off its feet after a blow. Off the heap too: nobody can hold on to it up there. */
+  get down() { return this.fallen; }
+  set down(down: boolean) {
+    if (down && this.climbing) {
+      this.position.y = this.climb.ground;
+      this.interruptClaw();
+    }
+    if (down) this.climb.clear();
+    this.fallen = down;
+  }
+
+  get size() { return this.profile.size; }
+  /** How near it stands to the player when it strikes. */
+  get reach() { return this.profile.standoff; }
+  /** Height of the shoulders that carry a packmate. */
+  get back() { return this.down ? 0.3 * this.profile.size : this.profile.back; }
+  /** Scrambling over the backs of its packmates. */
+  get climbing() { return this.motion === "Climb"; }
+  /** Lean of the whole body on the slope of the heap, nose up, and how far its middle is above its feet. */
+  get pitch() { return this.climb.pitch; }
+  get rise() { return this.climb.rise; }
+  get supports() { return this.climbing ? this.climb : null; }
+  /** Off the ground on purpose: a leap with its crouch, or a climb. */
+  get airborne() { return this.leaping || this.climbing; }
+
+  /** Something else moves the body now: it only finds its balance. */
+  straighten(dt: number) { this.climb.stand(dt); }
+
+  /** Struck on top of the others: it slips down, and fights on from there. */
+  loseGrip() {
+    if (this.climbing) this.climb.falling = true;
+  }
 
   get jumpTarget() {
     return this.motion === "Bound" || this.motion === "Pounce" ? this.landing : this.position;
@@ -111,9 +170,21 @@ export class StalkerBrain {
   /** Preserve the solved claw or blade contact only near the actual
    * strike. A hit during wind-up or recovery should still be visible. */
   get reactionWeight() {
-    if (this.motion !== "Claw" && this.motion !== "Pounce") return 1;
-    const contact = this.motion === "Claw" ? this.profile.clawImpact : this.leap.impact;
+    if (!this.melee && this.motion !== "Pounce") return 1;
+    const contact = this.melee ? this.blow.impact : this.leap.impact;
     return MathUtils.smoothstep(Math.abs(this.elapsed - contact), 0.01, 0.13);
+  }
+
+  /** In flight, between the push-off and the landing. */
+  get aloft() { return this.climbing || this.leaping && this.elapsed >= this.leap.take; }
+  /** The same with the crouch before it. */
+  get leaping() { return (this.motion === "Bound" || this.motion === "Pounce") && this.elapsed < this.leap.land; }
+  /** Striking with both feet on the floor. */
+  get melee() { return this.motion === "Claw" || this.motion === "Bite"; }
+  private get blow() {
+    const { profile } = this;
+    return this.motion === "Bite" && profile.bite ? profile.bite
+      : { impact: profile.clawImpact, end: profile.clawEnd, frame: (t: number) => profile.clawFrame(t) };
   }
 
   get plantedFoot() {
@@ -122,6 +193,7 @@ export class StalkerBrain {
 
   interruptClaw() {
     this.start("Idle");
+    this.lift = 0;
     this.hitStop = 0;
     this.pivot = null;
     this.cue = null;
@@ -141,7 +213,7 @@ export class StalkerBrain {
     this.anchor.copy(position);
     this.home = position.clone();
     this.homeYaw = yaw;
-    this.flank = phase < 0.5 ? -1 : 1;
+    this.circle = this.flank = phase < 0.5 ? -1 : 1;
     this.time = profile.idleCycle * phase;
     this.windup = 0.1 + phase * 0.06;
   }
@@ -237,7 +309,29 @@ export class StalkerBrain {
     this.time = 0;
     this.elapsed = 0;
     if (motion !== "Sprint") this.pace = 0;
-    if (motion === "Claw" || motion === "Pounce") this.cue = "windup";
+    if (motion === "Claw" || motion === "Bite" || motion === "Pounce" || motion === "Scream") this.cue = "windup";
+  }
+
+  /** Carry the teeth to the neck by the moment they close and stay on a player who backs
+   * away, then give the body room again. A quick sidestep still leaves the hunter short. */
+  private stepIn(player: Vector3Like, terrain: Terrain, dt: number, impact: number, upper?: PlayerSight["upperBody"]) {
+    const { mouth: jaws, standoff } = this.profile, p = this.position;
+    if (!jaws || dt <= 0) return;
+    const mouth = biteRange(jaws, upper && MathUtils.lerp(upper.chest.y, upper.head.y, 0.62) - p.y);
+    const range = distance(p, player), left = impact - this.elapsed + dt;
+    const gain = left < -0.36 ? Math.min(0, Math.max(range - standoff - 0.12, -dt * 1.1))
+      : Math.min(range - mouth, dt * (left > 0 ? Math.min(3, (range - mouth) / left) : 1.5));
+    if ((left < -0.36 ? gain < 0 : gain > 0) && range > 0.01 && terrain.advance(this, (player.x - p.x) / range * gain, (player.z - p.z) / range * gain, this.candidate)) p.copy(this.candidate);
+  }
+
+  /** The prey has pulled out of the jaws, or slipped behind the hunter's back. */
+  private bitesAir(player: Vector3Like, impact: number, upper?: PlayerSight["upperBody"]) {
+    const { mouth: jaws, standoff, clawRange } = this.profile, p = this.position;
+    if (!jaws) return false;
+    const range = distance(p, player), height = upper && MathUtils.lerp(upper.chest.y, upper.head.y, 0.62) - p.y;
+    const held = Math.max(biteRange(jaws, height) + 0.45, standoff + 0.35);
+    const reach = MathUtils.lerp(clawRange + 0.35, held, Math.min(1, this.elapsed / impact));
+    return range > Math.max(held, reach) || (player.x - p.x) * Math.sin(this.yaw) + (player.z - p.z) * Math.cos(this.yaw) < 0;
   }
 
   private wait(dt: number) {
@@ -402,7 +496,7 @@ export class StalkerBrain {
     const aim = this.candidate;
     let d = this.profile.pounceRange;
     for (let i = 0; i < 4; i++) {
-      const impact = pounceImpact(d - STANDOFF, this.profile.prep);
+      const impact = pounceImpact(d - this.profile.standoff, this.profile.prep);
       // The launch consumes the current tick, just like a running step.
       const intercept = dt > 0 ? (Math.ceil(impact / dt) - 1) * dt : impact;
       aim.copy(this.lastKnown).addScaledVector(this.preyVelocity, intercept + this.sinceSight);
@@ -412,15 +506,52 @@ export class StalkerBrain {
     }
     const yaw = Math.atan2(aim.x - this.position.x, aim.z - this.position.z);
     if (d > 1.8 && Math.abs(gap(yaw - this.yaw)) < 0.6 &&
-        this.tryLeap("Pounce", d - STANDOFF, terrain, yaw)) return true;
+        this.tryLeap("Pounce", d - this.profile.standoff, terrain, yaw)) return true;
     // A fence or a packmate can block the low attack. Vault to the
     // approach instead, leaving room to finish on foot.
     return !fleeing && range >= 6 && this.tryLeap("Bound", range - 2.9, terrain);
   }
 
+  /** Over the backs of those in front, or on to a gap in the ring. Nobody stands and watches. */
+  private press(player: Vector3Like, terrain: Terrain, dt: number) {
+    const p = this.position, { size, walkStride, walkCycle, standoff, pounceRange } = this.profile;
+    const range = distance(p, player);
+    // From another floor the crowd below only waits for its leap.
+    const level = this.support === undefined || Math.abs(this.support - p.y) < 0.55;
+    if (!this.visible || this.truce || !pounceRange || range > 6 || !level || !terrain.pack) return false;
+    if (this.jam > 0.12 + 0.2 * this.phase && this.climb.start(this, player, terrain, this.phase)) {
+      this.route.length = 0;
+      this.start("Climb");
+      return true;
+    }
+    // Prowl around the ring, facing half inwards.
+    const inward = Math.atan2(player.x - p.x, player.z - p.z);
+    const pace = 1.5 * walkStride / walkCycle * dt;
+    for (let i = 0; i < 2; i++) {
+      const yaw = inward + this.circle * (range < standoff + size ? 1.65 : 1.3);
+      if (terrain.advance(this, pace * Math.sin(yaw), pace * Math.cos(yaw), this.candidate)) {
+        const moved = distance(p, this.candidate);
+        if (moved > 0.4 * pace && distance(this.candidate, player) > Math.min(range, standoff) - 0.02) {
+          p.copy(this.candidate);
+          this.start("SandWalk");
+          const turn = gap(inward + this.circle * 0.9 - this.yaw);
+          this.yaw += MathUtils.clamp(turn, -6 * dt, 6 * dt);
+          this.time = (this.time + moved * walkCycle / walkStride) % walkCycle;
+          return true;
+        }
+      }
+      if (i || this.turned > 0) break;
+      this.circle = -this.circle;
+      this.turned = 0.8;
+    }
+    return false;
+  }
+
   /** Packmates fill the way. After a short wait, plan around them. */
   private jammed(goal: Vector3, terrain: Terrain, dt: number) {
-    if ((this.jam += dt) > 0.6 && this.replan <= 0) {
+    this.jam += dt;
+    if (this.press(this.lastKnown, terrain, dt)) return false;
+    if (this.jam > 0.6 && this.replan <= 0) {
       this.plan(goal, terrain);
       this.keepRoute = 1.5;
       this.jam = 0;
@@ -437,6 +568,8 @@ export class StalkerBrain {
     this.memory -= dt;
     this.ignore -= dt;
     this.keepRoute -= dt;
+    this.turned -= dt;
+    this.climb.rest -= dt;
     this.sinceSight += dt;
     if (this.departure && (distance(this.position, this.departure) < 0.65 ||
         distance(this.position, player) < 3 || (this.exitTime += dt) > 7)) {
@@ -453,26 +586,63 @@ export class StalkerBrain {
       this.scan = this.visible && distance(this.position, player) < 8 ? 0.05 : 0.1;
     }
     const motion = this.motion;
-    if (motion === "Claw" || motion === "Bound" || motion === "Pounce") {
+    if (motion !== "Climb") this.climb.stand(dt);
+    if (motion === "Scream" && this.profile.scream) {
+      const { end, frame } = this.profile.scream;
+      this.elapsed += dt;
+      this.time = frame(this.elapsed) / 30;
+      if (this.elapsed >= end || !this.truce) this.start("Idle");
+      return false;
+    }
+    if (!this.truce) this.screamed = false;
+    if (this.melee || motion === "Bound" || motion === "Pounce") {
+      if (this.melee) terrain.part?.(this, dt, player, this.profile.standoff);
+      const { melee, blow } = this;
       const pause = Math.min(dt, this.hitStop);
       this.hitStop -= pause;
       const before = this.elapsed;
-      const impact = motion === "Claw" ? this.profile.clawImpact : this.leap.impact;
+      const impact = melee ? blow.impact : this.leap.impact;
+      // Nobody left to bite: the jaws let go at once and the hunt goes on.
+      if (motion === "Bite" && this.bitesAir(player, impact, upper)) {
+        this.interruptClaw();
+        this.windup = 0.12;
+        return false;
+      }
       this.elapsed += dt - pause;
       // Always render the actual contact pose, even at 10 fps.
       const strike = before < impact && this.elapsed >= impact - 1e-8;
       if (strike) this.elapsed = impact;
-      if (motion === "Claw") this.time = this.profile.clawFrame(this.elapsed) / 30;
+      if (melee) this.time = blow.frame(this.elapsed) / 30;
       else {
         this.sampleLeap(dt, before);
         if (before < this.leap.land && this.elapsed >= this.leap.land) this.cue = "land";
       }
+      if (motion === "Bite") this.stepIn(player, terrain, this.elapsed - before, impact, upper);
       if (strike) return this.inReach(player, terrain);
-      if (this.elapsed >= (motion === "Claw" ? this.profile.clawEnd : this.leap.end)) this.start("Idle");
+      if (this.elapsed >= (melee ? blow.end : this.leap.end)) this.start("Idle");
       return false;
     }
 
     const p = this.position;
+    if (motion === "Climb") {
+      const path = this.climb.step(this, player, terrain, dt);
+      this.time = (this.time + MathUtils.clamp(path * CLIMB_CYCLE / (CLIMB_STRIDE * this.profile.size), 0.55 * dt, dt)) % CLIMB_CYCLE;
+      if (this.truce) this.loseGrip();
+      if (!this.climb.done) {
+        if (!this.climb.strike) return false;
+        this.strikeFrom.copy(p).y += this.rise + 0.35 * this.profile.size;
+        return terrain.clear(this.strikeFrom, this.candidate.copy(player));
+      }
+      // Down again: it straightens up and goes for the player's throat.
+      this.start("Idle");
+      this.cue = "land";
+      this.windup = this.jam = this.retryLeap = this.stuck = 0;
+      this.anchor.copy(p);
+      return false;
+    }
+    if (this.memory > 0) terrain.part?.(this, dt, player, this.profile.standoff);
+    // Down from the heap, but not upright yet.
+    if (this.climb.pitch) return this.wait(dt);
     if (this.pivot) {
       const step = this.pivot;
       step.phase = Math.min(1, step.phase + dt / step.duration);
@@ -562,15 +732,21 @@ export class StalkerBrain {
     this.turn(angle, dt);
     if (Math.abs(gap(angle - this.yaw)) > PIVOT) return this.wait(dt);
     const aligned = Math.abs(gap(direction - this.yaw)) < 0.1;
+    const { standoff } = this.profile;
     const fleeing = this.visible && this.preyVelocity.x * Math.sin(direction) + this.preyVelocity.z * Math.cos(direction) > 3;
-    if (this.visible && aligned && range < 1.15 && !this.route.length) {
+    if (this.visible && aligned && range < standoff - 0.18 && !this.route.length) {
       // At point-blank range, give the swing room if the floor allows it.
-      const back = Math.min(STANDOFF - range, 5 * dt);
+      const back = Math.min(standoff - range, 5 * dt);
       if (terrain.advance(this, -back * Math.sin(direction), -back * Math.cos(direction), this.candidate) &&
           distance(this.candidate, goal) > range + 1e-5) {
         p.copy(this.candidate);
         return this.wait(dt);
       }
+    }
+    if (this.truce && !this.screamed && this.profile.scream && this.visible && aligned && range < 7 && !this.route.length) {
+      this.screamed = true;
+      this.start("Scream");
+      return false;
     }
     if (this.visible && aligned && this.windup <= 0 && !this.route.length && !this.truce) {
       this.yaw = direction;
@@ -579,11 +755,11 @@ export class StalkerBrain {
         return this.sampleLeap(dt);
       }
       if (range <= this.profile.clawRange && this.inReach(player, terrain)) {
-        this.start("Claw");
+        this.start(this.profile.bite && ++this.blows % 3 === 0 ? "Bite" : "Claw");
         return false;
       }
     }
-    if (this.visible && range < 1.45 && !this.route.length && (this.windup > 0 || !aligned)) return this.wait(dt);
+    if (this.visible && range < standoff + 0.12 && !this.route.length && (this.windup > 0 || !aligned)) return this.wait(dt);
 
     if (this.cornered && distance(this.routeGoal, goal) > 3) this.cornered = false;
     if (this.cornered) {
@@ -595,7 +771,7 @@ export class StalkerBrain {
     }
     const hunting = this.memory > 0;
     // Leave space for contact even if a slow frame covers a whole metre.
-    const remaining = this.visible && target === goal ? range - STANDOFF : distance(p, target);
+    const remaining = this.visible && target === goal ? range - this.profile.standoff : distance(p, target);
     if (remaining <= 0) return this.wait(dt);
     const steer = differentFloor && range < 4.5 ? 0 : terrain.steeringOffset(this, angle, remaining);
     if (steer === null) return this.jammed(goal, terrain, dt);
@@ -621,7 +797,7 @@ export class StalkerBrain {
     }
     const moved = Math.hypot(p.x - x, p.z - z);
     if (moved < 1e-5) return this.jammed(goal, terrain, dt);
-    this.jam = 0;
+    this.jam = Math.max(0, this.jam - 2 * dt);
     this.start(hunting ? "Sprint" : "SandWalk");
     if (hunting) this.pace = moved / dt;
     const cycle = hunting ? this.profile.sprintCycle : this.profile.walkCycle;

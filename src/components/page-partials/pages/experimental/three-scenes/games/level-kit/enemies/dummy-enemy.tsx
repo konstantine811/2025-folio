@@ -30,6 +30,7 @@ import { useRobotAsset, useRobotRig } from "./use-robot-rig";
 import { ENEMY_KINDS } from "./enemy-kinds";
 import { RADIUS } from "./enemy-navigation";
 import { useHitMarker } from "./level-combat";
+import { LIGHT } from "./death-take";
 import { LiveBody } from "./live-body";
 import { RagdollContact } from "./ragdoll-contact";
 
@@ -67,9 +68,9 @@ function StalkerDummy(props: RoleProps) {
   const lead = useMemo((): Lead => ({
     guide(rig, stage, start) {
       const actor = stalkerRig(scene, animations);
-      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label,
-        resized(STALKER_PROFILE, strideRatio(scene, STALKER_SCALE, rig)));
-      return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage);
+      const ratio = strideRatio(scene, STALKER_SCALE, rig);
+      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label, resized(STALKER_PROFILE, ratio));
+      return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage, ratio);
     },
   }), [scene, animations, object, label]);
   return <DummyBody {...props} lead={lead} />;
@@ -82,9 +83,9 @@ function RobotDummy(props: RoleProps) {
   const label = labelOf(props);
   const lead = useMemo((): Lead => ({
     guide(rig, stage, start) {
-      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label,
-        resized(robotProfile, strideRatio(scene, ROBOT_SCALE, rig)));
-      return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage);
+      const ratio = strideRatio(scene, ROBOT_SCALE, rig);
+      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label, resized(robotProfile, ratio));
+      return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage, ratio);
     },
   }), [scene, actor, object, label]);
   return <DummyBody {...props} lead={lead} />;
@@ -128,15 +129,16 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     const own = object.name || ENEMY_KINDS.dummy.name;
     const name = lead ? `${own} · ${DUMMY_ROLES[settings.role]}` : own;
     rig.root.position.set(...object.position);
-    rig.root.rotation.y = object.rotation[1];
+    rig.root.rotation.set(0, object.rotation[1], 0);
     rig.sample(0);
 
-    function land(bone: Object3D | undefined, point: Vector3, dir: Vector3, weapon: string, impulse: number, damage: number, blade?: BladeBlow, boot = false) {
+    function land(bone: Object3D | undefined, point: Vector3, dir: Vector3, weapon: string, impulse: number, damage: number, blade?: BladeBlow, boot = false, round = false) {
       const dummy = live.current;
       if (!dummy) return;
       const lying = dummy.mode === "down";
       const thrown = boot && dummy.throwOff(dir, impulse);
       if (blade && !lying) dummy.cut(dir, blade);
+      else if (round) dummy.riddle(dir, damage);
       const fell = !thrown && dummy.strike(bone, point, dir, impulse);
       if (impulse < 4) return;
       guide.current?.hurt(!!blade);
@@ -165,13 +167,13 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
       const met = hit.contact ?? rig.surface.locate(hit.point, hit.dir);
       const point = met?.point ?? hit.point, normal = met?.normal ?? hit.normal;
       const { name: weapon, impulse } = blowOf(hit, useRifle.getState().weapon);
-      land(met?.bone, point, hit.dir, weapon, impulse, hit.damage ?? 10, hit.blade);
+      land(met?.bone, point, hit.dir, weapon, impulse, hit.damage ?? 10, hit.blade, false, !hit.blade && !hit.saw && (hit.damage ?? 10) < LIGHT);
       if (!settings.blood) return { metal: true, point, normal };
       return { point, normal, bone: met?.bone, headshot: /head|neck/i.test(met?.bone.name ?? "") };
     }, {
       surface: rig.surface, feet: actor.feet, alive: () => true,
       proneTorso: () => live.current?.low ? { center: torso, ends } : undefined,
-      canKick: () => !!live.current?.standing && !guide.current?.airborne,
+      canKick: () => !!live.current?.standing && (!guide.current?.airborne || !!guide.current.climbing),
       kick: (dir, stop) => {
         const cut = isBlade(useRifle.getState().weapon) && useRifle.getState().firing && !rifleRuntime.kick;
         const point = torso.getWorldPosition(new Vector3());
@@ -222,13 +224,16 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     }
     const dummy = live.current;
     dummy.think(dt, terrain);
+    if (guide.current && "down" in guide.current.brain) guide.current.brain.down = !dummy.standing;
     const down = dummy.mode === "down";
     if (down) actor.fallen.add(dummy);
     else actor.fallen.delete(dummy);
     dummy.draw(Math.min(1, actor.sinceStep / world.timestep));
     const { hips } = dummy;
     actor.rig.updateDetail(camera.position.distanceToSquared(hips));
-    actor.feet.set(hips.x, down ? hips.y - 0.15 : dummy.feet.y, hips.z);
+    // On its feet the capsule stays under the body: hips that lunge ahead would shove the player.
+    if (dummy.standing) actor.feet.copy(dummy.feet);
+    else actor.feet.set(hips.x, down ? hips.y - 0.15 : dummy.feet.y, hips.z);
 
     if (!body.current) return;
     body.current.setNextKinematicTranslation(actor.feet);

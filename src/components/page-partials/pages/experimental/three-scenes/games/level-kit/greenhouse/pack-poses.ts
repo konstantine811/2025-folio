@@ -5,36 +5,45 @@ import {
 import { MeshStandardNodeMaterial, type Node, type NodeBuilder } from "three/webgpu";
 import { attribute, If, int, ivec2, mix, normalLocal, positionLocal, rotate, smoothstep, textureLoad,
   varyingProperty, vec3, vec4, vertexIndex } from "three/tsl";
-import { placeElbow, rotateBoneWorld, setBoneWorldQuaternion } from "../../../character-controller/character-animation/ik-utils";
-import { clawFrame, SPRINT_CYCLE } from "../enemies/stalker-motion";
+import { rotateBoneWorld, setBoneWorldQuaternion } from "../../../character-controller/character-animation/ik-utils";
+import { BITE, clawFrame, IDLE_CYCLE, RUN_CYCLE, SPRINT_CYCLE, WALK_CYCLE } from "../enemies/stalker-motion";
+import { clipPlayer, takeBuild, takeSeconds, zombieClip, type ZombieTake } from "../enemies/zombie-takes";
+import { limb } from "../enemies/climb-pose";
 import { stalkerRig } from "../enemies/stalker-rig";
 import { CRAWL_STRIDE, GALLOP_STRIDE, HIND_PLANT } from "./crawlway";
-import { ATTACKS, LEAP, SWIPE } from "./pursuit";
+import { falls, FALLS } from "./fall-take";
+import { ATTACKS, LEAP, PREY, SWIPE } from "./pursuit";
 import type { Physics } from "../enemies/enemy-fall";
 import { bakeThrow } from "./thrown-take";
 import { FIRE_JOINTS } from "../../../character-controller/rifle/rifle-targets";
 
+let used = 0;
+const range = (count: number) => ({ first: (used += count) - count, count });
 export const poses = {
-  sprint: { first:0, count:18 },
-  claw: { first:18, count:14 },
-  idle: { first:32, count:4 },
-  walk: { first:36, count:12 },
-  crawl: { first:48, count:14 },
-  bite: { first:62, count:16 },
-  leap: { first:78, count:16 },
-  feed: { first:94, count:16 },
-  reach: { first:110, count:14 },
-  lurch: { first:124, count:14 },
-  overhead: { first:138, count:14 },
-  climb: { first:152, count:20 },
-  prowl: { first:172, count:8 },
-  lean: { first:180, count:8 },
-  call: { first:188, count:16 },
-  gallop: { first:204, count:24 },
-  // A texture array holds at most 256 layers, and this fills it.
-  thrown: { first:228, count:28 },
+  sprint: range(18),
+  claw: range(22),
+  /** The same recorded swipe with the other arm. */
+  clawLeft: range(22),
+  idle: range(12),
+  walk: range(30),
+  crawl: range(14),
+  bite: range(28),
+  leap: range(16),
+  feed: range(16),
+  reach: range(14),
+  run: range(20),
+  climb: range(20),
+  prowl: range(8),
+  lean: range(8),
+  call: range(16),
+  gallop: range(24),
+  thrown: range(28),
+  death: range(28),
+  dying: range(28),
 };
-const LAYERS = Math.max(...Object.values(poses).map(p=>p.first+p.count));
+const FRAMES = used;
+/** WebGPU stops at 256 layers. Two poses share one. */
+export const PER_LAYER = 2;
 
 // Keep the original planted feet and root. Restore the mixer sample after
 // each take, including bones that have no key on the following frame.
@@ -93,84 +102,6 @@ function boundStep(phase:number, contact:number, span:number) {
   };
 }
 
-// Rear up with open arms, seize the pilot, sink the teeth in and tear.
-// The feet stay planted while the body falls onto the leading leg.
-function maul(model: Object3D) {
-  const bone = (name: string) => model.getObjectByName("mixamorig"+name)!;
-  const hips = bone("Hips"), spine = bone("Spine"), chest = bone("Spine2"), neck = bone("Neck"), head = bone("Head");
-  const sides = ["Left","Right"].map((side,i) => ({
-    sign: i ? -1 : 1, thigh:bone(side+"UpLeg"), shin:bone(side+"Leg"), foot:bone(side+"Foot"),
-    arm:bone(side+"Arm"), fore:bone(side+"ForeArm"), hand:bone(side+"Hand"), tip:bone(side+"HandMiddle4"),
-  }));
-  const rest = [hips,spine,chest,neck,head,...sides.flatMap(s=>[s.thigh,s.shin,s.foot,s.arm,s.fore,s.hand])]
-    .map(joint=>({joint,rotation:joint.quaternion.clone()}));
-  const stand = hips.position.clone();
-  const x = new Vector3(1,0,0), y = new Vector3(0,1,0), q = new Quaternion(), flat = new Quaternion();
-  const goal = new Vector3(), pole = new Vector3(), a = new Vector3(), b = new Vector3();
-  const plant = limb();
-  const { smoothstep, lerp } = MathUtils;
-  return (t: number, overhead = false) => {
-    for (const {joint,rotation} of rest) joint.quaternion.copy(rotation);
-    hips.position.copy(stand);
-    const { hit, end } = overhead ? ATTACKS.claw : ATTACKS.bite;
-    if (overhead) {
-      const load = smoothstep(t,0,.18)*(1-smoothstep(t,.18,hit));
-      const drop = smoothstep(t,.18,hit)*(1-smoothstep(t,.43,end));
-      rotateBoneWorld(spine,q.setFromAxisAngle(x,.56*drop-.27*load));
-      rotateBoneWorld(neck,q.setFromAxisAngle(x,-.32*drop+.19*load));
-      for (const {sign,arm,fore,hand,tip} of sides) {
-        const w = Math.min(1,load+drop);
-        hand.getWorldPosition(a);
-        goal.set(sign*(.44-.2*drop),2.95-1.6*drop,.22+1.14*drop);
-        plant(arm,fore,hand,a.lerp(goal,w),pole.set(sign,.2,-.5));
-        tip.getWorldPosition(b).sub(hand.getWorldPosition(a)).normalize();
-        rotateBoneWorld(hand,q.setFromUnitVectors(b,a.copy(b).lerp(goal.set(-.16*sign,.45-drop,1),w).normalize()));
-      }
-      return;
-    }
-    const rear = smoothstep(t,0,.24)*(1-smoothstep(t,.26,hit));
-    const grab = smoothstep(t,.16,hit)*(1-smoothstep(t,.78,end));
-    const tear = smoothstep(t,hit,hit+.05)*(1-smoothstep(t,.72,.86))*Math.sin((t-hit)*26);
-    const feet = sides.map(s => s.foot.getWorldPosition(new Vector3()));
-    hips.position.addScaledVector(goal.set(0,-.14*grab-.05*rear,.34*grab-.12*rear),1/model.scale.x);
-    rotateBoneWorld(spine,q.setFromAxisAngle(x,.42*grab-.2*rear));
-    rotateBoneWorld(chest,q.setFromAxisAngle(x,.3*grab-.16*rear));
-    rotateBoneWorld(neck,q.setFromAxisAngle(x,.22*grab-.42*rear));
-    rotateBoneWorld(neck,q.setFromAxisAngle(y,.3*tear));
-    rotateBoneWorld(head,q.setFromAxisAngle(x,-.3*grab-.2*rear+.12*Math.abs(tear)));
-    sides.forEach(({ sign,thigh,shin,foot,arm,fore,hand,tip },i) => {
-      foot.getWorldQuaternion(flat);
-      // The left foot takes a short step into the lunge.
-      goal.copy(feet[i]);
-      if (sign>0) { goal.z += .3*grab; goal.y += .12*Math.sin(Math.PI*smoothstep(t,.18,.4)); }
-      plant(thigh,shin,foot,goal,pole.set(sign*.3,0,1));
-      setBoneWorldQuaternion(foot,flat);
-      const weight = Math.max(rear,grab);
-      if (!weight) return;
-      hand.getWorldPosition(a);
-      goal.set(sign*lerp(.98,.3,grab),lerp(1.86,1.52,grab),lerp(.42,1.22,grab)-.05*tear*sign);
-      plant(arm,fore,hand,goal.lerpVectors(a,b.copy(goal),weight),pole.set(sign,-.35,-.4));
-      hand.getWorldPosition(a);
-      tip.getWorldPosition(b).sub(a).normalize();
-      goal.set(-sign*lerp(-.3,.45,grab),lerp(.75,-.2,grab),1).normalize();
-      rotateBoneWorld(hand,q.setFromUnitVectors(b,a.copy(b).lerp(goal,weight).normalize()));
-    });
-  };
-}
-
-/** Bend a two-bone limb so that its end reaches the goal. */
-function limb() {
-  const a = new Vector3(), b = new Vector3(), aim = new Vector3(), q = new Quaternion();
-  return (root: Object3D, bend: Object3D, end: Object3D, goal: Vector3, pole: Vector3) => {
-    bend.getWorldPosition(a);
-    const upper = root.getWorldPosition(b).distanceTo(a), lower = end.getWorldPosition(b).distanceTo(a);
-    placeElbow(root,bend,end,upper,lower,goal,pole);
-    bend.getWorldPosition(a);
-    end.getWorldPosition(b).sub(a).normalize();
-    rotateBoneWorld(bend,q.setFromUnitVectors(b,aim.copy(goal).sub(a).normalize()));
-  };
-}
-
 // A low, four-point scramble. Opposite hand and foot support the body
 // together. During contact they travel backwards at the root's speed.
 function scramble(model: Object3D) {
@@ -187,7 +118,7 @@ function scramble(model: Object3D) {
   const a = new Vector3(), b = new Vector3(), goal = new Vector3(), pole = new Vector3();
   const bend = limb();
   const plant = (root: Object3D, joint: Object3D, end: Object3D) => bend(root,joint,end,goal,pole);
-  return (phase:number, motion:"crawl"|"feed"|"call"|"gallop"|"climb") => {
+  return (phase:number, motion:"crawl"|"call"|"gallop") => {
     for (const {joint,rotation} of rest) joint.quaternion.copy(rotation);
     const beat = phase*Math.PI*2;
     if (motion==="gallop") {
@@ -215,72 +146,30 @@ function scramble(model: Object3D) {
       }
       return;
     }
-    if (motion==="climb") {
-      // Alternate a hooked hand with the opposite knee, dragging the other
-      // leg clear of the shoulders below. The whole cycle travels forward.
-      const rock = Math.sin(beat), load = Math.cos(beat*2);
-      hips.position.set(.09*rock,.81+.095*load,-.1).divideScalar(model.scale.x);
-      rotateBoneWorld(spine,q.setFromAxisAngle(x,1.15+.16*load));
-      rotateBoneWorld(spine,q.setFromAxisAngle(pole.set(0,1,0),.24*rock));
-      rotateBoneWorld(neck,q.setFromAxisAngle(x,-.75-.12*load));
-      rotateBoneWorld(veil,q.setFromAxisAngle(x,1.1));
-      for (const {sign,thigh,shin,foot,arm,fore,hand,tip} of sides) {
-        const t = (phase+(sign<0 ? .5 : 0))%1;
-        const reach = CRAWL_STRIDE*(t<.5 ? .25-t : t-.75);
-        const kick = Math.sin(Math.max(0,t-.5)*2*Math.PI);
-        const hook = Math.sin(Math.min(.5,t)*2*Math.PI);
-        foot.getWorldQuaternion(flat);
-        goal.set(sign*(.32+.12*kick),.16+.54*kick,-.62+reach);
-        pole.set(sign*.83,.36,1);
-        plant(thigh,shin,foot);
-        setBoneWorldQuaternion(foot,flat);
-        rotateBoneWorld(foot,q.setFromAxisAngle(x,.48+.66*kick));
-        goal.set(sign*(.38+.18*hook),.25+.65*hook,.64-reach+.25*hook);
-        pole.set(sign,.38,-1);
-        plant(arm,fore,hand);
-        tip.getWorldPosition(a).sub(hand.getWorldPosition(b)).normalize();
-        rotateBoneWorld(hand,q.setFromUnitVectors(a,goal.set(-sign*.23,-.7+.48*hook,1).normalize()));
-      }
-      return;
-    }
-    if (motion==="feed" || motion==="call") {
-      // Kneel astride the body, brace with the left hand and tug twice
-      // before lifting the head. The support points stay in world space.
+    if (motion==="call") {
+      // The feeder answers the pilot from its knees. Both knees and palms stay
+      // where they were and only the gaze snaps round. The neck unwinds as the
+      // whole body pivots for push-off.
       const {smoothstep} = MathUtils;
-      const call = motion==="call";
-      const pull = call ? 0 : smoothstep(phase,.16,.29)*(1-smoothstep(phase,.29,.42))
-        + .68*smoothstep(phase,.47,.55)*(1-smoothstep(phase,.55,.63));
-      const look = call ? 0 : smoothstep(phase,.64,.83)*(1-smoothstep(phase,.84,1));
-      const rise = .55*pull+look;
-      hips.position.set(call ? 0 : .035*Math.sin(beat),.56+.08*rise,-.045-.08*rise).divideScalar(model.scale.x);
-      if (call) {
-        // Keep both knees and palms where they were. Only the gaze snaps
-        // round. Unwind the neck as the whole body pivots for push-off.
-        const glance = smoothstep(phase,0,.14);
-        const voice = smoothstep(phase,.09,.26)*(1-smoothstep(phase,.63,.83));
-        const push = smoothstep(phase,.78,1);
-        const yaw = -1.46*glance*(1-push);
-        const shake = .056*voice*Math.sin(beat*6);
-        rotateBoneWorld(spine,q.setFromAxisAngle(x,1.63-.28*glance-.09*voice));
-        rotateBoneWorld(neck,q.setFromAxisAngle(x,.2-1.15*glance));
-        rotateBoneWorld(head,q.setFromAxisAngle(x,-.43*glance-.43*voice+shake));
-        rotateBoneWorld(neck,q.setFromAxisAngle(pole.set(0,1,0),yaw*.54));
-        rotateBoneWorld(head,q.setFromAxisAngle(pole,yaw*.46+shake));
-        rotateBoneWorld(veil,q.setFromAxisAngle(x,.92+.04*glance));
-      } else {
-        rotateBoneWorld(spine,q.setFromAxisAngle(x,1.63-.62*rise));
-        rotateBoneWorld(neck,q.setFromAxisAngle(x,.23-.66*look+.1*Math.sin(beat*5)));
-        rotateBoneWorld(neck,q.setFromAxisAngle(pole.set(0,1,0),.28*pull-.52*look));
-        rotateBoneWorld(veil,q.setFromAxisAngle(x,.92-.35*rise));
-      }
+      hips.position.set(0,.56,-.045).divideScalar(model.scale.x);
+      const glance = smoothstep(phase,0,.14);
+      const voice = smoothstep(phase,.09,.26)*(1-smoothstep(phase,.63,.83));
+      const push = smoothstep(phase,.78,1);
+      const yaw = -1.46*glance*(1-push);
+      const shake = .056*voice*Math.sin(beat*6);
+      rotateBoneWorld(spine,q.setFromAxisAngle(x,1.63-.28*glance-.09*voice));
+      rotateBoneWorld(neck,q.setFromAxisAngle(x,.2-1.15*glance));
+      rotateBoneWorld(head,q.setFromAxisAngle(x,-.43*glance-.43*voice+shake));
+      rotateBoneWorld(neck,q.setFromAxisAngle(pole.set(0,1,0),yaw*.54));
+      rotateBoneWorld(head,q.setFromAxisAngle(pole,yaw*.46+shake));
+      rotateBoneWorld(veil,q.setFromAxisAngle(x,.92+.04*glance));
       for (const {sign,thigh,shin,foot,arm,fore,hand,tip} of sides) {
         foot.getWorldQuaternion(flat);
         goal.set(sign*.35,.25,-.5);
         pole.set(sign*.7,-1,.58);
         plant(thigh,shin,foot);
         setBoneWorldQuaternion(foot,flat);
-        const tug = sign<0 ? pull : 0;
-        goal.set(sign*(.35-.16*tug),.39+.29*tug,.78-.1*tug+sign*.1);
+        goal.set(sign*.35,.39,.78+sign*.1);
         pole.set(sign,.36,-1);
         plant(arm,fore,hand);
         hand.getWorldPosition(a);
@@ -289,6 +178,7 @@ function scramble(model: Object3D) {
       }
       return;
     }
+    // Low enough for the lintel of the duct. The recorded scramble is not.
     hips.position.set(.055*Math.sin(beat),.8+.04*Math.cos(2*beat),-.13).divideScalar(model.scale.x);
     rotateBoneWorld(spine,q.setFromAxisAngle(x,1.34));
     rotateBoneWorld(neck,q.setFromAxisAngle(x,-.87));
@@ -366,15 +256,15 @@ function poseSkin(skin:SkinnedMesh) {
   return {points,normals,sample};
 }
 
-// Each layer is one pose. Two adjacent texels hold the position and normal
+// Each half of a layer is one pose. Two adjacent texels hold the position and normal
 // of a vertex. One shared half-float atlas keeps both draws independent of
 // the number of distinct poses on screen.
 export function bakePoses(scene: Object3D, clips: AnimationClip[], rapier: Physics["rapier"], rises: Group[]) {
   const rig = stalkerRig(scene,clips);
   const skin = rig.model.getObjectByProperty("isSkinnedMesh",true) as SkinnedMesh;
   const count = skin.geometry.attributes.position.count;
-  const height = Math.ceil(count*2 / WIDTH), layers = LAYERS;
-  const data = new Uint16Array(WIDTH*height*4*layers);
+  const height = Math.ceil(count*2 / WIDTH), layers = Math.ceil(FRAMES/PER_LAYER);
+  const data = new Uint16Array(WIDTH*height*4*PER_LAYER*layers);
   const {points,normals,sample}=poseSkin(skin);
   const v = new Vector3(), half = DataUtils.toHalfFloat;
   // Retain the skin weights of the two branches in the spare W channels.
@@ -385,7 +275,7 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[], rapier: Physi
   // Joint trajectories for the particle emitters. No extra animated rig per runner.
   const joints = FIRE_JOINTS
     .map(name=>rig.model.getObjectByName("mixamorig"+name)!);
-  const anchors = new Float32Array(layers*joints.length*3);
+  const anchors = new Float32Array(FRAMES*joints.length*3);
   for (let i=0; i<count; i++) {
     let chest = 0, neck = 0;
     for (let j=0; j<4; j++) {
@@ -409,31 +299,31 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[], rapier: Physi
       data[k+7]=head[i];
     }
   }
+  const prey = { chest:new Vector3(0,PREY.chest,PREY.range), head:new Vector3(0,PREY.head,PREY.range) };
   for (const [clip,range,cycle] of [
-    ["Sprint",poses.sprint,SPRINT_CYCLE], ["Claw",poses.claw,SWIPE],
-    ["Idle",poses.idle,3.2], ["SandWalk",poses.walk,2.4],
+    ["Sprint",poses.sprint,SPRINT_CYCLE], ["Claw",poses.claw,SWIPE], ["Bite",poses.bite,BITE.end],
+    ["Idle",poses.idle,IDLE_CYCLE], ["SandWalk",poses.walk,WALK_CYCLE],
   ] as const) {
     for (let i=0; i<range.count; i++) {
-      const time = clip==="Claw" ? clawFrame(i/(range.count-1)*cycle)/30 : i/range.count*cycle;
-      rig.pose(clip,time,1);
+      const once = i/(range.count-1)*cycle;
+      const time = clip==="Claw" ? clawFrame(once)/30 : clip==="Bite" ? BITE.frame(once)/30 : i/range.count*cycle;
+      rig.pose(clip,time,1,clip==="Bite" ? prey : undefined);
       save(range.first+i);
     }
   }
   bakeThrow(rapier,rig,rises,poses.thrown.count,i => save(poses.thrown.first+i));
   const style = runningStyles(rig.model);
-  for (const range of [poses.reach,poses.lurch]) {
-    for (let i=0; i<range.count; i++) {
-      const phase = i/range.count;
-      rig.pose("Sprint",phase*SPRINT_CYCLE,1);
-      const restore = style(phase,range===poses.reach);
-      save(range.first+i);
-      restore();
-    }
+  for (let i=0; i<poses.reach.count; i++) {
+    const phase = i/poses.reach.count;
+    rig.pose("Sprint",phase*SPRINT_CYCLE,1);
+    const restore = style(phase,true);
+    save(poses.reach.first+i);
+    restore();
   }
   for (const range of [poses.prowl,poses.lean]) {
     for (let i=0; i<range.count; i++) {
       const phase = i/range.count;
-      rig.pose("Idle",phase*3.2,1);
+      rig.pose("Idle",phase*IDLE_CYCLE,1);
       const restore = style(phase,range===poses.prowl,true);
       save(range.first+i);
       restore();
@@ -447,28 +337,41 @@ export function bakePoses(scene: Object3D, clips: AnimationClip[], rapier: Physi
     save(poses.leap.first+i);
   }
   rig.model.position.y = 0;
+  // The model's own takes stand flat on both feet. The recordings are measured
+  // against one of them, and the poses built by hand start from the other.
+  const own = (name: string) => clipPlayer(rig.model,clips.find(c => c.name===name)!)(0);
   rig.pose("Idle",0,1);
-  rig.model.updateMatrixWorld(true);
-  const bite = maul(rig.model);
-  for (let i=0; i<poses.bite.count; i++) {
-    bite(i/(poses.bite.count-1)*ATTACKS.bite.end);
-    save(poses.bite.first+i);
-  }
-  for (let i=0; i<poses.overhead.count; i++) {
-    bite(i/(poses.overhead.count-1)*SWIPE,true);
-    save(poses.overhead.first+i);
-  }
-  rig.pose("SandWalk",0,1);
+  own("Stalker_Idle");
+  const build = takeBuild(rig.model);
+  own("Stalker_SandWalk");
   const crawl = scramble(rig.model);
-  for (const motion of ["crawl","feed","climb","call","gallop"] as const) {
+  for (const motion of ["crawl","call","gallop"] as const) {
     const clip = poses[motion];
     for (let i=0; i<clip.count; i++) {
       crawl(i/(motion==="call" ? clip.count-1 : clip.count),motion);
       save(clip.first+i);
     }
   }
+  // Straight from the recordings. Last, because they bypass the mixer of the rig.
+  function record(take: ZombieTake, clip: typeof poses.run, at: (share: number) => number, once = false, sway: "gait"|"none"|"free" = "gait") {
+    const show = clipPlayer(rig.model,zombieClip(rig.model,take,take,build,sway));
+    for (let i=0; i<clip.count; i++) {
+      show(at(i/(once ? clip.count-1 : clip.count)));
+      save(clip.first+i);
+    }
+  }
+  // The left foot lands at the start of the cycle, as it does in the sprint.
+  record("run",poses.run,k => (k+.38)%1*RUN_CYCLE);
+  record("scramble",poses.climb,k => k*takeSeconds("scramble"));
+  record("attackLeft",poses.clawLeft,k => clawFrame(k*SWIPE)/30,true,"free");
+  // The recorded prey lies to the right of the one who feeds.
+  rig.model.rotation.y = .88;
+  record("feed",poses.feed,k => k*takeSeconds("feed"));
+  rig.model.rotation.y = 0;
+  for (const {take,land} of Object.values(FALLS)) record(take,poses[take],k => k*land,true,"none");
+  falls.standing = build.standing;
   rig.dispose();
-  const atlas = new DataArrayTexture(data,WIDTH,height,layers);
+  const atlas = new DataArrayTexture(data,WIDTH,height*PER_LAYER,layers);
   atlas.type = HalfFloatType;
   atlas.needsUpdate = true;
   return {atlas,anchors};
@@ -492,8 +395,12 @@ export class PackMaterial extends MeshStandardNodeMaterial {
   override setupPosition(builder: NodeBuilder) {
     const index = int(vertexIndex).mul(2);
     const y = index.div(int(WIDTH)), x = index.sub(y.mul(int(WIDTH)));
-    const point = (frame: Node, offset: number) =>
-      textureLoad(this.atlas,ivec2(x.add(int(offset)),y)).depth(int(frame));
+    const height = this.atlas.image.height/PER_LAYER;
+    const point = (frame: Node, offset: number) => {
+      const k = int(frame), layer = k.div(int(PER_LAYER));
+      const row = y.add(k.sub(layer.mul(int(PER_LAYER))).mul(int(height)));
+      return textureLoad(this.atlas,ivec2(x.add(int(offset)),row)).depth(layer);
+    };
     const base = attribute("poseA","vec4"), next = attribute("poseB","vec4");
     const sample = (pose: typeof base, offset: number) => mix(point(pose.x,offset),point(pose.y,offset),pose.z);
     const p = sample(base,0).toVar(), n = sample(base,1).toVar();

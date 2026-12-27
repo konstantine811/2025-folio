@@ -1,9 +1,14 @@
 import { MathUtils, Vector3 } from "three";
 import type { Terrain } from "./enemy-navigation";
+import { takeSeconds } from "./zombie-takes";
 
 export const STALKER_SCALE = 2.8;
 export const SPRINT_STRIDE = 6.4;
 export const SPRINT_CYCLE = 0.64;
+/** Metres and seconds of one cycle of the recorded walk at the size of the Stalker, and of its idle. */
+export const WALK_STRIDE = 2.15, WALK_CYCLE = takeSeconds("walk"), IDLE_CYCLE = takeSeconds("idle");
+/** The recorded run, which a body of this size can only hurry so much. */
+export const RUN_STRIDE = 3.85, RUN_CYCLE = takeSeconds("run"), RUN_HURRY = 1.08;
 export type Leap = "Bound" | "Pounce";
 
 // These are pose landmarks in the source GLB, in frames at 30 Hz.
@@ -12,23 +17,34 @@ const poses = {
   Bound: { load: 12, take: 18, land: 54, end: 78, lift: 0.697 },
   Pounce: { load: 10, take: 16, land: 40, end: 64, lift: 0.335 },
 };
-export const IMPACT_FRAME = { Claw: 22, Pounce: poses.Pounce.land + 1 };
-export const CLAW_IMPACT = 0.31;
-export const CLAW_END = 0.84;
-const POUNCE_PREP = 0.15, CONTACT_DELAY = 0.018;
-const pounceFlight = (length: number) => Math.max(0.332, length / 15.5);
+export const IMPACT_FRAME = { Claw: 31, Bite: 29, Pounce: poses.Pounce.land + 1 };
+export const CLAW_IMPACT = 0.62;
+export const CLAW_END = 1.5;
+const POUNCE_PREP = 0.21, CONTACT_DELAY = 0.018;
+const pounceFlight = (length: number) => Math.max(0.42, length / 13.5);
 export const pounceImpact = (length: number, prep = POUNCE_PREP) => prep + pounceFlight(length) + CONTACT_DELAY;
 const GRAVITY = 9.81 * 3; // same gravity scale as the player
 const mix = MathUtils.lerp;
+/** Highest point of a pounce over the floor, metres. */
+const POUNCE_RISE = 0.98;
 
-// Let the shoulder load, whip the claws through contact, then let the
-// weight roll back onto the heels. Hit stop pauses this same clock.
-export function clawFrame(t: number) {
-  if (t < 0.21) return 14 * t / 0.21;
-  if (t < CLAW_IMPACT) return mix(14, IMPACT_FRAME.Claw, (t - 0.21) / (CLAW_IMPACT - 0.21));
-  if (t < 0.43) return mix(IMPACT_FRAME.Claw, 29, (t - CLAW_IMPACT) / (0.43 - CLAW_IMPACT));
-  return mix(29, 56, (t - 0.43) / (CLAW_END - 0.43));
-}
+/** Read a recording by landmarks: seconds in Play against its frames at 30 Hz. */
+const retimed = (marks: readonly (readonly [number, number])[]) => (t: number) => {
+  let i = 1;
+  while (i < marks.length - 1 && marks[i][0] <= t) i++;
+  const [from, a] = marks[i - 1], [to, b] = marks[i];
+  return mix(a, b, MathUtils.clamp((t - from) / (to - from), 0, 1));
+};
+
+// Attacks play at the speed they were recorded at. The swipe takes a second to
+// wind up, so it starts with the arm already going back.
+export const clawFrame = retimed([[0, 12], [0.4, 24], [CLAW_IMPACT, IMPACT_FRAME.Claw], [0.92, 40], [CLAW_END, 58]]);
+
+/** Seize the shoulders, sink the teeth in, tear, then push the prey away. */
+export const BITE = { impact: 0.66, end: 2.6, frame: retimed([[0, 9], [0.4, 21], [0.66, IMPACT_FRAME.Bite], [1.75, 62], [2.6, 88]]) };
+
+/** Bend down and scream over a fallen player. */
+export const SCREAM = { end: 2.1, frame: retimed([[0, 8], [2.1, 75]]) };
 
 /** One committed trajectory, shared by the clearance sweep and the rig.
  * The original vertical translation is removed once at render time. */
@@ -39,6 +55,7 @@ export class StalkerLeap {
   private pose = poses.Bound;
   take = 0;
   private air = 0;
+  private gravity = GRAVITY;
   private roll = 0;
   private lip = 0;
   private carry = 0;
@@ -63,6 +80,8 @@ export class StalkerLeap {
     const clearance = ledge ? 0.72 : 0.68;
     const flight = Math.sqrt(2 * (rise + clearance) / GRAVITY) + Math.sqrt(2 * clearance / GRAVITY);
     this.air = close ? pounceFlight(length) : Math.max(flight, length / 13);
+    // A long pounce stays low instead of soaring over the player.
+    this.gravity = close ? Math.min(GRAVITY, 8 * POUNCE_RISE / this.air ** 2) : GRAVITY;
     // Carry the incoming stride through compression. Integrate from the
     // approach velocity to zero as the planted legs take over the push.
     this.carry = Math.min(0.16, 0.5 * this.take * pace / length);
@@ -78,6 +97,7 @@ export class StalkerLeap {
     } else {
       // The low travelling arc may be blocked by a fence.
       this.air = 0.72;
+      this.gravity = GRAVITY;
     }
     return this.clear(terrain, length);
   }
@@ -112,7 +132,7 @@ export class StalkerLeap {
       travel = this.carry * (1 - compression * compression) + (1 - this.carry) * travel;
     }
     out.lerpVectors(this.from, this.to, travel);
-    out.y = mix(this.from.y, this.to.y, phase) + 0.5 * GRAVITY * elapsed * (this.air - elapsed);
+    out.y = mix(this.from.y, this.to.y, phase) + 0.5 * this.gravity * elapsed * (this.air - elapsed);
     return 4 * phase * (1 - phase) * this.pose.lift * STALKER_SCALE;
   }
 

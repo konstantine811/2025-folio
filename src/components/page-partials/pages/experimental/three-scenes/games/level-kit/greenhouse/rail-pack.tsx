@@ -63,8 +63,12 @@ export function RailPack({ run, encounter, audio, blood }: {
             const headshot = point.y - r.position.y > (1.91-.85*r.crouch-.24*r.kneel)*r.size;
             if (killed) {
               if (r.ground === undefined) ++run.railKills;
-              fragments=visuals.shatter(r,dir,point,damage ?? 10);
-              blood.current?.rupture(point,dir);
+              // A round in the hall drops the body, and it breaks up on the floor.
+              if (!blade && (damage ?? 10) < 40 && !run.lift) fragments=visuals.fell(r,dir,point);
+              if (!fragments) {
+                fragments=visuals.shatter(r,dir,point,damage ?? 10);
+                blood.current?.rupture(point,dir);
+              }
             }
             useHitMarker.setState(s => ({count:s.count+1,kind:killed ? "kill" : headshot ? "head" : "body"}));
             audio.current.sfx?.pain(r,"infected",killed ? "death" : headshot ? "heavy" : "hit",point);
@@ -131,10 +135,6 @@ export function RailPack({ run, encounter, audio, blood }: {
       const heavy = below || run.onFoot, bite = r.attack === "bite";
       if (!encounter.hit(body,damage,{ heavy, side:r.flank, mark: bite ? "bite" : "claws" },direction)) return;
       audio.current.sfx?.stalker(r.position,bite ? "hit" : "claw");
-      // Out of the pilot's own chest, or the neck for a bite.
-      const wound = new Vector3(p.x,p.y+(bite ? .5 : .28),p.z).addScaledVector(direction,-.2);
-      blood.current?.slash(wound,direction,heavy);
-      if (heavy) blood.current?.playerHit(wound,direction.clone().negate().setY(.5).normalize());
     };
     // The hall under the lookout and the line share the slots, never the moment.
     if (below) {

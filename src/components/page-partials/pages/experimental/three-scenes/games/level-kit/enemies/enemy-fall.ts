@@ -6,6 +6,8 @@ import { DROPPED_PROP_GROUPS, RAGDOLL_GROUPS } from "../physics-layers";
 import type { Limb } from "./enemy-limbs";
 import type { EnemyKind } from "./enemy-kinds";
 
+/** Speed and spin of a joint in the pose that was on screen. */
+export type JointMotion = (bone: Object3D) => { move: Vector3; spin: Vector3 } | undefined;
 export type Physics = Pick<RapierContext, "world" | "rapier">;
 type Impact = {
   model: Object3D;
@@ -232,6 +234,18 @@ export class EnemyFall {
     this.activate();
     const struck = this.bodies[nearest.index];
     struck.applyImpulseAtPoint(shot.multiplyScalar(Math.min(16, 2.6 * struck.mass())), hit, true);
+  }
+
+  /** Carry on with the movement the body was animated with. */
+  drive(motion: JointMotion) {
+    for (const [i, body] of this.bodies.entries()) {
+      const { bone, pivot } = this.links[i], own = motion(bone);
+      if (!own) continue;
+      const spin = own.spin.clone().clampLength(0, 9);
+      const arm = new Vector3().copy(body.worldCom()).sub(pivot);
+      body.setLinvel(own.move.clone().clampLength(0, 6).add(arm.crossVectors(spin, arm)).addScaledVector(new Vector3().copy(body.linvel()), 0.2), true);
+      body.setAngvel(spin, true);
+    }
   }
 
   /** Freeze the whole body for a moment, then let it go on with the same speed. */

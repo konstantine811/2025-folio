@@ -13,6 +13,7 @@ import type { PlayerSight } from "./level-combat";
 import type { HunterProfile, Pivot, StalkerMotion } from "./stalker-brain";
 import { robotTurn } from "./robot-turn";
 import { StalkerContact } from "./stalker-contact";
+import { takeBuild, zombieClip } from "./zombie-takes";
 
 export type RobotLOD = 0 | 1 | 2;
 export const ROBOT_ROOT = "/3d-models/skeleton-robot/";
@@ -25,13 +26,14 @@ const mix = MathUtils.lerp;
 // The run clip covers 2.47 m per cycle in place, about 3 m/s at 1×.
 // Chasing at 5–7 m/s played it at 1.7–2.3×, like fast-forwarded film.
 export const robotProfile: HunterProfile = {
-  eye: 1.74, chase: 3.6, burst: 4.2, pounceRange: 5.6, prep: 0.32, maxRate: 1.25, turnRate: 7, pivotDuration: 0.6,
+  size: 1, back: 1.68,
+  eye: 1.74, chase: 3.1, burst: 3.6, pounceRange: 5.6, prep: 0.34, maxRate: 1.2, turnRate: 7, pivotDuration: 0.6,
   walkStride: 1.052 * ROBOT_SCALE, sprintStride: 1.04 * ROBOT_SCALE, walkCycle: 43 / 30, sprintCycle: 25 / 30,
-  idleCycle: 121 / 30, clawRange: 1.36, clawImpact: 0.48, clawEnd: 1.18,
+  idleCycle: 121 / 30, standoff: 1.33, clawRange: 1.36, clawImpact: 1.02, clawEnd: 2.05,
   clawFrame(t) {
     // Hold the tell, then let the left wrist travel through the target.
-    if (t < 0.34) return 33 * t / 0.34;
-    if (t < this.clawImpact) return mix(33, SWIPE, (t - 0.34) / (this.clawImpact - 0.34));
+    if (t < 0.84) return 33 * t / 0.84;
+    if (t < this.clawImpact) return mix(33, SWIPE, (t - 0.84) / (this.clawImpact - 0.84));
     return mix(SWIPE, 72, (t - this.clawImpact) / (this.clawEnd - this.clawImpact));
   },
 };
@@ -64,6 +66,20 @@ function inPlace(clip: AnimationClip) {
   }
   adjusted.set(clip, result);
   return result;
+}
+
+const climbs = new WeakMap<AnimationClip, AnimationClip>();
+/** Measured from the standing pose once, for every robot. */
+function climbOf(model: Object3D, idle: AnimationClip) {
+  let clip = climbs.get(idle);
+  if (!clip) {
+    const mixer = new AnimationMixer(model);
+    mixer.clipAction(idle).play();
+    mixer.update(0);
+    climbs.set(idle, clip = zombieClip(model, "scramble", "climb", takeBuild(model), "gait"));
+    mixer.stopAllAction();
+  }
+  return clip;
 }
 
 function meshesOf(model: Object3D) {
@@ -106,7 +122,7 @@ function armRobot(model: Object3D, weapon: RobotWeapon) {
       if (!holder.visible) return null;
       if (melee) {
         // Invert the robot's two-stage wind-up. Its swipe reaches frame
-        // 33 at 0.34 s and contact at 39 regardless of the render rate.
+        // 33 at 0.84 s and contact at 39 regardless of the render rate.
         const previous = this.swingTime;
         this.swingTime = motion !== "Claw" ? Infinity : frame < 33 ? 0.32 * frame / 33
           : frame <= SWIPE ? mix(0.32, CUT_TIME, (frame - 33) / (SWIPE - 33))
@@ -165,12 +181,13 @@ export function robotRig(source: Object3D, clips: AnimationClip[], weapon?: Robo
     return clip;
   };
   const jump = inPlace(get("jump"));
+  const climbing = climbOf(model, get("idle"));
   const actions = {
     Idle: get("idle"), Sprint: get("run"), SandWalk: get("walk"),
-    Claw: inPlace(get("swipe")), Bound: jump, Pounce: jump, Die: get("die"),
+    Claw: inPlace(get("swipe")), Bound: jump, Pounce: jump, Climb: climbing, Die: get("die"),
   };
   const mixer = new AnimationMixer(model);
-  const claws = new StalkerContact(model, "Left");
+  const claws = new StalkerContact(model, "Left"), above = new Vector3();
   const turn = robotTurn(model);
   const mount = weapon && armRobot(model, weapon);
   let current: AnimationAction | undefined;
@@ -178,11 +195,12 @@ export function robotRig(source: Object3D, clips: AnimationClip[], weapon?: Robo
     mount?.restore();
     claws.restore();
     turn.restore();
-    const clip = actions[motion];
+    // The robot neither bites nor screams: its profile has no such attacks.
+    const clip = actions[motion as keyof typeof actions];
     if (current?.getClip() !== clip) {
       const next = mixer.clipAction(clip).reset().setLoop(LoopOnce, 1).play();
       next.paused = next.clampWhenFinished = true;
-      if (current) next.crossFadeFrom(current, motion === "Die" ? 0.15 : 0.09, false);
+      if (current) next.crossFadeFrom(current, motion === "Die" ? 0.15 : motion === "Climb" || current.getClip() === climbing ? 0.19 : 0.09, false);
       current = next;
     }
     const frame = motion === "Pounce" || motion === "Bound" ? jumpFrame(time * 30, motion === "Pounce") : time * 30;
@@ -191,6 +209,7 @@ export function robotRig(source: Object3D, clips: AnimationClip[], weapon?: Robo
     turn.pose(motion, time, pivot);
     if (mount) return mount.pose(motion, frame, dt, upper);
     if (!upper) return null;
+    if (motion === "Climb") return above.lerpVectors(upper.chest, upper.head, 0.75);
     if (motion === "Claw") return claws.fit(motion, frame, upper, SWIPE);
     if (motion === "Pounce") return claws.fit(motion, frame, upper, LANDING_HIT);
     return null;

@@ -1,4 +1,4 @@
-import { Color, Group, MathUtils, Mesh, Vector3, type Material, type Object3D } from "three";
+import { Color, Group, MathUtils, Matrix4, Mesh, Vector3, type Material, type Object3D } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { FootIKSolver, type GroundQuery } from "../../../character-controller/character-animation/foot-ik-core";
 import { adaptRifleClips, AIM_WALK, BASE, buildRig, NAMES, sampleRifle } from "../../../character-controller/rifle/rifle-animation";
@@ -76,11 +76,21 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
   };
   let stride = phase, aim = 0, sinceShot = Infinity;
   const desired = NAMES.map(() => 0);
+  const hips = model.getObjectByName("mixamorigHips")!, hung = new Matrix4(), place = new Matrix4();
+  /** The pouch hangs on the belt, also when a blow bends the body or lays it down. */
+  function belt() {
+    const pocket = gun.kit?.pocket;
+    if (!pocket?.parent) return;
+    pocket.parent.updateWorldMatrix(true, false);
+    hips.updateWorldMatrix(true, false);
+    place.copy(pocket.parent.matrixWorld).invert().multiply(hips.matrixWorld).multiply(hung).decompose(pocket.position, pocket.quaternion, pocket.scale);
+  }
   function releaseRifle() {
     // Keep the pouch on the belt even when the round interrupts a reload.
     if (gun.kit) {
       poseMagazine(gun.kit, grip, root, -1);
-      model.getObjectByName("mixamorigHips")!.attach(gun.kit.pocket);
+      belt();
+      hips.attach(gun.kit.pocket);
     }
     holder.matrix.decompose(holder.position, holder.quaternion, holder.scale);
     holder.matrixAutoUpdate = true;
@@ -126,10 +136,14 @@ export function createEnemyRig(source: Object3D, rifle: Group, clips: ReturnType
     aim = MathUtils.damp(aim, +aiming, 14, dt);
     solveRifleGrip(root, grip, aim > 0.001 ? focus : null, MathUtils.smoothstep(aim, 0, 1), 1, frame.reload,
       reloadPhase < 0 ? 1 : reloadPhase);
-    if (gun.kit) poseMagazine(gun.kit, grip, root, reloadPhase);
+    if (gun.kit) {
+      poseMagazine(gun.kit, grip, root, reloadPhase);
+      gun.kit.pocket.updateWorldMatrix(true, false);
+      hung.copy(hips.matrixWorld).invert().multiply(gun.kit.pocket.matrixWorld);
+    }
     holder.localToWorld(muzzle.copy(RIFLE_POINTS.muzzle));
   };
   // A floor or the player may still be loading when the mesh first appears.
   animate(0, new Vector3(), null, false, -1, () => null);
-  return { root, head, holder, muzzle, animate, releaseRifle, updateDetail, surface };
+  return { root, head, holder, muzzle, animate, belt, releaseRifle, updateDetail, surface };
 }

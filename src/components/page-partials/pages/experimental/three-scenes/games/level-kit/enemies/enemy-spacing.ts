@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from "three";
+import { MathUtils, Vector3, type Vector3Like } from "three";
 import type { EnemyBrain } from "./enemy-brain";
 import type { StalkerBrain } from "./stalker-brain";
 import type { Encounter } from "./level-combat";
@@ -9,8 +9,10 @@ type Roster = Pick<Encounter, "guards" | "hunters">;
 
 // Shoulder clearance is wider than the rifle hit capsules. Keep the latter
 // independent so shots through the gap between two hunters still miss.
-const radius = (a: Actor) => "motion" in a ? 0.59 : 0.42;
-const height = (a: Actor) => "motion" in a ? 2.62 : 2.26;
+const radius = (a: Actor) => "motion" in a ? 0.59 * a.size : 0.42;
+const height = (a: Actor) => "motion" in a ? 2.62 * a.size : 2.26;
+/** On the backs of the others: it takes no room on the floor. */
+const above = (a: Actor) => "motion" in a && a.climbing;
 const destination = (a: Actor) => "motion" in a ? a.jumpTarget : a.position;
 
 // Offset from the closest point of a reserved path, projected onto the floor.
@@ -34,9 +36,10 @@ export function enemySpacing(step: Step, roster?: Roster) {
   const diff = new Vector3(), target = new Vector3();
 
   function blocker(actor: Actor, from: Vector3, to: Vector3) {
+    if (above(actor)) return;
     const bottom = Math.min(from.y, to.y), top = Math.max(from.y, to.y) + height(actor);
     for (const group of groups) for (const other of group) {
-      if (other === actor) continue;
+      if (other === actor || above(other)) continue;
       const a = other.position, b = destination(other);
       const limit = radius(actor) + radius(other);
       if (Math.min(a.y, b.y) >= top || Math.max(a.y, b.y) + height(other) <= bottom ||
@@ -87,7 +90,8 @@ export function enemySpacing(step: Step, roster?: Roster) {
     const along = dz * nx - dx * nz;
     const sign = along < -0.1 * length ? -1 : 1;
     const gap = distance - radius(actor) - radius(other);
-    const inward = Math.min(length, gap);
+    // Out of an overlap too it goes no faster than it walks.
+    const inward = Math.max(-length, Math.min(length, gap));
     const lateral = Math.sqrt(Math.max(0, length * length - inward * inward));
     // Only try the opposite side head-on. Reversing a diagonal slide
     // otherwise alternates two footsteps forever against a wall.
@@ -132,7 +136,7 @@ export function enemySpacing(step: Step, roster?: Roster) {
     const ahead = Math.min(3.2, remaining + 2 * radius(actor));
     let left = 0, right = 0;
     for (const group of groups) for (const other of group) {
-      if (other === actor) continue;
+      if (other === actor || above(other)) continue;
       const q = destination(other);
       if (Math.abs(q.y - p.y) > 1.1) continue;
       const x = q.x - p.x, z = q.z - p.z;
@@ -152,5 +156,27 @@ export function enemySpacing(step: Step, roster?: Roster) {
     return right <= left ? right : -left;
   }
 
-  return { place, advance, leapClear, packSight, steeringOffset };
+  /** Bodies that came down between others make room for each other, a little every frame. */
+  function part(actor: StalkerBrain, dt: number, prey: Vector3Like, near: number) {
+    const p = actor.position;
+    let x = 0, z = 0;
+    for (const group of groups) for (const other of group) {
+      if (other === actor || above(other) || Math.abs(other.position.y - p.y) > 1.1) continue;
+      const dx = p.x - other.position.x, dz = p.z - other.position.z, d = Math.hypot(dx, dz);
+      const depth = radius(actor) + radius(other) - d;
+      if (depth < 1e-4) continue;
+      // Exactly on one spot: each to its own side.
+      const angle = d > 1e-4 ? Math.atan2(dx, dz) : actor.yaw + Math.PI / 2;
+      x += Math.sin(angle) * depth;
+      z += Math.cos(angle) * depth;
+    }
+    if (!x && !z) return;
+    // Never into the player.
+    const qx = prey.x - p.x, qz = prey.z - p.z, range = Math.hypot(qx, qz) || 1, inward = (x * qx + z * qz) / range;
+    if (range < near && inward > 0) { x -= qx / range * inward; z -= qz / range * inward; }
+    const depth = Math.hypot(x, z) || 1, pace = Math.min(depth, MathUtils.clamp(5 * depth, 0.15, 1.5) * dt) / depth;
+    if (step(p, x * pace, z * pace, target)) p.copy(target);
+  }
+
+  return { pack: roster?.hunters, part, place, advance, leapClear, packSight, steeringOffset };
 }

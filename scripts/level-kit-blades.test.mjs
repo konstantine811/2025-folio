@@ -4,8 +4,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { Group, Vector3 } from "three";
 import { bladeContacts } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/blade-contact.ts";
 import { rifleRuntime as r, useRifle, pressTrigger, equipWeapon, stepRifle, bladeMove, blockMelee, setSawGuard } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
-import { registerTarget } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
-import { loaded } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
+import { registerTarget, TARGET_GROUP } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-targets.ts";
+import { CUT_TIME, loaded } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/weapons.ts";
 import { usePlaySession } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/play-session.ts";
 import { selectGear, useLoadout, resetLoadout } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/player-loadout.ts";
 import { Runner } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/greenhouse/pursuit.ts";
@@ -177,6 +177,50 @@ for(const fps of [30,60,120]){
   assert.ok(Math.abs(dist-.26)<1e-6);
   victim.wound(10,front,p);
   assert.equal(victim.shoveTime,0);
+}
+// From a height the blade waits overhead and lands together with the feet,
+// however far and at whatever frame rate the fall goes.
+{
+  const gravity=9.81*3, outward=[];
+  for(const fps of [20,30,60,120]) for(const height of [2,6,20]) {
+    const field=new RAPIER.World({x:0,y:0,z:0});
+    const put=(name,x,z)=>{
+      const body=field.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x,1,z));
+      body.userData={target:name};
+      field.createCollider(RAPIER.ColliderDesc.capsule(.5,.3).setCollisionGroups(1<<TARGET_GROUP<<16 | 0xffff),body);
+      registerTarget(name,()=>{},{surface:undefined,feet:new Vector3(x,0,z),alive:()=>true,canKick:()=>true,kick:dir=>outward.push(dir.x*x+dir.z*z)});
+    };
+    put("ahead",0,1.2); put("behind",0,-1.6); put("covered",1.8,0); put("far",0,4);
+    field.createCollider(RAPIER.ColliderDesc.cuboid(.05,1,.6).setTranslation(1.1,1,0));
+    field.step();
+    equipWeapon(loaded("sword"));
+    r.blades.reset();
+    outward.length=0;
+    let y=height, v=0, landed=0, frozen=0;
+    const hits=[];
+    bladeMove("light");
+    for(let i=0;i<4*fps && !hits.length;i++) {
+      v-=gravity/fps; y=Math.max(0,y+v/fps);
+      const grounded=y===0;
+      if(grounded) landed++; else v=Math.min(v,0);
+      r.blades.air=grounded ? undefined : (v+Math.sqrt(v*v+2*gravity*y))/gravity;
+      r.blades.drop=height;
+      const before=r.sinceShot;
+      stepRifle(1/fps);
+      if(i) assert.ok(r.blades.plunge);
+      if(!grounded) { assert.ok(r.sinceShot<CUT_TIME,`cut in the air ${fps} ${height}`); if(before===r.sinceShot) frozen++; }
+      bladeContacts(field,ray,0xffffffff,p,front,"sword",r,h=>hits.push(h));
+    }
+    assert.ok(landed && landed/fps<=.1,`late ${fps} ${height} ${landed}`);
+    if(height===20) assert.ok(frozen/fps>.5,`no frozen pose ${frozen/fps}`);
+    assert.deepEqual(hits.map(h=>h.target),["ahead","behind"]);
+    assert.ok(hits[0].saw && !hits[1].saw && hits[0].damage>hits[1].damage*2);
+    assert.ok(outward.length===2 && outward.every(d=>d>0));
+    field.free();
+  }
+  r.blades.reset();
+  equipWeapon(loaded("sword"));
+  console.log("PASS strike from a height: frozen in the air, lands with the feet, throws everybody around");
 }
 // One early click per cut links the series without a return to guard. A
 // single click settles back, and the guard interrupts only the recovery.
