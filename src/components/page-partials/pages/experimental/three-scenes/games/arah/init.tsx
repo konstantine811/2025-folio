@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Leva } from "leva";
-import { useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import InitKeyboardController from "@/components/common/game-controller/init-keyboard";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
@@ -9,6 +9,7 @@ import { LevelContext, usePlaySession } from "../level-kit/play-session";
 import { PlayHud } from "../level-kit/components/play-hud";
 import { loadArah } from "./level";
 import { connectedWorlds } from "../level-kit/site-worlds";
+import { openVault } from "../level-kit/level-vault";
 import { upgradeGreenhouse } from "../level-kit/greenhouse/layout";
 import type { LevelSource } from "../level-kit/play-session";
 
@@ -22,6 +23,7 @@ function resolveWorld(id: string | null): LevelSource | undefined {
 export default function ArahGame() {
   const { search } = useLocation();
   const id = new URLSearchParams(search).get("world");
+  if (id !== null) use(openVault());
   return <GameSession key={id ?? ""} id={id} />;
 }
 

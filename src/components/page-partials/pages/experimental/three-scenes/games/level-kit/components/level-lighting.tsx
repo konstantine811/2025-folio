@@ -7,7 +7,19 @@ import { useRenderQuality } from "./render-quality";
 import { EDITOR_FOG_SCALE, levelEnvironment, sunDirection, type LevelEnvironment } from "../level-environment";
 import { useLevelSource } from "../play-session";
 import { DesertSky } from "../landscape/desert-sky";
+import { GlacierSky } from "../landscape/glacier-sky";
 import { AmbientParticles } from "./ambient-particles";
+
+function GlacierFog({ density, color, editor }: { density: number; color: string; editor: boolean }) {
+  // Let the designer see the entire valley when flying above the summits.
+  useFrame(({ camera, scene }) => {
+    if (editor && scene.fog && "density" in scene.fog) {
+      const altitude = Math.max(0, camera.position.y - 42);
+      scene.fog.density = density / (1 + altitude * .026);
+    }
+  });
+  return <fogExp2 attach="fog" args={[color, density]} />;
+}
 
 function FollowSun({ direction, mode, color, intensity }: {
   direction: [number, number, number];
@@ -119,17 +131,23 @@ export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" })
   const env = levelEnvironment(level.environment);
   const arah = level.id === "arah" || level.scenery === "arah";
   const [dx, dy, dz] = sunDirection(env);
-  const fogDensity = env.fogDensity * (mode === "play" ? 1 : EDITOR_FOG_SCALE);
+  const glacier = level.objects.some(o => o.type === "glacier");
+  const fogDensity = env.fogDensity * (mode === "play" || glacier ? 1 : EDITOR_FOG_SCALE);
   const p = env.particles;
 
   return (
     <>
       <color attach="background" args={[env.skyColor]} />
-      {fogDensity > 0 && <fogExp2 attach="fog" args={[env.skyColor, fogDensity]} />}
+      {fogDensity > 0 && (glacier
+        ? <GlacierFog key={env.preset} density={fogDensity} color={env.skyColor} editor={mode === "editor"} />
+        : <fogExp2 attach="fog" args={[env.skyColor, fogDensity]} />)}
       {env.preset === "desert" && <DesertSky env={env} arah={arah} />}
+      {glacier && env.preset === "overcast" && <GlacierSky env={env}
+        signals={mode === "play" ? level.objects.filter(o => o.type === "beacon").length : 0} />}
       <Exposure value={env.exposure} />
       {p.enabled && (
         <AmbientParticles
+          snow={glacier}
           count={p.count}
           color={p.color}
           size={p.size}

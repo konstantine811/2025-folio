@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { use, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Bone, Check, Crosshair, Eye, EyeOff, Flashlight, Hand, LoaderCircle, MousePointer2,
   Move, Redo2, RotateCw, Save, Scan, SlidersHorizontal, Undo2,
@@ -12,7 +12,7 @@ import {
   type PoseLibrary, type PoseTrack, type Triple,
 } from "../three-scenes/character-controller/character-animation/pose-corrections";
 import {
-  useLevelEditorStore, selectedHero,
+  draftReady, useLevelEditorStore, selectedHero,
 } from "../three-scenes/games/level-kit/use-level-editor-store";
 import { heroRig, type LevelHero } from "../three-scenes/games/level-kit/level.types";
 import { usePoseSync } from "../three-scenes/games/level-kit/use-pose-sync";
@@ -35,6 +35,7 @@ type Props = { onLevel: () => void; onAdvanced?: () => void };
 type Snapshot = { poses: PoseLibrary; character: LevelHero; pose: PoseId; selected: string; time: number; keyed: boolean; mode: EditMode };
 
 export default function LevelPoseStudio(props: Props) {
+  use(draftReady);
   const levelId = useLevelEditorStore(s => s.level.id);
   return <PoseWorkspace key={levelId} {...props} />;
 }
@@ -276,7 +277,8 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
   }
   function save() {
     try {
-      if (dirty) store().savePoses(poses);
+      if (dirty) store().savePoses(poses).catch(() =>
+        setNotice({ error: true, message: "Не вдалося зберегти. Перевірте доступ до сховища браузера." }));
       setDraft(null);
       last.current.id = "";
       setNotice({ message: "Збережено в рівні" });

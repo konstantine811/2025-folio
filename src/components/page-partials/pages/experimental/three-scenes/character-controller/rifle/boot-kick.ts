@@ -4,6 +4,7 @@ import { setBoneWorldQuaternion } from "../character-animation/ik-utils";
 import { rifleTarget, targetOf } from "./rifle-targets";
 import { bladeMove, rifleRuntime, useRifle } from "./rifle-store";
 import { buildSawMotion, KICK_URL } from "./saw-motion";
+import { stance } from "../stance/stance";
 import { CUT_TIME, isBlade, READY_SAW, SAW_PERIOD, swordWeight, type SawPose } from "./weapons";
 
 export const KICK_URLS = [KICK_URL];
@@ -55,6 +56,8 @@ export const boot = {
 /** V: push an enemy away with whatever is in the hands. */
 export function pressKick() {
   const { armed, equipping, weapon } = useRifle.getState();
+  // The legs are folded: the first press gets the body up.
+  if (stance.low) return stance.stand();
   if (boot.time < SAW_PERIOD) return;
   if (armed && !equipping && isBlade(weapon)) bladeMove("kick");
   else if (armed && !equipping && weapon === "saw") rifleRuntime.push = true;

@@ -41,14 +41,14 @@ function cut(faces: Face[], n: Vector3, distance: number) {
   return result;
 }
 
-function fracture(rand: Random, wear: number, chip: boolean) {
+function fracture(rand: Random, wear: number, chip: boolean, whole: number) {
   const corners = Array.from({ length: 8 }, (_, i) =>
     new Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1));
   let faces = [[0,4,6,2], [1,3,7,5], [0,1,5,4], [2,6,7,3], [0,2,3,1], [4,5,7,6]]
     .map(face => face.map(i => corners[i]));
   for (const corner of corners) {
     const n = corner.clone().multiply(new Vector3(rand(.45,1), rand(.4,1), rand(.4,1))).normalize();
-    faces = cut(faces, n, rand(1.12, 1.48) - wear * .18);
+    faces = cut(faces, n, rand(1.12, 1.48) - wear * .18 + whole);
   }
   if (!chip) {
     for (let i = 0; i < 12; i++) {
@@ -70,6 +70,8 @@ type Block = {
   yaw?: number; slope?: number; lean?: number; taper?: number;
   bend?: (p: Vector3) => void;
   chip?: boolean;
+  /** Less broken corners, so that an edge is left to hold on to. */
+  whole?: number;
 };
 
 // Units are metres before the editor transform. A separate random stream per
@@ -89,9 +91,9 @@ export function rockGeometry({ shape, seed, size, tilt, erosion, debris }: Omit<
   const vertices: number[] = [], indices: number[] = [], tones: number[] = [];
   let serial = 0;
 
-  function block({ x, y, z, w, h, d, yaw = 0, lean = 0, slope: grade = 0, taper = .12, bend, chip = false }: Block) {
+  function block({ x, y, z, w, h, d, yaw = 0, lean = 0, slope: grade = 0, taper = .12, bend, chip = false, whole = 0 }: Block) {
     const local = stream(seed ^ Math.imul(++serial, 1597334677));
-    const faces = fracture(local, wear, chip);
+    const faces = fracture(local, wear, chip, whole);
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const shade = local(.74, 1.13), offset = local(-50, 50);
     const rake = local(-.14, .14), skew = local(-.15,.15);
@@ -118,6 +120,82 @@ export function rockGeometry({ shape, seed, size, tilt, erosion, debris }: Omit<
 
   const scatter: [number, number, number][] = [];
   switch (shape) {
+    case "cliff": {
+      // Continuous fluted walls, with the same longitudinal fractures at
+      // every elevation. Closely spaced rings form ledges that catch snow.
+      const sides = 64;
+      const rings = [-.2, -.04, 0, .035, .094, .155, .16, .25, .38, .404, .41, .57, .71, .718, .795, .895, .96, 1, 1.014];
+      const lean = rand(-1.5, 1.5), crown = rand(-.13, .13), head = rand(0, tau);
+      const taper = rand(.08, .38), phase = rand(8, 72);
+      for (const [row, t] of rings.entries()) {
+        const cap = Math.max(0, (t - .87) / .15);
+        const ledge = row === 5 || row === 9 || row === 12 ? .085 : 0;
+        for (let i = 0; i < sides; i++) {
+          const a = i * tau / sides, u = Math.cos(a), v = Math.sin(a);
+          const fault = noise(phase + 3 * u, 3 * v, t * .65);
+          const flute = noise(11 * u, phase + 11 * v, t * .54);
+          const chip = noise(7 * u, 7 * v, t * 11);
+          const face = (u ** 6 + v ** 6) ** (-1 / 6);
+          const r = face * (1 - taper * t + .3 * Math.max(0, 1 - t * 9) - cap ** 3 * .53)
+            * (1 + wear * (.13 * fault + .095 * flute + .054 * chip + ledge * (1 + fault)));
+          const y = 36 * (t + Math.max(0, t) ** 3 * crown * Math.sin(a + head) + .011 * fault + .002 * chip);
+          vertices.push((u * r * 7 + lean * t + slope * y) * scale, y * scale, v * r * 7 * scale);
+          tones.push((.9 + .16 * flute + .14 * fault + .066 * chip) * Math.min(1, .57 + Math.max(0, t) * 5));
+          if (row > 0) {
+            const p = (row - 1) * sides + i, q = (row - 1) * sides + (i + 1) % sides;
+            indices.push(p, p + sides, q, q, p + sides, q + sides);
+          }
+        }
+      }
+      const top = (rings.length - 1) * sides;
+      // Cap from the central axis. A fan from the rim folds over itself
+      // on the concave flutes and leaves dark wedges on the summit.
+      const baseCenter = vertices.length / 3;
+      for (const t of [rings[0], rings[rings.length - 1]]) {
+        vertices.push((lean + slope * 36) * t * scale, 36 * t * scale, 0);
+        tones.push(.93);
+      }
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        indices.push(baseCenter, i, j, baseCenter + 1, top + j, top + i);
+      }
+      scatter.push([0, 9.6, 9.6]);
+      break;
+    }
+    case "crag": {
+      // Strata with a broken lip every arm's length, up to a flat top. A body
+      // climbs all sizes alike, so the lips are laid out in level metres.
+      const m = 1 / scale, top = 6.4, half = 4.4, front = 1.7;
+      // The mass behind: tall fractured columns, set back so that the lips stand out.
+      for (let i=0; i<5; i++) {
+        const x = (i-2)*1.86 + rand(-.2,.2), h = top - .35 + rand(-.3,.05);
+        const back = 1.5, d = back + front - rand(.2,.32)*m;
+        block({ x, y:(h-.8)/2, z:d/2-back, w:rand(2.3,2.9), h:h+.8, d, yaw:rand(-.02,.02), taper:rand(-.01,.02) });
+      }
+      for (const side of [-1,1]) for (let i=0; i<3; i++) {
+        const h = top*rand(.3,.92-i*.2);
+        block({ x:side*(half+.1+i*.45), y:h*.4, z:rand(-.9,.5), w:rand(1.3,2.1), h:h*1.2, d:rand(1.6,2.7), yaw:side*rand(0,.4), slope:-side*rand(.1,.4), taper:.16 });
+      }
+      for (let i=0; i<3; i++) {
+        const h = top*rand(.25,.7);
+        block({ x:(i-1)*2.7+rand(-.4,.4), y:h*.4, z:-front-.1, w:rand(2,3), h:h*1.2, d:rand(1,1.9), slope:rand(-.2,.2), taper:.2 });
+      }
+      // The lips. Seams run on through a row, and every row starts elsewhere.
+      const rows = Math.round((top/m - 1.1) / .74), rise = (top/m - 1.1) / rows;
+      for (let row=0; row<=rows; row++) {
+        const last = row === rows, y = 1.1 + row*rise;
+        let x = -half/m + rand(-.3,.5);
+        while (x < half/m - .7) {
+          const w = last ? rand(2.2,3.4) : rand(1.6,2.7), d = rand(1,1.4), h = rand(.62,.9);
+          block({ x:(x+w/2)*m, y:(y + (last ? 0 : rand(-.06,.06)) - h/2)*m, z:front + (rand(-.05,.05) - d/2)*m,
+            w:w*m*1.12, h:h*m, d:d*m, slope:rand(-.035,.035), yaw:rand(-.05,.05), taper:rand(-.02,.05), chip:true, whole:.2 });
+          x += w + (last ? -.2 : rand(.05,.4));
+        }
+      }
+      block({ x:0, y:top-.42, z:-.25, w:half*2.05, h:.84, d:front*1.9, taper:.03 });
+      scatter.push([0,half+.5,front+.9]);
+      break;
+    }
     case "boulder": {
       const h = rand(1.35, 2.3), lean = rand(-.45,.45);
       block({ x:0, y:h*.35, z:0, w:rand(1.9,2.7), h, d:rand(1.5,2.2), yaw:rand(-.6,.6), lean,

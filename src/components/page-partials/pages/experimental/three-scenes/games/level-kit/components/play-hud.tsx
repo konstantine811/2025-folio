@@ -14,6 +14,7 @@ import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { isBlade, WEAPONS, weaponLabel } from "../../../character-controller/rifle/weapons";
 import { Debrief, RunHud } from "../../arah/run-hud";
 import { DummyHud } from "./dummy-hud";
+import { ExpeditionNote } from "./expedition-beacon";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
 import { useLoot } from "../enemies/weapon-loot";
 import { useLoadout } from "../player-loadout";
@@ -54,6 +55,8 @@ function PickupPrompt() {
 
 const PLAY_KEYS: MenuKey[] = [
   ...MOVE_KEYS,
+  { keys: ["C"], label: "kneel" },
+  { keys: ["Z"], label: "lie" },
   { keys: ["E"], label: "pick" },
   { keys: ["G"], label: "throw" },
   { keys: ["F"], label: "light" },
@@ -326,6 +329,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   return (
     <>
       {playStatus === "ready" ? <>
+        <ExpeditionNote />
         {!down && (flashlightOn || armed) && <Crosshair top={headerSize} />}
         {!down && <PickupPrompt />}
         {level.scenery === "greenhouse" && <GreenhouseObjective top={headerSize} />}

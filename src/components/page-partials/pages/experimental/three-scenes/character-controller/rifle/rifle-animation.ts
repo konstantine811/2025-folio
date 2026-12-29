@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3, type AnimationClip, type Group, type Interpolant, type Object3D } from "three";
 import { hubHandClip } from "../../games/starter-hub/hub-fingers";
 import { adaptMixamoClip } from "../character-animation/adapt-mixamo-clip";
+import { rotateBoneWorld } from "../character-animation/ik-utils";
 import { boneId as key } from "../character-animation/pose-corrections";
 import { smoothStride } from "../character-animation/smooth-stride";
 import { buildRifleGrip, type RifleGrip } from "./rifle-grip";
@@ -129,6 +130,13 @@ const vA = new Vector3();
 const vB = new Vector3();
 const q = new Quaternion();
 const qBlend = new Quaternion();
+const qHips = new Quaternion();
+
+/** Yaw of a pelvis whose own turn would be `turn`, in the world. Mixamo hips look along +Z. */
+function heading(turn: Quaternion, hips: Object3D) {
+  vA.set(0, 0, 1).applyQuaternion(turn).applyQuaternion(hips.parent!.getWorldQuaternion(qHips));
+  return Math.atan2(vA.x, vA.z);
+}
 
 export function restoreRifle(r: Rig) {
   // The mixer skips values that did not change between keys: put back the
@@ -146,21 +154,35 @@ export function restoreRifle(r: Rig) {
 
 type Frame = {
   weights: number[]; times: number[]; armed: number;
+  /** Walking sideways at the low ready: the directional clips move the legs only. */
+  carry?: number;
   fire: number; reload: number; reloadTime: number;
   /** the draw or holster reach over the rifle pose: weight, clip index (-1: none) and time */
   equip?: number; equipIndex?: number; equipTime?: number;
 };
 
+/** A posture that replaces the standing body under the upper-body layers. */
+type Low = { bone(bone: Object3D, armed: number): void; standing(bone: string, reloading: boolean): number; pelvis(): void };
+
 /** `pair`: both hands reach for a blade of their own, the left one as a mirror of the right. */
-export function sampleRifle(r: Rig, b: Frame, fireTime: number, pair = false) {
+export function sampleRifle(r: Rig, b: Frame, fireTime: number, pair = false, low?: Low) {
   const p = r.pelvis;
   const fireIndex = NAMES.indexOf("fire");
   const reloadIndex = NAMES.indexOf("reload");
+  const carry = b.carry ?? 0, walkIndex = NAMES.indexOf("walk");
+  let lent = 0;
+  if (carry) for (const name of AIM_WALK) lent += b.weights[NAMES.indexOf(name)] * carry;
+  /** The low ready keeps its own pelvis under the chest, whatever way the legs point. */
+  let twist = 0;
   for (const c of r.channels) {
     let total = 0;
     for (const name of BASE) {
       const i = NAMES.indexOf(name);
-      const w = b.weights[i];
+      let w = b.weights[i];
+      if (lent && c.upper) {
+        if (i === walkIndex) w += lent;
+        else if (AIM_WALK.includes(name)) w *= 1 - carry;
+      }
       const s = c.samples[i];
       if (!w || !s) continue;
       q.fromArray(sample(s, b.times[i]));
@@ -169,16 +191,24 @@ export function sampleRifle(r: Rig, b: Frame, fireTime: number, pair = false) {
       else qBlend.slerp(q, w / total);
     }
     if (total > 0) c.bone.quaternion.slerp(qBlend, b.armed);
+    if (lent && c.bone === p?.bone && c.samples[walkIndex]) {
+      // How far the hips turn away from the ones the upper body was recorded on.
+      q.fromArray(sample(c.samples[walkIndex]!, b.times[walkIndex]));
+      twist = heading(q, c.bone) - heading(qBlend, c.bone);
+      twist = Math.atan2(Math.sin(twist), Math.cos(twist)) * b.armed * Math.min(1, lent / Math.max(lent, total));
+    }
+    low?.bone(c.bone, b.armed);
     if (!c.upper) continue;
     const fire = c.samples[fireIndex];
-    if (b.fire > 0.002 && fire) c.bone.quaternion.slerp(q.fromArray(sample(fire, fireTime)), b.fire * b.armed);
+    // A low posture has its own recordings of the shot.
+    if (b.fire > 0.002 && fire && !low) c.bone.quaternion.slerp(q.fromArray(sample(fire, fireTime)), b.fire * b.armed);
     const reload = c.samples[reloadIndex];
-    if (b.reload > 0.002 && reload) c.bone.quaternion.slerp(q.fromArray(sample(reload, b.reloadTime)), b.reload * b.armed);
+    if (b.reload > 0.002 && reload) c.bone.quaternion.slerp(q.fromArray(sample(reload, b.reloadTime)), b.reload * b.armed * (low?.standing(c.bone.name, true) ?? 1));
     const equip = b.equip && b.equip > 0.002 && b.equipIndex !== undefined && b.equipIndex >= 0 ? (pair && c.twin || c).samples[b.equipIndex] : null;
     if (!equip) continue;
     q.fromArray(sample(equip, b.equipTime ?? 0));
     if (pair && c.twin) q.set(q.x, -q.y, -q.z, q.w);
-    c.bone.quaternion.slerp(q, b.equip! * b.armed);
+    c.bone.quaternion.slerp(q, b.equip! * b.armed * (low?.standing(c.bone.name, false) ?? 1));
   }
   if (p) {
     let total = 0;
@@ -192,4 +222,14 @@ export function sampleRifle(r: Rig, b: Frame, fireTime: number, pair = false) {
     }
     if (total > 0) p.bone.position.lerp(vA.divideScalar(total), b.armed);
   }
+  if (twist && !low) {
+    // Spread the turn of the waist over the whole back.
+    r.root.updateWorldMatrix(true, true);
+    qBlend.setFromAxisAngle(vA.set(0, 1, 0), twist / 3);
+    for (const name of ["spine", "spine1", "spine2"]) {
+      const bone = r.channels.find(c => key(c.bone.name) === name)?.bone;
+      if (bone) rotateBoneWorld(bone, qBlend);
+    }
+  }
+  low?.pelvis();
 }

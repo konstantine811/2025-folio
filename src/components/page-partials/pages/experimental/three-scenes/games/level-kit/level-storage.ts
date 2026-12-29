@@ -1,11 +1,12 @@
 import { validWorld, type World } from "./worlds";
 import type { LevelDocument } from "./level.types";
+import { readEntry, writeEntry } from "./level-vault";
 
 export const DRAFT_KEY = "level-kit:draft";
 
 export function loadDraftLevel(): LevelDocument | null {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = readEntry(DRAFT_KEY);
     if (!raw) return null;
     return JSON.parse(raw) as LevelDocument;
   } catch {
@@ -13,8 +14,8 @@ export function loadDraftLevel(): LevelDocument | null {
   }
 }
 
-export function saveDraftLevel(doc: LevelDocument): void {
-  localStorage.setItem(
+export function saveDraftLevel(doc: LevelDocument): Promise<void> {
+  return writeEntry(
     DRAFT_KEY,
     JSON.stringify({ ...doc, updatedAt: new Date().toISOString() }),
   );

@@ -1,4 +1,5 @@
 import { createDefaultLevel } from "./default-level";
+import { industrialView } from "./industrial";
 import { rockSettings } from "./landscape/rocks";
 import { LEVEL_DEMOS } from "./level-demos";
 import { presetEnvironment } from "./level-environment";
@@ -8,6 +9,8 @@ import type { World } from "./worlds";
 
 export const templates = {
   greenhouse: ["Теплиця №9", "Обрій · Перегін до станції"],
+  industrial: ["Промзона", "Дахи, труби й естакада"],
+  glacier: ["Білий розлом", "Льодовик і загублена експедиція"],
   winter: ["Сніговий перевал", "Сніг і скеляста брама"],
   basalt: ["Нічний маяк", "Базальт і сигнальні вогні"],
   arah: ["Долина кілець", "Арах без сюжетної місії"],
@@ -16,6 +19,7 @@ export const templates = {
   stalker: ["Піщаний Сталкер", "Ближній бій"],
   robot: ["Робот-скелет", "Сутичка в пустелі"],
   weapons: ["Озброєння роботів", "Пила та кулемет"],
+  parkour: ["Смуга перешкод", "Перелази, вис, лазіння по скелі"],
   blank: ["Чистий майданчик", "Підлога й точка старту"],
 } as const;
 export type TemplateId = keyof typeof templates;
@@ -73,7 +77,16 @@ export function fromTemplate(id: TemplateId, hero: LevelHero): LevelDocument {
 
 export function openingCamera(level: LevelDocument): NonNullable<World["camera"]> {
   if (level.scenery === "greenhouse") return { position: [0, 76, 43], yaw: 0, pitch: -1.12 };
+  const view = industrialView(level);
+  if (view) return view;
   const [x, y, z] = level.spawn;
+  if (level.objects.some(o => o.id === "glacier-start")) {
+    return { position: [x, y + 1.2, z + 4], yaw: 0, pitch: .12 };
+  }
+  // Behind the start, down the whole course.
+  if (level.objects.some(o => o.id === "parkour-start")) {
+    return { position: [x + 6, y + 6, z - 9], yaw: Math.PI - .25, pitch: -.27 };
+  }
   const desert = level.objects.some(o => o.type === "desert" || o.type === "rocks");
   return desert
     ? { position: [x + 2, y + 4.3, z - 8], yaw: 3.03, pitch: -.23 }

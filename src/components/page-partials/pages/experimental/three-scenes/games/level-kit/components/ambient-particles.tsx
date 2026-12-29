@@ -29,6 +29,7 @@ type AmbientParticlesProps = {
   opacity?: number;
   /** additive glow (fireflies at night) instead of soft dust */
   glow?: boolean;
+  snow?: boolean;
 };
 
 /** Floating dust motes around the camera (one draw call, animated on the GPU). */
@@ -39,6 +40,7 @@ export function AmbientParticles({
   size = 34,
   opacity = 0.75,
   glow = false,
+  snow = false,
 }: AmbientParticlesProps) {
   const sizeHeight = useThree((s) => s.size.height);
 
@@ -69,7 +71,10 @@ export function AmbientParticles({
       const p = aPos.mul(u.box).toVar();
       p.x.addAssign(sin(t.mul(aRand.x.mul(0.25).add(0.15)).add(aRand.y.mul(TAU))).mul(0.8));
       p.z.addAssign(cos(t.mul(aRand.y.mul(0.22).add(0.12)).add(aRand.x.mul(TAU))).mul(0.8));
-      p.y.addAssign(t.mul(aRand.z.mul(0.12).add(0.04)));
+      if (snow) {
+        p.x.addAssign(t.mul(.88));
+        p.y.subAssign(t.mul(aRand.z.mul(.72).add(.44)));
+      } else p.y.addAssign(t.mul(aRand.z.mul(0.12).add(0.04)));
       return p;
     })();
     const origin = u.center.sub(u.box.mul(0.5));
@@ -95,7 +100,7 @@ export function AmbientParticles({
     sprite.frustumCulled = false;
     sprite.renderOrder = 10;
     return { sprite, material, u };
-  }, [count]);
+  }, [count, snow]);
 
   useEffect(() => {
     material.blending = glow ? AdditiveBlending : NormalBlending;

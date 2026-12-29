@@ -35,7 +35,7 @@ export function RockMesh({ object, selected, play }: { object: LevelObject; sele
   }, [geometry, coverage]);
 
   const bounds = geometry.boundingBox!;
-  const model = <mesh ref={mesh} geometry={geometry} material={rockMaterial(biome)} castShadow receiveShadow />;
+  const model = <mesh ref={mesh} geometry={geometry} material={rockMaterial(biome, shape === "cliff")} castShadow receiveShadow />;
   if (!play) return <>
     {model}
     {selected && <mesh position={bounds.getCenter(new Vector3())} scale={bounds.getSize(new Vector3())} raycast={() => {}}>

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { DRAFT_KEY, loadDraftLevel } from "./level-storage";
+import { onVaultChange } from "./level-vault";
 import { migrateLevel } from "./level-objects";
 import { isHero } from "./level.types";
 import { receiveStudioLevel, useLevelEditorStore } from "./use-level-editor-store";
@@ -22,16 +23,11 @@ export function usePoseSync(standalone = false, dirty = false) {
       }
     };
     // Give a brand-new, untouched level an id the other tab can recognize.
-    if (!loadDraftLevel()) {
-      try { useLevelEditorStore.getState().persistDraft(); } catch { /* Save reports storage errors. */ }
-    }
-    const changed = (event: StorageEvent) => {
-      if (event.key === DRAFT_KEY) sync();
-    };
+    if (!loadDraftLevel()) useLevelEditorStore.getState().persistDraft();
+    const unlisten = onVaultChange(key => { if (key === DRAFT_KEY) sync(); });
     const unsubscribe = useLevelEditorStore.subscribe(state => {
       if (pending && state.mode === "edit") sync();
     });
-    window.addEventListener("storage", changed);
-    return () => { unsubscribe(); window.removeEventListener("storage", changed); };
+    return () => { unsubscribe(); unlisten(); };
   }, [standalone, dirty]);
 }

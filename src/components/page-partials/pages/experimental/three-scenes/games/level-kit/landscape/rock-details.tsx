@@ -92,7 +92,7 @@ export function RockDetails({ object }: { object: LevelObject }) {
             {rockBiomes[biome]}
           </button>)}
       </div>
-      {numeric("coverage", { desert: "Пісок", winter: "Сніг", forest: "Мох", basalt: "Попіл" }[settings.biome])}
+      {numeric("coverage", { desert: "Пісок", winter: "Сніг", forest: "Мох", basalt: "Попіл", ice: "Іній" }[settings.biome])}
     </Section>
     <Section title="Мої шаблони">
       <div className="my-2 flex gap-1">

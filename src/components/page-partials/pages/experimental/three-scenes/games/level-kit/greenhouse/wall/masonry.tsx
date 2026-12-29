@@ -24,6 +24,13 @@ function chippedFinish(base: MeshStandardNodeMaterial, daylight: boolean) {
   const known = chipped.get(base);
   if (known) return known;
   const m = base.clone();
+  // Three r177 clones the nodes but resets the surface values they read.
+  // Keep outdoor blocks identical to the editor until the first impact.
+  if (daylight) {
+    m.color.copy(base.color);
+    m.roughness = base.roughness;
+    m.metalness = base.metalness;
+  }
   chipped.set(base,m);
   function retire() {
     base.removeEventListener("dispose",retire);

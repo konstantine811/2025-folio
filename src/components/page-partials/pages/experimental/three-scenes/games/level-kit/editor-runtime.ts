@@ -13,6 +13,7 @@ import {
 } from "three";
 import type { TransformControls as TransformControlsImpl } from "three-stdlib";
 import { selectedGroup } from "./level-groups";
+import { isHeightfield } from "./landscape/desert";
 import { bottomOffset, contentItemByKey, createObject } from "./level-objects";
 import type { LevelObject, Vec3 } from "./level.types";
 import { pickedIds, useLevelEditorStore, type ObjectTransform } from "./use-level-editor-store";
@@ -184,7 +185,7 @@ function placementFor(partial: Pick<LevelObject, "type" | "scale">, clientX: num
   const position = new Vector3(0, 0, 0);
   if (surface) {
     const { point, normal } = surface;
-    if (partial.type === "desert" || partial.type === "rocks") return position.set(snapValue(point.x), point.y, snapValue(point.z));
+    if (isHeightfield(partial) || partial.type === "rocks") return position.set(snapValue(point.x), point.y, snapValue(point.z));
     const [sx, , sz] = partial.scale;
     const extent =
       Math.abs(normal.x) * (sx / 2) +
@@ -297,7 +298,7 @@ export function dropSelectionToFloor() {
   if (!selectedIds.length) return;
   const transforms: Record<string, ObjectTransform> = {};
   // A regenerated landscape may have risen through a prop or the spawn marker.
-  const terrains = level.objects.filter(o => o.type === "desert" && !o.hidden && !selectedIds.includes(o.id))
+  const terrains = level.objects.filter(o => isHeightfield(o) && !o.hidden && !selectedIds.includes(o.id))
     .map(o => editorRuntime.nodes.get(o.id)).filter((node): node is Group => !!node);
   const ceiling = Math.max(...terrains.map(node => new Box3().setFromObject(node).max.y));
   selectedIds.forEach((id) => {
@@ -315,7 +316,7 @@ export function dropSelectionToFloor() {
     let dy = 0;
     if (hit) dy = hit.point.y - box.min.y;
     else if (box.min.y > 0) dy = -box.min.y;
-    if (ceiling > box.min.y && object.type !== "desert") {
+    if (ceiling > box.min.y && !isHeightfield(object)) {
       raycaster.set(new Vector3(center.x, ceiling+1, center.z), new Vector3(0,-1,0));
       const sand = raycaster.intersectObjects(terrains,true)[0];
       if (sand && sand.point.y > box.min.y) dy = sand.point.y - box.min.y;

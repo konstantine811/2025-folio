@@ -25,7 +25,8 @@ export type Stage = {
 type Copy = (origin: Vector3, yaw: number) => void;
 
 export type DummyGuide = Guide & {
-  readonly brain: EnemyAgent;
+  /** The mind of an enemy. Civilians have none. */
+  readonly brain?: EnemyAgent;
   /** A blow landed: look for the player, and lose the swing to a blade. */
   hurt(blade: boolean): void;
   leave(): void;

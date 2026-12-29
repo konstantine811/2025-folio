@@ -1,7 +1,8 @@
 import { addAfterEffect } from "@react-three/fiber";
 import {
-  ArrowUpRight, Bot, Boxes, Check, Copy, Download, Factory, MoonStar,
+  ArrowUpRight, Bot, Boxes, Check, Copy, Download, Factory, MoonStar, MountainSnow, Warehouse,
   Mountain, Orbit, Power, Save, Snowflake, Sprout, Swords, Trash2, X, Zap,
+  Fence,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { editorRuntime, saveCameraPose } from "../editor-runtime";
@@ -10,9 +11,10 @@ import { heroes, type LevelHero } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { fromTemplate, openingCamera, templates, type TemplateId } from "../world-templates";
 import { readWorlds, removeWorld, saveWorld, worldPath, type World } from "../worlds";
+import { onVaultChange } from "../level-vault";
 import "./world-library.css";
 
-const icons = { greenhouse: Sprout, winter: Snowflake, basalt: MoonStar, arah: Orbit, rocks: Mountain, foundry: Factory,
+const icons = { parkour: Fence, greenhouse: Sprout, industrial: Warehouse, glacier: MountainSnow, winter: Snowflake, basalt: MoonStar, arah: Orbit, rocks: Mountain, foundry: Factory,
   robot: Bot, stalker: Zap, weapons: Swords, blank: Boxes };
 const store = useLevelEditorStore.getState;
 
@@ -68,6 +70,7 @@ function useCover() {
 
 export function WorldLibrary({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const busy = useRef(false);
   const level = useLevelEditorStore(s => s.level);
   const hero = level.hero ?? "hub";
   const [{ saved, connected }, setLibrary] = useState(library);
@@ -81,21 +84,24 @@ export function WorldLibrary({ close }: { close: () => void }) {
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    const sync = () => setLibrary(library());
-    window.addEventListener("storage", sync);
-    return () => { el.close(); window.removeEventListener("storage", sync); };
+    const stop = onVaultChange(() => setLibrary(library()));
+    return () => { el.close(); stop(); };
   }, []);
-  function run(task: () => void) {
+  async function run(task: () => void | Promise<void>) {
+    if (busy.current) return;
+    busy.current = true;
     fail("");
     report("");
     try {
-      task();
+      await task();
       setLibrary(library());
     } catch (e) {
-      fail(e instanceof Error && e.message === "invalid-world"
-        ? "Перевір назву, точку старту й моделі рівня."
-        : "Не вдалося записати дані в браузер. Експортуй світ у файл і звільни місце.");
-    }
+      const { name = "", message = String(e) } = e as Partial<Error>;
+      if (message !== "invalid-world") console.error(e);
+      fail(message === "invalid-world" ? "Перевір назву, точку старту й моделі рівня."
+        : name === "QuotaExceededError" ? "У браузері закінчилося місце. Збережи рівень у файл (Save JSON) і видали непотрібні світи."
+        : "Не вийшло: " + message + ". Рівень лишився відкритим, збережи його у файл (Save JSON).");
+    } finally { busy.current = false; }
   }
   function snapshot(): World {
     const { yaw, pitch, position } = editorRuntime.pose;
@@ -105,8 +111,8 @@ export function WorldLibrary({ close }: { close: () => void }) {
       camera: { position: position.toArray(), yaw, pitch },
     };
   }
-  function open(world: World) {
-    saveWorld(snapshot());
+  async function open(world: World) {
+    await saveWorld(snapshot());
     const camera = world.camera ?? openingCamera(world.level);
     store().setLevel(structuredClone(world.level));
     editorRuntime.focusTo = null;
@@ -116,10 +122,10 @@ export function WorldLibrary({ close }: { close: () => void }) {
     try { saveCameraPose(); } catch { /* The level itself is already saved. */ }
     close();
   }
-  function save(connect = false) {
+  async function save(connect = false) {
     const world = snapshot();
-    saveWorld(world);
-    if (connect) saveWorld(world, true);
+    await saveWorld(world);
+    if (connect) await saveWorld(world, true);
     report(connect ? "Версію для порталу збережено." : "Збережено в «Мої світи».");
   }
   return <dialog ref={dialog} className="kit-library" aria-labelledby="kit-library-title" data-lenis-prevent
@@ -154,8 +160,8 @@ export function WorldLibrary({ close }: { close: () => void }) {
               <button className="kit-connect" disabled={!name || capturing} onClick={() => run(() => save(true))}>
                 <Orbit /> {live ? "Оновити в OBRII" : "Підключити до OBRII"}
               </button>
-              {live && <button aria-label="Від’єднати від OBRII" title="Від’єднати від OBRII" onClick={() => run(() => {
-                removeWorld(level.id, true);
+              {live && <button aria-label="Від’єднати від OBRII" title="Від’єднати від OBRII" onClick={() => run(async () => {
+                await removeWorld(level.id, true);
                 report("Локальну версію від’єднано. Рівень збережено.");
               })}><Power /></button>}
             </div>

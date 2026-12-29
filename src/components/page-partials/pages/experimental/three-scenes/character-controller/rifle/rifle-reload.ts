@@ -7,15 +7,21 @@ const { smoothstep } = MathUtils;
 const pocketTilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.2);
 const open = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.24);
 const point = new Vector3(), pocket = new Vector3(), offset = new Vector3();
+const FORWARD = new Vector3(0, 0, 1), SIDE = new Vector3(1, 0, 0), layDown = new Quaternion();
 const orientation = new Quaternion(), pocketRotation = new Quaternion();
 
 // The hand meets the spare magazine at this point on the left hip; the pouch hangs
 // below it from the belt. It moves with the pelvis, but keeps
 // the actor's vertical axis when the hips roll during a stride. All local distances are in rifle metres.
 function pocketFrame(grip: RifleGrip, body: Quaternion, center: Vector3, rotation: Quaternion) {
-  center.set(0.19, 0.017, 0.03).multiplyScalar(grip.scale).applyQuaternion(body);
+  // On the ground the belt lies down with the body: the pouch opens towards the head
+  // and turns its face up and out, where the hand comes from.
+  const { lying } = grip;
+  center.set(0.19, 0.017 + 0.028 * lying, 0.03 - 0.03 * lying).multiplyScalar(grip.scale).applyQuaternion(body);
   if (grip.hips) center.add(grip.hips.getWorldPosition(offset));
-  rotation.copy(body).multiply(pocketTilt);
+  rotation.copy(body);
+  if (lying) rotation.multiply(layDown.setFromAxisAngle(FORWARD, 0.8 * lying)).multiply(layDown.setFromAxisAngle(SIDE, Math.PI / 2 * lying));
+  rotation.multiply(pocketTilt);
 }
 
 /** Guide the palm around the receiver in the weapon frame. The clip still
@@ -84,7 +90,9 @@ export function reloadWrist(
   orientation.slerp(pocketRotation, hip);
   // Sweep around the body instead of cutting straight through the torso.
   const arc = 4 * hip * (1 - hip);
-  point.add(offset.set(0.065, 0.01, 0.046).multiplyScalar(scale * arc).applyQuaternion(body));
+  // Past a lying shoulder the way is wider.
+  const { lying } = grip;
+  point.add(offset.set(0.065 + 0.085 * lying, 0.01 + 0.03 * lying, 0.046 * (1 - lying)).multiplyScalar(scale * arc).applyQuaternion(body));
   point.add(offset.copy(magazine.wrist).multiplyScalar(scale).applyQuaternion(orientation));
   wrist.lerp(point, contact);
   rotation.slerp(orientation.multiply(magazine.rotation), contact);
@@ -93,6 +101,20 @@ export function reloadWrist(
   const transit = 4 * contact * (1 - contact);
   wrist.add(offset.set(0.105 * transit, -0.03 * transit - 0.081 * lower, -0.022 * transit).multiplyScalar(scale).applyQuaternion(barrel));
   return transit;
+}
+
+const palmDown = new Quaternion().setFromAxisAngle(FORWARD, 0.4).multiply(new Quaternion().setFromAxisAngle(SIDE, Math.PI));
+/** From the magazine over the bolt and back under the fore-end. A standing body takes
+ * this turn of the wrist from the clip, which does not fit one that lies down. */
+export function boltHand(grip: RifleGrip, barrel: Quaternion, phase: number, weight: number, rotation: Quaternion) {
+  const { lock, bolt, boltRelease, underGuard, brace } = RELOAD;
+  if (!weight || phase <= lock || phase >= brace) return;
+  const { magazine, left } = grip;
+  orientation.copy(magazine.rotation);
+  orientation.slerp(pocketRotation.copy(palmDown).multiply(left.rotation),
+    smoothstep(phase, lock + 0.02, bolt) * (1 - smoothstep(phase, boltRelease - 0.01, boltRelease + 0.05)));
+  orientation.slerp(left.rotation, smoothstep(phase, underGuard - 0.03, brace - 0.01));
+  rotation.slerp(orientation.premultiply(barrel), weight);
 }
 
 const inverse = new Quaternion(), world = new Quaternion();
@@ -136,8 +158,11 @@ export function poseMagazine(kit: MagazineKit, grip: RifleGrip, root: Object3D, 
   // pocket. Start the draw at the reserve's exact pose even in that case.
   if (phase >= RELOAD.pocket && phase < RELOAD.pocket + 0.01) {
     const remaining = 1 - smoothstep(phase, RELOAD.pocket, RELOAD.pocket + 0.01);
-    mag.position.lerp(pouch.position, remaining);
-    mag.quaternion.slerp(pouch.quaternion, remaining);
+    // The pouch hangs on the pelvis and the magazine on the gun.
+    pouch.getWorldPosition(point);
+    pouch.getWorldQuaternion(orientation);
+    mag.position.lerp(mag.parent.worldToLocal(point), remaining);
+    mag.quaternion.slerp(orientation.premultiply(mag.parent.getWorldQuaternion(inverse).invert()), remaining);
   }
 }
 

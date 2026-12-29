@@ -1,8 +1,8 @@
 export const rockShapes = {
   boulder: "Валун", slabs: "Плити", pillar: "Стовп",
-  ridge: "Гребінь", arch: "Арка", cluster: "Розсип",
+  ridge: "Гребінь", arch: "Арка", cluster: "Розсип", cliff: "Урвище", crag: "Скеля для лазіння",
 };
-export const rockBiomes = { desert: "Пустеля", winter: "Зима", forest: "Ліс", basalt: "Базальт" };
+export const rockBiomes = { desert: "Пустеля", winter: "Зима", forest: "Ліс", basalt: "Базальт", ice: "Лід" };
 export const rockSizes = { S: 0.45, M: 1, L: 2.2 };
 
 export type RockSettings = {

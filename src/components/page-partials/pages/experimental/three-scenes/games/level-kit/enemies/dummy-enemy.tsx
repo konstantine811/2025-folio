@@ -1,7 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, useAfterPhysicsStep, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
-import { memo, useLayoutEffect, useMemo, useRef, type ComponentType } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, type ComponentType } from "react";
 import { Vector3, type Group, type Object3D } from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { playerQuery } from "../../../character-controller/ecs";
@@ -11,15 +11,17 @@ import { fireJoints, registerTarget, type BladeBlow } from "../../../character-c
 import { isBlade } from "../../../character-controller/rifle/weapons";
 import { ENEMY_BODY } from "../physics-layers";
 import { heroRig } from "../level.types";
-import { activeLevel, useLevelEditorStore } from "../use-level-editor-store";
+import { useLevelSource } from "../play-session";
 import { bodyDouble, strideRatio } from "./body-double";
 import { layShell } from "./body-shell";
 import type { EnemyActorProps } from "./enemy-actor";
 import { createEnemyRig } from "./enemy-animation";
 import { EnemyBrain } from "./enemy-brain";
+import { dummyClimb } from "./dummy-climb";
+import { Civilian, CIVILIAN_URLS, civilianGuide, civilianPose } from "./civilian";
 import { guardGuide, hunterGuide, type DummyGuide, type Stage } from "./dummy-guides";
 import { dummyRig, dummySize, DUMMY_MODELS, DUMMY_URLS, type DummyRig } from "./dummy-rig";
-import { blowOf, DUMMY_ROLES, dummySettings, kickImpulse, partName, useDummyBlow, type DummyRole } from "./dummy-settings";
+import { blowOf, DUMMY_ROLES, dummySettings, isPeaceful, kickImpulse, partName, useDummyBlow, type DummyRole } from "./dummy-settings";
 import { enemyPhase } from "./enemy-tactics";
 import { useGuardAssets } from "./guard-enemy";
 import { ROBOT_SCALE, robotProfile } from "./robot-rig";
@@ -35,6 +37,10 @@ import { LiveBody } from "./live-body";
 import { RagdollContact } from "./ragdoll-contact";
 
 const { capsule } = ENEMY_KINDS.dummy;
+/** A bystander is met with the body itself: the capsule only keeps the hero from walking through the spine. */
+const CORE = 0.15;
+/** A civilian gets a physical body when the hero comes this near, and loses it once nobody touches them. */
+const WAKE = 2.4, REST = 3.2;
 /** Blows closer together than this count as one series on the panel. */
 const SERIES = 2.5;
 
@@ -91,8 +97,21 @@ function RobotDummy(props: RoleProps) {
   return <DummyBody {...props} lead={lead} />;
 }
 
+function CivilianDummy(props: RoleProps) {
+  const { object, encounter } = props;
+  const { look, role } = useMemo(() => dummySettings(object.dummy), [object.dummy]);
+  const { scene } = useGLTF(DUMMY_MODELS[look]);
+  const clips = useLoader(FBXLoader, [DUMMY_URLS[0], ...CIVILIAN_URLS]) as Group[];
+  const lead = useMemo((): Lead => ({
+    guide: (rig, { terrain }, start) => civilianGuide(
+      new Civilian(start, object.rotation[1], role === "stroll", object.id, encounter.civilians),
+      civilianPose(scene, look, rig, clips[0], clips.slice(1)), { terrain, encounter }),
+  }), [scene, clips, look, role, object, encounter]);
+  return <DummyBody {...props} lead={lead} />;
+}
+
 const ROLES: Record<DummyRole, ComponentType<RoleProps>> = {
-  none: DummyBody, guard: GuardDummy, stalker: StalkerDummy, robot: RobotDummy,
+  none: DummyBody, guard: GuardDummy, stalker: StalkerDummy, robot: RobotDummy, stroll: CivilianDummy, stay: CivilianDummy,
 };
 
 /** A practice opponent: moves like the enemy it copies, takes every weapon
@@ -108,7 +127,8 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
   const { scene } = useGLTF(DUMMY_MODELS[settings.look]);
   const sources = useLoader(FBXLoader, DUMMY_URLS) as Group[];
   const { world, rapier } = useRapier();
-  const hero = useLevelEditorStore(s => heroRig(activeLevel(s).hero ?? "hub")) === "hub" ? "wood" : "pilot";
+  const peaceful = isPeaceful(settings.role);
+  const hero = heroRig(useLevelSource().character) === "hub" ? "wood" : "pilot";
   const body = useRef<RapierRigidBody>(null);
   const live = useRef<LiveBody>(null);
   const guide = useRef<DummyGuide>(null);
@@ -117,12 +137,21 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     const { look } = settings;
     const rig = dummyRig(scene, sources, look, dummySize(look, hero, object.id));
     return {
+      climb: settings.role === "stalker" || settings.role === "robot" ? dummyClimb(rig.root) : null,
       rig, contact: new RagdollContact({ world, rapier }), fallen: new Set<LiveBody>(),
       feet: new Vector3(...object.position), torso: rig.root.getObjectByName("mixamorigSpine1")!,
       ends: ["Hips", "Spine2"].map(name => rig.root.getObjectByName("mixamorig" + name)!),
-      time: 0, sinceStep: 0, last: -Infinity,
+      time: 0, sinceStep: 0, last: -Infinity, awake: 0,
     };
   }, [scene, sources, settings, hero, world, rapier, object.id, object.position]);
+
+  /** The limbs join the physics world, in the pose the guide has at this moment. */
+  const wake = useCallback((start: Vector3, yaw: number) => {
+    const dummy = live.current = new LiveBody({ world, rapier }, actor.rig, settings, start, yaw, guide.current ?? undefined);
+    if (peaceful && guide.current) dummy.settle();
+    actor.awake = 1.5;
+    return dummy;
+  }, [world, rapier, actor, settings, peaceful]);
 
   useLayoutEffect(() => {
     const { rig, torso, ends } = actor;
@@ -131,9 +160,10 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     rig.root.position.set(...object.position);
     rig.root.rotation.set(0, object.rotation[1], 0);
     rig.sample(0);
+    let felt: Object3D | undefined;
 
     function land(bone: Object3D | undefined, point: Vector3, dir: Vector3, weapon: string, impulse: number, damage: number, blade?: BladeBlow, boot = false, round = false) {
-      const dummy = live.current;
+      const dummy = live.current ?? (guide.current && wake(guide.current.position, guide.current.yaw));
       if (!dummy) return;
       const lying = dummy.mode === "down";
       const thrown = boot && dummy.throwOff(dir, impulse);
@@ -174,6 +204,19 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
       surface: rig.surface, feet: actor.feet, alive: () => true,
       proneTorso: () => live.current?.low ? { center: torso, ends } : undefined,
       canKick: () => !!live.current?.standing && (!guide.current?.airborne || !!guide.current.climbing),
+      bystander: peaceful ? {
+        chest: out => torso.getWorldPosition(out),
+        touch(from, towards, out) {
+          const dir = towards.clone().sub(from).normalize();
+          const met = rig.surface.locate(towards.clone().addScaledVector(dir, -0.1), dir);
+          if (!met) return false;
+          felt = met.bone;
+          out.at.copy(met.point);
+          out.normal.copy(met.normal);
+          return true;
+        },
+        press: (point, dir, speed, dt) => live.current?.leanOn(felt, point, dir, speed, dt),
+      } : undefined,
       kick: (dir, stop) => {
         const cut = isBlade(useRifle.getState().weapon) && useRifle.getState().firing && !rifleRuntime.kick;
         const point = torso.getWorldPosition(new Vector3());
@@ -193,7 +236,7 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
       live.current = null;
       useDummyBlow.setState(useDummyBlow.getInitialState());
     };
-  }, [actor, object, settings, audio, lead]);
+  }, [actor, object, settings, audio, lead, wake, peaceful]);
 
   useBeforePhysicsStep(() => {
     live.current?.pull(world.timestep);
@@ -209,7 +252,8 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     const dt = Math.min(frameDelta, 0.1);
     actor.time += dt;
     actor.sinceStep += dt;
-    if (!live.current) {
+    const player = peaceful ? playerQuery.first?.rigidBody?.translation() : undefined;
+    if (!live.current && !guide.current) {
       // The floor under the marker gets its collider a little later.
       const [x, y, z] = object.position;
       const floor = terrain.ground(x, z, y + 0.38, 1000);
@@ -217,18 +261,52 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
       const start = new Vector3(x, floor.y, z);
       if (lead) {
         guide.current = lead.guide(actor.rig, { terrain, encounter, sfx: () => audio.current.sfx }, start.clone());
-        terrain.place(guide.current.brain);
-        guide.current.brain.home.copy(start.copy(guide.current.position));
+        const { brain } = guide.current;
+        if (brain) {
+          terrain.place(brain);
+          brain.home.copy(start.copy(guide.current.position));
+        }
       }
-      live.current = new LiveBody({ world, rapier }, actor.rig, settings, start, object.rotation[1], guide.current ?? undefined);
+      if (!lead || !peaceful) wake(start, object.rotation[1]);
     }
-    const dummy = live.current;
+    if (peaceful && guide.current) {
+      // Out of reach a civilian is only a moving picture: a crowd costs no more than its animation.
+      const { position } = guide.current;
+      const far = player ? Math.hypot(player.x - position.x, player.z - position.z) : Infinity;
+      actor.awake -= dt;
+      if (live.current?.atEase && actor.awake < 0 && far > REST) {
+        actor.fallen.delete(live.current);
+        live.current.dispose();
+        live.current = null;
+      }
+      if (!live.current) {
+        guide.current.step(dt);
+        if (far < WAKE) wake(position, guide.current.yaw);
+        else {
+          const { root } = actor.rig;
+          root.position.copy(position);
+          root.rotation.set(0, guide.current.yaw, 0);
+          guide.current.pose();
+          root.updateMatrixWorld(true);
+          actor.feet.copy(position);
+          actor.rig.updateDetail(camera.position.distanceToSquared(position));
+          body.current?.setNextKinematicTranslation(actor.feet);
+          return;
+        }
+      }
+    }
+    const dummy = live.current!;
     dummy.think(dt, terrain);
-    if (guide.current && "down" in guide.current.brain) guide.current.brain.down = !dummy.standing;
     const down = dummy.mode === "down";
-    if (down) actor.fallen.add(dummy);
+    if (down || (player && Math.hypot(player.x - dummy.feet.x, player.z - dummy.feet.z) < 0.8)) actor.fallen.add(dummy);
     else actor.fallen.delete(dummy);
     dummy.draw(Math.min(1, actor.sinceStep / world.timestep));
+    const brain = guide.current?.brain;
+    if (brain && "down" in brain) {
+      brain.down = !dummy.standing;
+      if (encounter.hunters.size >= 3 || brain.climbing) actor.climb?.(brain, dt);
+      else brain.handholds = undefined;
+    }
     const { hips } = dummy;
     actor.rig.updateDetail(camera.position.distanceToSquared(hips));
     // On its feet the capsule stays under the body: hips that lunge ahead would shove the player.
@@ -243,7 +321,7 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
   return <>
     <primitive object={actor.rig.root} name={"enemy-" + object.id} dispose={null} />
     <RigidBody ref={body} type="kinematicPosition" colliders={false} position={object.position} userData={data}>
-      <CapsuleCollider args={[capsule.half, RADIUS]} position={[0, capsule.centre, 0]} collisionGroups={ENEMY_BODY} />
+      <CapsuleCollider args={[capsule.half, peaceful ? CORE : RADIUS]} position={[0, capsule.centre, 0]} collisionGroups={ENEMY_BODY} />
     </RigidBody>
   </>;
 }

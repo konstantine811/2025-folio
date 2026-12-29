@@ -4,6 +4,7 @@ import { useRapier } from "@react-three/rapier";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type Ref, type RefObject } from "react";
 import { Group, MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import { placeElbow, rotateBoneWorld } from "../../../character-controller/character-animation/ik-utils";
+import { stance } from "../../../character-controller/stance/stance";
 import { FieldModel } from "../../../character-controller/rifle/weapon-model";
 import { areaWeapons, grenade, type Grenade } from "../enemies/area-weapons";
 import { clearExplosions, nextExplosion } from "../enemies/explosions";
@@ -87,7 +88,7 @@ export function FieldWeapons({ nozzle, encounter, audio }: {
       const root=anchor.current?.parent;
       const {playMenu,playStatus}=usePlaySession.getState();
       if (!root || encounter.down || playMenu || playStatus!=="ready") return;
-      root.getWorldPosition(state.origin).y+=1.25;
+      root.getWorldPosition(state.origin).y+=1.25-stance.drop;
       if (!combat.visible(state.origin,from)) return;
       const {axis,length}=combat.spray(from,target);
       fx.spray(from,axis,length);
@@ -119,7 +120,7 @@ export function FieldWeapons({ nozzle, encounter, audio }: {
           slot.group.visible=true;
           slot.group.position.copy(palm);
           if (state.time>=RELEASE) {
-            root.getWorldPosition(state.origin).y+=1.3;
+            root.getWorldPosition(state.origin).y+=1.3-stance.drop;
             const from=combat.visible(state.origin,palm) ? palm : state.origin;
             const aim=state.target.copy(camera.position).addScaledVector(forward,camera.position.distanceTo(from)+10).sub(from);
             launched=slot.flight=grenade(from,aim);

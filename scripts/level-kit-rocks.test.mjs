@@ -28,7 +28,7 @@ editor().persistDraft();
 assert.deepEqual(saved.objects.slice(-2).map(o=>o.rock),current());
 const loaded = migrateLevel(JSON.parse(JSON.stringify(demo)));
 assert.deepEqual(loaded.objects.map(o=>o.rock), demo.objects.map(o=>o.rock));
-assert.equal(rockShapeKeys.length,6);
+assert.equal(rockShapeKeys.length,8);
 let peak = 0;
 for (const shape of rockShapeKeys) {
   const item = contentItemByKey("rocks-"+shape);
@@ -103,4 +103,4 @@ for (const shape of rockShapeKeys) for (const size of ["S","M","L"]) for (const 
 }
 assert.ok(solidStones > 100);
 console.log("INFO solid loose stones checked:", solidStones, "arches with a stone in the passage:", blockedArches);
-console.log("PASS six rock recipes, seeds, saved settings, independent cover and debris, arch clearance. Peak triangles:", peak);
+console.log("PASS", rockShapeKeys.length, "rock recipes, seeds, saved settings, independent cover and debris, arch clearance. Peak triangles:", peak);

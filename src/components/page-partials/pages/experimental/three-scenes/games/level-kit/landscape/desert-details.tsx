@@ -1,7 +1,7 @@
 import { Row, ScrubField, Section } from "../components/details-ui";
 import type { LevelObject } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
-import { desertDefaults, desertScale, desertSettings, sandColor, type DesertSettings } from "./desert";
+import { desertDefaults, desertScale, desertSettings, glacierDefaults, sandColor, type DesertSettings } from "./desert";
 
 const controls: [keyof DesertSettings, string, string][] = [
   ["seed", "Seed", "#"], ["spacing", "Крок дюн", "м"], ["wind", "Вітер", "°"],
@@ -20,9 +20,10 @@ export function DesertDetails({ object }: { object: LevelObject }) {
   const patch = useLevelEditorStore(s => s.patchObject);
   const apply = useLevelEditorStore(s => s.applyEnvironmentPreset);
   const settings = desertSettings(object.desert);
+  const defaults = object.type === "glacier" ? glacierDefaults : desertDefaults;
   const button = "rounded bg-foreground/10 px-2 py-1.5 text-[11px] hover:bg-foreground/20";
   const reset = (fields: typeof controls) => ({
-    ...settings, ...Object.fromEntries(fields.map(([key]) => [key,desertDefaults[key]])),
+    ...settings, ...Object.fromEntries(fields.map(([key]) => [key,defaults[key]])),
   });
   const control = ([field, title, unit]: typeof controls[number]) => (
         <Row label={title} key={field}>
@@ -32,7 +33,9 @@ export function DesertDetails({ object }: { object: LevelObject }) {
   );
   return (
     <>
-      <Section title="Landscape · Піщані дюни">
+      {object.type === "glacier" ? <Section title="Льодовик">
+        {control(["resolution", "Сітка", "N"])}
+      </Section> : <Section title="Landscape · Піщані дюни">
         <label className="my-2 flex cursor-pointer items-center gap-2 text-[11px]">
           <input type="checkbox" checked={!!settings.infinite}
             onChange={e => patch(object.id, { desert: { ...settings, infinite: Number(e.target.checked) } })} />
@@ -59,8 +62,8 @@ export function DesertDetails({ object }: { object: LevelObject }) {
           </button>
           <button className={button+" col-span-2"} onClick={() => apply("desert")}>Освітлення рівня · Пустеля</button>
         </div>
-      </Section>
-      <Section title="Сліди на піску">
+      </Section>}
+      <Section title={object.type === "glacier" ? "Сліди на снігу" : "Сліди на піску"}>
         {footprints.map(control)}
         <p className="my-2 text-[11px] leading-relaxed text-muted-foreground">
           {settings.trackDelay

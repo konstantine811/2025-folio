@@ -4,6 +4,7 @@ import { isHero, type heroRig, type LevelHero } from "./level.types";
 import { createDefaultLevel } from "./default-level";
 import { enemyStartingHealth } from "./enemies/level-combat";
 import { loadDraftLevel, saveDraftLevel } from "./level-storage";
+import { openVault } from "./level-vault";
 import { cloneObject, isPlayerStart, migrateLevel, spawnFromLevel } from "./level-objects";
 import {
   levelEnvironment,
@@ -85,7 +86,8 @@ type LevelEditorState = {
   setLevel: (level: LevelDocument) => void;
   setLevelName: (name: string) => void;
   setEnemyHealth: (value: number) => void;
-  savePoses: (poses: NonNullable<LevelDocument["poses"]>) => void;
+  /** Throws when another tab opened a different level, rejects when the browser refuses the write. */
+  savePoses: (poses: NonNullable<LevelDocument["poses"]>) => Promise<void>;
 
   /**
    * Viewport/Outliner selection. A group member selects its whole group;
@@ -195,6 +197,9 @@ function editableLevel(level: LevelDocument, fallback: LevelHero) {
 
 const initialLevel = editableLevel(loadDraftLevel() ?? createDefaultLevel(), storedCharacter());
 
+const keepDraft = (level: LevelDocument) => void saveDraftLevel(level)
+  .catch(error => console.error("The level draft was not saved:", error));
+
 export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
   /** Every undoable change goes through here. */
   const commit = (
@@ -271,9 +276,8 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
     savePoses: (poses) => {
       const stored = loadDraftLevel();
       if (stored && stored.id !== get().level.id && !saveTimer) throw new Error("level-changed");
-      // Persist first. If storage is full the editor keeps its unsaved draft.
-      saveDraftLevel({ ...get().level, poses });
       commit(level => ({ ...level, poses }));
+      return saveDraftLevel(get().level);
     },
     setLevelName: (name) =>
       commit((level) => ({ ...level, name }), {}, "level-name"),
@@ -588,7 +592,7 @@ export const useLevelEditorStore = create<LevelEditorState>((set, get) => {
       });
     },
 
-    persistDraft: () => saveDraftLevel(get().level),
+    persistDraft: () => keepDraft(get().level),
 
     resetToDefault: () =>
       commit(() => ({ ...createDefaultLevel(), hero: selectedHero(get()) }), { selectedIds: [] }),
@@ -605,12 +609,18 @@ export function receiveStudioLevel(level: LevelDocument) {
   finally { receiving = false; }
 }
 
+/** The editor must not show or change a level before the saved draft is here. */
+export const draftReady = openVault().then(() => {
+  const draft = loadDraftLevel();
+  if (draft) receiveStudioLevel(editableLevel(draft, storedCharacter()));
+});
+
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 useLevelEditorStore.subscribe((state, prev) => {
   if (state.level === prev.level || receiving) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    saveDraftLevel(useLevelEditorStore.getState().level);
+    keepDraft(useLevelEditorStore.getState().level);
   }, 400);
 });

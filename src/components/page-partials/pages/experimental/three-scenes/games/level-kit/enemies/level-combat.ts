@@ -11,6 +11,7 @@ import type { StalkerBrain } from "./stalker-brain";
 import type { EnemyBrain } from "./enemy-brain";
 import { BiteReaction } from "./bite-reaction";
 import { HitReaction } from "./hit-reaction";
+import type { Civilian } from "./civilian";
 import type { EnemyFall } from "./enemy-fall";
 import { EnemyExperience } from "./enemy-learning";
 
@@ -82,6 +83,8 @@ export class Encounter {
   readonly guards = new Set<EnemyBrain>();
   /** Living melee hunters (StalkerBrain): Stalkers and robots. */
   readonly hunters = new Set<StalkerBrain>();
+  /** Peaceful people of the level. */
+  readonly civilians = new Set<Civilian>();
   readonly fallen = new Set<EnemyFall>();
   readonly experience: EnemyExperience;
   private elapsed = 0;

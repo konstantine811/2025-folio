@@ -1,6 +1,7 @@
 import type { Object3D, Vector3 } from "three";
 import type { BodyHit, BodySurface } from "./body-surface";
 import type { BloodHit } from "./rifle-blood";
+import type { Bystander } from "../character-animation/brace";
 
 /**
  * Living targets for the rifle. Their hit capsule sits in its own collision
@@ -22,6 +23,8 @@ type Aim = {
   /** Throw it off its feet, `stop` seconds after the blow that does it. */
   kick?: (direction: Vector3, stop?: number) => void;
   canKick?: () => boolean;
+  /** Not hostile: the hero moves it aside with a hand or a shoulder in passing. */
+  bystander?: Omit<Bystander, "feet">;
   proneTorso?: () => { center: Object3D; ends: Object3D[] } | undefined;
 };
 type FirePoints = (points: Vector3[]) => "alive" | "pieces" | false;

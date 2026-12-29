@@ -6,10 +6,12 @@ import type { TransformControls as TransformControlsImpl } from "three-stdlib";
 import { boundsOf, collectVertices, editorRuntime, nearestVertex, otherIds } from "../editor-runtime";
 import { RockGroundContext } from "../landscape/use-rock-ground";
 import { RockMesh } from "../landscape/rock-mesh";
+import { ExpeditionBeacon } from "./expedition-beacon";
 import { selectedGroup } from "../level-groups";
 import type { LevelObject, Vec3 } from "../level.types";
 import { useLevelEditorStore, type ObjectTransform } from "../use-level-editor-store";
 import { EditorDesert } from "../landscape/desert-mesh";
+import { isHeightfield } from "../landscape/desert";
 import { EditorViewportControls } from "./editor-viewport-controls";
 import { ArahRuins } from "./arah-ruins";
 import { GreenhouseCanopy } from "../greenhouse/canopy";
@@ -87,7 +89,8 @@ const EditorObject = memo(function EditorObject({
         </>
       )}
       {object.type === "rocks" && <RockMesh object={object} selected={selected && !gameView} />}
-      {object.type === "desert" && <EditorDesert object={object} selected={selected && !gameView} />}
+      {object.type === "beacon" && <ExpeditionBeacon />}
+      {isHeightfield(object) && <EditorDesert object={object} selected={selected && !gameView} />}
       {isShape(object) && <group visible={!dressed}>
         {object.greenhouse!=="hoist" && <ShapeMesh object={object} selected={selected && !dressed && !gameView} />}
         {object.greenhouse && <GreenhouseDetails object={object} editor />}
@@ -484,9 +487,10 @@ function ContentPreview() {
   return (
     <group ref={ref} rotation={object.rotation} scale={object.scale}>
       {object.type === "rocks" && <RockMesh object={object} selected />}
+      {object.type === "beacon" && <ExpeditionBeacon />}
       {/* A surface being previewed must not lift existing debris. */}
       <RockGroundContext.Provider value={null}>
-        {object.type === "desert" && <EditorDesert object={object} selected />}
+        {isHeightfield(object) && <EditorDesert object={object} selected />}
         {isShape(object) && <ShapeMesh object={object} selected />}
         {object.type === "foundry" && <Foundry object={object} selected />}
         {object.type === "banner" && <Banner />}

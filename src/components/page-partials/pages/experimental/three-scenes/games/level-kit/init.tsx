@@ -2,7 +2,7 @@ import MainWrapperOffset from "@/components/ui-abc/main-wrapper-offset";
 import InitKeyboardController from "@/components/common/game-controller/init-keyboard";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { FrameMeter } from "./components/frame-meter";
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, use, useLayoutEffect, useRef, useState } from "react";
 import ThreeLoader from "../../common/three-loader";
 import { isDev } from "@/utils/check-env";
 import { LevelEditorHud } from "./components/level-editor-hud";
@@ -12,7 +12,7 @@ import { editorRuntime, placeContentAt, previewContentAt } from "./editor-runtim
 import { LevelCanvas } from "./level-canvas";
 import { LevelEditorScene } from "./components/level-editor-scene";
 import { LevelContext, usePlaySession } from "./play-session";
-import { activeLevel, selectedHero, useLevelEditorStore } from "./use-level-editor-store";
+import { activeLevel, draftReady, selectedHero, useLevelEditorStore } from "./use-level-editor-store";
 
 import { levelDemo } from "./level-demos";
 import { GreenhouseViews } from "./greenhouse/views";
@@ -87,6 +87,7 @@ function LevelKitPage({ openStudio }: { openStudio: () => void }) {
 }
 
 export default function LevelKitInit() {
+  use(draftReady);
   const [studio, setStudio] = useState(false);
   useLayoutEffect(() => {
     const preview = levelDemo(new URLSearchParams(window.location.search).get("demo"));

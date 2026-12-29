@@ -1,12 +1,18 @@
 import { createNoise2D } from "simplex-noise";
 import { type BufferGeometry, Euler, Quaternion, Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster, Vector3 } from "three";
 import type { LevelObject, Vec3 } from "../level.types";
+import { glacierHeight, GLACIER_SIZE } from "./glacier-height.ts";
+
+export const isHeightfield = (o: Pick<LevelObject, "type">) => o.type === "desert" || o.type === "glacier";
 
 export const desertDefaults = {
   seed: 2187, spacing: 47, wind: 18, crest: 70, warp: 35, roughness: 22, resolution: 256,
   infinite: 0, trackDelay: 8, trackDepth: 10, trackRim: 3, trackSize: 100, trackFade: 3,
 };
 export type DesertSettings = typeof desertDefaults;
+export const glacierDefaults: DesertSettings = {
+  ...desertDefaults, resolution: 384, trackDepth: 49, trackRim: 16, trackDelay: 60, trackFade: 55,
+};
 export const desertScale: Vec3 = [240, 8, 240];
 export const sandColor = "#e7ba89";
 
@@ -66,6 +72,7 @@ export function deviceResolution(resolution: number, touch = touchDevice) {
 // minimum size so the player cannot outrun streaming on a tiny editor mesh.
 export function desertLayout(object: LevelObject) {
   const settings = desertSettings(object.desert);
+  if (object.type === "glacier") settings.infinite = 0;
   settings.resolution = deviceResolution(settings.resolution);
   const [w,h,d] = object.scale;
   const radius = settings.infinite ? 2 : 0;
@@ -91,9 +98,11 @@ export function desertLayout(object: LevelObject) {
   return { radius, width, depth, locate, localPoint, tile, settings };
 }
 
-export function buildDesert(width: number, depth: number, input?: Partial<DesertSettings>, tx=0, tz=0) {
+export function buildDesert(width: number, depth: number, input?: Partial<DesertSettings>, tx=0, tz=0, glacier=false) {
   const settings = desertSettings(input);
-  const height = duneSampler(settings);
+  const height = glacier
+    ? (x: number, z: number) => glacierHeight(x / width * GLACIER_SIZE[0], z / depth * GLACIER_SIZE[2]) / GLACIER_SIZE[1]
+    : duneSampler(settings);
   const density = settings.resolution / (settings.infinite ? 2 : 1) / Math.max(width, depth);
   const cols = Math.max(2, Math.round(width*density));
   const rows = Math.max(2, Math.round(depth*density));

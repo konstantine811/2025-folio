@@ -22,6 +22,8 @@ const TYPE_LABEL: Record<LevelObjectType, string> = {
   weaponRack: "Зброя",
   landmark: "Декорація",
   desert: "Landscape",
+  glacier: "Льодовик",
+  beacon: "Маяк",
   rocks: "Скелі",
   deformable: "Surface",
   enemy: "Enemy",

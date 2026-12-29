@@ -1,6 +1,6 @@
 import { useFBX } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { Suspense, useEffect, useRef, type RefObject } from "react";
 import { MathUtils, Object3D, Quaternion, Vector3, type AnimationClip, type Group, type Interpolant } from "three";
 import { solveTwoBone } from "./ik-utils";
 import { LIFT, type PickupSequence } from "./pickup-sequence";
@@ -77,16 +77,26 @@ const vPole = new Vector3();
 const vBack = new Vector3();
 const vFeet = new Vector3();
 
+function LiftClip({ clip }: { clip: RefObject<AnimationClip | null> }) {
+  const [lifting] = useFBX(LIFT_URL).animations;
+  useEffect(() => {
+    clip.current = lifting;
+  }, [clip, lifting]);
+  return null;
+}
+
+/** The frame callback mounts at once, so gear mounted later still follows this pose. */
 export function LiftPose({ sequence }: { sequence: PickupSequence }) {
-  const fbx = useFBX(LIFT_URL);
+  const clip = useRef<AnimationClip>(null);
   const anchor = useRef<Group>(null);
   const rig = useRef<Rig | null>(null);
 
   useFrame((_, delta) => {
+    if (!clip.current) return;
     sequence.update(delta);
     const root = anchor.current?.parent;
     if (!root) return;
-    if (rig.current?.root !== root) rig.current = buildRig(root, fbx.animations[0]);
+    if (rig.current?.root !== root) rig.current = buildRig(root, clip.current);
     const r = rig.current;
     if (!r) return;
 
@@ -143,7 +153,9 @@ export function LiftPose({ sequence }: { sequence: PickupSequence }) {
     for (const c of r.channels) c.written.copy(c.bone.quaternion);
   });
 
-  return <group ref={anchor} />;
+  return <group ref={anchor}>
+    <Suspense fallback={null}><LiftClip clip={clip} /></Suspense>
+  </group>;
 }
 
 useFBX.preload(LIFT_URL);

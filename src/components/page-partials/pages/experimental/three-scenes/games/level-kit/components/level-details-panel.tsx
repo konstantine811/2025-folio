@@ -13,6 +13,7 @@ import { useLevelEditorStore } from "../use-level-editor-store";
 import { isShape } from "./level-object-view";
 import { RockDetails, RockGroupDetails } from "../landscape/rock-details";
 import { DesertDetails } from "../landscape/desert-details";
+import { isHeightfield } from "../landscape/desert";
 import { foundryYaw } from "../foundry-shape";
 import { TYPE_ICON } from "../level-objects";
 import { ENEMY_KIND_LIST, ENEMY_KINDS, ENEMY_WEAPONS, enemyKindOf, type EnemyKind } from "../enemies/enemy-kinds";
@@ -116,7 +117,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
         )}
         {(!isMarker || object.type === "banner") && (
           <Vec3Row
-            label={object.type === "desert" ? "Розмір, м" : "Scale"}
+            label={isHeightfield(object) ? "Розмір, м" : "Scale"}
             value={object.scale}
             step={0.05}
             onChange={(axis, v) => setAxis("scale", axis, v)}
@@ -135,7 +136,11 @@ function SingleDetails({ object }: { object: LevelObject }) {
       </Section>
 
       {object.type === "rocks" && <RockDetails object={object} />}
-      {object.type === "desert" && <DesertDetails object={object} />}
+      {isHeightfield(object) && <DesertDetails object={object} />}
+      {object.type === "beacon" && <Section title="Запис експедиції">
+        <textarea aria-label="Запис експедиції" rows={4} className="w-full rounded bg-foreground/5 p-2 text-xs"
+          value={object.note ?? ""} onChange={e => patchObject(object.id, { note: e.target.value }, key("note"))} />
+      </Section>}
 
       {object.type === "foundry" && <Section title="Фабрика роботів">
         <Row label="Хвиля, с"><ScrubField label="с" labelClass="bg-amber-600" value={object.waveSeconds ?? 4} step={0.5}
@@ -146,7 +151,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
           onChange={e => patchObject(object.id, { banners: e.target.checked }, key("banners"))} /></Row>
         <p className="text-xs text-muted-foreground">По 3 роботи за хвилю. Поворот Y задає напрямок виходу. Залиш вільний майданчик перед воротами.</p>
       </Section>}
-      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "weaponRack" && object.type !== "landmark" && object.type !== "rocks" && (
+      {object.type !== "playerStart" && object.type !== "foundry" && object.type !== "banner" && object.type !== "weaponRack" && object.type !== "landmark" && object.type !== "rocks" && object.type !== "beacon" && (
         <Section title={object.type === "pointLight" ? "Light" : "Rendering"}>
           {object.type !== "glb" && (
             <Row label="Color">
@@ -255,7 +260,7 @@ function SingleDetails({ object }: { object: LevelObject }) {
         </Section>
       )}
 
-      {!isMarker && object.type !== "landmark" && object.type !== "deformable" && object.type !== "desert" && object.type !== "rocks" && (
+      {!isMarker && object.type !== "landmark" && object.type !== "deformable" && !isHeightfield(object) && object.type !== "rocks" && object.type !== "beacon" && (
         <Section title="Physics">
           <PhysicsPicker
             value={object.physics}

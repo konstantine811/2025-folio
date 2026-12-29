@@ -16,11 +16,20 @@ import { use, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, 
 import { LevelPlaySounds, type PlayAudio } from "../audio/level-play-sounds";
 import { useGLTF } from "@react-three/drei";
 import { LiftPose } from "../../../character-controller/character-animation/lift-pose";
+import { BracePose } from "../../../character-controller/character-animation/brace-pose";
 import { PickupSequence } from "../../../character-controller/character-animation/pickup-sequence";
 import { resetCarry, useCarry } from "../../../character-controller/carry/carry-store";
 import { LooseItem } from "../../../character-controller/carry/loose-item";
 import { CarryController } from "../../../character-controller/carry/carry-controller";
 import { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
+import { Hang, HANG_CLIPS, MIRRORED } from "../../../character-controller/parkour/hang";
+import { Landing, LANDING_CLIPS } from "../../../character-controller/parkour/landing";
+import { Leap, LEAP_CLIPS } from "../../../character-controller/parkour/leap";
+import { RecordedPose } from "../../../character-controller/parkour/recorded-pose";
+import { Traversal } from "../../../character-controller/parkour/traversal";
+import { KNEEL, stance } from "../../../character-controller/stance/stance";
+import { useStanceKeys } from "../../../character-controller/stance/use-stance-keys";
+import { TraversalPose } from "../../../character-controller/parkour/traversal-pose";
 import { RIFLE } from "../../../character-controller/rifle/rifle-config";
 import { boot } from "../../../character-controller/rifle/boot-kick";
 import { useRifleControls } from "../../../character-controller/rifle/rifle-controls";
@@ -30,7 +39,7 @@ import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { swordDrive } from "../../../character-controller/rifle/sword-lunge";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { isBlade, isSwordLook, loaded, swordWeight, WEAPONS } from "../../../character-controller/rifle/weapons";
-import { equipWeapon, rifleRuntime, useRifle } from "../../../character-controller/rifle/rifle-store";
+import { equipWeapon, rifleRuntime, toggleRifle, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { FOUNDRY_URL } from "../foundry-model";
 import { FoundryLine } from "../enemies/foundry-line";
@@ -46,7 +55,7 @@ import { sampleHubConfig } from "../../starter-hub/sample-hub.config";
 import { FLASHLIGHT_DEFAULTS, levelEnvironment } from "../level-environment";
 import { Quaternion, Vector3, type Group } from "three";
 import { requestField } from "../landscape/desert-loader";
-import { type DesertField, liftSpawn, desertDefaults, desertLayout } from "../landscape/desert";
+import { type DesertField, liftSpawn, desertDefaults, desertLayout, isHeightfield } from "../landscape/desert";
 import { DesertTrail, trackFootfalls } from "../landscape/desert-tracks";
 import { StalkerTracks } from "../landscape/stalker-tracks";
 import { bindFlashlightCasters, FLASHLIGHT_SHADOW_MASK, TERRAIN_SHADOW_MASK } from "../landscape/shadow-layers";
@@ -64,6 +73,7 @@ import { GreenhouseOutland, SurfaceWorld, LandmarkMesh } from "../greenhouse/out
 import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
 import { isProp } from "../greenhouse/landmarks";
 import { RockMesh } from "../landscape/rock-mesh";
+import { ExpeditionBeacon } from "./expedition-beacon";
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
 import { SCENERY_GROUPS, SCENERY_QUERY } from "../physics-layers";
@@ -118,6 +128,12 @@ export const PlayObject = memo(function PlayObject({ object, field }: { object: 
     return <group position={position} rotation={rotation}><RockMesh object={object} play /></group>;
   }
   if (object.type === "weaponRack") return <WeaponRack object={object} />;
+  if (object.type === "beacon") return <group position={position} rotation={rotation} scale={scale}>
+    <ExpeditionBeacon station={object} />
+    {physics !== "none" && <RigidBody type="fixed" colliders={false}>
+      <CuboidCollider args={[.33, 1.36, .33]} position={[0, 1.36, 0]} collisionGroups={SCENERY_GROUPS} />
+    </RigidBody>}
+  </group>;
   if (object.type === "banner") return <group position={position} rotation={rotation} scale={scale}><Banner /></group>;
   // The gorge and the hall draw these together: see `Chasm` and `Barrels`.
   if (isProp(object.landmark)) return null;
@@ -192,6 +208,8 @@ export const PlayObject = memo(function PlayObject({ object, field }: { object: 
 /** Flashlight candela at multiplier 1 (with decay 1: ~22 at 4 m, vs ~5 before). */
 const FLASHLIGHT_BASE = 90;
 
+const HANG_TAKES = { urls: HANG_CLIPS, mirrored: MIRRORED }, LANDING_TAKES = { urls: LANDING_CLIPS }, LEAP_TAKES = { urls: LEAP_CLIPS };
+
 // Add impact after the player's IK and remove it before the next animation
 // sample, including before restoring saved Studio adjustments at priority -3.
 function PlayerDamage({ encounter, grounded, model }: { encounter: Encounter; grounded: boolean; model: string }) {
@@ -214,7 +232,7 @@ function PlayerDamage({ encounter, grounded, model }: { encounter: Encounter; gr
   useFrame((_, dt) => {
     const root = anchor.current?.parent;
     if (!root) return;
-    if (encounter.down) fall.apply(root, encounter.fatalDirection, encounter.deathTime);
+    if (encounter.down) fall.apply(root, encounter.fatalDirection, encounter.deathTime, stance.at);
     else {
       fall.reset();
       const step = usePlaySession.getState().playMenu ? 0 : dt;
@@ -259,7 +277,7 @@ export function LevelPlayScene() {
     if (character !== "hub") ObriiPilotCharacter.preload();
   }, [character, level]);
   const [ready,setReady]=useState<{level: LevelDocument; spawn: LevelDocument["spawn"]; fields: Map<string, Map<string, DesertField>>}>();
-  const hasDesert=level.objects.some(o=>o.type==="desert");
+  const hasDesert=level.objects.some(isHeightfield);
   useEffect(()=>{
     if (!hasDesert || ready?.level===level) return;
     // Start physics only when the whole initial window can support bodies,
@@ -270,7 +288,7 @@ export function LevelPlayScene() {
     const cancel: (()=>void)[]=[];
     let pending=0;
     for (const object of level.objects) {
-      if (object.type!=="desert") continue;
+      if (!isHeightfield(object)) continue;
       const layout=desertLayout(object);
       const [cx,cz]=layout.locate(origin);
       const tiles=new Map<string, DesertField>();
@@ -278,7 +296,7 @@ export function LevelPlayScene() {
       const r=layout.radius;
       for (let z=cz-r;z<=cz+r;z++) for (let x=cx-r;x<=cx+r;x++) {
         pending++;
-        cancel.push(requestField([layout.width,layout.depth,layout.settings,x,z],0,field=>{
+        cancel.push(requestField([layout.width,layout.depth,layout.settings,x,z,object.type === "glacier"],0,field=>{
           // Tile mounts consume the initial map. Save the adjusted spawn now,
           // before a scene refresh can ask an already-mounted tile for it.
           if (x===cx && z===cz) liftSpawn(spawn,layout.tile(x,z),field,SPAWN_CAPSULE_LIFT);
@@ -356,7 +374,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     const origin = new Vector3(...spawnFromLevel(level));
     const spawn = liftedSpawn ?? origin.toArray();
     const trails: DesertTrail[] = [];
-    const deserts = level.objects.filter(o => o.type==="desert").map(object => {
+    const deserts = level.objects.filter(isHeightfield).map(object => {
       const layout = desertLayout(object);
       const initial=fields!.get(object.id)!;
       const trail = layout.settings.trackDelay ? new DesertTrail(layout.settings) : undefined;
@@ -399,7 +417,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
         && (o.type === "landmark" || (o.physics === "static" && isShape(o))) ? surface : local;
       if (o !== room?.cell && o.greenhouse && isShape(o))
         batch.push(<StaticDetails object={o} key={"trim-"+o.id} />);
-      if (o.type !== "desert") batch.push(<PlayObject key={o.id} object={o} field={field} />);
+      if (!isHeightfield(o)) batch.push(<PlayObject key={o.id} object={o} field={field} />);
     }
     return {surface,local};
   },[level.objects,field,greenhouse,room,hall]);
@@ -428,9 +446,14 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     (FLASHLIGHT_BASE * (env.flashlightIntensity ?? FLASHLIGHT_DEFAULTS.intensity)) / Math.max(0.05, env.exposure);
   const flashlightRange = env.flashlightRange ?? FLASHLIGHT_DEFAULTS.range;
   const turnDriver = useMemo(() => new TurnInPlaceDriver(), []);
+  const traversal = useMemo(() => new Traversal(), []);
+  const hang = useMemo(() => new Hang(), []);
+  const drop = useMemo(() => new Landing(), []);
+  const leap = useMemo(() => new Leap(), []);
+  const [hanging, setHanging] = useState(false);
   const pilot = character !== "hub";
   const outfit = character === "arah" ? desertOutfit : undefined;
-  const dune = deserts[0]?.object;
+  const dune = deserts.find(d => d.object.type === "desert")?.object;
   const heading = dune ? (dune.desert?.wind ?? desertDefaults.wind) * Math.PI / 180 - dune.rotation[1] : 0;
   const poses = level.poses?.[heroRig(character)];
   // Only Play launched from a generated clip rehearses it while standing still.
@@ -443,7 +466,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   const down = useVitals(s => s.hp === 0);
   const throwing = useLoadout(s => s.throwing);
   const nozzle = useRef<Nozzle>(null);
-  useRifleControls(usePlaySession(s => s.playStatus !== "finished"), down || throwing, selectBlade);
+  useRifleControls(usePlaySession(s => s.playStatus !== "finished"), down || throwing || hanging, selectBlade);
   useEffect(() => {
     resetLoadout(start?.weapon, !!greenhouse?.horde);
     if (testPose?.startsWith("rifle.")) useRifle.setState({ armed: true });
@@ -461,12 +484,46 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   const firing = useRifle((s) => s.firing);
   const blocking = useRifle((s) => s.blocking);
   const kicking = useRifle((s) => s.kicking);
+  useStanceKeys(usePlaySession(s => s.playStatus === "ready") && !down && !hanging);
+  const melee = WEAPONS[useRifle(s => s.weapon)].melee;
+  // A swing, a guard and a drawn blade on the ground all need the legs.
+  useEffect(() => {
+    if (armed && melee && (firing || blocking || stance.isProne)) stance.stand();
+  }, [armed, melee, firing, blocking]);
+  // An arm needs room for a throw.
+  useEffect(() => { if (throwing && stance.isProne) stance.want = KNEEL; }, [throwing]);
+  // Both hands are for the edge: the weapon goes on the back and returns after.
+  useEffect(() => {
+    if (!hanging) return;
+    const { armed } = useRifle.getState();
+    if (armed) toggleRifle();
+    return () => { if (armed && !useRifle.getState().armed) toggleRifle(); };
+  }, [hanging]);
+  useEffect(() => {
+    hang.onChange = setHanging;
+    // A strike from above has its own landing.
+    drop.blocked = () => {
+      const { armed, weapon, firing } = useRifle.getState();
+      return armed && WEAPONS[weapon].melee && firing;
+    };
+  }, [hang, drop]);
+  useEffect(() => {
+    if (!down) return;
+    hang.cancel();
+    drop.cancel();
+    leap.cancel();
+  }, [down, hang, drop, leap]);
+  // Back on the feet at the checkpoint.
+  useEffect(() => { if (!down) stance.reset(); }, [down]);
   const combatStance = aiming || firing || blocking || kicking;
   const sprintSpeed = greenhouseOnFoot ? GREENHOUSE_SPRINT[pilot ? "pilot" : "hub"] : (pilot ? obriiPilotRig.runSpeed : 8);
   // The pilot walks on W and runs on Shift. The hub rig runs at both speeds.
   const walkMultiplier = !pilot ? .85 : combatStance ? obriiPilotRig.aimWalkMultiplier
     : obriiPilotRig.runSpeed * obriiPilotRig.walkMultiplier / sprintSpeed;
-  const torchOut = heldTorch && !armed && !equipping && !throwing;
+  // A blade turns the whole body into its lunges and guard: only the other hands walk sideways.
+  const strafe = !down && !(armed && melee);
+  const torchOut = heldTorch && !armed && !equipping && !throwing && !hanging;
+  useEffect(() => { stance.torch = torchOut; }, [torchOut]);
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
   const blood = useRef<BloodFx>(null);
@@ -509,7 +566,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           key={character}
           startPosition={spawn}
           cameraStart={playCamera}
-          cameraCollisionGroups={greenhouseOnFoot || level.id === "gh9-wall-review" ? SCENERY_QUERY : undefined}
+          cameraCollisionGroups={greenhouseOnFoot || level.id === "gh9-wall-review" || level.objects.some(o=>o.type==="glacier") ? SCENERY_QUERY : undefined}
           constrainCamera={landing ? descend : riding ? chase : undefined}
           startModelRotationY={start?.rotation[1] ?? 0}
           gravityScale={3}
@@ -524,13 +581,20 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           cameraShoulderOffset={down ? 0 : armed ? RIFLE.shoulderOffset : torchOut && flashlightOn ? 0.6 : 0}
           cameraTargetDrop={down && !encounter.reduceMotion ? (pilot ? .96 : 1.27) : 0}
           turnToCamera={!down && (throwing || kicking ? "always" : armed ? combatStance && "always" : torchOut && flashlightOn)}
+          strafe={strafe}
           turnDriver={turnDriver}
+          traversal={traversal}
+          hang={hang}
+          landing={drop}
+          leap={leap}
+          stance={stance}
           guidedMovement={down ? holdPosition : strikeDrive}
           capsuleCollisionGroups={starterHubCollision.player}
           raycastFilterGroups={[1]}
           raycastMembershipGroup={0}
           renderCharacter={({ modelRef, controllerState }) => {
-            const motion = !controllerState.isGrounded ? "air" : !controllerState.isMoving ? "idle"
+            const vaulting = !!controllerState.isTraversing;
+            const motion = vaulting || !controllerState.isGrounded ? "air" : !controllerState.isMoving ? "idle"
               : pilot && !controllerState.isSprinting ? "walk" : "run";
             return (
               <group
@@ -548,11 +612,10 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                     corrections={corrections} controllerState={controllerState} turnDriver={turnDriver} />
                 )}
                 {/* the lift plays over locomotion, before the feet and the hand-held item */}
-                <Suspense fallback={null}>
-                  <LiftPose sequence={sequence} />
-                </Suspense>
+                <LiftPose sequence={sequence} />
                 {/* Place the feet after locomotion and before aiming the rifle. */}
                 <RiflePose
+                  stance={stance}
                   darkRoom={blackout}
                   travel={pilot ? obriiPilotRig.rifleTravel : greenhouseOnFoot ? sampleHubConfig.rifleTravel : undefined}
                   onMagazineLand={(at, sand) => audio.current.sfx?.magazine(sand ? "sand" : "floor", at)}
@@ -560,6 +623,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                   corrections={corrections}
                   isMoving={controllerState.isMoving}
                   isSprinting={controllerState.isSprinting}
+                  strafe={strafe}
                   isGrounded={controllerState.isGrounded}
                   animTimeScale={controllerState.animTimeScale}
                 >
@@ -577,11 +641,21 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                         controllerState.isMoving, delta, modelRef.current?.rotation.y ?? 0, turnDriver.active, motion === "walk",
                       );
                     }}
-                    enabled={controllerState.isGrounded}
+                    enabled={controllerState.isGrounded && !vaulting}
+                    lifted={() => stance.at > 1}
                     rayGroups={[1]}
                   />
                 </RiflePose>
-                {corrections && !down && !armed && !equipping && !torchOut && <FreePose corrections={corrections} motion={motion} clip={practice} />}
+                <TraversalPose move={traversal} carrying={armed || equipping || torchOut}
+                  model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />
+                <RecordedPose order={1} move={hang} takes={HANG_TAKES} carrying={false}
+                  model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />
+                <RecordedPose order={2} move={drop} takes={LANDING_TAKES} carrying={armed ? "both" : torchOut && "right"}
+                  model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />
+                <RecordedPose order={3} move={leap} takes={LEAP_TAKES} carrying={armed ? "both" : torchOut && "right"}
+                  model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />
+                {corrections && !down && !vaulting && !armed && !equipping && !torchOut && <FreePose corrections={corrections} motion={motion} clip={practice} />}
+                <BracePose state={controllerState} stance={stance} torch={torchOut && (flashlightOn ? "lit" : "off")} enabled={!down && !throwing && !vaulting && !hanging} wallGroups={SCENERY_QUERY} />
                 {combat && <PlayerDamage encounter={encounter} grounded={controllerState.isGrounded}
                   model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />}
                 {/* The flashlight reads its world transform from the final wrist pose. */}
@@ -594,7 +668,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                     on={flashlightOn}
                     // During blackout keep the lamp's map alive without drawing world casters.
                     shadowLayerMask={blackout ? TERRAIN_SHADOW_MASK : FLASHLIGHT_SHADOW_MASK}
-                    aim={!down && controllerState.isGrounded}
+                    aim={!down && !vaulting && controllerState.isGrounded}
                     running={pilot ? controllerState.isSprinting : controllerState.isMoving}
                     aimRayGroups={[1]}
                     intensity={flashlightIntensity}
@@ -636,7 +710,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
             onCasing={(at, sand) => audio.current.sfx?.casing(sand ? "sand" : "floor", at)}
           />
         </group>
-        <LevelPlaySounds audio={audio} desert={deserts.length > 0} />
+        <LevelPlaySounds audio={audio} desert={!!dune} />
         <CarryController enabled={!down && !throwing} shiftToToss={!!greenhouse?.horde} items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}
         {pilot && !outfit && pilotRig && <ObriiPilotCables rig={pilotRig} />}

@@ -17,6 +17,8 @@ export type LevelObjectType =
   | "pointLight"
   | "glb"
   | "desert"
+  | "glacier"
+  | "beacon"
   | "rocks"
   | "deformable"
   | "foundry"
@@ -78,6 +80,8 @@ export type LevelObject = {
   /** pointLight */
   intensity?: number;
   distance?: number;
+  /** Text found at a survey beacon. */
+  note?: string;
   /** member of a LevelGroup (Unreal Group Actor) */
   groupId?: string;
   /** The greenhouse's editable fixtures, including links to the pump sequence. */
@@ -116,6 +120,8 @@ export type LevelDocument = {
   scenery?: "arah" | "greenhouse";
   /** Latest greenhouse template revision applied to this copy. */
   greenhouseRevision?: number;
+  /** The same for the parkour yard. */
+  parkourRevision?: number;
   version: 1;
   id: string;
   name: string;

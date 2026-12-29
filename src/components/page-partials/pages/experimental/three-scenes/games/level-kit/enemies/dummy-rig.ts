@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, Quaternion, Vector3, type Interpolant, type Material, type Object3D } from "three";
+import { Color, Group, Mesh, Quaternion, Vector3, type AnimationClip, type Interpolant, type Material, type Object3D } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { adaptMixamoClip, spreadArms } from "../../../character-controller/character-animation/adapt-mixamo-clip";
 import { BodySurface } from "../../../character-controller/rifle/body-surface";
@@ -38,6 +38,21 @@ export function dummySize(look: DummyLook, hero: DummyLook, id: string) {
 
 export const dummyScale = (look: DummyLook) => look === "wood" ? sampleHubConfig.modelScale : obriiPilotRig.scale;
 
+/** Recordings fitted to each character once, however many of them there are. */
+const fitted = new WeakMap<Object3D, Map<string, AnimationClip>>();
+/** `model` has to be in the pose it was built in. `spread` keeps the arms off the hips. */
+export function dummyClip(scene: Object3D, look: DummyLook, model: Object3D, source: Group, name: string, spread: boolean) {
+  let clips = fitted.get(scene);
+  if (!clips) fitted.set(scene, clips = new Map());
+  let clip = clips.get(name);
+  if (!clip) {
+    clip = adaptMixamoClip({ name, target: model, source, skipMissingBones: true });
+    if (spread) spreadArms(clip, model, look === "wood" ? 0.13 : 0.08);
+    clips.set(name, clip);
+  }
+  return clip;
+}
+
 /** A character of the game at rest, standing on its own origin. `size` 1 is its usual height. */
 export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, size = 1) {
   const wood = look === "wood";
@@ -70,8 +85,7 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, si
     for (const { node, turn } of rest) node.quaternion.copy(turn);
     hips.position.copy(seat);
   }
-  const clips = sources.map((clip, i) => adaptMixamoClip({ name: DUMMY_URLS[i], target: model, source: clip, skipMissingBones: true }));
-  spreadArms(clips[0], model, wood ? 0.13 : 0.08);
+  const clips = sources.map((clip, i) => dummyClip(source, look, model, clip, i ? DUMMY_URLS[i] : "idle", !i));
   const curve = (clip: number, name: string) => {
     const track = clips[clip].tracks.find(t => t.name === name) as unknown as { createInterpolant(): Interpolant } | undefined;
     return track?.createInterpolant();
@@ -114,6 +128,6 @@ export function dummyRig(source: Object3D, sources: Group[], look: DummyLook, si
     const suit = model.getObjectByName("ArahOutfit");
     if (suit instanceof Mesh) suit.geometry.dispose();
   }
-  return { root, model, hips, surface, updateDetail, sample, place, toRest, dispose };
+  return { root, model, hips, surface, updateDetail, standing, recorded: scale, sample, place, toRest, dispose };
 }
 export type DummyRig = ReturnType<typeof dummyRig>;

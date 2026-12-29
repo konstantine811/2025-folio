@@ -1,4 +1,5 @@
 import { isHero, type LevelDocument, type Vec3 } from "./level.types";
+import { entryKeys, readEntry, writeEntry } from "./level-vault";
 
 export type World = {
   level: LevelDocument;
@@ -32,26 +33,23 @@ export function validWorld(value: unknown): value is World {
 export function readWorlds(portal = false): World[] {
   const prefix = portal ? PORTAL_PREFIX : shelf;
   const result: World[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(prefix)) continue;
-      try {
-        const world: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-        if (validWorld(world) && key === prefix + world.level.id) result.push(world);
-      } catch { /* One damaged entry must not block the other destinations. */ }
-    }
-  } catch { /* The ship and built-in levels also work without storage. */ }
+  for (const key of entryKeys()) {
+    if (!key.startsWith(prefix)) continue;
+    try {
+      const world: unknown = JSON.parse(readEntry(key) ?? "null");
+      if (validWorld(world) && key === prefix + world.level.id) result.push(world);
+    } catch { /* One damaged entry must not block the other destinations. */ }
+  }
   return result.sort((a, b) => a.level.id.localeCompare(b.level.id));
 }
 
-export function saveWorld(world: World, portal = false) {
+export async function saveWorld(world: World, portal = false) {
   if (!validWorld(world)) throw new Error("invalid-world");
-  localStorage.setItem((portal ? PORTAL_PREFIX : shelf) + world.level.id, JSON.stringify(world));
+  await writeEntry((portal ? PORTAL_PREFIX : shelf) + world.level.id, JSON.stringify(world));
 }
 
 export function removeWorld(id: string, portal = false) {
-  localStorage.removeItem((portal ? PORTAL_PREFIX : shelf) + id);
+  return writeEntry((portal ? PORTAL_PREFIX : shelf) + id, null);
 }
 
 // A local rehearsal of a released level takes its existing channel. Detaching

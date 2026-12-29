@@ -1,9 +1,10 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
-import { DUMMY, type DummySettings } from "./dummy-settings";
+import { DUMMY, isPeaceful, type DummySettings } from "./dummy-settings";
 import type { DummyRig } from "./dummy-rig";
 import { EnemyFall, type Link, type Physics } from "./enemy-fall";
 import type { Terrain } from "./enemy-navigation";
 import { DROPPED_PROP_GROUPS, RAGDOLL_GROUPS } from "../physics-layers";
+import { rotateBoneWorld } from "../../../character-controller/character-animation/ik-utils";
 import type { BladeBlow } from "../../../character-controller/rifle/rifle-targets";
 import { ThrownPose } from "./blade-stagger";
 import { FireStagger, shotSide, Volley } from "./death-take";
@@ -55,6 +56,8 @@ type Mode = "stand" | "down" | "rise";
 const Y = new Vector3(0, 1, 0);
 const want = new Vector3(), move = new Vector3(), axis = new Vector3(), v = new Vector3();
 const error = new Quaternion(), q = new Quaternion(), twist = new Quaternion(), turnNow = new Quaternion();
+/** Radians the trunk bends and turns under a firm hand. */
+const BOW = 0.34, WRING = 0.6;
 /** How far a hip or the back may swing sideways. */
 const CONE = 0.6;
 /** A rotation as an axis times its angle, the short way round. */
@@ -104,6 +107,16 @@ export class LiveBody extends EnemyFall {
   /** Speed of the guide, and the part of it the limbs already have. */
   private readonly carry = new Vector3();
   private readonly carried = new Vector3();
+  private driveSteps = 0;
+  /** Metres it has been leaned on since its last step. */
+  private yielding = 0;
+  /** The trunk gives way under a hand: where to and how far (0–1), and how much it turns. */
+  private readonly bow = new Vector3();
+  private readonly bowTo = new Vector3();
+  private wring = 0;
+  private wringTo = 0;
+  private touched = 0;
+  private readonly trunk: Object3D[];
   /** 1 while nothing disturbs a guided body: it then shows the exact pose. */
   private calm = 0;
   private among = 0;
@@ -116,7 +129,7 @@ export class LiveBody extends EnemyFall {
     rig.root.updateMatrixWorld(true);
     super(physics, { model: rig.root, kind: "dummy", point: home, dir: new Vector3(), velocity: new Vector3(), bias: 0, loose: !!guide });
     // A heavier or steadier body than usual takes more rounds before it goes down.
-    this.volley = new Volley(settings.role === "none" ? "guard" : settings.role,
+    this.volley = new Volley(isPeaceful(settings.role) ? "guard" : settings.role as "guard",
       Math.max(1, Math.round(3 * settings.mass / DUMMY.mass * (0.4 + 1.2 * settings.balance) / Math.max(0.1, settings.force))));
     this.fire.prepare(rig.root);
     this.home = home.clone();
@@ -126,6 +139,7 @@ export class LiveBody extends EnemyFall {
     rig.model.traverse(node => { if (/^mixamorig/.test(node.name)) moved.add(node); });
     this.rest = Array.from(moved, joint => ({ joint, rotation: joint.quaternion.clone() }));
     this.hipsRest = rig.hips.position.clone();
+    this.trunk = ["Spine", "Spine1", "Spine2"].map(name => rig.model.getObjectByName("mixamorig" + name)!);
     this.muscles = this.links.map(link => ({
       link, leg: /Leg|Foot/.test(link.bone.name), turn: new Quaternion(), at: link.pivot.clone(), tone: 1, flow: new Vector3(), spin: new Vector3(),
       before: new Quaternion(), now: new Quaternion(),
@@ -262,6 +276,41 @@ export class LiveBody extends EnemyFall {
     return false;
   }
 
+  /** A hand or a shoulder leans on this very spot at `speed`: the part gives way, the rest
+   * follows through the joints, and once that is not enough the body takes a step. */
+  leanOn(bone: Object3D | undefined, point: Vector3, dir: Vector3, speed: number, dt: number) {
+    if (this.mode !== "stand" || this.fire.active) return;
+    const muscle = this.muscleOf(bone, point);
+    for (const other of this.muscles) {
+      const soft = other === muscle ? 0.4 : other.link.parent === muscle.link || muscle.link.parent === other.link ? 0.65 : 1;
+      other.tone = Math.min(other.tone, soft);
+    }
+    let share = 1;
+    for (let part: Link | undefined = muscle.link; part; part = part.parent) {
+      const body = this.bodies[part.index];
+      const at = v.copy(point).sub(move.copy(body.translation())).clampLength(0, 0.25);
+      const short = share * speed - axis.copy(body.angvel()).cross(at).add(want.copy(body.linvel())).dot(dir);
+      if (short > 0) body.applyImpulseAtPoint(axis.copy(dir).multiplyScalar(body.mass() * Math.min(short, 24 * dt) * share), at.add(move), true);
+      share *= 0.55;
+    }
+    this.since = 0;
+    // The trunk bends away from the touch, and turns when that is off its middle.
+    const much = Math.min(1, 0.3 + 0.6 * speed), chest = move.copy(this.bodies[1].translation());
+    this.touched = 0.12;
+    this.bowTo.copy(dir).setY(0).normalize();
+    this.wringTo = much * MathUtils.clamp(((point.z - chest.z) * this.bowTo.x - (point.x - chest.x) * this.bowTo.z) / 0.16, -1, 1);
+    this.bowTo.multiplyScalar(much);
+    this.yielding = Math.min(0.3, this.yielding + speed * dt);
+    if (this.yielding < 0.16 || this.stepping || this.guide?.airborne) return;
+    this.yielding = 0;
+    this.stepBack(want.copy(dir).setY(0).setLength(0.75 + 0.3 * Math.min(2, speed)));
+  }
+
+  /** At ease in the recorded pose: nothing would change if the physics were gone. */
+  get atEase() { return this.mode === "stand" && !this.stepping && !this.fire.active && this.calm === 1 && this.bow.lengthSq() < 1e-4; }
+  /** Starts in the pose of its guide. */
+  settle() { this.calm = 1; }
+
   /** A boot or the heaviest cut lifts the body off its feet. False when it is too heavy or steady for that. */
   throwOff(dir: Vector3, impulse: number) {
     const { force, mass, balance } = this.settings;
@@ -335,6 +384,14 @@ export class LiveBody extends EnemyFall {
     else this.rig.sample(this.clock);
     if (this.fire.active) this.fire.apply(root);
     root.updateMatrixWorld(true);
+    const bent = this.bow.length();
+    if (bent < 0.01 && Math.abs(this.wring) < 0.01) return;
+    axis.set(this.bow.z, 0, -this.bow.x).normalize();
+    for (const bone of this.trunk) {
+      if (bent >= 0.01) rotateBoneWorld(bone, q.setFromAxisAngle(axis, BOW * bent / 3));
+      rotateBoneWorld(bone, q.setFromAxisAngle(Y, WRING * this.wring / 3));
+    }
+    root.updateMatrixWorld(true);
   }
 
   /** While it climbs over others, and until they have made room for it, their limbs pass each other. */
@@ -358,6 +415,14 @@ export class LiveBody extends EnemyFall {
     this.press(dt);
     this.clock += dt;
     this.since += dt;
+    this.yielding = Math.max(0, this.yielding - 0.12 * dt);
+    if ((this.touched -= dt) < 0 || this.mode !== "stand") {
+      this.bowTo.setScalar(0);
+      this.wringTo = 0;
+    }
+    const give = 1 - Math.exp(-(this.touched > 0 ? 13 : 5) * dt);
+    this.bow.lerp(this.bowTo, give);
+    this.wring += (this.wringTo - this.wring) * give;
     this.drift.multiplyScalar(Math.exp(-2.6 * dt));
     this.calm = MathUtils.clamp(this.calm + dt * (this.leading && this.since > 0.75 ? 2.4 : -30), 0, 1);
     if (this.since > 0.6 && this.mode !== "down") this.poise = Math.min(1, this.poise + dt * 0.35);
@@ -421,6 +486,7 @@ export class LiveBody extends EnemyFall {
       if (step.time >= step.seconds) this.stepping = undefined;
     }
     const lead = this.firm && dt > 0;
+    this.driveSteps = Math.max(2, Math.round(dt / this.world.timestep));
     for (const { link, turn, at, flow, spin } of this.muscles) {
       flow.copy(at);
       q.copy(turn).invert();
@@ -507,6 +573,16 @@ export class LiveBody extends EnemyFall {
     if (this.frozen) return;
     const strength = this.settings.muscle;
     const limp = this.grip < 0.02, lead = this.firm;
+    // A slow render can leave Rapier catching up with many steps on one
+    // animation sample. Extrapolate for one normal frame (at least two
+    // ticks), then hold the pose so a stale stride cannot topple the pack.
+    if (this.leading && this.driveSteps-- === 0) {
+      this.carry.setScalar(0);
+      for (const { flow, spin } of this.muscles) {
+        flow.setScalar(0);
+        spin.setScalar(0);
+      }
+    }
     // Take the whole body along with the guide, as if the ground moved.
     if (this.guide && this.mode === "stand") {
       want.subVectors(this.carry, this.carried);

@@ -190,6 +190,32 @@ for (const fps of [10, 60, 120]) {
   assert.ok(attacks > 0 && actions.has("Bound") && actions.has("Pounce"), "a crowd can still hunt");
 }
 
+// The capsule stays in place while the shoulders stoop and then move out from
+// under a climber. Only the skinned contacts should carry it.
+{
+  const { hunter, terrain } = create();
+  const player = new Vector3(-10, 1.2, 0);
+  const a = hunter(-10, -2), support = hunter(-10, -.75), third = hunter(-14, -2);
+  a.handholds = [new Vector3()];
+  const shoulder = new Vector3(-10, 1.52, -1.95);
+  support.handholds = [shoulder];
+  third.handholds = [new Vector3(-14, 1.7, -2)];
+  a.motion = "Climb";
+  const layer = a.supports;
+  assert(layer.start(a, player, terrain, .5));
+  const still = { ...terrain, step: (p, _x, _z, out) => !!out.copy(p) };
+  const tick = () => layer.step(a, player, still, 1 / 60);
+  for (let i = 0; i < 80; i++) tick();
+  assert.equal(layer.air, shoulder.y);
+  shoulder.y -= .5;
+  for (let i = 0; i < 40; i++) tick();
+  assert.equal(layer.air, shoulder.y, "follow the moving shoulder with no change to the capsule");
+  assert(layer.contacts.includes(shoulder));
+  support.down = true;
+  tick();
+  assert(layer.falling && !layer.contacts.length && layer.air < shoulder.y, "the support was knocked down");
+}
+
 // Round a player who stands still everybody attacks, climbs over the others or
 // looks for a way in. Dummies on shorter legs stand closer together.
 for (const [size, count] of [[1, 5], [1, 9], [0.69, 9], [0.69, 14]]) for (const fps of [30, 60]) {

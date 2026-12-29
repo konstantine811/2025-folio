@@ -14,6 +14,7 @@ export function FootIK({
   enabled = true,
   rest,
   isStanding,
+  lifted,
   rayGroups = [1],
   onPose,
 }: {
@@ -22,6 +23,8 @@ export function FootIK({
   rest?: FootRest;
   /** Evaluated after animation, including turns that step in place. */
   isStanding?: () => boolean;
+  /** On the ground without standing on the feet, as when lying: leave the legs alone. */
+  lifted?: () => boolean;
   /** Collision groups the foot rays may hit (world). */
   rayGroups?: readonly number[];
   /** Optional surface effects sample planted feet after both legs are solved. */
@@ -53,7 +56,7 @@ export function FootIK({
   useFrame((_, delta) => {
     const root = anchorRef.current?.parent;
     if (!root) return;
-    solver.update(root, delta, enabled, query, isStanding?.());
+    solver.update(root, delta, enabled && !lifted?.(), query, isStanding?.());
     onPose?.(solver, enabled, query, delta);
   });
 

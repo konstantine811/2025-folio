@@ -71,7 +71,7 @@ export class Slope {
 /** Bend a two-bone limb so that its end reaches the goal. */
 export function limb() {
   const a = new Vector3(), b = new Vector3(), aim = new Vector3(), q = new Quaternion();
-  return (root: Parameters<typeof placeElbow>[0], bend: Parameters<typeof placeElbow>[1], end: Parameters<typeof placeElbow>[2], goal: Vector3, pole: Vector3) => {
+  return (root: Parameters<typeof placeElbow>[0], bend: Parameters<typeof placeElbow>[1], end: Parameters<typeof placeElbow>[2], goal: Vector3, pole?: Vector3) => {
     bend.getWorldPosition(a);
     const upper = root.getWorldPosition(b).distanceTo(a), lower = end.getWorldPosition(b).distanceTo(a);
     placeElbow(root, bend, end, upper, lower, goal, pole);

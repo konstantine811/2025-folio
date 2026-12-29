@@ -4,8 +4,10 @@ import { FLASHLIGHT_HEAD_RADIUS, FLASHLIGHT_SCALE, FLASHLIGHT_URL } from "../../
 import { isBlade, isRobotWeapon } from "../../character-controller/rifle/weapons";
 import { ENEMY_KIND_LIST, ENEMY_KINDS } from "./enemies/enemy-kinds";
 import { newRockSeed, rockSettings, rockShapeKeys, rockShapes } from "./landscape/rocks";
-import { desertDefaults, desertScale, sandColor } from "./landscape/desert";
+import { desertDefaults, desertScale, glacierDefaults, sandColor } from "./landscape/desert";
+import { GLACIER_SIZE } from "./landscape/glacier-height";
 import { upgradeGreenhouse } from "./greenhouse/layout";
+import { upgradeParkour } from "./parkour-yard";
 import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
 
 /** Capsule center sits this far above the PlayerStart marker (feet). */
@@ -27,6 +29,8 @@ export const TYPE_ICON: Record<LevelObjectType, string> = {
   pointLight: "✦",
   glb: "▲",
   desert: "◒",
+  glacier: "❄",
+  beacon: "◈",
   rocks: "⛰",
   deformable: "❄",
   foundry: "◉",
@@ -75,10 +79,15 @@ export const CONTENT_ITEMS: ContentItem[] = [
     make: () => ({ ...base, type: "desert", name: "Desert", scale: [...desertScale], color: sandColor, desert: { ...desertDefaults } }),
   },
 
+  { key: "glacier", label: "Льодовик", category: "Landscape", icon: "❄",
+    make: () => ({ ...base, type: "glacier", name: "Льодовик", scale: [...GLACIER_SIZE], color: "#e1eaf5",
+      desert: { ...glacierDefaults } }) },
+  { key: "beacon", label: "Маяк експедиції", category: "Items", icon: "◈",
+    make: () => ({ ...base, type: "beacon", name: "Маяк експедиції", scale: [1, 1, 1] }) },
   ...rockShapeKeys.map((shape): ContentItem => ({
     key: "rocks-" + shape, label: rockShapes[shape], category: "Landscape",
-    thumbnail: "/textures/rocks/" + shape + ".png",
-    icon: { boulder: "⬟", slabs: "▰", pillar: "▟", ridge: "◢", arch: "∩", cluster: "⛰" }[shape],
+    thumbnail: shape === "cliff" || shape === "crag" ? undefined : "/textures/rocks/" + shape + ".png",
+    icon: { boulder: "⬟", slabs: "▰", pillar: "▟", ridge: "◢", arch: "∩", cluster: "⛰", cliff: "◭", crag: "◮" }[shape],
     make: () => ({ ...base, type: "rocks", name: rockShapes[shape], scale: [1, 1, 1],
       rock: rockSettings({ shape, seed: newRockSeed() }) }),
   })),
@@ -95,6 +104,8 @@ export const CONTENT_ITEMS: ContentItem[] = [
       make: () => ({ ...base, type: "enemy", ...(kind !== "guard" && { enemyKind: kind }), name, scale: [1, 1, 1], physics: "none" }),
     };
   }),
+  { key: "civilian", label: "Мирний житель", category: "Items", icon: "☺",
+    make: () => ({ ...base, type: "enemy", enemyKind: "dummy", name: "Мирний житель", scale: [1, 1, 1], physics: "none", dummy: { role: "stroll" } }) },
   // Props: a table and the flashlight the player picks up from it (E).
   { key: "scifi-table", label: "Sci-fi table", category: "Items", icon: "▭", make: () => ({ ...base, type: "glb", name: "Table", scale: [1, 1, 1], asset: "/3d-models/props/scifi-table.glb" }) },
   { key: "flashlight-pickup", label: "Flashlight", category: "Items", icon: "🔦", make: () => ({ ...base, type: "glb", name: "Flashlight", scale: [FLASHLIGHT_SCALE, FLASHLIGHT_SCALE, FLASHLIGHT_SCALE], asset: FLASHLIGHT_ASSET, pickup: "flashlight", physics: "none" }) },
@@ -113,6 +124,11 @@ export const CONTENT_ITEMS: ContentItem[] = [
       ["plank", "Plank", "/3d-models/cubic-worlds-model/plank.glb", "🪵"],
       ["lamp", "Lamp", "/3d-models/cubic-worlds-model/propeller-lamp.glb", "💡"],
       ["bedroll", "Bedroll", "/3d-models/cubic-worlds-model/bedroll.glb", "🛏"],
+      ["stall-fruit", "Ятка з фруктами", "/3d-models/market/stall-fruit.glb", "🍎"],
+      ["stall-cloth", "Ятка з тканинами", "/3d-models/market/stall-cloth.glb", "🧵"],
+      ["stall-pots", "Ятка з горщиками", "/3d-models/market/stall-pots.glb", "🏺"],
+      ["stall-bread", "Ятка з хлібом", "/3d-models/market/stall-bread.glb", "🥖"],
+      ["market-goods", "Крам: ящики й бочка", "/3d-models/market/goods.glb", "📦"],
       ["dune-tower", "Dune tower", "/3d-models/dune/tower.glb", "🗼"],
       ["dirty-room", "Dirty room", "/3d-models/dirty-room/room.glb", "🏚"],
     ] as const
@@ -143,6 +159,8 @@ export function bottomOffset(object: Pick<LevelObject, "type" | "scale" | "picku
     case "glb":
     case "rocks":
     case "desert":
+    case "glacier":
+    case "beacon":
     case "deformable":
     case "enemy":
     case "playerStart":
@@ -189,7 +207,7 @@ export function spawnFromLevel(level: LevelDocument): Vec3 {
 
 /** Old drafts had no PlayerStart object — create one from `spawn`. */
 export function migrateLevel(level: LevelDocument): LevelDocument {
-  level = upgradeGreenhouse(level);
+  level = upgradeParkour(upgradeGreenhouse(level));
   const validBlade = (o:LevelObject) => o.blade === undefined || (o.type === "playerStart" && isBlade(o.blade));
   if (level.objects.some(o => !validBlade(o))) {
     level = {...level,objects:level.objects.map(o=>validBlade(o) ? o : {...o,blade:undefined})};

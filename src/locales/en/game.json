@@ -94,6 +94,8 @@
   "move": "Move",
   "run": "Run",
   "jump": "Jump",
+  "kneel": "Kneel / stand up",
+  "lie": "Lie down / stand up",
   "pick": "Pick up an item or swap weapons",
   "throw": "Throw held item",
   "rackWeapons": "Swap primary weapon at the rack",

@@ -8,6 +8,9 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { dummyRig, dummySize, DUMMY_MODELS, DUMMY_URLS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-rig.ts";
 import { bodyDouble, strideRatio } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/body-double.ts";
+import { dummyClimb } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-climb.ts";
+import { enemyPhase } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-tactics.ts";
+import { levelDemo } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-demos.ts";
 import { guardGuide, hunterGuide } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-guides.ts";
 import { blowOf, dummySettings, kickImpulse, partName } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/dummy-settings.ts";
 import { enemyTerrain } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/enemies/enemy-navigation.ts";
@@ -97,6 +100,105 @@ const flat = v => Math.hypot(v.x, v.z);
 const report = process.argv.includes("--log") || process.env.LOG;
 const log = (...a) => report && console.log(...a);
 
+/** Same order as Play: think, draw the physical pose, fit the four extremities,
+ * then expose the moving surface for the next step. Compare the same frames
+ * with and without the fit, including the moments between handholds. */
+function checkClimbing(stalker, robot, hero, fps) {
+  const level = levelDemo("crowd");
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  world.numSolverIterations = 8;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(20, .1, 20).setTranslation(0, -.1, 0).setCollisionGroups(SCENERY_GROUPS));
+  world.step();
+  const encounter = new Encounter(level.spawn);
+  const terrain = enemyTerrain({ world, rapier: RAPIER }, SCENERY_QUERY, encounter);
+  const player = new Vector3(...level.spawn).setY(hero === "wood" ? 1.5 : 1.1);
+  usePlayerPositionStore.getState().setPosition(player);
+  const height = hero === "wood" ? 2.42 : 1.74;
+  encounter.sight.upperBody = { chest: player.clone().setY(height * .78), head: player.clone().setY(height * .94) };
+  const pack = level.objects.filter(o => o.type === "enemy").map(o => {
+    const role = o.dummy.role, bot = role === "robot";
+    const rig = dummyRig(models.wood, sources, "wood", dummySize("wood", hero, o.id));
+    const fit = dummyClimb(rig.root);
+    const rest = (bot ? robot : stalker).scene;
+    const actor = bot ? robotRig(rest, robot.animations) : stalkerRig(rest, stalker.animations);
+    const ratio = strideRatio(rest, bot ? ROBOT_SCALE : STALKER_SCALE, rig);
+    const profile = resized(bot ? robotProfile : STALKER_PROFILE, ratio);
+    const start = new Vector3(...o.position);
+    const brain = new StalkerBrain(start.clone(), o.rotation[1], enemyPhase(o.id), o.id, profile);
+    const guide = hunterGuide(brain, actor, bodyDouble(rest, actor.model, rig), { terrain, encounter, sfx: () => null }, ratio);
+    terrain.place(brain);
+    const live = new LiveBody({ world, rapier: RAPIER }, rig, dummySettings({ role }), start, brain.yaw, guide);
+    const pads = ["LeftHand", "RightHand", "LeftFoot", "RightFoot"].map(name => {
+      const joint = rig.root.getObjectByName("mixamorig" + name);
+      let tip;
+      joint.traverse(b => { if (/ToeBase|middle1/i.test(b.name)) tip = b; });
+      return () => new Vector3().setFromMatrixPosition(joint.matrixWorld).lerp(new Vector3().setFromMatrixPosition(tip.matrixWorld), .5);
+    });
+    return { role, brain, guide, live, fit, pads, rig };
+  });
+  assert.equal(pack.length, 14);
+  const dt = 1 / fps, close = (.06 * height) ** 2;
+  let frames = 0, before = 0, after = 0, soles = 0, palms = 0, top = 0, ms = 0;
+  let hit, landed = false;
+  const roles = new Set();
+  for (let frame = 0; frame < 8 * fps; frame++) {
+    // A half-second shader compilation while the group rushes in. Rapier
+    // catches up in full, the render tick is clamped as in DummyBody.
+    const stall = fps === 30 && frame === 9;
+    const delta = stall ? .1 : dt;
+    for (let step = 0; step < (stall ? 30 : 60 / fps); step++) {
+      for (const a of pack) a.live.pull(world.timestep);
+      world.step();
+      for (const a of pack) a.live.record();
+    }
+    for (const { role, brain, guide, live, fit, pads, rig } of pack) {
+      live.think(delta, terrain);
+      if (stall) assert(live.standing, "a delayed frame cannot knock down a runner");
+      brain.down = !live.standing;
+      live.draw(1);
+      const layer = brain.supports;
+      const measure = layer && !layer.falling && layer.age > .28;
+      const raw = measure && pads.map(at => at());
+      const hips = rig.hips.matrixWorld.clone();
+      const tick = performance.now();
+      fit(brain, delta);
+      ms += performance.now() - tick;
+      assert(rig.hips.matrixWorld.equals(hips), "no procedural bending of the trunk");
+      if (brain.down) { assert(!brain.handholds); continue; }
+      assert(brain.handholds.length >= 12 && brain.handholds.length <= 20);
+      assert(brain.handholds.every(p => Number.isFinite(p.x + p.y + p.z)));
+      if (brain === hit && !layer) landed = true;
+      if (!measure) continue;
+      frames++;
+      top = Math.max(top, layer.tier);
+      assert(!layer.contacts.some(p => brain.handholds.includes(p)), "never grab one's own mesh");
+      const touching = p => layer.contacts.some(q => p.distanceToSquared(q) < close);
+      before += raw.some(touching);
+      const placed = pads.map((at, i) => {
+        const p = at();
+        assert(p.distanceTo(raw[i]) < height * .2, "limited adjustment to the recording");
+        return touching(p);
+      });
+      palms += placed[0] || placed[1];
+      soles += placed[2] || placed[3];
+      after += placed.some(Boolean);
+      if (placed.some(Boolean)) roles.add(role);
+      if (!hit && frame > 4 * fps && layer.air > brain.size && placed.some(Boolean)) {
+        hit = brain;
+        guide.hurt(false);
+        assert(layer.falling, "a hit breaks the hold");
+      }
+    }
+  }
+  log("climb", { hero, fps, frames, before, after, palms, soles, top, fitMs: ms / (8 * fps) });
+  assert(frames > fps && top >= 2 && top <= 3 && landed, "stacked, then dropped back to the ground");
+  assert(after > before + frames * .12 && soles > fps && palms > fps, "closer contact across the stride");
+  assert.deepEqual(roles, new Set(["stalker", "robot"]));
+  assert.equal(useVitals.getState().hp, 100);
+  for (const a of pack) { a.guide.leave(); a.live.dispose(); a.rig.dispose(); }
+  world.free();
+}
+
 /** Sparring partners: each role hunts a still player in its own way and leaves no wound. */
 async function checkRoles() {
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -110,6 +212,8 @@ async function checkRoles() {
     robot: [robot.scene, ROBOT_SCALE, (at, rig, st) => { const a = robotRig(robot.scene, robot.animations); return [hunterGuide(new StalkerBrain(at, 0, 0.3, "", resized(robotProfile, strideRatio(robot.scene, ROBOT_SCALE, rig))), a, bodyDouble(robot.scene, a.model, rig), st), a.model]; }],
   };
   usePlaySession.setState({ playStatus: "ready", playMenu: null });
+  checkClimbing(stalker, robot, "pilot", 60);
+  checkClimbing(stalker, robot, "wood", 30);
   const player = new Vector3(0.4, 1.1, 14);
   for (const [role, [rest, scale, make]] of Object.entries(roles)) {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });

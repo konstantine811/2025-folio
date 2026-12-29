@@ -146,6 +146,8 @@ export class StalkerBrain {
   get reach() { return this.profile.standoff; }
   /** Height of the shoulders that carry a packmate. */
   get back() { return this.down ? 0.3 * this.profile.size : this.profile.back; }
+  /** Sparse world-space contacts on a posed model, when one is available. */
+  handholds?: readonly Vector3[];
   /** Scrambling over the backs of its packmates. */
   get climbing() { return this.motion === "Climb"; }
   /** Lean of the whole body on the slope of the heap, nose up, and how far its middle is above its feet. */

@@ -14,6 +14,7 @@ import { beacon, horizon } from "./deck/insignia";
 import { DeckLanguage } from "./hud/deck-language";
 import { DeckButton } from "./hud/deck-button";
 import { PORTAL_PREFIX, worldPath } from "../../games/level-kit/worlds";
+import { onVaultChange, openVault } from "../../games/level-kit/level-vault";
 import { connectedWorlds } from "../../games/level-kit/site-worlds";
 import { actionAt, consoleEvent, destinations, finishReader, initialExpedition, tuneRoutes, type Nearby, type Expedition } from "./ship/expedition";
 import { Crossing } from "./portal/crossing";
@@ -70,11 +71,11 @@ function Obrii({ home }: { home?: HomeControls }) {
   const memory = usePikMemory(link, playing);
   const [expedition, setExpedition] = useState(() => withWorlds(initialExpedition));
   useEffect(() => {
-    const refresh = (e: StorageEvent) => {
-      if (!e.key || e.key.startsWith(PORTAL_PREFIX)) setExpedition(withWorlds);
-    };
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
+    const stop = onVaultChange(key => {
+      if (!key || key.startsWith(PORTAL_PREFIX)) setExpedition(withWorlds);
+    });
+    void openVault();
+    return stop;
   }, []);
   const [crossing, setCrossing] = useState<Crossing>();
   const enter = useCallback(() => {

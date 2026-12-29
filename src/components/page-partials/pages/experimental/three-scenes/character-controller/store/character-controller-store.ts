@@ -7,6 +7,8 @@ export type CharacterControllerState = {
   isGrounded: boolean;
   isJumpPreparing: boolean;
   isMovingJump: boolean;
+  /** A recorded vault, climb or hurdle has the whole body. */
+  isTraversing?: boolean;
   /** Optional: scale for the locomotion clip (walking slows on stairs). */
   animTimeScale?: number;
   velocity: {

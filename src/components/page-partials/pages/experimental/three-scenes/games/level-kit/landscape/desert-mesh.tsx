@@ -6,13 +6,14 @@ import { useGroundMesh } from "./use-rock-ground";
 import { TERRAIN_SHADOW_MASK } from "./shadow-layers";
 import { createSandCompute } from "./desert-compute";
 import { MeshStandardNodeMaterial, type WebGPURenderer } from "three/webgpu";
-import { materialColor, mx_noise_float, positionLocal, positionView, positionWorld, sin, smoothstep } from "three/tsl";
+import { color, materialColor, mix, mx_noise_float, mx_worley_noise_vec2, normalWorld, positionLocal, positionView, positionWorld, sin, smoothstep, vec2 } from "three/tsl";
 import { renderGeometry, terrainRaycast, tileDetail, type Detail } from "./desert-lod";
 import { DesertTracks, type DesertTrail } from "./desert-tracks";
 import type { LevelObject } from "../level.types";
 import { requestField } from "./desert-loader";
 import { useLevelSource } from "../play-session";
 import { desertLayout, sandColor, type DesertField } from "./desert";
+import { GLACIER_LAKE, GLACIER_SIZE } from "./glacier-height";
 
 // Keep standard lighting, fog, shadows and the pilot's real spot light.
 // Let the terrain normals and height tint define the dunes without repeating stripes.
@@ -34,7 +35,26 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     material.vertexColors = true;
     const tint = materialColor.rgb.mul(positionLocal.y.mul(.17).add(.89));
     material.colorNode = tint;
-    if (windblown) {
+    if (object.type === "glacier") {
+      // Keep the ice, drifts and fine wind streaks on the same grid as the footsteps.
+      const x = positionLocal.x.mul(GLACIER_SIZE[0]), z = positionLocal.z.mul(GLACIER_SIZE[2]);
+      const p = vec2(x, z);
+      const wind = mx_noise_float(p.mul(vec2(.043, .13)));
+      const grain = mx_noise_float(p.mul(vec2(.68, 4.4)).add(wind.mul(3)));
+      const near = smoothstep(8, 44, positionView.z.negate()).oneMinus();
+      const { x: cx, z: cz, rx, rz } = GLACIER_LAKE;
+      const glaze = vec2(x.sub(cx).div(rx), z.sub(cz).div(rz)).length();
+      const lake = smoothstep(.76, .98, glaze.add(wind.mul(.09))).oneMinus();
+      const cells = mx_worley_noise_vec2(p.mul(vec2(.092, .167)).add(wind.mul(.075)).add(grain.mul(.004)));
+      const gap = cells.y.sub(cells.x);
+      const cracks = smoothstep(.002, .014, gap).oneMinus().mul(near.mul(.74).add(.26));
+      const ice = mix(color("#315e78"), color("#a0c8da"), wind.mul(.39).add(cracks.mul(.67)).add(.39));
+      const slope = smoothstep(.48, .92, normalWorld.y.add(wind.mul(.11)));
+      const rock = color("#495973").mul(wind.mul(.44).add(.89));
+      const snow = materialColor.rgb.mul(near.mul(grain).mul(.104).add(wind.mul(.084)).add(.96));
+      material.colorNode = mix(mix(rock, snow, slope), ice, lake);
+      material.roughnessNode = lake.mul(wind.mul(.08).sub(.55)).add(.96);
+    } else if (windblown) {
       // World-space wind ripples fade out before the crests become subpixel.
       const x = positionWorld.x, z = positionWorld.z;
       const drift = x.mul(.62).add(z.mul(.94)).add(sin(x.mul(.83).sub(z.mul(.27))).mul(.23));
@@ -48,7 +68,7 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     }
     if (selected) material.emissive.setRGB(.035, .018, 0);
     return material;
-  }, [object.color, selected, windblown]);
+  }, [object.color, object.type, selected, windblown]);
   const gpu = useMemo(()=>trail && (renderer.backend as {isWebGPUBackend?: boolean}).isWebGPUBackend
     ? createSandCompute(renderer,sand,object.scale,field.settings) : undefined,[renderer,sand,object,field,trail]);
   const tracks = useMemo(() => trail ? new DesertTracks(field,object,gpu) : undefined,[field,object,trail,gpu]);
@@ -97,7 +117,7 @@ const Tile = memo(function Tile({ object, selected, play, layout, x, z, detail }
   const terrain=useMemo(()=>playSettings ?? {
     seed, spacing, wind, crest, warp, roughness, resolution, infinite,
   },[playSettings,seed,spacing,wind,crest,warp,roughness,resolution,infinite]);
-  const request=useMemo(()=>[width,depth,terrain,x,z] as const,[width,depth,terrain,x,z]);
+  const request=useMemo(()=>[width,depth,terrain,x,z,object.type === "glacier"] as const,[width,depth,terrain,x,z,object.type]);
   const [loaded,setLoaded]=useState(()=>{
     const field=initial?.get(x+","+z);
     return field ? {request,field} : undefined;

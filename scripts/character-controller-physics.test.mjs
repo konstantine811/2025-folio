@@ -32,6 +32,7 @@ function mountController(world, body, options, rigidBodyStates = new Map()) {
   let publishedState;
   const controls = { forward: true, backward: false, rightward: false, leftward: false, run: false, jump: false };
   const modules = {
+    './stance/stance': { PRONE_TURN: 2.4 },
     react: {
       useRef: current => refs[refIndex++] ?? (refs[refIndex - 1] = { current }),
       useMemo: fn => fn(),

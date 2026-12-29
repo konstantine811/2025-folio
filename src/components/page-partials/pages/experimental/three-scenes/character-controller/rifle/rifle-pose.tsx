@@ -37,6 +37,10 @@ import { RELOAD, RIFLE, RIFLE_MODEL, type RifleClipName } from "./rifle-config";
 import { createRifleModel } from "./rifle-model";
 import { poseMagazine, releaseMagazine, type MagazineDrop } from "./rifle-reload";
 import { rifleRuntime, stepRifle, useRifle } from "./rifle-store";
+import type { Stance } from "../stance/stance";
+import { buildStancePose, draggedBarrel, STANCE_URLS, type StancePose } from "../stance/stance-pose";
+import { leanToReload, proneReload } from "../stance/prone-reload";
+import { buildStridePose, STRIDE_URLS, type StridePose } from "../character-animation/stride-pose";
 
 /**
  * Rifle locomotion, fire and reload, played over the character's own
@@ -131,6 +135,8 @@ function SawClips({ sources, urls = SAW_URLS }: { sources: RefObject<Group[] | n
 }
 
 type Props = {
+  /** Kneeling and lying down (see Stance). */
+  stance?: Stance;
   darkRoom?: boolean;
   children?: ReactNode;
   onPrepared?: () => void;
@@ -139,13 +145,15 @@ type Props = {
   isMoving: boolean;
   isSprinting: boolean;
   isGrounded: boolean;
+  /** The body faces the camera at a walk: the legs step sideways and back. */
+  strafe?: boolean;
   /** Measured travel per loop for rigs calibrated in world metres. */
   travel?: Record<"walk" | "aimWalk" | "run" | "sprint", number>;
   /** extra locomotion clip speed (stairs) */
   animTimeScale?: number;
 };
 
-export function RiflePose({ children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, travel, animTimeScale = 1, darkRoom = false }: Props) {
+export function RiflePose({ stance, children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, strafe = false, travel, animTimeScale = 1, darkRoom = false }: Props) {
   const sources = useLoader(FBXLoader, URLS) as Group[];
   const weapon = useRifle(s => s.weapon);
   const { melee, heavy } = WEAPONS[weapon];
@@ -170,6 +178,11 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
   const strike = useRef<ReturnType<typeof buildSwordMotion> | null>(null);
   const kickClips = useRef<Group[] | null>(null);
   const kick = useRef<ReturnType<typeof buildBootMotion> | null>(null);
+  const lowClips = useRef<Group[] | null>(null);
+  const strideClips = useRef<Group[] | null>(null);
+  const stride = useRef<StridePose | null>(null);
+  const low = useRef<StancePose | null>(null);
+  const hold = useMemo(() => ({ square: 0, drag: 0, barrel: new Quaternion(), floor: 0, ground: 0, change: proneReload() }), []);
   const flash = useRef<Group>(null);
   const light = useRef<PointLight>(null);
   const previousPhase = useRef(-1);
@@ -246,6 +259,11 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     equipIndex: -1,
     equipTime: 0,
     shots: 0,
+    /** Share of the low ready kept over the legs of the directional walk. */
+    carry: 0,
+    /** Velocity of the body in its own frame, armed or not. */
+    drift: new Vector3(),
+    driftFrom: new Vector3(NaN, NaN, NaN),
     clip: "idle" as RifleClipName,
     phase: 0,
     /** Shared left/right cycle for walks and the pilot's calibrated runs. */
@@ -270,6 +288,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     if (rig.current?.root !== root) {
       rig.current = buildRig(root, sources);
       sword.current = kick.current = null;
+      low.current = stride.current = null;
     }
     const r = rig.current;
     if (!r) return;
@@ -347,12 +366,35 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     if (attacking || b.armed > 0.999) b.armed = 1;
     const kicking = boot.weight() > 0 && kickClips.current;
     if (kicking) kick.current ??= buildBootMotion(root, kickClips.current!);
+    if (stance && lowClips.current) {
+      low.current ??= buildStancePose(root, lowClips.current, stance) ?? null;
+      stance.ready = !!low.current;
+      stance.planted = armed && !melee && (aiming || attacking || rifleRuntime.trigger || rifleRuntime.reload >= 0);
+    }
+    const sidestep = strafe && isMoving && isGrounded && !isSprinting;
+    root.getWorldPosition(vA);
+    if (delta > 0 && vA.distanceToSquared(b.driftFrom) <= (delta * 10 + .1) ** 2) {
+      vB.subVectors(vA, b.driftFrom).divideScalar(delta).setY(0).applyQuaternion(root.getWorldQuaternion(qInv).invert());
+      b.drift.lerp(vB, ease(10));
+    } else if (delta > 0) b.drift.setScalar(0);
+    b.driftFrom.copy(vA);
+    if (strideClips.current) stride.current ??= buildStridePose(root, strideClips.current) ?? null;
+    const stepping = b.armed < 1 && stride.current?.update(delta, b.drift, sidestep) ? stride.current : undefined;
+    const lowered = low.current?.update(delta, { aiming, firing, armed: b.armed }) ? low.current : undefined;
     if (b.armed < 0.002) {
       b.armed = b.aim = b.equip = 0;
       b.lastPos.x = NaN;
       b.move.set(0, 0, 0);
-      if (kicking) {
-        kick.current!(delta);
+      if (kicking || lowered || stepping) {
+        if (stepping) {
+          for (const c of r.channels) stepping.bone(c.bone);
+          stepping.pelvis();
+        }
+        if (lowered) {
+          for (const c of r.channels) lowered.bone(c.bone, 0);
+          lowered.pelvis();
+        }
+        if (kicking) kick.current!(delta);
         for (const c of r.channels) c.written.copy(c.bone.quaternion);
         p?.written.copy(p.bone.position);
         return;
@@ -377,16 +419,20 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     // Keep the resting stance under a planted cut. Switching to rifle aim
     // on trigger-down would move both feet before the weight transfer.
     const facing = aiming || ((attacking || blocking) && (!melee || isMoving));
+    const sideways = !facing && sidestep && !melee;
+    b.carry += ((sideways ? 1 : 0) - b.carry) * ease(12);
     const targets = NAMES.map(() => 0);
     let base: RifleClipName;
     if (!isGrounded) base = "air";
-    else if (facing && isMoving && b.move.lengthSq() > 0.04) {
+    else if ((facing || sideways) && isMoving && b.move.lengthSq() > 0.04) {
       // between the two nearest of the eight directions
       const sector = ((Math.atan2(b.move.x, b.move.z) / (Math.PI / 4)) % 8 + 8) % 8;
       const lo = Math.floor(sector) % 8, hi = (lo + 1) % 8, t = sector - Math.floor(sector);
-      targets[AIM_WALK_INDEX[lo]] = 1 - t;
-      targets[AIM_WALK_INDEX[hi]] += t;
-      base = AIM_WALK[t < 0.5 ? lo : hi];
+      // Straight ahead at the low ready is the ordinary walk.
+      const clip = (i: number) => sideways && !i ? NAMES.indexOf("walk") : AIM_WALK_INDEX[i];
+      targets[clip(lo)] = 1 - t;
+      targets[clip(hi)] += t;
+      base = sideways ? "walk" : AIM_WALK[t < 0.5 ? lo : hi];
     } else if (facing) base = isMoving ? "aimWalk" : "aimIdle";
     else if (!isMoving) base = "idle";
     else if (run) base = "sprint";
@@ -409,7 +455,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       // opposite legs. Advance a single phase at the incoming gait's pace.
       walkRate = base === "run" || base === "sprint"
         ? pace * walkLength / travel[base]
-        : Math.min(facing ? 1.8 : 1, pace * walkLength / (facing ? travel.aimWalk : travel.walk));
+        : Math.min(facing || sideways ? 1.8 : 1, pace * walkLength / (facing ? travel.aimWalk : MathUtils.lerp(travel.walk, travel.aimWalk, b.carry * (1 - b.weights[NAMES.indexOf("walk")]))));
     } else if (isMoving && p) {
       const hip = p.bone.getWorldPosition(vB).y - vA.y;
       const stride = base === "walk" ? (CARRY_STRIDE * Math.max(0.2, hip)) / CARRY_HIP_HEIGHT
@@ -448,7 +494,11 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
     b.clip = reloading ? "reload" : firing ? "fire" : base;
     const index = NAMES.indexOf(b.clip);
     b.phase = (reloading ? b.reloadTime : firing ? fireTime : b.times[index]) / r.clips[index].duration;
-    sampleRifle(r, b, fireTime, weapon === "dual");
+    if (stepping) {
+      for (const c of r.channels) stepping.bone(c.bone);
+      stepping.pelvis();
+    }
+    sampleRifle(r, b, fireTime, weapon === "dual", lowered);
     b.sawBlend = 0;
     if (melee && attacking && weapon !== "sword" && (weapon === "saw" || rifleRuntime.attack !== 4) && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
       const player = usePlayerPositionStore.getState().position;
@@ -500,6 +550,7 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
       const home = belted ? r.grip.hips ?? r.root : kit.magazine.parent!;
       if (kit.pocket.parent !== home) home.add(kit.pocket);
       kit.pocket.scale.setScalar(belted ? r.grip.scale / home.getWorldScale(vA).x : 1);
+      r.grip.lying = low.current?.state.lying ?? 0;
       if (worn) poseMagazine(kit, r.grip, r.root, -1);
     }
     if (!b.armed) return;
@@ -533,7 +584,21 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
         solveSawGrip(r.root, r.grip, Infinity, hands, b.sawBlend, 0,
           { ...rifleRuntime, attack: 0 }, true, strikeClips.current ? rifleRuntime.blades.weight : 0);
       else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, hands, b.sawBlend, low, rifleRuntime, weapon==="sword");
-    } else solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed * (1 - b.equip), b.reload, phase >= 0 ? phase : 1, heavy, weapon === "pistol");
+    } else {
+      const posture = low.current?.state;
+      hold.square = posture?.lying ?? 0;
+      r.grip.lying = hold.square;
+      if (posture) {
+        hold.ground = r.root.getWorldPosition(vA).y;
+        leanToReload(r.root, r.grip, r.grip.head, stance!.slope, posture.lying, b.reload, phase >= 0 ? phase : 1, hold.change);
+      }
+      hold.drag = (posture?.crawl ?? 0) * (1 - b.reload);
+      if (hold.drag) {
+        draggedBarrel(r.root, stance!.slope, hold.barrel);
+        hold.floor = r.root.getWorldPosition(vA).y + .1 * r.grip.scale;
+      }
+      solveRifleGrip(r.root, r.grip, aim > 0 ? aimPoint : null, aim, b.armed * (1 - b.equip), b.reload, phase >= 0 ? phase : 1, heavy, weapon === "pistol", hold);
+    }
 
     for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);
     if (held.current && !melee) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
@@ -587,6 +652,8 @@ export function RiflePose({ children, onPrepared, onMagazineLand, corrections, i
         </RigidBody>
       )), worldScene)}
       <Suspense fallback={null}><SawClips sources={kickClips} urls={KICK_URLS} /></Suspense>
+      {strafe && <Suspense fallback={null}><SawClips sources={strideClips} urls={STRIDE_URLS} /></Suspense>}
+      {stance && <Suspense fallback={null}><SawClips sources={lowClips} urls={STANCE_URLS} /></Suspense>}
       {melee && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
       {weapon === "sword" && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
       <group ref={anchor}>

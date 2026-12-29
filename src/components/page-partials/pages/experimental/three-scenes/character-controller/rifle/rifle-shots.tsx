@@ -1,4 +1,5 @@
 import { useFrame, useThree } from "@react-three/fiber";
+import { stance } from "../stance/stance";
 import { interactionGroups, useRapier } from "@react-three/rapier";
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
 import {
@@ -485,6 +486,7 @@ export function RifleShots({ onPrepared, onShot, onFlame, onCasing, onImpact, on
     while (st.shots < rifleRuntime.shots) {
       st.shots++;
       fire(camera);
+      recoil.brace = stance.brace;
       if (useRifle.getState().weapon !== "flamethrower") recoil.fire(useRifle.getState().aiming);
     }
 

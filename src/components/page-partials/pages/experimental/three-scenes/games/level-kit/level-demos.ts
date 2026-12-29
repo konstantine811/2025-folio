@@ -1,10 +1,13 @@
 import { loadArah } from "../arah/level";
 import { greenhouse } from "./greenhouse/layout";
+import { industrial } from "./industrial";
+import { glacier } from "./glacier";
 import { presetEnvironment } from "./level-environment";
 import { contentItemByKey, createObject } from "./level-objects";
 import { createStalkerPreview } from "./default-level";
 import { desertSettings, duneSampler } from "./landscape/desert";
 import { rockSettings, type RockSettings } from "./landscape/rocks";
+import { parkourYard } from "./parkour-yard";
 import type { DummyRole } from "./enemies/dummy-settings";
 import type { LevelDocument, LevelObject } from "./level.types";
 
@@ -90,7 +93,7 @@ function weaponRack(position: LevelObject["position"], yaw: number) {
 }
 
 /** One dummy per enemy, and one that stands still, among concrete blocks that crumble. */
-function trainingYard(): LevelDocument {
+function trainingYard(crowd = false): LevelDocument {
   const block = (name: string, x: number, z: number, scale: [number, number, number]) =>
     createObject({ ...contentItemByKey("cube")!.make(), name, scale }, [x, scale[1] / 2, z]);
   const dummy = (name: string, x: number, z: number, role: DummyRole) => {
@@ -101,16 +104,24 @@ function trainingYard(): LevelDocument {
   const start = createObject({ type: "playerStart", name: "PlayerStart", rotation: [0, 0, 0], scale: [1, 1, 1], physics: "none" }, [0, 0, -5]);
   start.blade = "sword";
   start.weapon = "machineGun";
+  const group = crowd ? Array.from({ length: 14 }, (_, i) => {
+    const row = Math.floor(i / 7);
+    const actor = dummy("Манекен", (i % 7 - 3) * 1.35 + row * .6, row * 1.6, i % 3 ? "stalker" : "robot");
+    actor.id = "crowd-" + i;
+    return actor;
+  }) : [
+    dummy("Манекен", 0, 0, "none"),
+    dummy("Манекен", -5, 11, "guard"),
+    dummy("Манекен", 2.5, 14, "stalker"),
+    dummy("Манекен", 7, 11, "robot"),
+  ];
   return {
-    version: 1, id: "dummy-preview", name: "Полігон", updatedAt: new Date().toISOString(),
+    version: 1, id: crowd ? "crowd-preview" : "dummy-preview", name: crowd ? "Полігон · Натовп" : "Полігон", updatedAt: new Date().toISOString(),
     hero: "arah", spawn: [0, 1.3, -5], environment: presetEnvironment("day"),
     objects: [
       createObject({ ...contentItemByKey("cube")!.make(), name: "Підлога", scale: [40, 0.2, 40] }, [0, -0.1, 0]),
       start,
-      dummy("Манекен", 0, 0, "none"),
-      dummy("Манекен", -5, 11, "guard"),
-      dummy("Манекен", 2.5, 14, "stalker"),
-      dummy("Манекен", 7, 11, "robot"),
+      ...group,
       block("Колона", 9, 1, [1, 4, 1]),
       block("Стіна", -9, 2, [0.6, 3, 5]),
       block("Колона", 9, 5, [1, 4, 1]),
@@ -126,6 +137,8 @@ function trainingYard(): LevelDocument {
  */
 export const LEVEL_DEMOS = {
   greenhouse,
+  industrial,
+  glacier,
   stalker: () => createStalkerPreview("stalker"),
   robot: () => createStalkerPreview("robot"),
   weapons: robotWeapons,
@@ -148,6 +161,8 @@ export const LEVEL_DEMOS = {
     return level;
   },
   dummy: trainingYard,
+  crowd: () => trainingYard(true),
+  parkour: parkourYard,
   rocks: rockPass,
   snow: snowField,
   arah: loadArah,

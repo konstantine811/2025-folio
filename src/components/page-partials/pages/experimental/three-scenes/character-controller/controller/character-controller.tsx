@@ -7,6 +7,11 @@ import { capsuleVolume } from "../physics/float-support";
 import { Component, Entity, EntityType } from "../ecs";
 import { WeaponSensor } from "../character-attachment/weapon-sensor";
 import type { TurnInPlaceDriver } from "../character-animation/turn-in-place";
+import type { Hang } from "../parkour/hang";
+import type { Landing } from "../parkour/landing";
+import type { Leap } from "../parkour/leap";
+import type { Traversal } from "../parkour/traversal";
+import type { Stance } from "../stance/stance";
 import { CharacterRenderProps } from "../store/character-controller-store";
 
 const DEFAULT_CAPSULE_HALF_HEIGHT = 0.8;
@@ -58,8 +63,18 @@ type CharacterControllerProps = {
   cameraTargetDrop?: number;
   /** True turns in place beyond a threshold. "always" also faces the view while strafing. */
   turnToCamera?: boolean | "always";
+  /** At a walk the body faces the camera and steps sideways and back. */
+  strafe?: boolean;
   /** Animated turn in place (see TurnInPlaceDriver). */
   turnDriver?: TurnInPlaceDriver;
+  /** Recorded ways over an obstacle (see Traversal). Needs TraversalPose on the model. */
+  traversal?: Traversal;
+  /** Hanging on edges, and falls from a height. Each needs its RecordedPose on the model. */
+  hang?: Hang;
+  landing?: Landing;
+  leap?: Leap;
+  /** Kneeling and lying down (see Stance). Needs the same stance in RiflePose. */
+  stance?: Stance;
   /** Seconds of anticipation animation before the takeoff impulse. */
   jumpStartDelay?: number;
   /** Optional anticipation override for jumps initiated while moving. */
@@ -104,7 +119,13 @@ export function CharacterController({
   cameraShoulderOffset,
   cameraTargetDrop,
   turnToCamera,
+  strafe,
   turnDriver,
+  traversal,
+  hang,
+  landing,
+  leap,
+  stance,
   jumpStartDelay,
   movingJumpStartDelay,
   airControl,
@@ -150,7 +171,13 @@ export function CharacterController({
     cameraShoulderOffset,
     cameraTargetDrop,
     turnToCamera,
+    strafe,
     turnDriver,
+    traversal,
+    hang,
+    landing,
+    leap,
+    stance,
     jumpStartDelay,
     movingJumpStartDelay,
     airControl,

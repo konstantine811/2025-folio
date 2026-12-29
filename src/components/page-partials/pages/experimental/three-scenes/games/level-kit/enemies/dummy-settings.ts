@@ -7,8 +7,13 @@ export const DUMMY_LOOKS = { wood: "Манекен", pilot: "Герой" } as co
 export type DummyLook = keyof typeof DUMMY_LOOKS;
 
 /** Whose mind and movement a dummy borrows. It carries no weapon and does no harm. */
-export const DUMMY_ROLES = { guard: "Стрілець", stalker: "Піщаний Сталкер", robot: "Робот-скелет", none: "Нікого, стоїть на місці" } as const;
+export const DUMMY_ROLES = {
+  guard: "Стрілець", stalker: "Піщаний Сталкер", robot: "Робот-скелет",
+  stroll: "Мирний, гуляє", stay: "Мирний, тримається свого місця", none: "Нікого, стоїть на місці",
+} as const;
 export type DummyRole = keyof typeof DUMMY_ROLES;
+/** Those the hero only touches in passing, with a hand or a shoulder. */
+export const isPeaceful = (role: DummyRole) => role === "stroll" || role === "stay" || role === "none";
 
 /** What Details offers for a training dummy. */
 export type DummySettings = {

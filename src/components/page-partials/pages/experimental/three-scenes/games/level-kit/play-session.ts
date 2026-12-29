@@ -17,12 +17,16 @@ export function useLevelSource() {
 export const usePlaySession = create<{
   playStatus: "loading" | "landing" | "ready" | "finished" | "error";
   playMenu: boolean;
+  beacons: string[];
+  reading?: string;
   greenhouse: GreenhouseHud | undefined;
   flashlightOn: boolean;
   toggleFlashlight: () => void;
 }>(set => ({
   playStatus: "loading",
   playMenu: false,
+  beacons: [],
+  reading: undefined,
   greenhouse: undefined,
   flashlightOn: false,
   toggleFlashlight: () => set(s => ({ flashlightOn: !s.flashlightOn })),

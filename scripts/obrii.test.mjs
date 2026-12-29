@@ -3008,6 +3008,7 @@ console.log("PASS: Elbows, wrists, knees and ankles keep outward-facing triangle
   });
   const { FootIKSolver } = loadTS(animation + "foot-ik-core.ts", {
     "./ik-utils": loadTS(animation + "ik-utils.ts"),
+    "../physics/platform": loadTS(controller + "physics/platform.ts"),
     "../physics/ray-cast": loadTS(controller + "physics/ray-cast.ts"),
   });
   const { HandGripSolver } = loadTS(controller + "character-attachment/hand-grip-core.ts", {

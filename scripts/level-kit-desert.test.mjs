@@ -1,4 +1,4 @@
-// node --experimental-transform-types scripts/level-kit-desert.test.mjs
+// node_modules/.bin/esbuild scripts/level-kit-desert.test.mjs --bundle --platform=node --format=esm --external:@dimforge/rapier3d-compat | node --input-type=module
 import assert from "node:assert/strict";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { Euler, MeshStandardMaterial, Quaternion, Vector3 } from "three";

@@ -47,6 +47,7 @@ export function createSandCompute(renderer: WebGPURenderer, sand: MeshStandardNo
     return positionLocal.add(vec3(0,relief.x,0));
   })();
   material.colorNode=vec3(sand.colorNode!).mul(relief.w.add(1));
+  material.roughnessNode=sand.roughnessNode;
   const pending=new Set<ComputeNode>();
   const scale=settings.trackSize/100, span=STEP*scale;
   const wind=settings.wind*Math.PI/180;

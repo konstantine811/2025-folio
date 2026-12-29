@@ -235,7 +235,9 @@ export function buildRifleGrip(bones: Map<string, Object3D>, rig: "player" | "ro
     thumb: bones.has("lefthandmiddle1") ? angles([60, -22, 27])
       : bones.has("leftfingerindex1") ? angles([-103, 0, -13]) : undefined,
   };
-  return { right, left, scale, holder, saw, blade, offhand, magazine, hips: bones.get("hips"), chest: bones.get("spine2") ?? bones.get("spine1") };
+  /** Share of a lying body: its pouch points along the ground. */
+  const lying: number = 0;
+  return { right, left, scale, holder, saw, blade, offhand, magazine, lying, hips: bones.get("hips"), head: bones.get("head"), chest: bones.get("spine2") ?? bones.get("spine1") };
 }
 
 export type RifleGrip = NonNullable<ReturnType<typeof buildRifleGrip>>;

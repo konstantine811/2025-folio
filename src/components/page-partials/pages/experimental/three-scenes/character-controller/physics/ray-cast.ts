@@ -44,6 +44,16 @@ export function createRayCaster(
   };
 }
 
+/** Rays of a lying body: they start this much lower, under whatever it crawls
+ * beneath, and still measure the distance from the body's centre. */
+export function castFromBelow(cast: CastRay, drop: number): CastRay {
+  return (origin, dir, length) => {
+    const down = dir.y < -.5 ? drop : 0;
+    const hit = cast({ x: origin.x, y: origin.y - drop, z: origin.z }, dir, length - down);
+    return hit && { ...hit, distance: hit.distance + down };
+  };
+}
+
 export const isWalkable = (hit: RayHit | null): hit is RayHit =>
   !!hit && hit.normal.y >= WALKABLE_NORMAL_Y;
 

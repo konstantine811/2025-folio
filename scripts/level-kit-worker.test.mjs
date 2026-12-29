@@ -9,7 +9,7 @@ globalThis.self={postMessage(data, options) {
   for (const buffer of options.transfer) assert.equal(buffer.byteLength,0);
 }};
 await import("../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert.worker.ts");
-for (const args of [[120,120,{infinite:1},-4,3],[180,113,{resolution:384,seed:77},0,0]]) {
+for (const args of [[120,120,{infinite:1},-4,3],[180,113,{resolution:384,seed:77},0,0],[360,448,{resolution:192},0,0,true]]) {
   const expected=buildDesert(...args);
   self.onmessage({data:args});
   const field=unpackField(result);
@@ -23,7 +23,7 @@ for (const args of [[120,120,{infinite:1},-4,3],[180,113,{resolution:384,seed:77
     assert.deepEqual(field.geometry.attributes[name].array,expected.geometry.attributes[name].array);
   }
 }
-console.log("PASS: transferred terrain matches the original for finite and streamed tiles");
+console.log("PASS: transferred terrain matches the original for dunes, streamed tiles and glacier");
 
 const { requestField }=await import("../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert-loader.ts");
 const generated=[], received=[];

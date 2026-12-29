@@ -62,6 +62,8 @@ export class CameraRecoil {
   private readonly dip: Spring = { x: 0, v: 0 };
   private readonly roll: Spring = { x: 0, v: 0 };
   trauma = 0;
+  /** Share of the kick that a braced body lets through. */
+  brace = 1;
   private time = 0;
   private applied = new Vector3();
 
@@ -70,12 +72,12 @@ export class CameraRecoil {
     const omega = 2 * Math.PI * RECOIL.spring;
     // a critically damped spring hit with velocity v peaks at v / (ω·e)
     const impulse = omega * Math.E;
-    const kick = aimed ? RECOIL.kick.aimed : RECOIL.kick.hip;
+    const kick = (aimed ? RECOIL.kick.aimed : RECOIL.kick.hip) * this.brace;
     if (this.pitch.x < RECOIL.maxKick) this.pitch.v += kick * impulse;
     this.yaw.v += kick * RECOIL.sideways * (Math.random() < 0.5 ? -1 : 1) * impulse;
-    if (this.push.x < RECOIL.maxPush) this.push.v += (aimed ? RECOIL.push.aimed : RECOIL.push.hip) * impulse;
+    if (this.push.x < RECOIL.maxPush) this.push.v += (aimed ? RECOIL.push.aimed : RECOIL.push.hip) * this.brace * impulse;
     const t = RECOIL.trauma;
-    this.trauma = Math.min(t.max, this.trauma + (aimed ? t.aimed : t.hip));
+    this.trauma = Math.min(t.max, this.trauma + (aimed ? t.aimed : t.hip) * this.brace);
   }
 
   /** A single short pulse along the cut. No random gun shake or climb. */
