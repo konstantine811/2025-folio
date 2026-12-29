@@ -404,7 +404,7 @@ export function useCharacterControllerPhysics({
       }
     }
     if (traversal?.active || leap?.active) {
-      landing?.settle(pos.y);
+      landing?.settle(leap?.top(pos.y) ?? pos.y);
       const moving = forward || backward || leftward || rightward;
       const pace = moving ? moveSpeed * (controls.run ? 1 : walkSpeedMultiplier) : 0;
       const facing = leap?.active ? leap.step(delta, pace, controls.jump) : traversal!.step(delta, pace);
@@ -418,8 +418,10 @@ export function useCharacterControllerPhysics({
         wasGroundedRef.current = isMovingRef.current = true;
         wasSprinting.current = controls.run;
         looseTimeRef.current = restTimeRef.current = 0;
-        setControllerState(prev => prev.isTraversing && prev.isSprinting === controls.run ? prev : {
-          ...prev, isGrounded: true, isJumpPreparing: false, isMovingJump: false, isMoving: true,
+        // A blade has to know that this is a fall: it strikes from above.
+        const isGrounded = !leap?.falling;
+        setControllerState(prev => prev.isTraversing && prev.isGrounded === isGrounded && prev.isSprinting === controls.run ? prev : {
+          ...prev, isGrounded, isJumpPreparing: false, isMovingJump: false, isMoving: true,
           isSprinting: controls.run, isTraversing: true, velocity: { x: 0, y: 0, z: 0 },
         });
         return;

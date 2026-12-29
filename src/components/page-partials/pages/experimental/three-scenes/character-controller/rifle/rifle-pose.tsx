@@ -31,12 +31,13 @@ import { BladeTrail } from "./blade-trail";
 import { LeadingEdge } from "./leading-edge";
 import { isBlade, CUT_TIME, muzzleOf, WEAPONS } from "./weapons";
 import { WeaponModel } from "./weapon-model";
-import { BACK_MOUNT, BackMount, EquipMotion } from "./back-carry";
+import { BACK_MOUNT, BackMount, HandChange } from "./back-carry";
+import { useTorch } from "../carry/torch";
 import { solveDualGrip, solveRifleGrip, solveSawGrip } from "./rifle-ik";
 import { RELOAD, RIFLE, RIFLE_MODEL, type RifleClipName } from "./rifle-config";
 import { createRifleModel } from "./rifle-model";
 import { poseMagazine, releaseMagazine, type MagazineDrop } from "./rifle-reload";
-import { rifleRuntime, stepRifle, useRifle } from "./rifle-store";
+import { finishSwitch, rifleRuntime, stepRifle, useRifle } from "./rifle-store";
 import type { Stance } from "../stance/stance";
 import { buildStancePose, draggedBarrel, STANCE_URLS, type StancePose } from "../stance/stance-pose";
 import { leanToReload, proneReload } from "../stance/prone-reload";
@@ -192,7 +193,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
   const stowed = useRef(false);
   const back = useRef<BackMount | null>(null);
   const nextSearch = useRef(0);
-  const motion = useMemo(() => new EquipMotion(), []);
+  const change = useMemo(() => new HandChange(), []);
   const serial = useRef(0);
   const standing = useRef(.95);
   const landed = useRef(new WeakSet<MagazineDrop>());
@@ -304,12 +305,16 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     const mount = back.current;
     rifleRuntime.mounted = !!mount;
     const b = blend.current;
-    b.equipIndex = NAMES.indexOf(wanted ? "draw" : "holster");
-    const duration = r.clips[b.equipIndex].duration;
-    const progress = motion.advance(wanted, rifleRuntime.mounted, delta, duration);
-    b.equipTime = motion.clipTime;
+    const torch = useTorch.getState(), duration = r.clips[NAMES.indexOf("draw")].duration;
+    const { torchOut, busy } = change.advance(wanted, { ...torch, wanted: torch.wanted && !rifleRuntime.change }, rifleRuntime.mounted, delta, duration, rifleRuntime.handsFull);
+    if (torchOut !== torch.out) useTorch.setState({ out: torchOut });
+    const motion = change.moving, { progress } = change.weapon;
+    b.equipIndex = NAMES.indexOf((motion === change.weapon ? wanted : torch.wanted && !wanted) ? "draw" : "holster");
+    b.equipTime = motion.clipTime / duration * r.clips[b.equipIndex].duration;
     b.equip = motion.clipWeight;
-    if (motion.active !== useRifle.getState().equipping) useRifle.setState({ equipping: motion.active });
+    // The hand is still at the shoulder, and goes for the next one from there.
+    const switched = !wanted && change.free && finishSwitch();
+    if (!switched && busy !== useRifle.getState().equipping) useRifle.setState({ equipping: busy });
     boot.step(Math.min(delta, .1));
     rifleRuntime.blades.scan = () => {
       const player = usePlayerPositionStore.getState().position;
@@ -318,7 +323,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     if (isBlade(weapon)) {
       const player = usePlayerPositionStore.getState().position, body = playerQuery.first?.rigidBody;
       // The rest height of the capsule is the last one seen on the ground.
-      if (player && body) measureFall({ world, rapier }, player, body.linvel().y, 9.81 * body.gravityScale(), standing.current, isGrounded);
+      if (player && body) measureFall({ world, rapier }, player, body.linvel().y, 9.81 * (body.gravityScale() || 3), standing.current, isGrounded);
       if (player && isGrounded) standing.current = player.y - root.getWorldPosition(vA).y;
     }
     stepRifle(delta, () => {
@@ -545,7 +550,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     if (kit) {
       // Let late body layers (impacts and falls) carry the belt with the
       // pelvis, including when the rifle itself is still in the hand.
-      const worn = weapon === "ak" && (stowed.current || motion.active);
+      const worn = weapon === "ak" && (stowed.current || change.weapon.active);
       const belted = worn || (weapon === "ak" && held.current);
       const home = belted ? r.grip.hips ?? r.root : kit.magazine.parent!;
       if (kit.pocket.parent !== home) home.add(kit.pocket);
@@ -602,7 +607,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
 
     for (const c of r.channels) if (c.upper) c.written.copy(c.bone.quaternion);
     if (held.current && !melee) corrections?.apply(r.root, `rifle.${b.clip}`, b.phase, holder);
-    if (kit && held.current && !motion.active && weapon === "ak") {
+    if (kit && held.current && !change.weapon.active && weapon === "ak") {
       if (previousPhase.current < RELOAD.drop && phase >= RELOAD.drop) {
         poseMagazine(kit, r.grip, r.root, RELOAD.drop);
         const next = { ...releaseMagazine(kit.magazine, r.root), id: ++serial.current };

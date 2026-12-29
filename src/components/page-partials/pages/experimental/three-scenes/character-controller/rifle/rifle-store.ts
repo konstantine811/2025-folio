@@ -43,6 +43,10 @@ export const useRifle = create<RifleState>(() => ({
 export const rifleRuntime = {
   /** Set by the pilot's pose so the input can reserve the hand before the next frame. */
   mounted: false,
+  /** Runs once the weapon in the hands is back on the pack (see `switchWeapon`). */
+  change: undefined as (() => void) | undefined,
+  /** Both hands hold on to an edge: nothing is drawn until they are free. */
+  handsFull: false,
   trigger: false,
   /** seconds until the next round can leave */
   cooldown: 0,
@@ -117,6 +121,7 @@ export function blockMelee(player: Vector3Like, source: Vector3Like) {
 export function equipWeapon(next: Loadout, armed = true): Loadout {
   const { weapon, ammo } = useRifle.getState();
   rifleRuntime.blades.reset();
+  rifleRuntime.change = undefined;
   Object.assign(rifleRuntime, { ...READY_SAW, kickCooldown: 0, push: false, nextAttack: 0, queued: false, trigger: false, cooldown: 0, sinceShot: Infinity, reload: -1, cut: false, bite: 0 });
   useRifle.setState({ ...next, armed, counterReady:false, equipping: false, aiming: false, blocking: false, firing: false, reloading: false });
   return { weapon, ammo };
@@ -128,7 +133,29 @@ export function resetRifle() {
   useRifle.setState({ look: "flat" });
 }
 
+/** Another weapon: the one in the hands goes on the pack first, then `swap` equips the
+ * next one and it is drawn from there. Without a pack the change is instant. */
+export function switchWeapon(swap: () => void) {
+  if (!rifleRuntime.mounted) {
+    swap();
+    return;
+  }
+  if (useRifle.getState().armed) toggleRifle();
+  rifleRuntime.change = swap;
+}
+
+/** Every frame, once the pose knows that nothing is in the hands. False when nothing waits for them. */
+export function finishSwitch() {
+  const { change, handsFull } = rifleRuntime;
+  if (!change || handsFull) return false;
+  rifleRuntime.change = undefined;
+  change();
+  if (useRifle.getState().armed) useRifle.setState({ equipping: true });
+  return true;
+}
+
 export function toggleRifle() {
+  rifleRuntime.change = undefined;
   const { armed } = useRifle.getState();
   const equipping = rifleRuntime.mounted;
   rifleRuntime.trigger = rifleRuntime.queued = false;

@@ -8,6 +8,8 @@ import { livingTargets } from "../rifle/rifle-targets";
 import type { Stance } from "../stance/stance";
 import type { CharacterControllerState } from "../store/character-controller-store";
 import { playerQuery } from "../ecs";
+import { playerIntent } from "../physics-world/usePlayerPositionStore";
+import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { Brace, type BraceSite, type Bystander } from "./brace";
 
 function* bystanders(): Generator<Bystander> {
@@ -53,13 +55,17 @@ export function BracePose({ state, stance, torch, enabled, wallGroups }: {
     const { armed, equipping, aiming, firing, blocking, kicking, weapon } = useRifle.getState();
     const busy = !!equipping || aiming || firing || blocking || kicking || rifleRuntime.reload >= 0;
     const blade = armed && WEAPONS[weapon].melee;
+    // A blocked runner may have lost the movement animation while still driving forward.
+    const running = state.isSprinting || (useControlStore.getState().run && !stance.low);
     const velocity = playerQuery.first?.rigidBody?.linvel();
     brace.apply(root, Math.min(dt, .1), {
       velocity: velocity ?? state.velocity,
+      intent: playerIntent,
       moving: state.isMoving,
-      running: state.isSprinting,
+      running,
+      armed,
       free: { left: !blade && "palm", right: !armed && torch !== "lit" && (torch ? "fist" : "palm") },
-      enabled: enabled && !busy && !blade && state.isGrounded && !state.isTraversing && !state.isJumpPreparing && stance.at <= 1,
+      enabled: enabled && !busy && (!blade || running) && state.isGrounded && !state.isTraversing && !state.isJumpPreparing && stance.at <= 1,
     }, site);
   });
   return <group ref={anchor} />;

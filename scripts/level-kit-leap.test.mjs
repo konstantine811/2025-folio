@@ -109,11 +109,58 @@ for (const [gap, rise, speed, pace, back = .7] of [
 }
 // What is left to the plain jump and the other moves.
 for (const [why, blocks, options] of [
-  ["no gap", [[-2, 6, H]]], ["only the floor below", [[-2, .7, 1]]], ["too far on the spot", [[-2, .7, H], [4, 6, H]]],
-  ["too far on the run", [[-2, .7, H], [7, 9, H]], { speed: 5 }], ["too high", [[-2, .7, H], [1.9, 4, H + 1.4]]],
+  ["no gap", [[-2, 6, H]]], ["a low step down", [[-2, .7, .4]]], ["an edge to catch", [[-2, .7, 1.3], [3, 5, 2.9]], { speed: 5 }], ["too high", [[-2, .7, H], [1.9, 4, H + 1.4]]],
   ["a wall between", [[-2, .7, H], [1.9, 4, H]], { extra: [[0, 3, 1.3, 2, 6, .2]] }],
   ["a ceiling", [[-2, .7, H], [1.9, 4, H]], { extra: [[0, H + 1.5, 2.6, 3, .3, 2]] }],
 ]) assert.equal(course(blocks, options).begin(), false, why);
+// A block out of reach: down between the two.
+for (const [far, speed] of [[4, 0], [7, 5]]) {
+  const y = course([[-2, .7, H], [far, far + 2, H]], { speed });
+  assert.ok(y.begin() && y.leap.gap.fall, "out of reach at " + speed);
+}
+// Down to the floor from a height: off the edge, the leg out, a real fall and a landing on that foot.
+for (const [height, speed, pace, back = .5] of [[.8, 0, 0], [1.2, 0, 0, 1.1], [1.4, 2, 2], [2.4, 0, 0], [2.4, 2, 2, 1.2], [1.2, 5, 5], [2.4, 5, 5, 2], [2.4, 5, 0]]) {
+  const what = `down ${height} at ${speed} m/s`, y = course([[-2, back, height]], { speed });
+  assert.ok(y.begin(), what + ": no leap");
+  let low = Infinity, sole = Infinity, dip = 0, air = 0, stand = 0;
+  const watch = () => {
+    for (const side of ["Left", "Right"]) low = Math.min(low, bone(side + "Foot").y);
+    if (y.leap.active && y.leap.time >= .6) { sole = Math.min(sole, Math.abs(bone("LeftFoot").y - .1)); dip = Math.max(dip, stand - bone("Hips").y); }
+    if (y.leap.falling) { air += dt; stand = bone("Hips").y; }
+  };
+  for (let t = 0; y.leap.active && t < 2; t += dt) { y.go(dt, pace); watch(); }
+  assert.ok(!y.leap.active, what + ": never lands");
+  const { slide, reach, jump } = y.seen;
+  if (process.env.INFO) console.log(what.padEnd(40), JSON.stringify({ low, sole, dip, air, slide, reach, jump, foot: y.seen.foot.z - back }, (k, v) => typeof v === "number" ? +v.toFixed(3) : v));
+  else {
+    assert.ok(low > .02, `${what}: a foot goes to ${low}`);
+    assert.ok(sole < .04 && y.seen.foot.z > back + .2, `${what}: the foot is not on the floor`);
+    assert.ok(slide < .02, `${what}: the foot slides ${slide}`);
+    assert.ok(reach > .5, `${what}: the leg reaches out only ${reach}`);
+    assert.ok(dip > .05, `${what}: the knees take nothing up`);
+    near(air, Math.sqrt(.8 / 29.43) + Math.sqrt(2 * (height + .4) / 29.43), .04, what + ": seconds in the air");
+  }
+  if (!pace) {
+    y.go(.8);
+    near(y.at().y - SUPPORT, 0, .06, what + ": standing");
+    assert.equal(y.leap.weight(), 0);
+  }
+  y.free();
+  runs++;
+}
+{ // From high up the body is let go in the air with its speed, and the fall counts from the top.
+  const y = course([[-2, .5, 5]], { speed: 5 }), top = y.at().y;
+  assert.ok(y.begin());
+  while (y.leap.active) { if (y.leap.falling) near(y.leap.top(y.at().y), top + .4, .01, "top of the fall"); y.go(dt, 5); }
+  assert.ok(y.at().y > 3 && y.body.linvel().y < -6 && y.body.linvel().z > 4.5 && y.body.gravityScale() === 3, "let go in the air");
+}
+{ // A strike from above takes the body as soon as it is past the edge.
+  const y = course([[-2, .5, 2.4]], { speed: 5 });
+  assert.ok(y.begin());
+  y.leap.yields = () => true;
+  while (y.leap.active) y.go(dt, 5);
+  assert.ok(y.at().z > .85 && y.at().z < 1.1 && y.at().y > 2.4, "past the edge and still high");
+}
 { // A little off the line still finds the block, and a second press leads on to the next.
   const y = course([[-2, .7, H], [1.9, 4.1, H]], { speed: 2 });
   assert.ok(y.begin(.25));
@@ -123,4 +170,4 @@ for (const [why, blocks, options] of [
   assert.equal(y.leap.takeQueued(), true);
   assert.equal(y.leap.takeQueued(), false);
 }
-console.log("PASS", runs, "leaps from block to block");
+console.log("PASS", runs, "leaps from block to block and down to the floor");

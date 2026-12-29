@@ -205,17 +205,23 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
       proneTorso: () => live.current?.low ? { center: torso, ends } : undefined,
       canKick: () => !!live.current?.standing && (!guide.current?.airborne || !!guide.current.climbing),
       bystander: peaceful ? {
+        blocking() {
+          const core = body.current?.collider(0), player = playerQuery.first?.rigidBody?.collider(0);
+          // The solver leaves a millimetre of separation between resting bodies.
+          return !!(live.current?.standing && core && player && !core.isSensor() && core.contactCollider(player, .002));
+        },
         chest: out => torso.getWorldPosition(out),
         touch(from, towards, out) {
           const dir = towards.clone().sub(from).normalize();
-          const met = rig.surface.locate(towards.clone().addScaledVector(dir, -0.1), dir);
+          // Only lean on a real triangle. A near miss between arm and chest has no support.
+          const met = rig.surface.locate(towards.clone().addScaledVector(dir, -0.1), dir, true);
           if (!met) return false;
           felt = met.bone;
           out.at.copy(met.point);
           out.normal.copy(met.normal);
           return true;
         },
-        press: (point, dir, speed, dt) => live.current?.leanOn(felt, point, dir, speed, dt),
+        press: (point, dir, speed, dt, step) => live.current?.leanOn(felt, point, dir, speed, dt, step),
       } : undefined,
       kick: (dir, stop) => {
         const cut = isBlade(useRifle.getState().weapon) && useRifle.getState().firing && !rifleRuntime.kick;

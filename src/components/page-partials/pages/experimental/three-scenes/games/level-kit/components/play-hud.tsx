@@ -13,11 +13,12 @@ import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { isBlade, WEAPONS, weaponLabel } from "../../../character-controller/rifle/weapons";
 import { Debrief, RunHud } from "../../arah/run-hud";
+import { WeaponWheel } from "./weapon-wheel";
 import { DummyHud } from "./dummy-hud";
 import { ExpeditionNote } from "./expedition-beacon";
 import { MAX_HP, useHitMarker, useVitals } from "../enemies/level-combat";
 import { useLoot } from "../enemies/weapon-loot";
-import { useLoadout } from "../player-loadout";
+import { torchKey, useLoadout } from "../player-loadout";
 import { useLevelSource, usePlaySession } from "../play-session";
 import "./arah.css";
 import { ClawMarks } from "./claw-marks";
@@ -60,6 +61,7 @@ const PLAY_KEYS: MenuKey[] = [
   { keys: ["E"], label: "pick" },
   { keys: ["G"], label: "throw" },
   { keys: ["F"], label: "light" },
+  { keys: ["T"], label: "wheelKey" },
   { keys: ["1"], label: "arm" },
   { keys: ["$right", "Q"], label: "aim" },
   { keys: ["$left"], label: "shoot" },
@@ -172,6 +174,7 @@ function RifleHud() {
   );
   return (
     <div className="arah-weapon max-w-[95vw] flex-wrap justify-center pointer-events-none fixed right-4 bottom-6 z-50 flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
+      <span title={t("wheelKey")}>{key("T")}</span>
       {armed && isBlade(weapon) ? <>
         {key("6 ↔ 7")}
         <span className={counter ? "text-amber-300" : ""}>{counter ? t("riposte") : name}</span>
@@ -203,7 +206,7 @@ function usePlayItems(): MenuItem[] {
   const light = usePlaySession((s) => s.flashlightOn);
   const held = useCarry((s) => s.held);
   const busy = useCarry((s) => s.busy);
-  const toggle = usePlaySession.getState().toggleFlashlight;
+  const toggle = torchKey;
   const blackout = usePlaySession(s => bunkerBlackout(s.greenhouse?.stage));
   if (blackout) return [];
   if (test && /^(torch|lit)\./.test(test) || !test && !pickups.length) return [flashlightItem({ id: "torch", light, busy: false, toggle, tossable: false })];
@@ -335,6 +338,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
         {level.scenery === "greenhouse" && <GreenhouseObjective top={headerSize} />}
         {hasEnemies && <PlayerHealth top={headerSize} />}
         {!down && <RifleHud />}
+        <WeaponWheel top={headerSize} />
         {level.id === "arah" && <RunHud top={headerSize} />}
       </> : (
         <div className="fixed inset-x-0 bottom-0 z-40 grid place-items-center bg-black/20 backdrop-blur-sm" style={{ top: headerSize }}>

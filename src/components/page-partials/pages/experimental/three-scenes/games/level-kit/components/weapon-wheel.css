@@ -1,0 +1,50 @@
+.weapon-wheel {
+  position: fixed;
+  inset: var(--top, 0) 0 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  user-select: none;
+  color: #f3eee4;
+  background: radial-gradient(circle, #0a0908b0 0, #0a0908a0 34%, #0a090855 100%);
+  backdrop-filter: grayscale(.75) blur(3px) contrast(1.05);
+  animation: weapon-wheel-in .14s ease-out;
+}
+.weapon-wheel-disc { --r: min(280px, 46vw, calc((100vh - var(--top, 0px)) / 2 - 62px)); position: relative; width: calc(var(--r) * 2); aspect-ratio: 1; animation: weapon-wheel-turn .16s ease-out; }
+.weapon-wheel-disc svg:not(.lucide) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.weapon-wheel .body { fill: #0d0b0ad9; transition: fill .1s; }
+.weapon-wheel .rim { fill: #0d0b0aa6; transition: fill .1s; }
+.weapon-wheel .line { fill: transparent; }
+.weapon-wheel [data-now] .line { fill: #f3eee470; }
+.weapon-wheel [data-active] .body { fill: #2b2522eb; }
+.weapon-wheel [data-active] .rim { fill: #c4141b; }
+.weapon-wheel [data-active] .line { fill: #f3eee4; }
+.weapon-wheel-item {
+  position: absolute;
+  left: calc(50% + var(--x) * var(--r) * .68);
+  top: calc(50% + var(--y) * var(--r) * .68);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: calc(var(--r) * .4);
+  translate: -50% -50%;
+  opacity: .78;
+  transition: scale .12s ease-out, opacity .12s;
+}
+.weapon-wheel-item img { width: 100%; filter: drop-shadow(0 3px 3px #000b); }
+.weapon-wheel-item .lucide { width: calc(var(--r) * .21); height: auto; filter: drop-shadow(0 3px 3px #000b); }
+.weapon-wheel-item b { min-height: 1em; font: 600 12px/1 var(--font-mono, monospace); letter-spacing: .04em; }
+.weapon-wheel-item[data-active] { opacity: 1; scale: 1.09; }
+.weapon-wheel-item[data-missing] { opacity: .32; }
+.weapon-wheel-middle { position: absolute; inset: 29%; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; }
+.weapon-wheel-middle strong { font: 600 clamp(15px, 2.6vmin, 21px)/1.1 var(--font-display, sans-serif); text-transform: uppercase; letter-spacing: .05em; text-wrap: balance; }
+.weapon-wheel-middle small { min-height: 1.2em; font: 500 11px/1.2 var(--font-mono, monospace); color: #d5c9b6; }
+.weapon-wheel-middle dl { display: grid; gap: 5px; width: 82%; margin: 2px 0 0; }
+.weapon-wheel-middle dl div { display: grid; grid-template-columns: 1fr 1.25fr; align-items: center; gap: 8px; }
+.weapon-wheel-middle dt { text-align: right; font: 500 11px/1 var(--font-mono, monospace); color: #d5c9b6; }
+.weapon-wheel-middle dd { height: 5px; margin: 0; background: #ffffff24; }
+.weapon-wheel-middle dd i { display: block; height: 100%; background: #f3eee4; transition: width .14s ease-out; }
+.weapon-wheel > p { position: absolute; bottom: 22px; margin: 0; font: 500 12px/1 var(--font-mono, monospace); color: #e9dfcf; text-shadow: 0 1px 3px #000; }
+@keyframes weapon-wheel-in { from { opacity: 0; } }
+@keyframes weapon-wheel-turn { from { scale: .93; } }
+@media (prefers-reduced-motion: reduce) { .weapon-wheel, .weapon-wheel-disc { animation: none; } }

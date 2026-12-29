@@ -158,6 +158,13 @@ const player = at => usePlayerPositionStore.getState().setPosition(at);
   run(6);
   log("back within", flat(live.feet, who.home).toFixed(2), live.atEase);
   assert.ok(live.atEase && flat(live.feet, who.home) < .35, "goes back to the place " + flat(live.feet, who.home));
+  // A runner caught against the core can touch for only one frame. The
+  // civilian still finishes a sidestep, without teleporting or toppling.
+  const before = live.feet.clone();
+  live.leanOn(bone("LeftArm"), at("LeftArm"), dir, 3.2, dt, .65);
+  assert.equal(flat(live.feet, before), 0, "the push starts a step, not a translation");
+  run(.8, () => assert.ok(live.standing));
+  assert.ok(Math.abs(before.x - live.feet.x - .65) < .03, "one contact clears the runner's path");
   live.dispose();
   assert.equal(world.bodies.len(), 0, "the limbs leave the world");
   world.free();

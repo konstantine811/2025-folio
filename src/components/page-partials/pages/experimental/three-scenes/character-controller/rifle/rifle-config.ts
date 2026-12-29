@@ -41,6 +41,8 @@ export const EQUIP = {
   swap: 0.5,
   /** Blend only the weapon over the middle sixth of the reach. */
   blend: 1 / 12,
+  /** On the way back from the shoulder, where the hand may turn round for another weapon. */
+  next: 0.3,
 };
 
 export type RifleClipName = keyof typeof RIFLE_CLIPS;

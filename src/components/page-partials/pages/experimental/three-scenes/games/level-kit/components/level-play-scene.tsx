@@ -7,6 +7,7 @@ import { CharacterController } from "../../../character-controller/controller/ch
 import { FootIK } from "../../../character-controller/character-animation/foot-ik";
 import { gpuShell } from "../../../character-controller/carry/item-outline-gpu";
 import { useFlashlightKey } from "../../../character-controller/carry/flashlight-controls";
+import { useTorch } from "../../../character-controller/carry/torch";
 import { Flashlight } from "../../../character-controller/character-attachment/flashlight";
 import { heroRig } from "../level.types";
 import { desertOutfit, fieldModel } from "../../arah/field-armor";
@@ -39,6 +40,7 @@ import type { BloodFx } from "../../../character-controller/rifle/rifle-blood";
 import { swordDrive } from "../../../character-controller/rifle/sword-lunge";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
 import { isBlade, isSwordLook, loaded, swordWeight, WEAPONS } from "../../../character-controller/rifle/weapons";
+import { PackedTorch, PackedWeapons } from "../../../character-controller/rifle/packed-weapons";
 import { equipWeapon, rifleRuntime, toggleRifle, useRifle } from "../../../character-controller/rifle/rifle-store";
 import { StarterHubCharacter } from "../../starter-hub/starter-hub-character";
 import { FOUNDRY_URL } from "../foundry-model";
@@ -47,7 +49,7 @@ import { OperatingFoundry, Banner } from "./foundry";
 import { LevelEnemies } from "../enemies/level-enemies";
 import { ENEMY_KINDS, enemyKindOf } from "../enemies/enemy-kinds";
 import { Encounter, useVitals } from "../enemies/level-combat";
-import { resetLoadout, selectBlade, useLoadout } from "../player-loadout";
+import { holdTorch, packed, resetLoadout, selectBlade, torchKey, useLoadout } from "../player-loadout";
 import { FieldWeapons, type Nozzle } from "./field-weapons";
 import { FALL_URLS, fallClips, playerFall } from "../enemies/player-fall";
 import { starterHubCollision } from "../../starter-hub/starter-hub-collision";
@@ -390,16 +392,16 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   const start = level.objects.find((o) => o.type === "playerStart");
   const pickups = useMemo(() => level.objects.filter((o) => o.pickup), [level.objects]);
   const torches = useMemo(() => pickups.filter((o) => o.pickup === "flashlight").map((o) => o.id), [pickups]);
-  // A level with a flashlight lying in it starts empty-handed; others keep the torch in hand.
+  // A level with a flashlight lying in it starts without one; elsewhere it waits on the pack.
   const pickupIds = useMemo(() => pickups.map((o) => o.id), [pickups]);
   const { character, testPose } = useLevelSource();
   const begin = useCallback(() => startPlaying(level.id === "arah"), [level.id]);
-  const heldTorch = useCarry(s => s.held.some(id => torches.includes(id))
+  const hasTorch = useCarry(s => s.held.some(id => torches.includes(id))
     || (testPose ? /^(lit|torch)\./.test(testPose) : !torches.length));
   const greenhouse = useMemo(() => startGreenhouse(level), [level]);
   const blackout = usePlaySession(s => bunkerBlackout(s.greenhouse?.stage ?? greenhouse?.stage));
   const flashlightOn = usePlaySession((s) => s.flashlightOn) && !blackout;
-  useFlashlightKey(heldTorch && !blackout, usePlaySession.getState().toggleFlashlight);
+  useFlashlightKey(hasTorch && !blackout, torchKey);
   const sequence = useMemo(() => new PickupSequence(), []);
   const room = useMemo(()=>startRoom(greenhouse?.horde?.site.cell,level.objects),[greenhouse,level.objects]);
   const hall = useMemo(()=>greenhouse?.horde && hallRoom(greenhouse.horde.site,level.objects,room?.replaced),[greenhouse,level.objects,room]);
@@ -437,7 +439,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   // The torch goes dark while it changes hands, and comes on once it is held.
   const lightOff = useCallback(() => usePlaySession.setState({ flashlightOn: false }), []);
   const onTaken = useCallback(
-    (id: string) => torches.includes(id) && usePlaySession.setState({ flashlightOn: true }),
+    (id: string) => torches.includes(id) && usePlaySession.setState({ flashlightOn: useTorch.getState().out }),
     [torches],
   );
   const env = levelEnvironment(level.environment);
@@ -478,6 +480,9 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     else if (!testPose && start?.weapon) equipWeapon(loaded(start.weapon));
     return () => resetLoadout();
   }, [testPose, start, greenhouse]);
+  const onPack = packed(useRifle(s => s.weapon), {
+    sheathed: useLoadout(s => s.sheathed), spare: useLoadout(s => s.spare),
+  });
   const armed = useRifle((s) => s.armed);
   const equipping = useRifle((s) => s.equipping);
   const aiming = useRifle((s) => s.aiming);
@@ -497,7 +502,12 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     if (!hanging) return;
     const { armed } = useRifle.getState();
     if (armed) toggleRifle();
-    return () => { if (armed && !useRifle.getState().armed) toggleRifle(); };
+    // A weapon chosen a moment ago waits as well, and comes out by itself.
+    rifleRuntime.handsFull = true;
+    return () => {
+      rifleRuntime.handsFull = false;
+      if (armed && !rifleRuntime.change && !useRifle.getState().armed) toggleRifle();
+    };
   }, [hanging]);
   useEffect(() => {
     hang.onChange = setHanging;
@@ -506,7 +516,8 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
       const { armed, weapon, firing } = useRifle.getState();
       return armed && WEAPONS[weapon].melee && firing;
     };
-  }, [hang, drop]);
+    leap.yields = drop.blocked;
+  }, [hang, drop, leap]);
   useEffect(() => {
     if (!down) return;
     hang.cancel();
@@ -522,7 +533,14 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     : obriiPilotRig.runSpeed * obriiPilotRig.walkMultiplier / sprintSpeed;
   // A blade turns the whole body into its lunges and guard: only the other hands walk sideways.
   const strafe = !down && !(armed && melee);
-  const torchOut = heldTorch && !armed && !equipping && !throwing && !hanging;
+  // Picked up from the ground it is in the hand at once, unless that holds a weapon.
+  useLayoutEffect(() => {
+    const out = hasTorch && !useRifle.getState().armed && (torches.length > 0 || !!testPose);
+    useTorch.setState({ has: hasTorch, wanted: out, out });
+    return () => useTorch.setState(useTorch.getInitialState());
+  }, [hasTorch, torches, testPose]);
+  useEffect(() => { if (armed) holdTorch(false); }, [armed]);
+  const torchOut = useTorch(s => s.out) && !throwing && !hanging;
   useEffect(() => { stance.torch = torchOut; }, [torchOut]);
   // footsteps, rifle, impacts, wind (see audio/level-play-sounds)
   const audio = useRef<PlayAudio>({});
@@ -646,6 +664,8 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                     rayGroups={[1]}
                   />
                 </RiflePose>
+                <PackedWeapons weapons={onPack} />
+                {hasTorch && <PackedTorch />}
                 <TraversalPose move={traversal} carrying={armed || equipping || torchOut}
                   model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />
                 <RecordedPose order={1} move={hang} takes={HANG_TAKES} carrying={false}
@@ -660,7 +680,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                   model={outfit ? fieldModel : pilot ? obriiPilotRig.modelPath : sampleHubConfig.modelPath} />}
                 {/* The flashlight reads its world transform from the final wrist pose. */}
                 {/* in the air the jump/fall animation owns the arm (aim would cut through the head) */}
-                {heldTorch && (
+                {hasTorch && (
                   <Flashlight
                     equipped={torchOut}
                     motion={motion}

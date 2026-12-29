@@ -278,7 +278,7 @@ export class LiveBody extends EnemyFall {
 
   /** A hand or a shoulder leans on this very spot at `speed`: the part gives way, the rest
    * follows through the joints, and once that is not enough the body takes a step. */
-  leanOn(bone: Object3D | undefined, point: Vector3, dir: Vector3, speed: number, dt: number) {
+  leanOn(bone: Object3D | undefined, point: Vector3, dir: Vector3, speed: number, dt: number, step?: number) {
     if (this.mode !== "stand" || this.fire.active) return;
     const muscle = this.muscleOf(bone, point);
     for (const other of this.muscles) {
@@ -301,9 +301,11 @@ export class LiveBody extends EnemyFall {
     this.wringTo = much * MathUtils.clamp(((point.z - chest.z) * this.bowTo.x - (point.x - chest.x) * this.bowTo.z) / 0.16, -1, 1);
     this.bowTo.multiplyScalar(much);
     this.yielding = Math.min(0.3, this.yielding + speed * dt);
-    if (this.yielding < 0.16 || this.stepping || this.guide?.airborne) return;
+    // A blocked sprint commits the feet on contact, even for a single physics
+    // frame. Do not restart a step while the runner is still touching us.
+    if ((!step && this.yielding < 0.16) || this.stepping || this.guide?.airborne) return;
     this.yielding = 0;
-    this.stepBack(want.copy(dir).setY(0).setLength(0.75 + 0.3 * Math.min(2, speed)));
+    this.stepBack(want.copy(dir).setY(0).setLength(0.75 + 0.3 * Math.min(2, speed)), step);
   }
 
   /** At ease in the recorded pose: nothing would change if the physics were gone. */
@@ -355,11 +357,11 @@ export class LiveBody extends EnemyFall {
   }
 
   /** Catch the balance with steps along the blow. */
-  private stepBack(push: Vector3) {
+  private stepBack(push: Vector3, step?: number) {
     const speed = push.length();
     if (speed < 0.5) return false;
     if (this.stepping && this.stepping.time < 0.2) return true;
-    const distance = Math.min(1.3, 0.42 * speed ** 1.3);
+    const distance = step ?? Math.min(1.3, 0.42 * speed ** 1.3);
     move.copy(push).setY(0);
     if (move.lengthSq() < 0.01) return false;
     const heading = move.normalize().clone();
