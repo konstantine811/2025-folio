@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { create } from "zustand";
 import type { LevelDocument, LevelHero } from "./level.types";
+import type { HeroOrbit } from "./components/hero-orbit";
 import type { GreenhouseHud } from "./greenhouse/run";
 import type { PoseId } from "../../character-controller/character-animation/pose-corrections";
 
@@ -17,6 +18,7 @@ export function useLevelSource() {
 export const usePlaySession = create<{
   playStatus: "loading" | "landing" | "ready" | "finished" | "error";
   playMenu: boolean;
+  orbit?: HeroOrbit;
   beacons: string[];
   reading?: string;
   greenhouse: GreenhouseHud | undefined;
@@ -25,6 +27,7 @@ export const usePlaySession = create<{
 }>(set => ({
   playStatus: "loading",
   playMenu: false,
+  orbit: undefined,
   beacons: [],
   reading: undefined,
   greenhouse: undefined,

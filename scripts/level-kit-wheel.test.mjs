@@ -3,8 +3,8 @@
 // before the next one is drawn, with its rounds.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { HandChange } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/back-carry.ts";
-import { EQUIP } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
+import { BackMount, EquipMotion, HandChange, holsterOf } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/back-carry.ts";
+import { EQUIP, HOLSTERS } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-config.ts";
 import { equipWeapon, finishSwitch, rifleRuntime, toggleRifle, useRifle } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/rifle-store.ts";
 import { chooseWeapon, holdTorch, packed, resetLoadout, selectBlade, torchKey, useLoadout } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/player-loadout.ts";
 import { useTorch } from "../src/components/page-partials/pages/experimental/three-scenes/character-controller/carry/torch.ts";
@@ -12,14 +12,19 @@ import { usePlaySession } from "../src/components/page-partials/pages/experiment
 import { ICONS, sectorAngle, sectorAt, WHEEL, wheelItems } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/weapon-wheel.ts";
 
 // Every sector is where it is drawn, and the middle means nothing.
-WHEEL.forEach((_, i) => {
+for (const count of [4, 5, WHEEL.length]) for (let i = 0; i < count; i++) {
   for (const off of [-28, 0, 28]) {
-    const a = (sectorAngle(i) + off) * Math.PI / 180;
-    assert.equal(sectorAt(Math.sin(a) * 90, -Math.cos(a) * 90), i, `${WHEEL[i]} at ${off}`);
+    const a = (sectorAngle(i, count) + off) * Math.PI / 180;
+    assert.equal(sectorAt(Math.sin(a) * 90, -Math.cos(a) * 90, count), i, `${i} of ${count} at ${off}`);
   }
-});
-assert.equal(WHEEL[sectorAt(0, 90)], "none");
-assert.equal(sectorAt(8, -8), undefined);
+}
+assert.equal(WHEEL[sectorAt(0, 90, 5)], "none");
+assert.equal(sectorAt(8, -8, 5), undefined);
+{ // Nothing empty on it: a torch and a pistol take a sector only when the hero has them.
+  const rifle = { weapon: "ak", ammo: 30, armed: false, look: "flat" }, slots = (stock, has) => wheelItems(rifle, stock, { has, wanted: false }).map(i => i.slot);
+  assert.deepEqual(slots({ sheathed: null, spare: null }, false), ["none", "sword", "gun", "dual"]);
+  assert.deepEqual(slots({ sheathed: null, spare: { weapon: "pistol", ammo: 7 } }, true), WHEEL);
+}
 for (const icon of ICONS) assert.ok(existsSync("public" + icon), icon);
 
 usePlaySession.setState({ playStatus: "ready", playMenu: false });
@@ -36,7 +41,7 @@ const begin = (weapon = "ak", ammo = 21, mounted = true) => {
   hand.advance(true, useTorch.getState(), mounted, dt, DURATION);
 };
 /** What the pose does each frame. Returns what was seen in the hand, in order. */
-const play = (seconds = 2.2) => {
+const play = (seconds = 3.4) => {
   const seen = [];
   for (let t = 0; t < seconds; t += dt) {
     const { armed } = useRifle.getState(), torch = useTorch.getState();
@@ -152,3 +157,27 @@ assert.deepEqual(state(), ["ak", true, 9, false]);
 usePlaySession.setState({ playMenu: true });
 assert.equal(chooseWeapon("sword"), false);
 console.log("PASS weapon wheel");
+
+// The long sword has its place at the hip: the hand is on the hilt when it changes place, both ways.
+{
+  assert.equal(holsterOf("sword"), "belt");
+  for (const weapon of ["ak", "dual", "pistol", "saw"]) assert.equal(holsterOf(weapon), "back");
+  for (const holster of ["belt", "back"]) for (const armed of [true, false]) {
+    const motion = new EquipMotion();
+    motion.advance(!armed, true, 0, 1.6, holster);
+    let met, time = 0, last = 0;
+    while (motion.progress !== Number(armed)) {
+      const before = motion.progress;
+      motion.advance(armed, true, 1 / 60, 1.6, holster);
+      time += 1 / 60;
+      assert.ok(motion.clipTime >= last && motion.clipTime - last < 1.6 * .05, "the recording runs evenly");
+      last = motion.clipTime;
+      if ((before < EQUIP.swap) !== (motion.progress < EQUIP.swap)) met = motion.clipTime / 1.6;
+      assert.ok(time < 1.8);
+    }
+    assert.ok(Math.abs(met - HOLSTERS[holster][armed ? "out" : "in"]) < .03, `${holster}: the hand meets the weapon at ${met}`);
+    assert.ok(Math.abs(time - 1.6 / EQUIP.rate) < .05, "as long as the recording");
+  }
+  assert.ok(new BackMount());
+  console.log("PASS the sword goes to the belt, the rest to the pack");
+}

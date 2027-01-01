@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Euler, Quaternion, Vector3 } from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { selectedHero, useLevelEditorStore } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/use-level-editor-store.ts";
-import { fromTemplate, templates } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/world-templates.ts";
+import { fromTemplate, openingCamera, templates } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/world-templates.ts";
 import { levelDemo } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-demos.ts";
 import { rockGeometry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/rock-geometry.ts";
 import { migrateLevel } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/level-objects.ts";
@@ -20,6 +20,12 @@ Object.defineProperty(globalThis, "localStorage", {value:{
 const store = useLevelEditorStore.getState;
 const choice = () => selectedHero(store());
 assert.equal(heroRig("arah"), "obrii");
+assert.equal(heroRig("ronin"), "obrii");
+assert.equal(heroRig("viter"), "obrii");
+assert.ok(validWorld({ level: fromTemplate("winter", "viter") }));
+assert.equal(levelDemo("ronin").hero, "ronin");
+assert.equal(levelDemo("parkour").hero, "arah");
+assert.ok(validWorld({ level: fromTemplate("winter", "ronin") }));
 const source = levelDemo("arah");
 const untouched = structuredClone(source);
 for (const id of Object.keys(templates)) {
@@ -36,6 +42,41 @@ for (const id of Object.keys(templates)) {
   assert.deepEqual(readWorlds().find(w=>w.level.id === world.level.id),old);
 }
 assert.deepEqual(levelDemo("arah"), untouched);
+{
+  const course = fromTemplate("flow", "viter"), demo = levelDemo("flow");
+  assert.equal(demo.hero, "viter");
+  assert.equal(course.name, demo.name);
+  assert.notEqual(course.id, demo.id);
+  const imported = await parseLevelFile(new File([JSON.stringify(course)], "flow.json"));
+  assert.equal(imported.objects.filter(o => o.id.startsWith("flow-deck-")).length, 6);
+  assert.equal(imported.objects.find(o => o.type === "playerStart").id, "flow-start");
+  assert.equal(imported.hero, "viter");
+  assert.ok(openingCamera(imported).position[2] < imported.spawn[2]);
+  console.log("PASS Viter sky course preview and independent editable template");
+}
+{
+  const desert = fromTemplate("viter", "viter");
+  const demo = levelDemo("viter");
+  assert.equal(desert.name, "Вітер · Два сонця");
+  assert.notEqual(desert.id, demo.id);
+  assert.equal(desert.scenery, "arah");
+  assert.equal(desert.desertStyle, "twin-suns");
+  assert.deepEqual(desert.environment, demo.environment);
+  assert(!desert.objects.some(o => o.type === "foundry" || o.type === "enemy"));
+  assert.equal(fromTemplate("arah", "viter").desertStyle, undefined);
+  assert.equal(readWorlds().find(w => w.level.name === desert.name).level.desertStyle, "twin-suns");
+  const copy = { level: { ...desert, id: crypto.randomUUID(), name: "Моя пустеля" }, camera: openingCamera(desert) };
+  assert.ok(validWorld(copy));
+  const imported = await parseLevelFile(new File([JSON.stringify(copy)], "desert.world.json"));
+  store().setLevel(imported);
+  assert.equal(choice(), "viter");
+  store().setCharacter("ronin");
+  assert.equal(store().level.desertStyle, "twin-suns");
+  store().setMode("play");
+  store().setMode("edit");
+  assert.equal(JSON.parse(data.get("level-kit:draft")).desertStyle, "twin-suns");
+  console.log("PASS twin suns on template, shelf, renamed copy, import, hero change and draft");
+}
 assert.ok(!validWorld({ level: { ...source, hero: "arah" } }));
 assert.equal(readWorlds().length,Object.keys(templates).length);
 const map = fromTemplate("winter","arah");
@@ -53,6 +94,8 @@ assert.equal(JSON.parse(data.get("level-kit:draft")).hero,"arah");
 const file = {level:store().level, cover:"data:image/jpeg;base64,AAAA"};
 assert.deepEqual(await parseLevelFile(new File([JSON.stringify(file)],"winter.world.json")),file.level);
 assert.deepEqual(await parseLevelFile(new File([JSON.stringify(map)],"winter.json")),map);
+const viter = fromTemplate("arah", "viter");
+assert.equal((await parseLevelFile(new File([JSON.stringify(viter)], "viter.json"))).hero, "viter");
 saveWorld(file, true);
 void writeEntry(PORTAL_PREFIX+"bad","{");
 const shipped = {level:{...map, name:"Site"}};

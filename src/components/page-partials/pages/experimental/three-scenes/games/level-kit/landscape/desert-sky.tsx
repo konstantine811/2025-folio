@@ -2,10 +2,10 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { BackSide, type Mesh } from "three";
 import { MeshBasicNodeMaterial } from "three/webgpu";
-import { color, dot, length, mix, normalize, positionLocal, sin, smoothstep, vec2, vec3 } from "three/tsl";
+import { color, dot, length, mix, mx_noise_float, normalize, positionLocal, sin, smoothstep, vec2, vec3 } from "three/tsl";
 import { sunDirection, type LevelEnvironment } from "../level-environment";
 
-export function DesertSky({ env, arah }: { env: LevelEnvironment; arah?: boolean }) {
+export function DesertSky({ env, arah, twinSuns }: { env: LevelEnvironment; arah?: boolean; twinSuns?: boolean }) {
   const sky = useRef<Mesh>(null);
   const [x,y,z] = sunDirection(env);
   const { skyColor, ambientSky, sunColor, sunIntensity } = env;
@@ -18,7 +18,20 @@ export function DesertSky({ env, arah }: { env: LevelEnvironment; arah?: boolean
     const gradient = mix(color(skyColor),color(ambientSky).mul(.28),smoothstep(-.02,.62,ray.y));
     // Two distant silhouettes in direction space. No seam at the azimuth wrap.
     let sky: MeshBasicNodeMaterial["colorNode"] = gradient.add(color(sunColor).mul(disk.add(haze)).mul(sunIntensity));
-    if (arah) {
+    if (twinSuns) {
+      const rose = mix(color("#ffbd91"), color("#ed887d"), smoothstep(-.03, .23, ray.y));
+      sky = mix(rose, color("#6f5878"), smoothstep(.12, .5, ray.y));
+      const bank = ray.mul(vec3(5, 45, 5)).add(mx_noise_float(ray.mul(6)).mul(2.3));
+      const streak = mx_noise_float(bank).add(mx_noise_float(bank.mul(3)).mul(.22));
+      const dust = smoothstep(.41, .45, streak).mul(smoothstep(.24, .48, ray.y).oneMinus());
+      sky = mix(sky, color("#ffc59a"), dust.mul(.52));
+      for (const [centre, radius] of [[vec3(x,y,z), .082], [normalize(vec3(.215,.155,1)), .029]] as const) {
+        const edge = length(ray.sub(centre)).div(radius);
+        const glow = smoothstep(0, 3.2, edge).oneMinus().pow(3);
+        sky = mix(color("#ff984a").mul(glow.mul(1.2)).add(sky),
+          mix(color("#fff2aa"), color("#ffcc76"), ray.y.mul(2)).mul(1.21), smoothstep(.986, 1.014, edge).oneMinus());
+      }
+    } else if (arah) {
       const dusk = mix(color("#f3a05d"), color("#a34650"), smoothstep(.01,.24,ray.y));
       const upper = mix(dusk, color("#172a49"), smoothstep(.08,.41,ray.y));
       const veil = sin(ray.x.mul(15).add(ray.z.mul(27))).mul(.023).add(ray.y);
@@ -69,7 +82,7 @@ export function DesertSky({ env, arah }: { env: LevelEnvironment; arah?: boolean
     }
     m.colorNode = sky;
     return m;
-  }, [x,y,z,skyColor,ambientSky,sunColor,sunIntensity,arah]);
+  }, [x,y,z,skyColor,ambientSky,sunColor,sunIntensity,arah,twinSuns]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame(({camera}) => { if (sky.current) sky.current.position.copy(camera.position); });
   return (

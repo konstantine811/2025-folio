@@ -10,10 +10,10 @@ export const typing = (e: KeyboardEvent) => {
 export const gameMenu = { open: false };
 
 /**
- * Tab opens / closes the game menu, Esc closes it. Off while `enabled` is
- * false (a terminal or a cutscene owns the keyboard).
+ * `key` opens / closes the menu, Esc closes it. Off while `enabled` is
+ * false (a terminal or a cutscene owns the keyboard). One menu at a time.
  */
-export function useGameMenu(enabled: boolean) {
+export function useGameMenu(enabled: boolean, key = "Tab") {
   const [open, setOpenState] = useState(false);
   const openRef = useRef(false);
   const setOpen = (next: boolean) => {
@@ -32,9 +32,11 @@ export function useGameMenu(enabled: boolean) {
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
-      if (e.repeat && e.code === "Tab") return;
-      if (e.code === "Tab") {
+      if (!openRef.current && gameMenu.open) return;
+      if (e.code === key) {
         e.preventDefault();
+        if (openRef.current) e.stopImmediatePropagation();
+        if (e.repeat) return;
         setOpenRef.current(!openRef.current);
       } else if (openRef.current) {
         // the scene behind the menu gets no keys; Esc closes the menu only
@@ -47,6 +49,6 @@ export function useGameMenu(enabled: boolean) {
       window.removeEventListener("keydown", onKey, { capture: true });
       gameMenu.open = false;
     };
-  }, [enabled]);
+  }, [enabled, key]);
   return [open, setOpen] as const;
 }

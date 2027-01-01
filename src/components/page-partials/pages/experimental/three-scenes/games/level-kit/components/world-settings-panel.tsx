@@ -14,6 +14,7 @@ import {
   type LevelEnvironment,
   type LevelParticles,
 } from "../level-environment";
+import { STORM } from "../storm";
 import { useLevelEditorStore } from "../use-level-editor-store";
 import { DebugToggle } from "./frame-meter";
 import { EnemyHealthSettings } from "./enemy-health-settings";
@@ -56,6 +57,7 @@ export function WorldSettingsPanel() {
     patch({ particles: value as LevelParticles }, `particles:${Object.keys(value).join(",")}`);
 
   const greenhouse = useLevelEditorStore((s) => s.level.scenery === "greenhouse");
+  const { vista, storm } = env;
   const depths = depthsLook(env);
   const setDepths = (value: Partial<DepthsLook>) =>
     patch({ depths: { ...env.depths, ...value } }, `depths:${Object.keys(value).join(",")}`);
@@ -124,6 +126,32 @@ export function WorldSettingsPanel() {
             onChange={(v) => set("exposure", clamp(v, 0.05, 4))}
           />
         </Row>
+      </Section>
+
+      {vista && <Section title="Далечінь">
+        {([["range","Видно на","м",200,5000,50],["mist","Імла внизу","‰",0,100,.5],["level","Рівень імли","м",-200,200,1],["depth","Товщина імли","м",2,200,1]] as const)
+          .map(([key,label,unit,min,max,step]) => <Row key={key} label={label}>
+            <ScrubField label={unit} labelClass="bg-teal-700" value={vista[key]} step={step}
+              onChange={(v) => patch({ vista: { ...vista, [key]: clamp(v, min, max) } }, `vista:${key}`)} />
+          </Row>)}
+        <p className="text-[10px] text-muted-foreground">«Туман» вище задає легку імлу на всю відстань.</p>
+      </Section>}
+
+      <Section title="Хуртовина">
+        <Row label="Мете">
+          <Toggle checked={!!storm} onChange={on => patch({ storm: on ? STORM : undefined }, "storm")} />
+        </Row>
+        {storm && <>
+          <Row label="Сила">
+            <ScrubField label="%" labelClass="bg-sky-700" value={storm.power} step={1}
+              onChange={v => patch({ storm: { ...storm, power: clamp(v, 1, 100) } }, "storm:power")} />
+          </Row>
+          <Row label="Звідки дме°">
+            <ScrubField label="↻" labelClass="bg-sky-800" value={storm.from} step={2}
+              onChange={v => patch({ storm: { ...storm, from: ((v % 360) + 360) % 360 } }, "storm:from")} />
+          </Row>
+          <p className="text-[10px] text-muted-foreground">Проти вітру герой ледве йде. За скелею чи будівлею легше. Кількість сніжинок задають «Частинки».</p>
+        </>}
       </Section>
 
       <Section title="Сонце / місяць">

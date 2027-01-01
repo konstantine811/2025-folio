@@ -9,6 +9,7 @@ import { usePlaySession } from "../play-session";
 import { useVitals } from "../enemies/level-combat";
 import { SCENERY_QUERY } from "../physics-layers";
 import { FootfallSounds } from "./footfall-sounds";
+import { storm } from "../storm";
 import type { LevelSfx, Reflection, SfxSurface } from "./level-sfx";
 import { useLevelSfx } from "./use-level-sfx";
 
@@ -46,14 +47,21 @@ export function LevelPlaySounds({ audio, desert }: { audio: RefObject<PlayAudio>
     sound.current?.setWind(desert ? 1 : 0.48);
   }, [sound, desert]);
 
+  const blown = useRef(0);
   const previous = useRef(-1);
   const swing = useRef(rifleRuntime.blades.serial);
   const kick = useRef(boot.serial);
   const clashes = useRef(rifleRuntime.clashes);
-  useFrame(({ camera }) => {
+  useFrame(({ camera }, dt) => {
     const sfx = sound.current;
     if (!sfx) return;
     sfx.listen(camera);
+    // A gust is heard as it is seen. Behind a wall it stays outside.
+    if (storm.power && (blown.current += dt) > .12) {
+      blown.current = 0;
+      const blow = storm.power * storm.gust;
+      sfx.setWind((.6 + storm.power * .7 + blow * 1.6) * (.45 + .55 * storm.open), .88 + .3 * blow, .3);
+    }
     const { armed, weapon } = useRifle.getState();
     const { playStatus, playMenu } = usePlaySession.getState();
     if (playMenu || playStatus !== "ready") sfx.stopSaws();

@@ -31,6 +31,8 @@ export type BraceInput = {
   free: { left: Grip; right: Grip };
   /** Both hands are on a weapon: people are met with the shoulder alone. */
   armed?: boolean;
+  /** The weapon is aimed, striking or on its way to the hand: people still give way, but the chest stays with the weapon. */
+  still?: boolean;
   /** False while something else owns the whole body. */
   enabled: boolean;
 };
@@ -259,10 +261,11 @@ export class Brace {
       palm.weight = MathUtils.clamp(palm.weight + palm.blendStep(dt) * (hold ? 1 / RAISE : -1 / release), 0, 1);
       if (!palm.weight) palm.person = undefined;
     }
+    if (input.still) yaw = lean = pitch = 0;
     this.yaw = MathUtils.damp(this.yaw, yaw, 9, dt);
     this.lean = MathUtils.damp(this.lean, lean, 9, dt);
     this.pitch = MathUtils.damp(this.pitch, pitch, 14, dt);
-    if (!this.active) return;
+    if (!this.active && !person && !this.blockers.length) return;
 
     for (const bone of bones.spine) {
       this.keep(bone);

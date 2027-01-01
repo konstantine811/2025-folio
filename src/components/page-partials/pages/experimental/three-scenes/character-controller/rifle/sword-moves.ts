@@ -10,10 +10,12 @@ export const SWORD_URLS = [
   pack("Great_Sword/Great Sword High Spin Attack"),
   pack("Equip/Pro Melee Axe Pack/standing melee run jump attack"),
   pack("Great Sword Pack/great sword casting"),
+  pack("Weapon/Dual Weapon Combo"),
+  pack("Weapon/Double Dagger Stab"),
 ];
 /** Pelvis travel of each recording: metres forward, metres sideways and
  * the height of the lower foot over the floor, per frame at 30 fps. */
-const TRAVEL = [baked.combo, baked.slash, baked.jump, baked.spin, baked.leap, baked.kneel];
+const TRAVEL = [baked.combo, baked.slash, baked.jump, baked.spin, baked.leap, baked.kneel, baked.dual, baked.stab];
 
 export type SwordMove = {
   clip: number;
@@ -29,6 +31,12 @@ export type SwordMove = {
   falling?: boolean;
   /** Bends the back this far down at contact, in radians. */
   lean?: number;
+  /** Which of a pair cuts. Both of them when left out. */
+  hand?: "left" | "right";
+  /** The pair turns point down in the fists for this one. */
+  flip?: boolean;
+  /** Recorded with two hands on one hilt: only the body follows it, each arm holds its own blade. */
+  open?: boolean;
 };
 
 // "slash (2)" is one recording of three linked cuts with three real steps.
@@ -56,6 +64,27 @@ export const lowMove = (attack: number) => LOW[attack] ?? FINISHER;
 
 export function swordMove(attack: number, riposte: boolean) {
   return riposte ? COUNTER : attack === 3 ? LEAP : attack === 4 ? TURN : SERIES[attack];
+}
+
+// "Dual Weapon Combo" is one take of four linked cuts: the left blade back across
+// the body, the right one down from the shoulder, both to the right, and both apart
+// from over the head. The cuts share their frames like the ones of the long sword.
+const PAIR: (SwordMove & { attack: number })[] = [
+  { clip: 6, attack: 0, hand: "left", start: 11, hit: 22, end: 29, rest: 26, seconds: .6 },
+  { clip: 6, attack: 0, hand: "right", start: 29, hit: 33.8, end: 45, rest: 38, seconds: .54 },
+  { clip: 6, attack: 1, start: 45, hit: 54.3, end: 66, rest: 59, seconds: .68 },
+  { clip: 6, attack: 2, start: 66, hit: 78.5, end: 101, rest: 101, seconds: 1.08 },
+];
+const PAIR_COUNTER: SwordMove = { clip: 6, start: 70, hit: 78.5, end: 101, rest: 101, seconds: .86 };
+const STAB: SwordMove = { clip: 7, start: 12, hit: 35, end: 75, rest: 75, seconds: 1.4, flip: true };
+const PAIR_LOW: SwordMove = { ...STAB, seconds: 1.25, lean: .5 };
+const PAIR_PLUNGE: SwordMove = { ...STAB, start: 16, seconds: 1.4, lean: .4, falling: true };
+const PAIR_TURN: SwordMove = { ...TURN, seconds: 1.35, open: true };
+/** Cuts in a row before the pair starts over. */
+export const PAIR_CHAIN = PAIR.map(m => m.attack);
+
+export function pairMove(chain: number, attack: number, { riposte = false, low = false, plunge = false }) {
+  return plunge ? PAIR_PLUNGE : low ? PAIR_LOW : riposte ? PAIR_COUNTER : attack === 3 ? STAB : attack === 4 ? PAIR_TURN : PAIR[chain];
 }
 
 /** `flow` is 1 while the series continues, 0 when this cut is the last. */

@@ -31,18 +31,31 @@ export const RIFLE_CLIPS = {
   draw: encodeURI("/3d-models/animations-pack/Equip/Unarmed Equip Over Shoulder.fbx"),
   /** upper body only: the same reach played to put the weapon away */
   holster: encodeURI("/3d-models/animations-pack/Equip/Pro Melee Axe Pack/standing disarm over shoulder.fbx"),
+  /** upper body only: the right hand crosses to the hilt at the left hip and draws */
+  beltDraw: encodeURI("/3d-models/animations-pack/Weapon/Withdrawing Sword.fbx"),
+  /** upper body only: the blade goes back into its place at the left hip */
+  beltStow: encodeURI("/3d-models/animations-pack/Weapon/Sheathing Sword.fbx"),
 } as const;
+
+/** Where a weapon is worn, and the part of each clip at which the hand is there with it. */
+export const HOLSTERS = {
+  back: { draw: "draw", stow: "holster", out: .5, in: .5 },
+  belt: { draw: "beltDraw", stow: "beltStow", out: 19 / 45, in: 35 / 50 },
+} as const;
+export type Holster = keyof typeof HOLSTERS;
 
 /** Taking the weapon off the back and putting it away. */
 export const EQUIP = {
-  /** playback rate of the Mixamo clips: about 0.8 s for the whole move */
-  rate: 2,
-  /** part of either clip at which the hand is behind the shoulder and the weapon changes place */
+  /** playback rate of the Mixamo clips: about 1.3 s for the whole move */
+  rate: 1.25,
+  /** progress at which the hand is with the weapon in its place, and it goes from one to the other */
   swap: 0.5,
   /** Blend only the weapon over the middle sixth of the reach. */
   blend: 1 / 12,
-  /** On the way back from the shoulder, where the hand may turn round for another weapon. */
+  /** On the way back, where the hand may turn round for another weapon. */
   next: 0.3,
+  /** Seconds in which the arm goes over from the belt to the shoulder, or back. */
+  cross: 0.2,
 };
 
 export type RifleClipName = keyof typeof RIFLE_CLIPS;

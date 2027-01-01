@@ -7,7 +7,7 @@ export type Focus = "body" | "upper" | "right" | "left";
 export type EditMode = "rotation" | "shift";
 
 // The draw and holster reaches play over these poses and have no pose of their own to correct.
-const rifleTitles: Record<Exclude<RifleClipName, "draw" | "holster">, string> = {
+const rifleTitles: Record<Exclude<RifleClipName, "draw" | "holster" | "beltDraw" | "beltStow">, string> = {
   idle: "Зброя напоготові", aimIdle: "Прицілювання", fire: "Постріл", aimWalk: "Ходьба з прицілом",
   walk: "Ходьба", run: "Біг", sprint: "Спринт", air: "У повітрі", reload: "Перезаряджання",
   aimWalkFwdLeft: "Приціл · вперед-ліворуч", aimWalkLeft: "Приціл · ліворуч", aimWalkBackLeft: "Приціл · назад-ліворуч",

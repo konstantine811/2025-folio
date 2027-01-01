@@ -451,7 +451,7 @@ function PoseWorkspace({ onLevel, onAdvanced }: Props) {
         </div>}
         {notice && <span className="ps-notice" role={notice.error ? "alert" : "status"}>{notice.message}</span>}
       </div>
-      <LevelPoseViewport field={hero === "arah"} character={character} pose={pose} motion={motion} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
+      <LevelPoseViewport hero={hero} character={character} pose={pose} motion={motion} edits={original ? EMPTY : poses[character] ?? EMPTY} selected={selected}
         focus={focus} pitch={pitch} visible={visible} attachment={attachment} fingers={fingers} skeleton={skeleton} gizmo={gizmo && !original && !!duration}
         mode={mode} keyed={keyed} value={value} transport={transport} sound={sound} onGripLimited={setGripLimited} onDuration={setDuration} onTime={setTime} onSelect={select}
         onPause={pause} onChange={adjust} />

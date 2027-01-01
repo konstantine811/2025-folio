@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type Group, type Interpolant, type KeyframeTrack, type Object3D } from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { adaptMixamoClip } from "../character-animation/adapt-mixamo-clip";
+import { createTurnClip, sampleTurnYaw } from "../character-animation/turn-in-place";
 import { mirrorTake } from "../character-animation/mirror-take";
 import { setBoneWorldQuaternion, solveTwoBone } from "../character-animation/ik-utils";
 import { plantWrist } from "../character-animation/plant-wrist";
@@ -28,9 +29,12 @@ function plantAnkle(root: Object3D, up: Object3D, knee: Object3D, ankle: Object3
   solveTwoBone(up, knee, ankle, goal, pole);
 }
 
-type Takes = { urls: Record<string, string>; mirrored?: readonly string[] };
+type Takes = { urls: Record<string, string>; mirrored?: readonly string[]; turning?: readonly string[] };
 
 /** Recordings on one character. Exported for the checks. */
+/** Joints of a foot over the floor, in actor metres, and how far back the foot goes for every metre up. */
+const OVER_FLOOR = { ankle: .15, toe: .07, back: 0 };
+
 export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
   const names = Object.keys(takes.urls), height = asset.getObjectByName("mixamorigHips")!.position.length();
   const turns = new Map<string, Map<string, Interpolant>>(), motions: Record<string, Motion> = {};
@@ -40,7 +44,9 @@ export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
     const key = takes.urls[name] + mirrored;
     if (!seen.has(key)) seen.set(key, readMotion(source));
     motions[name] = seen.get(key)!;
-    const clip = adaptMixamoClip({ source, target: asset, name, skipMissingBones: true });
+    const turn = takes.turning?.includes(name) ? createTurnClip(source, asset, name) : undefined;
+    if (turn) motions[name] = { ...motions[name], yaw: time => sampleTurnYaw(turn, time) };
+    const clip = turn?.clip ?? adaptMixamoClip({ source, target: asset, name, skipMissingBones: true });
     turns.set(name, new Map(clip.tracks.filter(t => t.name.endsWith(".quaternion")).map(t =>
       [t.name.slice(0, t.name.lastIndexOf(".")), (t as KeyframeTrack & { createInterpolant(): Interpolant }).createInterpolant()])));
   });
@@ -76,6 +82,16 @@ export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
       saved.length = 0;
     },
     scale: (root: Object3D) => height * (find(root, "mixamorigHips")?.parent?.getWorldScale(v).y ?? 0) / ACTOR_HIPS,
+    /** The ankles from the pelvis, as the body sees them. */
+    feet(root: Object3D, move: Recorded, dt: number) {
+      const hips = find(root, "mixamorigHips"), left = find(root, "mixamorigLeftFoot"), right = find(root, "mixamorigRightFoot");
+      if (!hips || !left || !right || !move.scale) return;
+      root.updateWorldMatrix(true, true);
+      root.getWorldQuaternion(q).invert();
+      hips.getWorldPosition(v);
+      for (const [ankle, out] of [[left, goal], [right, pole]] as const) ankle.getWorldPosition(out).sub(v).applyQuaternion(q).divideScalar(move.scale);
+      move.feel!(goal, pole, dt);
+    },
     apply(root: Object3D, move: Recorded, carrying: Carrying) {
       const share = move.weight(), hips = find(root, "mixamorigHips");
       if (share <= 0 || !hips) return;
@@ -84,6 +100,7 @@ export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
         root.updateWorldMatrix(true, true);
         for (const side of SIDES) read(root, side, free[side]);
       }
+      const arms = move.arms?.() ?? 1;
       for (const name of BONES) {
         const bone = find(root, name);
         if (!bone || (carrying && CARRY[carrying].test(name))) continue;
@@ -91,21 +108,28 @@ export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
         for (const layer of move.layers) {
           const other = layer.legs && LEGS.test(name), sample = turns.get(other ? layer.legs! : layer.name)!.get(name);
           if (!sample) continue;
-          turn.fromArray(sample.evaluate(other ? 0 : layer.time) as unknown as number[]);
+          turn.fromArray(sample.evaluate(other ? layer.legsAt ?? 0 : layer.time) as unknown as number[]);
           if (started) q.slerp(turn, layer.weight);
           else q.copy(turn);
           started = true;
         }
         if (!started) continue;
         keep(bone);
-        bone.quaternion.slerp(q, share);
+        bone.quaternion.slerp(q, CARRY.both.test(name) ? share * arms : share);
       }
       // The pelvis goes where the recording has it in the world, whatever axes the rig has.
       root.updateWorldMatrix(true, true);
       keep(hips);
       hips.getWorldPosition(v).lerp(move.pelvis(root.getWorldPosition(soles), goal), share);
       hips.position.copy(hips.parent!.worldToLocal(v));
-      hips.updateWorldMatrix(false, true);
+      const orientation = move.orientation?.();
+      if (orientation && (orientation.bank || orientation.yaw)) {
+        const { bank, yaw } = orientation;
+        hips.getWorldQuaternion(q);
+        q.premultiply(turn.setFromAxisAngle(root.getWorldDirection(v), bank * share));
+        q.premultiply(turn.setFromAxisAngle(v.set(0, 1, 0), yaw * share));
+        setBoneWorldQuaternion(hips, q);
+      } else hips.updateWorldMatrix(false, true);
       if (steps) for (const side of SIDES) {
         const held = move.foothold!(side)!, name = side === "left" ? "mixamorigLeft" : "mixamorigRight";
         const up = find(root, name + "UpLeg"), knee = find(root, name + "Leg"), ankle = find(root, name + "Foot");
@@ -123,6 +147,24 @@ export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
           for (const joint of [up, knee, ankle]) keep(joint);
           goal.copy(v.copy(ankle.getWorldPosition(v)).lerp(goal, hold * share));
           plantAnkle(root, up, knee, ankle, goal);
+        }
+        const ground = move.ground?.();
+        if (ground && ground.hold > 0) for (const side of SIDES) {
+          const name = side === "left" ? "mixamorigLeft" : "mixamorigRight";
+          const up = find(root, name + "UpLeg"), knee = find(root, name + "Leg"), ankle = find(root, name + "Foot"), toe = find(root, name + "ToeBase");
+          if (!up || !knee || !ankle || !toe) continue;
+          let kept = false;
+          // The toes sink as the shin leans back: a second and a third look settle it.
+          for (let i = 0; i < 3; i++) {
+            const short = Math.max(OVER_FLOOR.ankle * move.scale - ankle.getWorldPosition(goal).y, OVER_FLOOR.toe * move.scale - toe.getWorldPosition(v).y) + ground.floor;
+            if (short <= .002) break;
+            if (!kept) for (const joint of [up, knee, ankle]) keep(joint);
+            kept = true;
+            const by = short * ground.hold * share;
+            root.getWorldDirection(v);
+            goal.addScaledVector(v, -by * OVER_FLOOR.back).y += by;
+            plantAnkle(root, up, knee, ankle, goal);
+          }
         }
         if (move.foothold) for (const side of SIDES) read(root, side, stood[side]);
       }
@@ -177,10 +219,14 @@ export function RecordedPose({ move, takes, model, carrying, order }: { order: n
     if (!root || !poser.current) return;
     move.scale = poser.current.scale(root);
     move.show(Math.min(dt, .1));
-    if (move.weight() <= 0) return;
+    if (move.weight() <= 0) {
+      if (move.alert) poser.current.feet(root, move, dt);
+      return;
+    }
     // A weapon in the hands can still be fired in a fall.
     if (carrying !== "both") rifleRuntime.trigger = false;
     poser.current.apply(root, move, carrying);
+    if (move.alert) poser.current.feet(root, move, dt);
   });
   return <group ref={anchor}>
     <Suspense fallback={null}><Recordings move={move} takes={takes} model={model} poser={poser} /></Suspense>

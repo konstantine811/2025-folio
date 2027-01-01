@@ -1,5 +1,6 @@
 import { createDefaultLevel } from "./default-level";
 import { industrialView } from "./industrial";
+import { REDWALL_VIEW } from "./redwall";
 import { rockSettings } from "./landscape/rocks";
 import { LEVEL_DEMOS } from "./level-demos";
 import { presetEnvironment } from "./level-environment";
@@ -8,12 +9,15 @@ import type { LevelDocument, LevelHero, Vec3 } from "./level.types";
 import type { World } from "./worlds";
 
 export const templates = {
+  flow: ["Вітер · Висотний паркур", "Біг по стінах, сальто й підкати"],
   greenhouse: ["Теплиця №9", "Обрій · Перегін до станції"],
   industrial: ["Промзона", "Дахи, труби й естакада"],
   glacier: ["Білий розлом", "Льодовик і загублена експедиція"],
+  redwall: ["Червона стіна", "Велика долина, сірий макет"],
   winter: ["Сніговий перевал", "Сніг і скеляста брама"],
   basalt: ["Нічний маяк", "Базальт і сигнальні вогні"],
   arah: ["Долина кілець", "Арах без сюжетної місії"],
+  viter: ["Вітер · Два сонця", "Мальована пустеля без ворогів"],
   rocks: ["Кам’яний перевал", "Каньйон серед дюн"],
   foundry: ["Фабрика роботів", "Цех із хвилями ворогів"],
   stalker: ["Піщаний Сталкер", "Ближній бій"],
@@ -80,6 +84,13 @@ export function openingCamera(level: LevelDocument): NonNullable<World["camera"]
   const view = industrialView(level);
   if (view) return view;
   const [x, y, z] = level.spawn;
+  if (level.objects.some(o => o.id === "flow-start")) {
+    return { position: [x + 3, y + 4, z - 7], yaw: Math.PI - .21, pitch: -.23 };
+  }
+  if (level.desertStyle === "twin-suns") {
+    return { position: [x + 1.5, y + 2.5, z - 5], yaw: Math.PI - .23, pitch: -.12 };
+  }
+  if (level.objects.some(o => o.id === "redwall-start")) return REDWALL_VIEW;
   if (level.objects.some(o => o.id === "glacier-start")) {
     return { position: [x, y + 1.2, z + 4], yaw: 0, pitch: .12 };
   }

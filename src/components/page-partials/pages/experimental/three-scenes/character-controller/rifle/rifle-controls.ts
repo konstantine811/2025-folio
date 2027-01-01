@@ -17,7 +17,7 @@ const canAim = () => !WEAPONS[useRifle.getState().weapon].melee;
  * Without pointer lock a left drag still turns the camera, so it never
  * fires. Mount inside the Canvas.
  */
-export function useRifleControls(enabled: boolean, suspended = false, selectBlade?: (code: 'Digit6'|'Digit7') => boolean) {
+export function useRifleControls(enabled: boolean, suspended = false, weaponKey?: (code: 'Digit2'|'Digit4'|'Digit6'|'Digit7') => boolean) {
   const canvas = useThree((s) => s.gl.domElement);
 
   // A short interruption (e.g. respawn) keeps the player's weapon and ammo.
@@ -33,8 +33,8 @@ export function useRifleControls(enabled: boolean, suspended = false, selectBlad
 
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typing(e) || gameMenu.open) return;
-      if (e.code === "Digit6" || e.code === "Digit7") {
-        if (!useCarry.getState().busy && selectBlade?.(e.code) && !locked()) void canvas.requestPointerLock?.()?.catch(() => {});
+      if (e.code === "Digit2" || e.code === "Digit4" || e.code === "Digit6" || e.code === "Digit7") {
+        if (!useCarry.getState().busy && weaponKey?.(e.code) && !locked()) void canvas.requestPointerLock?.()?.catch(() => {});
       } else if (e.code === "Digit1") {
         if (useCarry.getState().busy) return;
         toggleRifle();
@@ -129,5 +129,5 @@ export function useRifleControls(enabled: boolean, suspended = false, selectBlad
       doc.removeEventListener("pointerlockchange", onLock);
       window.removeEventListener("blur", onBlur);
     };
-  }, [enabled, suspended, canvas, selectBlade]);
+  }, [enabled, suspended, canvas, weaponKey]);
 }

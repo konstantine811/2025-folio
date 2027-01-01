@@ -10,8 +10,14 @@ import type { Motion, Recorded } from "./recorded";
  * Down from a height it is the same leap with a real fall in the middle. A long
  * fall is handed over in the air to Landing, which rolls or comes down hard.
  */
-export type LeapClip = "leap";
-export const LEAP_CLIPS: Record<LeapClip, string> = { leap: "/3d-models/animations-pack/Jump/Running Jump.fbx" };
+export type LeapClip = "leap" | "stretch";
+export const LEAP_CLIPS: Record<LeapClip, string> = {
+  leap: "/3d-models/animations-pack/Jump/Running Jump.fbx",
+  // The arms go up for an edge that is out of reach.
+  stretch: "/3d-models/animations-pack/Climb/Idle To Braced Hang.fbx",
+};
+/** Clip seconds: the arms on the way up, and high over the head. */
+const RAISE = [.38, .62] as const;
 
 /** Clip seconds: the left foot is down, and the body is well past it. */
 const TOUCH = .6, PAST = .75;
@@ -34,7 +40,7 @@ const { smoothstep, lerp, clamp } = MathUtils;
 const v = new Vector3(), w = new Vector3();
 
 /** Down from an edge: how high it goes first, and the lowest floor the leg can take. Below that the landing is a roll. */
-const HOP = .4, SOFT = -2.6, DEEPEST = 30;
+const HOP = .4, WISH = .95, SOFT = -2.6, DEEPEST = 30;
 /** A long fall leaves the recording this far under the edge. */
 const LEAVE = -1.3;
 /** Far enough past the edge not to come down on it again. */
@@ -43,7 +49,8 @@ const CLEAR = .4;
 /** Seconds to the floor, speed forward and up, and gravity. */
 type Fall = { time: number; pace: number; rise: number; gravity: number };
 type Gap = { yaw: number; edge: number; land: number; level: number; fall?: Fall };
-type Approach = { yaw: number; speed: number };
+/** `wish`: an edge ahead that is out of reach. */
+type Approach = { yaw: number; speed: number; wish?: Vector3 };
 
 /** The floor along the way. Distances are from the body's axis, heights from its soles. */
 function sounding({ physics: { world, rapier }, filter, body, at, support }: ObstacleQuery, yaw: number, deepest: number) {
@@ -99,7 +106,7 @@ function findGap(query: ObstacleQuery, yaw: number, reach: number): Gap | undefi
 }
 
 /** Off an edge with nothing to land on but the floor below. `foot`: how far ahead of the body the foot comes down. */
-function findDrop(query: ObstacleQuery, yaw: number, speed: number, foot: number): Gap & { off: number; fall: Fall } | undefined {
+function findDrop(query: ObstacleQuery, yaw: number, speed: number, foot: number, wish?: Vector3): Gap & { off: number; fall: Fall } | undefined {
   const { physics: { world, rapier }, filter, body, at, support } = query;
   const { ground, between } = sounding(query, yaw, DEEPEST), reach = 1.2 + speed * .35;
   let edge = 0, before = 0;
@@ -112,11 +119,14 @@ function findDrop(query: ObstacleQuery, yaw: number, speed: number, foot: number
   }
   // A wall or an edge to catch over there: that is what the plain jump is for.
   const ahead = edge + Math.max(1.5, .8 + speed * .7), dir = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
-  for (const height of [.8, 1.5]) {
+  if (!wish) for (const height of [.8, 1.5]) {
     if (world.castShape({ x: at.x, y: at.y - support + height, z: at.z }, { x: 0, y: 0, z: 0, w: 1 }, dir, new rapier.Ball(.25), 0, ahead, true, undefined, filter, undefined, body)) return;
   }
-  const gravity = Math.abs(world.gravity.y) * body.gravityScale(), rise = Math.sqrt(2 * gravity * HOP);
-  let pace = Math.max(speed, 1.9);
+  const gravity = Math.abs(world.gravity.y) * body.gravityScale(), rise = Math.sqrt(2 * gravity * (wish ? WISH : HOP));
+  // Short of the wall with an edge that is too far or too high.
+  const wall = wish ? Math.hypot(wish.x - at.x, wish.z - at.z) - .4 : Infinity;
+  if (wall < edge + .45) return;
+  let pace = Math.max(speed, wish ? 3.4 : 1.9);
   // The last step to the edge is a step.
   const off = Math.max(0, edge - Math.max(.45, pace * .3));
   let land = edge + .5, time = 0, level = 0;
@@ -126,7 +136,9 @@ function findDrop(query: ObstacleQuery, yaw: number, speed: number, foot: number
     level = floor;
     time = (rise + Math.sqrt(rise * rise - 2 * gravity * level)) / gravity;
     pace = Math.max(pace, (edge + .4 - foot - off) / time);
+    pace = Math.min(pace, (wall - off) / time);
     land = off + pace * time + foot;
+    if (land > wall) land = wall;
   }
   if (level > SOFT && [-.2, .2].some(by => Math.abs((ground(land + by) ?? 9) - level) > .3)) return;
   // Room all the way down, or as far as the recording goes.
@@ -179,12 +191,14 @@ export class Leap implements Recorded<LeapClip> {
   private depth = 1;
   /** A strike from above takes the body over in the air. */
   yields?: () => boolean;
+  private wish?: Vector3;
   private readonly over = new Vector3();
   /** How far the knees still have to straighten after it. */
   private rises = 0;
 
-  begin(query: ObstacleQuery, { yaw, speed }: Approach) {
+  begin(query: ObstacleQuery, { yaw, speed, wish }: Approach) {
     if (this.active || !this.motions || !this.scale) return false;
+    this.wish = undefined;
     const { scale: s } = this, most = (2.3 + .45 * speed) * s, reach = 1.2 + speed * .35;
     for (const aside of ASIDE) {
       const gap = findGap(query, yaw + aside, reach);
@@ -198,8 +212,9 @@ export class Leap implements Recorded<LeapClip> {
       this.arc = clamp(.4 + .26 * way, .5, 1);
       return this.start(query, gap, off, down, speed);
     }
-    const foot = this.ahead(TOUCH), drop = findDrop(query, yaw, speed, foot);
+    const foot = this.ahead(TOUCH), drop = findDrop(query, yaw, speed, foot, wish);
     if (!drop) return false;
+    this.wish = wish;
     this.rate = 1;
     // The body itself goes up and down here.
     this.arc = 0;
@@ -228,7 +243,7 @@ export class Leap implements Recorded<LeapClip> {
   /** In the air on the way down from a height. */
   get falling() { return this.active && !!this.gap?.fall && this.time >= 0 && this.time < TOUCH; }
   /** Height a fall counts from, for a body at `y`. */
-  top(y: number) { return this.falling ? this.origin.y + this.support + HOP : y; }
+  top(y: number) { return this.falling ? this.origin.y + this.support + (this.wish ? WISH : HOP) : y; }
   /** Clip time in a fall: off the foot and the leg out at once, held there, and down with the floor. */
   private pose({ time }: Fall) {
     const t = this.since, out = Math.min(.3, time * .55), reach = .16;
@@ -327,6 +342,9 @@ export class Leap implements Recorded<LeapClip> {
     return queued && !this.active;
   }
 
+  /** In the air, stretching for an edge: the way it is on. */
+  get stretching() { return this.wish && this.falling && this.since > .12 ? this.gap!.yaw : undefined; }
+
   private get fade() { return this.stands ? STAND : FADE_OUT; }
   /** Share of the walking speed while the feet are still being put down. */
   get pace() { return this.stands && this.gone >= 0 ? smoothstep(this.gone, .1, STAND) : 1; }
@@ -353,6 +371,14 @@ export class Leap implements Recorded<LeapClip> {
     }
     return out.add(soles);
   }
+  /** The arms go up for the edge he does not reach, until it is past him. */
+  private stretch() {
+    const { wish, gap, since } = this;
+    if (!wish || !gap?.fall || !this.active || this.time < 0) return 0;
+    const last = gap.fall.rise * 2 / gap.fall.gravity;
+    return smoothstep(since, .02, .16) * (1 - smoothstep(since, last, last + .22));
+  }
+  /** The recorded arms do it all. */
   hand() { return 0; }
   foot(side: "left" | "right", out: Vector3) {
     if (!this.active || !this.motions) return 0;
@@ -382,6 +408,9 @@ export class Leap implements Recorded<LeapClip> {
   show(dt: number) {
     const [layer] = this.layers;
     if (!layer) return;
+    const weight = this.stretch();
+    this.layers.length = 1;
+    if (weight) this.layers.push({ name: "stretch", time: lerp(RAISE[0], RAISE[1], smoothstep(this.since, .02, .24)), weight, legs: "leap", legsAt: Math.max(0, this.time) });
     if (this.active) layer.time = Math.max(0, this.time);
     else if (this.gone >= 0) {
       if (!this.stands) layer.time = Math.min(this.motions?.leap.duration ?? 0, layer.time + dt * .8);

@@ -1,0 +1,80 @@
+.inventory {
+  --ink: #f3eee4; --dim: #cbbfac; --line: #f3eee42b; --red: #c4141b;
+  position: fixed; inset: var(--top, 0) 0 0; z-index: 2147483000;
+  display: grid; grid-template-columns: minmax(0, 1fr) min(430px, 40vw);
+  color: var(--ink); outline: none; user-select: none; touch-action: none;
+  background: linear-gradient(90deg, #0a090899, #0a090800 22% 48%, #0a0908b8 66%);
+  animation: inventory-in .18s ease-out;
+}
+.inventory button { cursor: pointer; }
+.inventory button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.inventory[data-dragging] * { cursor: grabbing !important; }
+.inventory-hero { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 20px clamp(12px, 2vw, 30px); cursor: grab; }
+.inventory-hero:active { cursor: grabbing; }
+.inventory-slots { display: grid; gap: clamp(6px, 1.2vh, 12px); }
+.inventory-slot {
+  --s: clamp(58px, 10.6vh, 92px);
+  position: relative; display: grid; place-items: center; width: var(--s); height: var(--s);
+  background: #0d0b0abf; border: 1px solid var(--line); transition: border-color .12s, background .12s;
+}
+.inventory-slot > img { width: 88%; height: 78%; margin-bottom: 12%; object-fit: contain; }
+.inventory-slot > svg { width: 34%; height: auto; opacity: .28; margin-bottom: 14px; }
+.inventory-slot > span { position: absolute; inset: auto 2px 5px; font: 500 11px/1 var(--font-mono, monospace); color: var(--dim); text-align: center; }
+.inventory-slot:hover, .inventory-pack button:not(:disabled):hover { background: #2b2522eb; }
+.inventory [data-chosen] { border-color: var(--ink); }
+.inventory [data-fits] { border-color: var(--red); background: #3a1512d9; }
+.inventory [data-lifted] > * { opacity: .25; }
+.inventory aside {
+  display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px clamp(16px, 2.4vw, 34px); background: #0c0b0af7; touch-action: pan-y;
+}
+.inventory header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.inventory h1 { margin: 0; font: 600 26px/1.1 var(--font-display, sans-serif); letter-spacing: .02em; }
+.inventory header button { font: 500 12px/1 var(--font-mono, monospace); color: var(--dim); }
+.inventory header button:hover { color: var(--ink); }
+.inventory kbd { margin-left: 5px; padding: 3px 6px; font: inherit; color: var(--ink); background: #ffffff1c; border-radius: 3px; }
+.inventory h2 { display: flex; justify-content: space-between; margin: 0 0 8px; font: 500 15px/1.2 var(--font-display, sans-serif); }
+.inventory h2 small { font: 500 12px/1.4 var(--font-mono, monospace); color: var(--dim); }
+.inventory-outfits { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.inventory-outfits button { padding: 9px 4px; font: 500 14px/1.2 var(--font-display, sans-serif); background: #ffffff0d; color: var(--dim); border: 1px solid var(--line); }
+.inventory-outfits button:hover { background: #ffffff1f; }
+.inventory-outfits button[aria-pressed=true] { color: var(--ink); border-color: #e9a063; background: #da812b26; }
+.inventory-weapons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.inventory-weapons button, .inventory-weapons div { position: relative; display: grid; justify-items: start; gap: 4px; width: 100%; height: 100%; padding: 8px 10px; text-align: left; background: #ffffff0d; border-left: 2px solid transparent; }
+.inventory-weapons button:hover { background: #ffffff1f; }
+.inventory-weapons [data-now] { border-color: var(--red); }
+.inventory-weapons img { width: 100%; height: 28px; object-fit: contain; object-position: left; }
+.inventory-weapons span { font: 500 13px/1.15 var(--font-display, sans-serif); }
+.inventory-weapons small { font: 500 11px/1.2 var(--font-mono, monospace); color: var(--dim); }
+.inventory-pack { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.inventory-pack button { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; background: #ffffff0d; border: 1px solid var(--line); }
+.inventory-pack button:disabled { cursor: default; border-color: #f3eee414; }
+.inventory-pack [data-over] { border-color: var(--ink); background: #2b2522; }
+.inventory-pack img { width: 86%; height: 86%; object-fit: contain; }
+.inventory-pack b { position: absolute; right: 5px; bottom: 4px; font: 600 12px/1 var(--font-mono, monospace); }
+.inventory-supply { display: grid; place-items: center; width: 100%; height: 100%; color: #e8dcc6; }
+.inventory-supply svg { width: 54%; height: auto; }
+.inventory-supply[data-kind="herb"] { color: #a9c08a; }
+.inventory footer { display: grid; gap: 7px; justify-items: start; margin-top: auto; }
+.inventory footer strong { font: 600 17px/1.2 var(--font-display, sans-serif); }
+.inventory footer p { display: flex; gap: 8px; align-items: center; margin: 0; font: 500 12px/1.45 var(--font-mono, monospace); color: var(--dim); }
+.inventory footer p svg { flex: none; }
+.inventory footer > button { padding: 9px 16px; font: 500 14px/1 var(--font-display, sans-serif); color: #fff; background: var(--red); }
+.inventory footer > button:hover { background: #dd2029; }
+.inventory output { min-height: 1.4em; font: 500 12px/1.4 var(--font-mono, monospace); color: #ffb09c; }
+.inventory-health { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; font: 500 12px/1 var(--font-mono, monospace); color: var(--dim); }
+.inventory-health > i { height: 5px; background: #ffffff24; }
+.inventory-health > i > i { display: block; height: 100%; background: #6fbf8b; transition: width .25s ease-out; }
+.inventory-ghost { position: fixed; z-index: 1; width: 78px; height: 78px; display: grid; place-items: center; translate: -50% -50%; pointer-events: none; filter: drop-shadow(0 6px 8px #000a); }
+.inventory-ghost img { width: 100%; height: 100%; object-fit: contain; }
+@keyframes inventory-in { from { opacity: 0; } }
+@media (max-aspect-ratio: 115/100) {
+  .inventory { grid-template-columns: none; grid-template-rows: 52% minmax(0, 1fr); background: linear-gradient(#0a090800 40%, #0a0908b8 56%); }
+  .inventory-hero { padding: 10px 14px; }
+  .inventory-slot { --s: clamp(46px, 7.4vh, 74px); }
+}
+@media (max-aspect-ratio: 115/100) and (min-width: 600px) {
+  .inventory-weapons { grid-template-columns: repeat(4, 1fr); }
+  .inventory-pack { grid-template-columns: repeat(10, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .inventory { animation: none; } }

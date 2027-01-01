@@ -1,8 +1,8 @@
 import { addAfterEffect } from "@react-three/fiber";
 import {
   ArrowUpRight, Bot, Boxes, Check, Copy, Download, Factory, MoonStar, MountainSnow, Warehouse,
-  Mountain, Orbit, Power, Save, Snowflake, Sprout, Swords, Trash2, X, Zap,
-  Fence,
+  Mountain, Orbit, Power, Save, Snowflake, Sprout, Sunset, Swords, Trash2, X, Zap,
+  BrickWall, Fence, Wind,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { editorRuntime, saveCameraPose } from "../editor-runtime";
@@ -14,8 +14,8 @@ import { readWorlds, removeWorld, saveWorld, worldPath, type World } from "../wo
 import { onVaultChange } from "../level-vault";
 import "./world-library.css";
 
-const icons = { parkour: Fence, greenhouse: Sprout, industrial: Warehouse, glacier: MountainSnow, winter: Snowflake, basalt: MoonStar, arah: Orbit, rocks: Mountain, foundry: Factory,
-  robot: Bot, stalker: Zap, weapons: Swords, blank: Boxes };
+const icons = { parkour: Fence, greenhouse: Sprout, industrial: Warehouse, glacier: MountainSnow, redwall: BrickWall, winter: Snowflake, basalt: MoonStar, arah: Orbit, rocks: Mountain, foundry: Factory,
+  flow: Wind, viter: Sunset, robot: Bot, stalker: Zap, weapons: Swords, blank: Boxes };
 const store = useLevelEditorStore.getState;
 
 function library() {
@@ -200,7 +200,8 @@ export function WorldLibrary({ close }: { close: () => void }) {
           <div className="kit-templates">
             {(Object.keys(templates) as TemplateId[]).map(id => {
               const Icon = icons[id];
-              return <button key={id} data-template={id} onClick={() => run(() => open({ level: fromTemplate(id, hero) }))}>
+              const startHero = id === "viter" || id === "flow" ? "viter" : hero;
+              return <button key={id} data-template={id} onClick={() => run(() => open({ level: fromTemplate(id, startHero) }))}>
                 <Icon /><span><b>{templates[id][0]}</b><small>{templates[id][1]}</small></span>
               </button>;
             })}

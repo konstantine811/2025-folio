@@ -53,8 +53,8 @@ export function BracePose({ state, stance, torch, enabled, wallGroups }: {
     const root = anchor.current?.parent;
     if (!root) return;
     const { armed, equipping, aiming, firing, blocking, kicking, weapon } = useRifle.getState();
-    const busy = !!equipping || aiming || firing || blocking || kicking || rifleRuntime.reload >= 0;
-    const blade = armed && WEAPONS[weapon].melee;
+    const still = !!equipping || aiming || firing || blocking || rifleRuntime.reload >= 0;
+    const blade = armed && WEAPONS[weapon].melee, hands = !still && !blade;
     // A blocked runner may have lost the movement animation while still driving forward.
     const running = state.isSprinting || (useControlStore.getState().run && !stance.low);
     const velocity = playerQuery.first?.rigidBody?.linvel();
@@ -63,9 +63,10 @@ export function BracePose({ state, stance, torch, enabled, wallGroups }: {
       intent: playerIntent,
       moving: state.isMoving,
       running,
-      armed,
-      free: { left: !blade && "palm", right: !armed && torch !== "lit" && (torch ? "fist" : "palm") },
-      enabled: enabled && !busy && (!blade || running) && state.isGrounded && !state.isTraversing && !state.isJumpPreparing && stance.at <= 1,
+      armed: armed || still,
+      still,
+      free: { left: hands && "palm", right: hands && !armed && torch !== "lit" && (torch ? "fist" : "palm") },
+      enabled: enabled && !kicking && state.isGrounded && !state.isTraversing && !state.isJumpPreparing && stance.at <= 1,
     }, site);
   });
   return <group ref={anchor} />;

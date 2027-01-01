@@ -108,6 +108,7 @@ export class LevelSfx {
   private readonly abort = new AbortController();
   readonly music = new LevelMusic(this.ctx, this.master, this.abort.signal);
   private wind?: GainNode;
+  private windSource?: AudioBufferSourceNode;
   private fireVoice?: EngineVoice;
   private firing=false;
   private fireLoaded=false;
@@ -720,7 +721,7 @@ export class LevelSfx {
   }
 
   /** A continuous stereo field recording with a low bed on dry hard levels. */
-  setWind(level: number) {
+  setWind(level: number, rate = 1, ease = 0.62) {
     this.windLevel = level;
     const clip = this.clips.get("wind");
     if (!clip || this.disposed) return;
@@ -732,8 +733,10 @@ export class LevelSfx {
       this.wind.gain.value = 0;
       source.connect(this.wind).connect(this.master);
       source.start(0, rand(0, clip.duration));
+      this.windSource = source;
     }
-    this.wind.gain.setTargetAtTime(level * VOLUME.wind, this.ctx.currentTime, 0.62);
+    this.wind.gain.setTargetAtTime(level * VOLUME.wind, this.ctx.currentTime, ease);
+    this.windSource?.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, ease);
   }
 
   // ── internals ─────────────────────────────────────────────────────────

@@ -62,9 +62,11 @@ for(const fps of [10,30,60,120]) for(const style of ["sword","dual"]) {
   assert.deepEqual(hit.splice(0).map(h=>h.target).sort(),["front","left","rear"]);
   move("heavy");
   assert.deepEqual(hit.splice(0).map(h=>h.target),["front"]);
-  for(const expected of [0,1,2]){
+  // The pair has four cuts: across, down, back with both and both apart.
+  for(const expected of style==="dual" ? [0,0,1,2] : [0,1,2]){
     move("light");
     assert.equal(r.attack,expected);
+    assert.equal(hit.length,1);
     const contact=hit.pop();
     assert.equal(contact.target,"front");
     if (expected<2) assert.equal(Math.sign(contact.dir.x),expected===0 ? 1 : -1);
@@ -253,3 +255,32 @@ for(const fps of [30,60,120]) {
 console.log("PASS linked series, settling and guard cancel");
 console.log("PASS impact resistance once per strike, misses, directional cuts and stagger");
 console.log("PASS combos, spin once per target, cover, front guard, counter timing and push kick at 10/30/60/120 Hz");
+
+// Walking with a drawn blade: it goes up before it reaches anybody, and comes down again.
+{
+  const { BladeClearance } = await import("../src/components/page-partials/pages/experimental/three-scenes/character-controller/rifle/blade-clearance.ts");
+  const clearance=new BladeClearance(), feet=new Vector3(0,0,30), at=new Vector3(0,0,20), ahead=new Vector3(0,0,1), open=()=>undefined;
+  const leave=registerTarget("passer",()=>{},{feet,alive:()=>true,bystander:{}});
+  for(const style of ["sword","dual"]) {
+    at.z=20;
+    let near=0;
+    while(at.z<29.4) {
+      at.z+=1.8/60;
+      near=clearance.update(1/60,style,at,ahead,false,open);
+      if(feet.z-at.z>2.3) assert.equal(near,0);
+      if(feet.z-at.z<(style==="sword" ? 1.35 : 1)) assert.ok(near>.8,style+" still down at "+(feet.z-at.z).toFixed(2)+": "+near.toFixed(2));
+    }
+    // A strike needs the blade at once.
+    for(let i=0;i<9;i++) near=clearance.update(1/60,style,at,ahead,true,open);
+    assert.ok(near<.05);
+    at.z=31.5;
+    for(let i=0;i<90;i++) near=clearance.update(1/60,style,at,ahead,false,open);
+    assert.ok(near<.05,"somebody behind does not matter");
+  }
+  leave();
+  at.set(0,0,100);
+  let wall=0;
+  for(let i=0;i<60;i++) wall=clearance.update(1/60,"sword",at,ahead,false,()=>1);
+  assert.ok(wall>.9,"a wall raises it as well");
+  console.log("PASS the drawn blade is raised near people and walls");
+}

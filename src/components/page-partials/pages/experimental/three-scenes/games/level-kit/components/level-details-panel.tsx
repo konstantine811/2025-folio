@@ -210,7 +210,37 @@ function SingleDetails({ object }: { object: LevelObject }) {
                   onChange={(v) => patchObject(object.id, { distance: Math.max(0.5, v) }, key("distance"))}
                 />
               </Row>
+              <Row label="Ореол">
+                <ScrubField
+                  label="⌀"
+                  labelClass="bg-red-700"
+                  value={object.halo ?? 0}
+                  step={0.1}
+                  onChange={(v) => patchObject(object.id, { halo: v > 0 ? v : undefined }, key("halo"))}
+                />
+              </Row>
             </>
+          )}
+          {(object.landmark === "spruce" || object.landmark === "cliff" || object.landmark === "lamp") && (
+            <Row label={object.landmark === "spruce" ? "Дерево" : "Форма"}>
+              <ScrubField
+                label="#"
+                labelClass="bg-emerald-700"
+                value={(object.variant ?? 0) + 1}
+                step={1}
+                onChange={(v) => patchObject(object.id, { variant: Math.max(0, Math.min(2, Math.round(v) - 1)) }, key("variant"))}
+              />
+            </Row>
+          )}
+          {isShape(object) && (
+            <Row label="Іржа">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 cursor-pointer accent-primary"
+                checked={object.finish === "rust"}
+                onChange={(e) => patchObject(object.id, { finish: e.target.checked ? "rust" : undefined }, key("finish"))}
+              />
+            </Row>
           )}
           {object.type === "stairs" && (
             <Row label="Steps">

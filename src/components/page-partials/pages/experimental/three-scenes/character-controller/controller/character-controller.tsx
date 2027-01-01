@@ -10,6 +10,8 @@ import type { TurnInPlaceDriver } from "../character-animation/turn-in-place";
 import type { Hang } from "../parkour/hang";
 import type { Landing } from "../parkour/landing";
 import type { Leap } from "../parkour/leap";
+import type { ParkourFlow } from "../parkour/flow";
+import type { Gait } from "../character-animation/gait";
 import type { Traversal } from "../parkour/traversal";
 import type { Stance } from "../stance/stance";
 import { CharacterRenderProps } from "../store/character-controller-store";
@@ -73,6 +75,11 @@ type CharacterControllerProps = {
   hang?: Hang;
   landing?: Landing;
   leap?: Leap;
+  flow?: ParkourFlow;
+  /** Recorded starts, stops and turns back. */
+  gait?: Gait;
+  /** A storm the body walks against (see StormWalk). */
+  weather?: Parameters<typeof useCharacterControllerPhysics>[0]["weather"];
   /** Kneeling and lying down (see Stance). Needs the same stance in RiflePose. */
   stance?: Stance;
   /** Seconds of anticipation animation before the takeoff impulse. */
@@ -125,6 +132,9 @@ export function CharacterController({
   hang,
   landing,
   leap,
+  flow,
+  gait,
+  weather,
   stance,
   jumpStartDelay,
   movingJumpStartDelay,
@@ -177,6 +187,9 @@ export function CharacterController({
     hang,
     landing,
     leap,
+    flow,
+    gait,
+    weather,
     stance,
     jumpStartDelay,
     movingJumpStartDelay,

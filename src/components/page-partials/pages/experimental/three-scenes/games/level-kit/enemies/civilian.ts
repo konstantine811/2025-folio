@@ -6,6 +6,8 @@ import { dummyClip, type DummyRig } from "./dummy-rig";
 import type { DummyLook } from "./dummy-settings";
 import { simulating } from "./enemy-actor";
 import { enemyPhase } from "./enemy-tactics";
+import { robotTurn } from "./robot-turn";
+import type { Pivot } from "./stalker-brain";
 
 const PACK = "/3d-models/animations-pack/";
 /** `travel`: metres per loop on a body whose hips are 1.03 m up. */
@@ -18,6 +20,12 @@ const HIPS = 1.03;
 /** How far from home people stroll, and from how far a shot scares them. */
 const RANGE = 9, EARSHOT = 26;
 const RUN = 3.3;
+/** Radians: a standing person looks less far round without moving the feet, and turns at most this far in one pair of steps. */
+const GLANCE = .3, PAIR = 1.75;
+/** Seconds of a half turn in one pair of steps, at ease and in fright. */
+const TURN = { calm: 1.3, scared: .7 };
+/** Slower than this the feet stand. */
+const STILL = .12;
 /** Two people stand no closer than this. */
 const BODY = .5;
 
@@ -40,11 +48,13 @@ export function civilianPose(scene: Object3D, look: DummyLook, rig: DummyRig, id
     return { duration: clip.duration, curves: names.map(name => tracks.get(name)?.createInterpolant()), height: hips.createInterpolant() };
   });
   const [stand, walk, run, watch] = takes;
+  const steps = robotTurn(rig.model, { size: .55, arms: .25 });
 
   return {
     stride: rig.standing / HIPS,
-    /** `phase`: loops walked. `looking` 0–1: turns the head about instead of just standing. */
-    apply(speed: number, phase: number, time: number, looking: number) {
+    /** `phase`: loops walked. `looking` 0–1: turns the head about instead of just standing.
+     * `pivot`: turning on the spot, one foot after the other. */
+    apply(speed: number, phase: number, time: number, looking: number, pivot: Pivot | null = null) {
       const running = smoothstep(speed, 2, 2.9), moving = smoothstep(speed, .04, .55), loop = phase - Math.floor(phase);
       const parts: [Take, number, number][] = [
         [stand, time % stand.duration, (1 - moving) * (1 - looking)], [watch, time % watch.duration, (1 - moving) * looking],
@@ -63,6 +73,9 @@ export function civilianPose(scene: Object3D, look: DummyLook, rig: DummyRig, id
         height += weight * (take.height.evaluate(at) as unknown as number[])[1] * rig.recorded;
       }
       rig.place(0, height / sum, 0);
+      if (!pivot) return;
+      rig.model.updateMatrixWorld(true);
+      steps.pose("Idle", 0, pivot);
     },
   };
 }
@@ -78,6 +91,8 @@ export class Civilian {
   phase = Math.random();
   time = Math.random() * 20;
   looking = 0;
+  /** The turn on the spot that is under way. */
+  pivot: Pivot | null = null;
   /** Seconds of fright left. */
   fear = 0;
   private readonly goal = new Vector3();
@@ -121,8 +136,21 @@ export class Civilian {
       }
     }
     // People turn first and walk where they look, so the feet never slide sideways.
-    const turn = turnTo(this.yaw, this.gaze);
-    this.yaw += clamp(turn * 6, -3.4, 3.4) * dt;
+    let turn = turnTo(this.yaw, this.gaze);
+    // From a standstill the feet take the body round. On the move the next steps do.
+    const standing = this.speed < STILL;
+    if (!this.pivot && standing && Math.abs(turn) > GLANCE) {
+      const angle = Math.abs(turn) > PAIR ? turn / 2 : turn;
+      this.pivot = { from: this.yaw, angle, phase: 0, yaw: 0, duration: (this.fear > 0 ? TURN.scared : TURN.calm) * (.5 + Math.abs(angle) / Math.PI / 2) };
+    }
+    const { pivot } = this;
+    if (pivot) {
+      pivot.phase = Math.min(1, pivot.phase + dt / pivot.duration);
+      pivot.yaw = pivot.angle * smoothstep(pivot.phase, .12, .9);
+      this.yaw = pivot.from + pivot.yaw;
+      if (pivot.phase === 1) this.pivot = null;
+      turn = Math.PI / 2;
+    } else if (!standing) this.yaw += clamp(turn * 6, -3.4, 3.4) * dt * Math.min(1, this.speed / .5);
     const wanted = pace * Math.max(0, Math.cos(turn)) ** 2;
     this.speed = damp(this.speed, wanted, wanted > this.speed ? 4 : 8, dt);
     if (this.speed < .02 && !pace) this.speed = 0;
@@ -136,11 +164,11 @@ export class Civilian {
         this.stuck += dt;
       }
     }
-    if (this.going && this.speed < .1) this.stuck += dt * .5;
+    if (this.going && this.speed < .1 && !this.pivot) this.stuck += dt * .5;
     // Something is in the way: think of another place.
     if (this.stuck > .7) this.rest(.3 + Math.random() * .8);
     const run = smoothstep(this.speed, 2, 2.9);
-    this.phase += (this.speed * dt + Math.abs(turn) * dt * .12) / ((GAIT.walk + (GAIT.run - GAIT.walk) * run) * stride);
+    this.phase += this.speed * dt / ((GAIT.walk + (GAIT.run - GAIT.walk) * run) * stride);
     const looks = !this.going && this.fear < 0 && Math.sin(this.time * .35 + this.pace * 40) > .2;
     this.looking = damp(this.looking, looks ? 1 : 0, 3, dt);
   }
@@ -149,6 +177,7 @@ export class Civilian {
   hold(feet: Vector3, yaw: number) {
     this.position.copy(feet);
     this.yaw = this.gaze = yaw;
+    this.pivot = null;
     this.speed = 0;
     if (!this.going) this.wait = Math.max(this.wait, 1.2);
   }
@@ -282,7 +311,7 @@ export function civilianGuide(who: Civilian, pose: ReturnType<typeof civilianPos
       who.update(dt, player.copy(at), terrain, pose.stride);
     },
     hold: (feet, yaw) => who.hold(feet, yaw),
-    pose: () => pose.apply(who.speed, who.phase, who.time, who.looking),
+    pose: () => pose.apply(who.speed, who.phase, who.time, who.looking, who.pivot),
     hurt() {
       const at = usePlayerPositionStore.getState().position;
       if (at && who.strolls) who.scare(player.copy(at), terrain);

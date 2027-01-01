@@ -25,6 +25,8 @@ import type { TurnInPlaceDriver } from "./character-animation/turn-in-place";
 import type { Hang } from "./parkour/hang";
 import type { Landing } from "./parkour/landing";
 import type { Leap } from "./parkour/leap";
+import type { ParkourFlow } from "./parkour/flow";
+import type { Gait } from "./character-animation/gait";
 import type { Traversal } from "./parkour/traversal";
 import { PRONE_TURN, type Stance } from "./stance/stance";
 
@@ -56,7 +58,7 @@ const PRONE_LOOK = MathUtils.degToRad(30);
 /** A scene can resolve the requested orbit itself instead of the follow spring. */
 /** `pivot` carries the orbit yaw (rotation.y), for a constraint that hands the view back facing a chosen way. */
 export type FollowCameraConstraint = (camera: Camera, target: Vector3, delta: number, pivot: Object3D) => void;
-export type FollowCameraStart = { snap?: boolean; onReady?: () => void };
+export type FollowCameraStart = { snap?: boolean; distance?: number; onReady?: () => void };
 
 /** Optional short world-space interaction, still using the player's dynamic capsule. */
 export type GuidedMovement = (
@@ -125,6 +127,11 @@ type UseCharacterControllerPhysicsParams = {
   landing?: Landing;
   /** From one block to the next over a gap, tried before everything else on the jump key. */
   leap?: Leap;
+  flow?: ParkourFlow;
+  /** Recorded starts, stops and turns back. */
+  gait?: Gait;
+  /** A storm: share of the pace left on that course, and whether it lets the body run. */
+  weather?: { heavy: boolean; pace: (yaw: number, run: boolean) => number };
   /** Kneeling and lying down: the capsule, the pace and the height of the camera. */
   stance?: Stance;
   jumpStartDelay?: number;
@@ -182,6 +189,9 @@ export function useCharacterControllerPhysics({
   hang,
   landing,
   leap,
+  flow,
+  gait,
+  weather,
   stance,
   jumpStartDelay = 0,
   movingJumpStartDelay = jumpStartDelay,
@@ -202,12 +212,12 @@ export function useCharacterControllerPhysics({
 
   const { pivot, followCam, cameraCollisionDetect } = useFollowCamera({
     disableFollowCam: false,
-    camInitDis: -5,
+    camInitDis: -(cameraStart?.distance ?? 5),
     camMaxDis: -7,
     camMinDis: -0.7,
     camUpLimit: 1.5,
     camLowLimit: -1.3,
-    camInitDir: { x: 0, y: startModelRotationY },
+    camInitDir: { x: flow?.retry ? .16 : 0, y: startModelRotationY },
     camMoveSpeed: 1,
     camZoomSpeed: 1,
     camCollisionOffset: 0.7,
@@ -230,6 +240,7 @@ export function useCharacterControllerPhysics({
 
   const spawnFrameRef = useRef(0);
   const jumpHeldRef = useRef(false);
+  const runHeldRef = useRef(false);
   /** Seconds left to catch an edge in the air. Holding the key goes on asking. */
   const catchRef = useRef(0);
   /** True from the jump impulse until landing — only then may vy hide "grounded". */
@@ -293,7 +304,7 @@ export function useCharacterControllerPhysics({
     const bodyGroup = smoothGroup?.parent;
     if (smoothGroup && bodyGroup && delta > 0) {
       const v = body.linvel();
-      const walking = wasGroundedRef.current && !jumpActiveRef.current && !traversal?.active && !hang?.active && !leap?.active && Math.abs(v.y) < 6;
+      const walking = wasGroundedRef.current && !jumpActiveRef.current && !traversal?.active && !hang?.active && !leap?.active && !flow?.active && Math.abs(v.y) < 6;
       const offset = stepSmoother.update(
         bodyGroup.getWorldPosition(renderBodyPos).y,
         Math.hypot(v.x, v.z),
@@ -311,7 +322,7 @@ export function useCharacterControllerPhysics({
       const t = body.translation();
       pivotPosition.set(t.x, t.y, t.z);
     }
-    pivotPosition.y += capsuleHalfHeight + capsuleRadius / 2 - (stance?.low ? stance.drop : 0);
+    pivotPosition.y += capsuleHalfHeight + capsuleRadius / 2 - (stance?.low ? stance.drop : flow?.drop ?? 0);
     // Lying on the chest the head only goes so far back.
     if (stance?.isProne) followCam.rotation.x = MathUtils.clamp(followCam.rotation.x, -PRONE_LOOK, PRONE_LOOK);
     // Level Kit reuses an arbitrary editor camera, sometimes far from spawn.
@@ -330,6 +341,12 @@ export function useCharacterControllerPhysics({
       camera.rotation.set(-followCam.rotation.x, pivot.rotation.y + Math.PI, 0, "YXZ");
     } else {
       followCam.getWorldPosition(followCamPosition);
+      if (flow && !constrainCamera) {
+        followCamPosition.lerp(pivot.position, -.04 * flow.pull);
+        if (flow.drop > 0) {
+          followCamPosition.y = MathUtils.lerp(followCamPosition.y, pivot.position.y, MathUtils.smoothstep(flow.drop, 0, .74));
+        }
+      }
       // over-the-shoulder: slide camera and look target along the camera's right
       shoulderRef.current += (cameraShoulderOffset - shoulderRef.current) * (snap ? 1 : 1 - Math.exp(-6 * delta));
       shoulderShift.subVectors(pivot.position, followCamPosition).setY(0);
@@ -350,6 +367,7 @@ export function useCharacterControllerPhysics({
         camera.position.lerp(followCamPosition, follow);
       }
       camera.lookAt(lookTarget);
+      if (flow && !constrainCamera) camera.rotateZ(flow.roll);
       if (!constrainCamera && !resolveCamera) cameraCollisionDetect(delta);
     }
     if (!cameraStarted.current) {
@@ -378,8 +396,41 @@ export function useCharacterControllerPhysics({
     const { forward, backward, rightward, leftward } = controls;
     const delta = world.timestep;
     const pos = body.translation();
+    const retry = flow?.retry?.(pos, wasGroundedRef.current && !flow.active && !leap?.active && !traversal?.active && !hang?.active, flow.retryRequested);
+    if (retry) {
+      flow?.cancel();
+      hang?.cancel();
+      traversal?.cancel();
+      leap?.cancel();
+      landing?.cancel();
+      gait?.cancel();
+      stance?.reset();
+      body.setTranslation(retry, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      landing?.settle(retry.y);
+      pivot.rotation.y = currentRotation.current = targetRotation.current = retry.yaw;
+      cameraStarted.current = false;
+      jumpPreparationRef.current = platformRef.current = null;
+      jumpActiveRef.current = wasGroundedRef.current = false;
+      jumpHeldRef.current = controls.jump;
+      looseTimeRef.current = restTimeRef.current = catchRef.current = 0;
+      return;
+    }
     setPlayerPosition(pos);
+    const along = forward || backward;
+    if (hang?.active || traversal?.active || leap?.active) {
+      flow?.rest(leap?.active && controls.run && along ? body.linvel() : undefined);
+    }
 
+    // Out of reach it seemed, but the hands got there after all.
+    const stretching = leap?.stretching;
+    if (stretching !== undefined && hang) {
+      const query = { physics: { rapier, world }, filter: raycastFilter, body, at: pos, support: supportDistance };
+      if (hang.catches(query, stretching)) {
+        leap!.cancel();
+        hang.begin(query, { yaw: stretching, speed: 0, air: true });
+      }
+    }
     if (hang?.active) {
       // Left and right as the player sees them.
       const seen = Math.cos(pivot.rotation.y - (hang.ledge?.yaw ?? 0)) < -.2 ? -1 : 1;
@@ -436,8 +487,10 @@ export function useCharacterControllerPhysics({
     if (stance?.low) {
       if (guided) stance.stand();
       else if (jumpKey && !jumpHeldRef.current) stance.up();
-      else if (controls.run && !stance.isProne && (forward || backward || leftward || rightward)) stance.stand();
+      // Down from a run with Shift still held: only a new press gets up again.
+      else if (controls.run && !runHeldRef.current && !stance.isProne && (forward || backward || leftward || rightward)) stance.stand();
     }
+    runHeldRef.current = controls.run;
     stance?.step(delta, { physics: { rapier, world }, filter: raycastFilter, body, support: supportDistance,
       yaw: currentRotation.current, grounded: wasGroundedRef.current });
     const low = !!stance?.low;
@@ -543,6 +596,43 @@ export function useCharacterControllerPhysics({
     const hasFooting = isGroundedStable || (floating && !jumpActiveRef.current &&
       looseTimeRef.current <= FOOTING_GRACE && linvel.y > FALLING_VY);
 
+    const pivotAngle = getPivotMovingDirection(forward, backward, leftward, rightward, pivot);
+    const blown = pivotAngle === null ? 1 : weather?.pace(pivotAngle, run) ?? 1;
+    if (flow) {
+      const facing = flow.step(delta, { physics: { rapier, world }, filter: raycastFilter, body, at: pos, support: supportDistance }, {
+        grounded: hasFooting, yaw: pivotAngle ?? currentRotation.current, sprint: run && along, back: backward,
+        sideways: (Number(leftward) - Number(rightward)) * (backward ? -1 : 1),
+        jump: jump && !jumpHeldRef.current, free: !guided && !low && !inSpawnGrace && jumpPreparationRef.current === null,
+      });
+      if (facing !== undefined) {
+        const turn = facing - currentRotation.current;
+        currentRotation.current += Math.atan2(Math.sin(turn), Math.cos(turn));
+        targetRotation.current = currentRotation.current;
+        if (modelRef.current) modelRef.current.rotation.y = currentRotation.current;
+        // Rotate the orbit along a curve. Keep the last tangent on exit.
+        if (flow.following) {
+          const bend = flow.cameraYaw - pivot.rotation.y;
+          pivot.rotation.y += Math.atan2(Math.sin(bend), Math.cos(bend)) * (1 - Math.exp(-18 * delta));
+        }
+        landing?.settle(pos.y);
+        gait?.cancel();
+        if (turnDriver) turnDriver.request = null;
+        animTurnRef.current = null;
+        playerIntent.x = Math.sin(facing);
+        playerIntent.z = Math.cos(facing);
+        jumpHeldRef.current = controls.jump;
+        jumpActiveRef.current = movingJumpRef.current = false;
+        isMovingRef.current = wasSprinting.current = true;
+        jumpPreparationRef.current = platformRef.current = null;
+        looseTimeRef.current = restTimeRef.current = catchRef.current = 0;
+        setControllerState(prev => prev.isTraversing && prev.isMoving && prev.isSprinting ? prev : {
+          ...prev, isGrounded: true, isJumpPreparing: false, isMovingJump: false, isMoving: true,
+          isSprinting: true, isTraversing: true, velocity: { x: 0, y: 0, z: 0 },
+        });
+        return;
+      }
+    }
+
     if (inSpawnGrace) landing?.settle(pos.y);
     else landing?.watch({ physics: { rapier, world }, filter: raycastFilter, body, at: pos, support: supportDistance }, hasFooting,
       getPivotMovingDirection(forward, backward, leftward, rightward, pivot), currentRotation.current);
@@ -576,9 +666,36 @@ export function useCharacterControllerPhysics({
     /**
      * 3) Camera-relative movement
      */
-    const pivotAngle = getPivotMovingDirection(forward, backward, leftward, rightward, pivot);
     playerIntent.x = playerIntent.z = 0;
-    if (guided) {
+    const sidestep = strafe && !run && !stance?.isProne;
+    // Going up or down, crouching or facing the sights the looped steps do it all.
+    const lead = gait?.step(delta, {
+      facing: currentRotation.current, velocity: linvel, wanted: pivotAngle, run,
+      cruise: moveSpeed * (run ? flow?.multiplier ?? 1 : walkSpeedMultiplier) * blown,
+      ahead: pivotAngle !== null && (!sidestep || Math.cos(pivotAngle - pivot.rotation.y) > .8),
+      free: !guided && !low && !jump && !(weather?.heavy && !run) && isGroundedStable && !inSpawnGrace && !jumpActiveRef.current && jumpPreparationRef.current === null
+        && turnToCamera !== "always" && Math.abs(groundSlope) < .12 && !onSlope && (hang?.pace ?? 1) * (leap?.pace ?? 1) === 1,
+      clear: (yaw, metres) => {
+        const x = Math.sin(yaw), z = Math.cos(yaw);
+        return !cast(pos, { x, y: 0, z }, metres + capsuleRadius)
+          && [.5, 1].every(part => {
+            const floor = cast({ x: pos.x + x * metres * part, y: pos.y, z: pos.z + z * metres * part }, { x: 0, y: -1, z: 0 }, supportDistance + .3);
+            return !!floor && floor.distance > supportDistance - .2;
+          });
+      },
+    });
+    if (lead) {
+      turningInPlaceRef.current = false;
+      if (pivotAngle !== null) { playerIntent.x = Math.sin(pivotAngle); playerIntent.z = Math.cos(pivotAngle); }
+      if (turnDriver) turnDriver.request = null;
+      animTurnRef.current = null;
+      feetFirst.current = undefined;
+      const angle = lead.facing - currentRotation.current;
+      targetRotation.current = currentRotation.current + Math.atan2(Math.sin(angle), Math.cos(angle));
+      // A turn is the recording's own; a stop only finishes the way the body was turning.
+      if (pivotAngle !== null) currentRotation.current = targetRotation.current;
+      body.setLinvel({ x: lead.vx, y: linvel.y, z: lead.vz }, true);
+    } else if (guided) {
       const pace = Math.hypot(guided.vx, guided.vz);
       if (pace > 0) { playerIntent.x = guided.vx / pace; playerIntent.z = guided.vz / pace; }
       turningInPlaceRef.current = false;
@@ -593,15 +710,14 @@ export function useCharacterControllerPhysics({
       const cruise =
         moveSpeed *
         (isGroundedStable ? 1 : airControl) *
-        (run ? 1 : walkSpeedMultiplier * climbFactorRef.current) *
-        (hang?.pace ?? 1) * (leap?.pace ?? 1);
+        (run ? flow?.multiplier ?? 1 : walkSpeedMultiplier * climbFactorRef.current) *
+        (hang?.pace ?? 1) * (leap?.pace ?? 1) * blown;
       // On the ground, back is feet first: the body does not turn round for it.
       if (!stance?.isProne || !backward) feetFirst.current = undefined;
       else feetFirst.current ??= Math.cos(pivotAngle - currentRotation.current) < 0;
-      const sidestep = strafe && !run && !stance?.isProne;
       // Nobody walks back or sideways as fast as ahead.
       const slower = sidestep ? 1 - .22 * (.5 - .5 * Math.cos(pivotAngle - pivot.rotation.y)) : 1;
-      const speed = (low ? stance!.pace(cruise, feetFirst.current) : cruise) * slower;
+      const speed = Math.min(gait?.cap ?? Infinity, (low ? stance!.pace(cruise, feetFirst.current) : cruise) * slower);
       const dirX = Math.sin(pivotAngle);
       const dirZ = Math.cos(pivotAngle);
 
@@ -764,7 +880,8 @@ export function useCharacterControllerPhysics({
     if (isGroundedStable && notRising() && jumpPreparationRef.current === null) {
       movingJumpRef.current = false;
     }
-    const jumpPressed = (jump && !jumpHeldRef.current) || (!guided && !low && !!leap?.takeQueued());
+    // A jump reserved for the lip must not start a competing gap jump.
+    const jumpPressed = !flow?.pendingWall && ((jump && !jumpHeldRef.current) || (!guided && !low && !!leap?.takeQueued()));
     if (hasFooting) catchRef.current = 0;
     else if (jumpPressed) catchRef.current = CATCH_TIME;
     else catchRef.current = jumpKey && catchRef.current > 0 ? CATCH_TIME : catchRef.current - delta;
@@ -775,7 +892,10 @@ export function useCharacterControllerPhysics({
     const takeOver = () => {
       const query = { physics: { rapier, world }, filter: raycastFilter, body, at: body.translation(), support: supportDistance };
       const yaw = pivotAngle ?? currentRotation.current;
-      return hasFooting && notRising() && (!!leap?.begin(query, { yaw, speed: horizontalSpeed })
+      return hasFooting && notRising() && (
+        // A higher edge across a gap comes before the way down into it.
+        !!hang?.begin(query, { yaw, speed: horizontalSpeed, air: false, gap: true })
+        || !!leap?.begin(query, { yaw, speed: horizontalSpeed, wish: hang?.sight(query, { yaw, speed: horizontalSpeed })?.point })
         || !!traversal?.begin(query, { yaw, speed: horizontalSpeed, sprint: run && hasMoveInput })
         || !!hang?.begin(query, { yaw, speed: horizontalSpeed, air: false }));
     };

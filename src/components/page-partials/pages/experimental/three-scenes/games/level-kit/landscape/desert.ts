@@ -1,7 +1,7 @@
 import { createNoise2D } from "simplex-noise";
 import { type BufferGeometry, Euler, Quaternion, Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster, Vector3 } from "three";
 import type { LevelObject, Vec3 } from "../level.types";
-import { glacierHeight, GLACIER_SIZE } from "./glacier-height.ts";
+import { reliefShape, type Relief } from "./reliefs.ts";
 
 export const isHeightfield = (o: Pick<LevelObject, "type">) => o.type === "desert" || o.type === "glacier";
 
@@ -98,10 +98,11 @@ export function desertLayout(object: LevelObject) {
   return { radius, width, depth, locate, localPoint, tile, settings };
 }
 
-export function buildDesert(width: number, depth: number, input?: Partial<DesertSettings>, tx=0, tz=0, glacier=false) {
+export function buildDesert(width: number, depth: number, input?: Partial<DesertSettings>, tx=0, tz=0, relief?: Relief) {
   const settings = desertSettings(input);
-  const height = glacier
-    ? (x: number, z: number) => glacierHeight(x / width * GLACIER_SIZE[0], z / depth * GLACIER_SIZE[2]) / GLACIER_SIZE[1]
+  const shape = relief && reliefShape(relief);
+  const height = shape
+    ? (x: number, z: number) => shape.height(x / width * shape.size[0], z / depth * shape.size[2]) / shape.size[1]
     : duneSampler(settings);
   const density = settings.resolution / (settings.infinite ? 2 : 1) / Math.max(width, depth);
   const cols = Math.max(2, Math.round(width*density));

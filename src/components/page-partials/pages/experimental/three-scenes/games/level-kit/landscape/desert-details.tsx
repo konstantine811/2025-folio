@@ -1,3 +1,4 @@
+import { RELIEFS } from "./reliefs";
 import { Row, ScrubField, Section } from "../components/details-ui";
 import type { LevelObject } from "../level.types";
 import { useLevelEditorStore } from "../use-level-editor-store";
@@ -33,7 +34,7 @@ export function DesertDetails({ object }: { object: LevelObject }) {
   );
   return (
     <>
-      {object.type === "glacier" ? <Section title="Льодовик">
+      {object.type === "glacier" ? <Section title={RELIEFS[object.relief ?? "glacier"].name}>
         {control(["resolution", "Сітка", "N"])}
       </Section> : <Section title="Landscape · Піщані дюни">
         <label className="my-2 flex cursor-pointer items-center gap-2 text-[11px]">

@@ -10,21 +10,26 @@ import { WEAPONS } from "../../../character-controller/rifle/weapons";
 import { useVitals } from "../enemies/level-combat";
 import { chooseWeapon, useLoadout } from "../player-loadout";
 import { usePlaySession } from "../play-session";
-import { ICONS, REACH, SECTOR, sectorAngle, sectorAt, TAP_MS, WHEEL, wheelItems, type WheelItem } from "../weapon-wheel";
+import { ICONS, REACH, sectorAngle, sectorAt, TAP_MS, wheelItems, type WheelItem } from "../weapon-wheel";
 import "./weapon-wheel.css";
 
+/** A worn edge: the same dents every time. */
+const dent = (angle: number, radius: number) => Math.sin(angle * 1.31 + radius) * 1.1 + Math.sin(angle * .47 + radius * 2.3) * 1.5 + Math.sin(angle * 3.7 + radius * .7) * .6;
 const at = (angle: number, radius: number) => {
-  const a = angle * Math.PI / 180;
-  return `${(Math.sin(a) * radius).toFixed(2)} ${(-Math.cos(a) * radius).toFixed(2)}`;
+  const a = angle * Math.PI / 180, r = radius + dent(angle, radius);
+  return `${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`;
 };
-/** A piece of a ring between two radii. */
-const ring = (from: number, to: number, inner: number, outer: number) =>
-  `M${at(from, outer)}A${outer} ${outer} 0 0 1 ${at(to, outer)}L${at(to, inner)}A${inner} ${inner} 0 0 0 ${at(from, inner)}Z`;
-const HALF = SECTOR / 2 - 1.6;
-const PIECES = WHEEL.map((_, i) => {
-  const a = sectorAngle(i);
-  return { body: ring(a - HALF, a + HALF, 132, 262), rim: ring(a - HALF, a + HALF, 268, 277), line: ring(a - HALF + 1, a + HALF - 1, 124, 127) };
-});
+/** A piece of a ring between two radii. Drawn with dents, for a filter would be worked out anew on every change over the running game. */
+const ring = (from: number, to: number, inner: number, outer: number) => {
+  const steps = Math.ceil((to - from) / 2), along = (radius: number) => Array.from({ length: steps + 1 }, (_, i) => at(from + (to - from) * i / steps, radius));
+  return `M${along(outer).join("L")}L${along(inner).reverse().join("L")}Z`;
+};
+const piece = (index: number, count: number) => {
+  const a = sectorAngle(index, count), half = 180 / count - 1.6;
+  return { body: ring(a - half, a + half, 132, 262), rim: ring(a - half, a + half, 268, 277), line: ring(a - half + 1, a + half - 1, 124, 127) };
+};
+/** What there is to choose from now. */
+const stock = () => wheelItems(useRifle.getState(), useLoadout.getState(), useTorch.getState());
 
 /** The most of each among the weapons: the full bar. */
 const all = Object.values(WEAPONS), most = (of: (w: (typeof all)[number]) => number) => Math.max(...all.map(of));
@@ -46,26 +51,24 @@ function Wheel({ hover, tapped }: { hover: number | undefined; tapped: boolean }
   const rifle = useRifle(), sheathed = useLoadout(s => s.sheathed), spare = useLoadout(s => s.spare);
   const items = wheelItems(rifle, { sheathed, spare }, useTorch());
   const now = items.findIndex(i => i.inHands), shown = items[hover ?? now] ?? items[0];
-  const missing = (i: WheelItem) => i.slot !== "none" && !i.icon;
   return <div className="weapon-wheel" role="dialog" aria-label={t("wheel")}>
     <div className="weapon-wheel-disc">
       <svg viewBox="-290 -290 580 580" aria-hidden>
-        <filter id="wheel-worn" x="-5%" y="-5%" width="110%" height="110%">
-          <feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="3" seed="7" />
-          <feDisplacementMap in="SourceGraphic" scale="7" />
-        </filter>
-        <g filter="url(#wheel-worn)">
-          {PIECES.map((p, i) => <g key={WHEEL[i]} data-active={i === hover || undefined} data-now={i === now || undefined}>
-            <path className="body" d={p.body} /><path className="rim" d={p.rim} /><path className="line" d={p.line} />
-          </g>)}
+        <g>
+          {items.map(({ slot }, i) => {
+            const p = piece(i, items.length);
+            return <g key={slot} data-active={i === hover || undefined} data-now={i === now || undefined}>
+              <path className="body" d={p.body} /><path className="rim" d={p.rim} /><path className="line" d={p.line} />
+            </g>;
+          })}
         </g>
       </svg>
       {items.map((item, i) => {
-        const a = sectorAngle(i) * Math.PI / 180;
-        return <div key={item.slot} className="weapon-wheel-item" data-slot={item.slot} data-active={i === hover || undefined} data-missing={missing(item) || undefined}
+        const a = sectorAngle(i, items.length) * Math.PI / 180;
+        return <div key={item.slot} className="weapon-wheel-item" data-slot={item.slot} data-active={i === hover || undefined}
           style={{ "--x": Math.sin(a), "--y": -Math.cos(a) } as CSSProperties}>
-          {item.icon ? <img src={item.icon} alt="" draggable={false} /> : item.slot === "none" ? <Hand aria-hidden strokeWidth={1.4} /> : <span>—</span>}
-          <b>{item.weapon && WEAPONS[item.weapon].magazine ? `${item.ammo} / ${WEAPONS[item.weapon].magazine}` : item.slot === "none" ? "" : missing(item) ? t("empty") : ""}</b>
+          {item.icon ? <img src={item.icon} alt="" draggable={false} /> : <Hand aria-hidden strokeWidth={1.4} />}
+          <b>{item.weapon && WEAPONS[item.weapon].magazine ? `${item.ammo} / ${WEAPONS[item.weapon].magazine}` : ""}</b>
         </div>;
       })}
       <div className="weapon-wheel-middle" aria-live="polite">
@@ -116,11 +119,11 @@ export function WeaponWheel({ top }: { top: number }) {
     };
     close.current = () => { if (shown) show(false); };
     const point = () => {
-      const next = sectorAt(x, y);
+      const next = sectorAt(x, y, stock().length);
       if (next !== undefined && next !== sector) setHover(sector = next);
     };
     const take = () => {
-      const slot = sector === undefined ? undefined : WHEEL[sector];
+      const slot = sector === undefined ? undefined : stock()[sector]?.slot;
       show(false);
       if (!slot || !chooseWeapon(slot)) return;
       // The same as key 1: a weapon wants the mouse, the other choices give it back.

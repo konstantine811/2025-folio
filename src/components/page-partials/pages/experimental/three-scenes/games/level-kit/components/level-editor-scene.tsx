@@ -1,3 +1,4 @@
+import { useRoofs } from "../landscape/roofs";
 import { TransformControls } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -100,7 +101,7 @@ const EditorObject = memo(function EditorObject({
       {object.type === "banner" && <Banner />}
       {object.type === "weaponRack" && <EditorRack selected={selected && !gameView} />}
       {isProp(object.landmark) ? <PropView object={object} selected={selected && !gameView} below={gorge} dressed={dressed} />
-        : object.type === "landmark" && <LandmarkMesh landmark={object.landmark} selected={selected && !gameView} gorge={gorge} />}
+        : object.type === "landmark" && <LandmarkMesh landmark={object.landmark} variant={object.variant} color={object.color} selected={selected && !gameView} gorge={gorge} />}
       {object.type === "glb" && <GlbModel asset={object.asset} selected={selected && !gameView} ground={!object.pickup && object.physics !== "dynamic"} />}
       {object.type === "pointLight" && (
         <>
@@ -511,6 +512,7 @@ export function LevelEditorScene() {
   const gameView = useLevelEditorStore((s) => s.gameView);
   const snap = useLevelEditorStore((s) => s.snap);
   const level = useLevelEditorStore((s) => s.level);
+  useRoofs(objects);
   const below = useDepthsView(greenhouse, objects);
   const [visited, setVisited] = useState(false);
   if (below && !visited) setVisited(true);

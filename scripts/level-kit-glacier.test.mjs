@@ -24,7 +24,7 @@ const routes = {
 const problems = new Set();
 for (const touch of [false,true]) {
   const resolution = deviceResolution(settings.resolution, touch);
-  const field = buildDesert(width, depth, { ...settings, resolution }, 0, 0, true);
+  const field = buildDesert(width, depth, { ...settings, resolution }, 0, 0, "glacier");
   const tracks = new DesertTracks(field, terrain);
   const step = (x,z) => {
     const heel = new Vector3(x, glacierHeight(x,z), z);

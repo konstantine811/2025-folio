@@ -138,3 +138,31 @@ assert.ok(!torch.layers.test(prop.layers));
 tile.add(new Mesh());
 assert.ok(!torch.layers.test(tile.children[0].layers));
 console.log("PASS: flashlight shadows follow streamed objects, pickups and drops");
+
+// A wide land: shadows must be there before the player is. Live maps reach
+// 110 m, see cliffs far towards the sun, and the map of the land stays put.
+for (const coordinateSystem of [WebGPUCoordinateSystem,WebGLCoordinateSystem]) {
+  const camera=new PerspectiveCamera(60,16/9,.05,2400);
+  camera.coordinateSystem=coordinateSystem;
+  const scene=new Scene(), sun=new DirectionalLight();
+  scene.add(sun,sun.target);
+  sun.position.set(-.8,.42,.34);
+  const csm=new SunShadows(sun,"play",{x:-40,z:-120,radius:620});
+  csm._init({camera,renderer:{coordinateSystem}});
+  const [near,far,land]=csm.lights.map(light=>light.shadow);
+  const metres=shadow=>(shadow.camera.right-shadow.camera.left)/shadow.mapSize.x;
+  assert.ok(Math.abs(csm.breaks[1]*csm.maxFar-110)<1e-6);
+  assert.ok(metres(near)<.04 && metres(far)<.1 && metres(land)<.31,[near,far,land].map(metres).join());
+  for (const shadow of [near,far,land]) assert.ok(-shadow.bias*shadow.camera.far<.3,"the bias swallows small shadows");
+  csm.updateBefore();
+  const place=csm.lights[2].position.clone(), before=csm.lights[1].position.clone();
+  assert.ok(before.distanceTo(camera.position)>600,"cliffs towards the sun are cut off");
+  camera.position.set(60,4,-80);
+  camera.updateMatrixWorld();
+  csm.updateBefore();
+  assert.ok(csm.lights[2].position.equals(place) && !csm.lights[1].position.equals(before));
+  const [l,r]=[far.camera.left,far.camera.right];
+  csm.updateFrustums();
+  assert.deepEqual([far.camera.left,far.camera.right],[l,r]);
+}
+console.log("PASS: shadows of a wide land");

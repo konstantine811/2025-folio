@@ -2,11 +2,13 @@ import type { PoseLayer } from "../../../character-controller/character-animatio
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { Color, Group, MeshStandardMaterial, Vector3, type Mesh, type Object3D } from "three";
+import { Color, Group, MeshStandardMaterial, Vector3, type Mesh, type Object3D, type SkinnedMesh } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { trackGroundSpeed } from "../../../character-controller/character-animation/ground-speed";
 import { PackTurns } from "../../../character-controller/character-animation/pack-turns";
+import type { Gait } from "../../../character-controller/character-animation/gait";
+import { readMotion, type Motion, type Source } from "../../../character-controller/parkour/recorded";
 import type { TurnInPlaceDriver } from "../../../character-controller/character-animation/turn-in-place";
 import { useLocomotionAnimationDriver } from "../../../character-controller/character-animation/useLocomotionAnimationDriver";
 import type { CharacterControllerState } from "../../../character-controller/store/character-controller-store";
@@ -14,16 +16,19 @@ import { HelmetCableRopes } from "../../../demo-scenes/sci-fi/character/cables/h
 import { SciFiCharacterAnimations, sciFiCharacterConfig } from "../../../demo-scenes/sci-fi/character/sci-fi.config";
 import { useStableWalkAnimations } from "../../../demo-scenes/sci-fi/character/useStableWalkAnimations";
 import { CABLE_RADIUS } from "../../../demo-scenes/obrii/cables/cable-colliders";
-import { dressPilot, fieldModel, type FieldOutfit } from "../../arah/field-armor";
+import { dressPilot, type FieldOutfit } from "../../arah/field-armor";
+import { RoninPack } from "../inventory/ronin-pack";
+import type { Worn } from "../inventory/items";
+import type { LevelHero } from "../level.types";
+import { heroModels } from "./hero-models";
 import { obriiPilotRig, pilotClips } from "./obrii-pilot-rig";
 
 /**
- * The Obrii pilot with either ship or field equipment as a level-kit
- * player. Same rig as on the deck, with a longer stride for the sprint;
- * none of the ship's tour, dock or console logic.
+ * Mixamo players share the pilot's locomotion driver and sprint stride.
+ * Only the ship outfit has cable sockets on its helmet.
  */
-const MODEL = obriiPilotRig.modelPath;
-const stable = [sciFiCharacterConfig.animations.walk, "Walk", "Run", "Idle"];
+const stableGait = [sciFiCharacterConfig.animations.walk, "Walk", "Run"];
+const stable = [...stableGait, "Idle"];
 const origin: [number, number, number] = [0, 0, 0];
 // On the deck the leads run ~6 m to the dock; free in a level they trail ~2.8 m.
 const cablePoints = 22;
@@ -34,26 +39,34 @@ export type ObriiPilotRig = { head: Object3D; hips: Object3D; sockets: Vector3[]
 
 /** The model, inside the controller's moving body. Hands its rig to `onRig`
  *  so the cables can be simulated in world space outside that body. */
-export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, corrections, outfit, sprintSpeed = obriiPilotRig.runSpeed }: {
+export function ObriiPilotCharacter({ hero, controllerState, onRig, turnDriver, gait, corrections, outfit, ronin, storm, sprintSpeed = obriiPilotRig.runSpeed }: {
+  /** Against a storm the steps are shorter than the recorded ones. */
+  storm?: { stride: number };
+  hero: Exclude<LevelHero, "hub">;
   sprintSpeed?: number;
   outfit?: FieldOutfit;
+  ronin?: Worn;
   corrections?: PoseLayer;
   controllerState: CharacterControllerState;
   onRig: (rig: ObriiPilotRig | null) => void;
   /** turning to the camera on the spot steps the feet round (pack turn clips) */
   turnDriver?: TurnInPlaceDriver;
+  /** Recorded starts, stops and turns, after which the loops go on with the same foot. */
+  gait?: Gait;
 }) {
-  const source = useGLTF(outfit ? fieldModel : MODEL);
+  const source = useGLTF(heroModels[hero]);
   const model = useMemo(() => {
     const pilot = clone(source.scene);
     pilot.traverse((o) => {
-      if ((o as Mesh).isMesh) o.frustumCulled = false;
+      if (!(o as Mesh).isMesh) return;
+      o.frustumCulled = false;
+      if (hero === "ronin" || hero === "viter") o.castShadow = o.receiveShadow = true;
     });
     return pilot;
-  }, [source]);
+  }, [source, hero]);
   const head = model.getObjectByName("mixamorigHead")!;
   const hips = model.getObjectByName("mixamorigHips")!;
-  const helmet = model.getObjectByName("Helmet");
+  const helmet = hero === "obrii" && model.getObjectByName("Helmet");
   const sockets = useMemo(
     () => helmet ? Array.from({ length: 8 }, (_, i) => helmet.getObjectByName("Port0" + (i + 1))!.position) : [],
     [helmet],
@@ -78,11 +91,23 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
     };
   }, [model, outfit, helmet]);
 
+  const pack = useRef<RoninPack | null>(null);
+  useLayoutEffect(() => {
+    if (!ronin?.back) return;
+    const mount = new RoninPack(model.getObjectByName("Rucksack") as SkinnedMesh);
+    model.add(mount);
+    pack.current = mount;
+    return () => { mount.dispose(); pack.current = null; };
+  }, [model, ronin?.back]);
+  // Apply the hand-off after RiflePose and the other full-body layers.
+  useFrame(() => pack.current?.updateTransfer(), .1);
+
   const sprint = useLoader(FBXLoader, obriiPilotRig.runClip);
   const animations = useMemo(() => pilotClips(source.scene, source.animations, sprint), [source, sprint]);
   const clips = useStableWalkAnimations({
     animations,
-    walkAnimationNames: stable,
+    // Viter needs the idle neck and head tracks to keep his gaze level as the chest tilts back.
+    walkAnimationNames: hero === "viter" ? stableGait : stable,
     stableBoneTracks: sciFiCharacterConfig.stableWalkBoneTracks,
   });
   const { actions, mixer } = useAnimations(clips, model);
@@ -112,6 +137,7 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   // Sample the horizontal travel after physics and before the animation mixer.
   // This also covers acceleration, uphill motion and braking against a wall.
   const groundSpeed = useMemo(trackGroundSpeed, []);
+  const loops = useRef<Record<string, Motion>>({}), handoff = useRef(gait?.handoff);
   useFrame((_, dt) => {
     const { runSpeed, walkMultiplier, travel } = obriiPilotRig;
     const speed = groundSpeed(model, dt, sprintSpeed);
@@ -129,9 +155,18 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
     }
     // Cap the outgoing walk during the cross-fade to Shift.
     const pace = Math.min(speed, runSpeed * walkMultiplier);
-    walk.setEffectiveTimeScale(speed ? pace * walk.getClip().duration / travel.Walk : 1);
+    walk.setEffectiveTimeScale(speed ? pace * walk.getClip().duration / (travel.Walk * (storm?.stride ?? 1)) : 1);
     run.setEffectiveTimeScale(speed ? speed * run.getClip().duration / travel.Run : 1);
     actions.Idle?.setEffectiveTimeScale(1);
+    if (gait && gait.handoff !== handoff.current) {
+      handoff.current = gait.handoff;
+      for (const action of [walk, run]) {
+        const clip = action.getClip();
+        loops.current[clip.name] ??= readMotion(source.scene as unknown as Source, clip,
+          source.scene.getObjectByName("mixamorigHips")!.getWorldPosition(new Vector3()).y);
+        action.time = gait.match(loops.current[clip.name], action.getEffectiveTimeScale()) * clip.duration;
+      }
+    }
   }, -1);
 
   // Cables rest on whatever the pilot stands on: the level has no height
@@ -140,16 +175,16 @@ export function ObriiPilotCharacter({ controllerState, onRig, turnDriver, correc
   const floor = useRef(0);
   const soles = useMemo(() => new Vector3(), []);
   useFrame(() => {
-    if (outfit || !root.current || !controllerState.isGrounded) return;
+    if (!helmet || !root.current || !controllerState.isGrounded) return;
     root.current.getWorldPosition(soles);
     floor.current = soles.y;
   }, -1);
   const floorAt = useMemo(() => () => floor.current, []);
   useLayoutEffect(() => {
-    if (outfit) return;
+    if (!helmet) return;
     onRig({ head, hips, sockets, tint, floorAt });
     return () => onRig(null);
-  }, [onRig, head, hips, sockets, tint, floorAt, outfit]);
+  }, [onRig, head, hips, sockets, tint, floorAt, helmet]);
 
   return (
     // Same as the deck: the controller owns the yaw, the rig needs no flip.

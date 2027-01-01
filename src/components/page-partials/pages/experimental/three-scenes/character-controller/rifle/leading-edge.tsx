@@ -21,14 +21,14 @@ export function LeadingEdge({ socket, blade, children }: { socket: Group; blade:
   useEffect(() => () => { turned.delete(socket); }, [socket]);
   useFrame((_, dt) => {
     if (!model.current || dt <= 0) return;
-    const tip = socket.localToWorld(velocity.set(0, 0, .8));
+    const tip = socket.localToWorld(velocity.set(0, 0, r.blades.flip > .5 ? -.8 : .8));
     const before = last.current ??= tip.clone();
     const { x, y, z } = tip;
     velocity.sub(before).divideScalar(dt);
     before.set(x, y, z);
     const speed = velocity.length();
     let target = 0;
-    if (useRifle.getState().firing && !r.kick && speed < 90) {
+    if (useRifle.getState().firing && !r.kick && !r.blades.flip && speed < 90) {
       velocity.applyQuaternion(socket.getWorldQuaternion(inverse).invert());
       // The resting edge faces +Y of the socket.
       let turn = Math.atan2(-velocity.x, velocity.y);
@@ -39,7 +39,8 @@ export function LeadingEdge({ socket, blade, children }: { socket: Group; blade:
     }
     const turn = MathUtils.damp(edgeTurn(socket), target, target ? 24 : 9, Math.min(dt, .05));
     turned.set(socket, turn);
-    model.current.rotation.z = turn;
+    // Euler XYZ: the edge turns about the handle first, then the whole blade goes point down.
+    model.current.rotation.set(Math.PI * r.blades.flip, 0, turn);
   });
   return <group ref={model}>{children}</group>;
 }

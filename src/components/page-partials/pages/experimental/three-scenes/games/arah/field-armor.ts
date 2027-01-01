@@ -1,4 +1,4 @@
-import { type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial, type Object3D, SkinnedMesh } from "three";
+import { Color, type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial, type Object3D, SkinnedMesh } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HairCards } from "./hair-cards";
 import { HoodWind } from "./hood-wind";
@@ -7,12 +7,22 @@ export const fieldModel = "/3d-models/arah/pilot.glb";
 const layers = ["Tunic", "Sleeves", "Trousers", "Gloves", "Boots"] as const;
 const equipment = ["Scarf", "Hood", "Harness", "Belt", "Bracers", "Greaves"] as const;
 
+export type FieldPiece = (typeof layers)[number] | (typeof equipment)[number] | "Drape";
 export type FieldOutfit = {
   equipment: readonly (typeof equipment)[number][];
   drape: boolean;
   /** the backpack; a holstered weapon is slung on it */
   pack?: boolean;
+  /** Dyed cloth: a colour over that of the piece. */
+  tints?: Partial<Record<FieldPiece, string>>;
 };
+
+/** A copy of the piece in another colour. The wear painted into its vertices stays. */
+export function dyed(geometry: BufferGeometry, tint: string) {
+  const copy = geometry.clone(), { color } = copy.attributes, dye = new Color(tint);
+  for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * dye.r, color.getY(i) * dye.g, color.getZ(i) * dye.b);
+  return copy;
+}
 
 export const desertOutfit: FieldOutfit = { equipment, drape: true, pack: true };
 export type FieldSuit = SkinnedMesh & { hood?: HoodWind; hair?: HairCards };
@@ -27,7 +37,12 @@ export function dressPilot(model: Object3D, outfit: FieldOutfit) {
   // brings its own; those go last, one draw group per material.
   const materials = [...new Set(items.filter(m => equipped.has(m.name)).map(m => m.material as Material))];
   const worn = materials.flatMap(material => items.filter(m => equipped.has(m.name) && m.material === material));
-  const geometry = mergeGeometries(worn.map(m => m.geometry));
+  const parts = worn.map(m => {
+    const tint = outfit.tints?.[m.name as FieldPiece];
+    return tint ? dyed(m.geometry, tint) : m.geometry;
+  });
+  const geometry = mergeGeometries(parts);
+  parts.forEach((part, i) => { if (part !== worn[i].geometry) part.dispose(); });
   if (materials.length > 1) {
     let start = 0;
     materials.forEach((material, i) => {

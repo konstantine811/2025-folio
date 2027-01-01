@@ -1,7 +1,8 @@
 import { BLOCKOUT } from "../blockout";
 import { useGLTF } from "@react-three/drei";
-import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  AdditiveBlending,
   Box3,
   BoxGeometry,
   BufferGeometry,
@@ -17,9 +18,11 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
-import { Line2NodeMaterial } from "three/webgpu";
+import { Line2NodeMaterial, SpriteNodeMaterial } from "three/webgpu";
+import { color as tslColor, mix, smoothstep, uv, vec3 } from "three/tsl";
 import { useGroundMesh, useGroundModel } from "../landscape/use-rock-ground";
 import { gridMaterial } from "../grid-material";
+import { rustMaterial } from "../landscape/rust-material";
 import type { LevelObject } from "../level.types";
 
 export const SELECTION_COLOR = "#22ff66";
@@ -125,7 +128,7 @@ export function ShapeMesh({ object, selected = false, moving = false }: { object
   return (
     <mesh ref={ground} castShadow receiveShadow>
       <ShapeGeometry object={object} />
-      {object.gridTexture === false ? (
+      {object.finish === "rust" ? <primitive object={rustMaterial(object.color ?? BLOCKOUT.color)} attach="material" /> : object.gridTexture === false ? (
         <meshStandardMaterial color={object.color ?? BLOCKOUT.color} roughness={0.8} metalness={0.05} />
       ) : (
         <primitive object={gridMaterial(object.color ?? BLOCKOUT.color, moving || object.physics === "dynamic")} attach="material" />
@@ -220,14 +223,30 @@ export function GlbModel({ asset, selected = false, ground = false }: { asset?: 
 /* ---------- lights ---------- */
 
 export function LevelPointLight({ object }: { object: LevelObject }) {
-  return (
+  return <>
     <pointLight
       color={object.color ?? "#ffffff"}
       intensity={object.intensity ?? 8}
       distance={object.distance ?? 12}
       decay={2}
     />
-  );
+    {!!object.halo && <LampHalo color={object.color ?? "#ffffff"} size={object.halo} />}
+  </>;
+}
+
+/** The bulb and the glow around it. Mist does not dim it: lamps mark the way. */
+function LampHalo({ color, size }: { color: string; size: number }) {
+  const material = useMemo(() => {
+    const m = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false });
+    const r = uv().sub(.5).length().mul(2), glow = smoothstep(1, 0, r).pow(4);
+    // A small hot spot that melts into the glow: a disc with an edge looks like a ball in the air.
+    const bulb = smoothstep(.09, 0, r).pow(2);
+    m.colorNode = mix(tslColor(color).mul(1.4), vec3(2.2), bulb.mul(.55));
+    m.opacityNode = glow.mul(.62).add(bulb.mul(.8)).clamp();
+    return m;
+  }, [color]);
+  useEffect(() => () => material.dispose(), [material]);
+  return <sprite material={material} scale={size} raycast={() => {}} />;
 }
 
 /* ---------- editor-only markers ---------- */

@@ -5,7 +5,7 @@ import { edgeTurn } from "./leading-edge";
 import { rifleRuntime as r, useRifle } from "./rifle-store";
 import { bladeModel } from "./weapons";
 
-const HANDLE = new Vector3(0,0,1);
+const HANDLE = new Vector3(0,0,1), ACROSS = new Vector3(1,0,0);
 
 /** World-space afterimage of the last 95–140 ms of the cutting edge. */
 export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;left?:boolean}) {
@@ -27,14 +27,15 @@ export function BladeTrail({socket,pair,left=false}:{socket:Group;pair:boolean;l
       for(const sample of samples) sample.age=1;
       strip.serial=r.blades.serial;
     }
-    const active = !pair || (left ? r.attack===1 : r.attack===0 || r.attack===2) || r.attack>=3;
+    const { hand } = r.blades.move;
+    const active = !pair || !hand || hand === (left ? "left" : "right");
     if (active && socket.visible && !r.kick && r.sinceShot>.17 && r.sinceShot<.78) {
       const head = samples.pop()!;
       head.age=0;
       const [base,tip] = bladeModel(pair ? "dual" : "sword", useRifle.getState().look).trail, ahead = pair && !left ? .06 : 0;
-      const turn = edgeTurn(socket);
-      socket.localToWorld(head.point.set(tip[0],tip[1],tip[2]+ahead).applyAxisAngle(HANDLE,turn));
-      socket.localToWorld(head.base.set(base[0],base[1],base[2]+ahead).applyAxisAngle(HANDLE,turn));
+      const turn = edgeTurn(socket), over = Math.PI*r.blades.flip;
+      socket.localToWorld(head.point.set(tip[0],tip[1],tip[2]+ahead).applyAxisAngle(HANDLE,turn).applyAxisAngle(ACROSS,over));
+      socket.localToWorld(head.base.set(base[0],base[1],base[2]+ahead).applyAxisAngle(HANDLE,turn).applyAxisAngle(ACROSS,over));
       samples.unshift(head);
       const {edge,serial}=r.blades;
       edge.base.copy(head.base);

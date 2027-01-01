@@ -6,11 +6,7 @@ import { useGLTF } from "@react-three/drei";
 import { useLevelSource, usePlaySession } from "./play-session";
 import { LevelPlayScene } from "./components/level-play-scene";
 import { LevelLighting } from "./components/level-lighting";
-import { obriiPilotRig } from "./components/obrii-pilot-rig";
-import { sampleHubConfig } from "../starter-hub/sample-hub.config";
-import { fieldModel } from "../arah/field-armor";
-
-const models = { arah: fieldModel, hub: sampleHubConfig.modelPath, obrii: obriiPilotRig.modelPath };
+import { heroModels } from "./components/hero-models";
 
 // Keep the HUD and its exit action available if a required asset fails to load.
 class PlayBoundary extends Component<{ children: ReactNode; model: string }, { failed: boolean }> {
@@ -35,7 +31,7 @@ export default function LevelExperience({ editor }: { editor?: ReactNode }) {
   useFrame(({ gl, scene, camera }) => gl.render(scene, camera), 2);
   // Start streaming the player model before the spawn ray.
   useEffect(() => {
-    useGLTF.preload(models[character]);
+    useGLTF.preload(heroModels[character]);
   }, [character]);
   return (
     <>
@@ -44,7 +40,7 @@ export default function LevelExperience({ editor }: { editor?: ReactNode }) {
       <LevelLighting mode={editor ? "editor" : "play"} />
       <Suspense fallback={null}>
         <RockGroundContext.Provider value={ground}>
-          {editor ?? <PlayBoundary model={models[character]}><LevelPlayScene /></PlayBoundary>}
+          {editor ?? <PlayBoundary model={heroModels[character]}><LevelPlayScene /></PlayBoundary>}
         </RockGroundContext.Provider>
       </Suspense>
     </>

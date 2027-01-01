@@ -51,6 +51,8 @@ export function Armory({cell}:{cell:LevelObject}) {
       const {busy,held}=useCarry.getState();
       if (busy || (e.shiftKey && e.code==="KeyG" && held.length)) return;
       const code=e.code;
+      // Away from the rack the number keys choose among what the hero carries.
+      if (code!=="KeyG" && !useLoadout.getState().near) return;
       if ((code==="Digit2" || code==="Digit3" || code==="Digit4" || code==="Digit5" || code==="KeyG")
         && selectGear(code)) e.preventDefault();
     }

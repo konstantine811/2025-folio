@@ -36,14 +36,23 @@ assert.deepEqual(level.objects.filter(o => o.type === "enemy").map(o => o.weapon
 
 // Demos resolve by name only.
 for (const name of Object.keys(LEVEL_DEMOS)) {
-  const { objects } = levelDemo(name);
+  const { objects, hero, scenery } = levelDemo(name);
   if (name === "rocks") assert.equal(new Set(objects.filter(o => o.type === "rocks").map(o => o.rock.shape)).size, 6);
+  else if (name === "viter") {
+    assert.equal(hero, "viter");
+    assert.equal(scenery, "arah");
+    assert(objects.some(o => o.type === "desert"));
+    assert(!objects.some(o => o.type === "enemy" || o.type === "foundry"));
+    assert.equal(objects.find(o => o.type === "playerStart").weapon, undefined);
+    assert(levelDemo("arah").objects.some(o => o.type === "foundry"), "the original mission is intact");
+  }
   else if (name === "snow") assert(objects.some(o => o.type === "deformable" && o.surface === "snow") && !objects.some(o => o.type === "enemy"));
   else if (name === "parkour") assert(objects.filter(o => o.type === "box").length > 8 && objects.every(o => o.type !== "enemy" || isPeaceful(o.dummy?.role)) && objects.filter(o => o.dummy?.role === "stroll").length > 7);
   else if (name === "glacier") {
     assert(objects.some(o => o.type === "glacier") && !objects.some(o => o.type === "enemy"));
     assert.equal(objects.filter(o => o.type === "beacon" && o.note).length, 6);
   }
+  else if (name === "redwall") assert(objects.some(o => o.relief === "redwall") && !objects.some(o => o.type === "enemy"));
   else if (name === "industrial") assert(objects.every(o => o.type === "playerStart" ||
     (["box", "stairs"].includes(o.type) && o.gridTexture && o.physics === "static")));
   else assert(objects.some(o => o.type === "enemy" || o.type === "foundry"), name);

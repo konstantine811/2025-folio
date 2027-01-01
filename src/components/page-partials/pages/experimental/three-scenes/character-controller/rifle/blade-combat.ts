@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from "three";
-import { lowMove, PLUNGE, swordMove } from "./sword-moves";
+import { lowMove, PAIR_CHAIN, pairMove, PLUNGE, swordMove, type SwordMove } from "./sword-moves";
 import type { BladeBlow } from "./rifle-targets";
-import { CUT_TIME, SAW_PERIOD, WEAPONS, type Blade, type SawPose } from "./weapons";
+import { CUT_TIME, SAW_PERIOD, type Blade, type SawPose } from "./weapons";
 
 export type Technique = "light" | "heavy" | "spin" | "kick";
 type Action = SawPose & { cooldown:number; sinceShot:number; trigger:boolean; kickCooldown:number };
@@ -18,8 +18,8 @@ const PLUNGE_FROM = .16;
 /** The raised blade comes down in the last moments of the fall. */
 const SMASH = .12;
 
-/** Attack indices select the slash, return, finisher (a thrust for the pair
- * and for a riposte), chop and full turn. Their contact stays in clip time. */
+/** Attack indices select the slash, return, finisher (a thrust for a riposte
+ * of the long sword), chop and full turn. The pair has four cuts in its series. Their contact stays in clip time. */
 export class BladeCombat {
   request?: Technique;
   chain = 0;
@@ -33,10 +33,12 @@ export class BladeCombat {
   readonly struck = new Set<string>();
   /** Recorded long-sword move on screen, how much of it the body shows and
    * whether the series runs on into the next cut. */
-  move = swordMove(0,false);
+  move: SwordMove = swordMove(0,false);
   weight = 0;
   flow = 0;
   flowing = false;
+  /** How far the pair is turned over in the fists, point down: 0–1. */
+  flip = 0;
   /** World yaw of the strike, locked onto an enemy by sword-lunge.ts. */
   yaw?: number;
   swept = 0;
@@ -93,17 +95,19 @@ export class BladeCombat {
     this.phase = Infinity;
     this.load = 0;
     this.struck.clear();
-    this.weight = this.flow = 0;
+    this.weight = this.flow = this.flip = 0;
     this.flowing = false;
     this.yaw = undefined;
   }
 
-  private follow(r: Action, sword: boolean, blocking: boolean, dt: number) {
-    const strike = sword && r.cooldown > 0 && !r.kick && !r.groundCut;
+  private follow(r: Action, blocking: boolean, dt: number) {
+    const strike = r.cooldown > 0 && !r.kick && !r.groundCut;
     this.flowing = strike && !blocking && r.attack < 2 && (r.trigger || this.request === "light");
     this.flow = MathUtils.damp(this.flow,this.flowing ? 1 : 0,18,dt);
     const target = strike ? Math.max(this.flow,1-MathUtils.smoothstep(r.sinceShot,.72,1.08)) : 0;
     this.weight = target > this.weight ? Math.min(target,this.weight+dt/.15) : Math.max(target,this.weight-dt/.16);
+    const { sinceShot:t } = r;
+    this.flip = strike && this.move.flip ? MathUtils.smoothstep(t,.02,.22)*(1-MathUtils.smoothstep(t,.78,1.02)) : 0;
   }
 
   queue(move: Technique, r: Action) {
@@ -114,7 +118,7 @@ export class BladeCombat {
 
   step(r: Action, weapon: Blade, blocking: boolean, dt: number, delta: number) {
     this.advance(r,weapon,blocking,dt,delta);
-    this.follow(r,weapon === "sword",blocking,dt);
+    this.follow(r,blocking,dt);
   }
 
   /** Freeze with the blade raised for as long as the fall lasts, then bring it
@@ -164,29 +168,28 @@ export class BladeCombat {
     this.riposte = this.counter > 0 && move === "light";
     this.counter = 0;
     if (!this.chainTime || this.riposte || move !== "light") this.chain = 0;
-    const pair = weapon === "dual";
-    r.attack = this.riposte ? 2 : move === "spin" ? 4 : move === "heavy" ? 3 : combo[this.chain];
-    const lying = pair || this.riposte || move === "kick" || move === "spin" ? undefined : this.scan?.();
+    const pair = weapon === "dual", chain = this.chain, series = pair ? PAIR_CHAIN : combo;
+    r.attack = this.riposte ? 2 : move === "spin" ? 4 : move === "heavy" ? 3 : series[chain];
+    const lying = this.riposte || move === "kick" || move === "spin" ? undefined : this.scan?.();
     this.low = !!lying;
     this.plunge = this.air !== undefined && this.air > PLUNGE_FROM && (move === "light" || move === "heavy");
-    this.slam = this.plunge || !!lying && (move === "heavy" || this.chain === 2 || lying.distance > LEAP_FROM);
+    this.slam = this.plunge || !pair && !!lying && (move === "heavy" || this.chain === 2 || lying.distance > LEAP_FROM);
     this.landed = false;
-    if (this.slam) {
+    if (this.slam || (pair && lying)) {
       r.attack = 3;
-      this.chain = 2;
+      this.chain = series.length-1;
     }
     if (move === "kick") {
       r.kick = "push";
       r.kickCooldown = 1.05;
     }
     if (move === "spin") this.special = spinTime;
-    if (!r.kick) this.move = this.plunge ? PLUNGE : lying ? lowMove(r.attack) : swordMove(r.attack,this.riposte);
-    const seconds = !pair && !r.kick ? this.move.seconds : this.riposte ? .43 : r.kick ? .72 : move === "spin" ? .93
-      : this.plunge ? 1 : move === "heavy" ? .76 : 1/WEAPONS[weapon].fireRate + (r.attack === 2 ? .09 : 0);
-    this.chain = move === "light" && !this.riposte ? (this.chain+1)%combo.length : 0;
+    if (!r.kick) this.move = pair ? pairMove(chain,r.attack,{riposte:this.riposte,low:this.low,plunge:this.plunge}) : this.plunge ? PLUNGE : lying ? lowMove(r.attack) : swordMove(r.attack,this.riposte);
+    const seconds = r.kick ? .72 : this.move.seconds;
+    this.chain = move === "light" && !this.riposte ? (this.chain+1)%series.length : 0;
     this.chainTime = seconds + .43;
     this.rate = SAW_PERIOD/seconds;
-    this.load = r.kick || move==="spin" || this.plunge ? 0 : (move==="heavy" ? (pair ? .52 : .3) : .2);
+    this.load = r.kick || move==="spin" || this.plunge ? 0 : (move==="heavy" ? .3 : pair ? .08 : .2);
     this.phase = r.sinceShot = 0;
     r.cooldown = SAW_PERIOD;
   }

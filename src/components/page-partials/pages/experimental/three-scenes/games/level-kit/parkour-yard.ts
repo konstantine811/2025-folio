@@ -4,7 +4,7 @@ import { contentItemByKey, createObject } from "./level-objects";
 import type { LevelDocument, LevelObject } from "./level.types";
 
 /** Raise it for a new entry in `stations` and give the entry that number: saved copies get it too. */
-const REVISION = 4;
+const REVISION = 5;
 const FLOOR = "Підлога";
 
 const floor = () => createObject({ ...contentItemByKey("cube")!.make(), name: FLOOR, scale: [68, 0.2, 90] }, [9, -0.1, 8]);
@@ -115,6 +115,11 @@ const stations = (): Station[] => [
     bystander(-13.3, 11, Math.PI), bystander(-12.1, 12.6, 2.4), bystander(-13, 14.2, -2.2), bystander(-11.9, 15.2, Math.PI), bystander(-13.9, 15.6, 1.2),
   ] },
   { name: "Ринок", since: 4, objects: market() },
+  // From a low box over a gap to one the hands have to catch.
+  { name: "Ящик перед високим", since: 5, objects: [
+    block("Ящик перед високим", 24, -2, [2.2, 1, 2.2]),
+    block("Високий ящик через проміжок", 24, 2.2, [4, 3, 3]),
+  ] },
 ];
 
 /** Bars, walls and blocks of every size the pilot hurdles, vaults or climbs on Space,

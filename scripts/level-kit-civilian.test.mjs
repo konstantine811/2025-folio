@@ -78,6 +78,32 @@ const player = at => usePlayerPositionStore.getState().setPosition(at);
     assert.ok(slides.length > 40 && mid < limit, `${name}: feet slide at ${mid} m/s`);
   }
 }
+{ // Turning on the spot: the feet step round one after the other, and the one that stands does not swivel.
+  const { terrain } = ground();
+  player(new Vector3(0, 1, -40));
+  for (const angle of [.6, Math.PI / 2, -Math.PI / 2, 2.9]) {
+    const crowd = new Set(), { rig, who, guide } = person(terrain, crowd, new Vector3(), 0, false, "turn" + angle);
+    const model = rig.model, bone = name => model.getObjectByName("mixamorig" + name);
+    // Somebody to look at.
+    who.facing = who.gaze = angle;
+    let slid = 0, lifted = [0, 0], last, low;
+    for (let i = 0; i < 200; i++) {
+      guide.step(dt);
+      rig.root.position.copy(who.position);
+      rig.root.rotation.y = who.yaw;
+      guide.pose();
+      rig.root.updateMatrixWorld(true);
+      const feet = ["LeftToeBase", "RightToeBase"].map(n => bone(n).getWorldPosition(new Vector3()));
+      low ??= feet.map(f => f.y);
+      feet.forEach((f, k) => { lifted[k] = Math.max(lifted[k], f.y - low[k]); });
+      if (last) for (const k of [0, 1]) if (who.pivot && feet[k].y - low[k] < .012 && last[k].y - low[k] < .012) slid = Math.max(slid, flat(feet[k], last[k]) / dt);
+      last = feet;
+    }
+    log("turn", angle.toFixed(1), "slides", slid.toFixed(2), "m/s, lifts", lifted.map(x => x.toFixed(2)).join(" "), "yaw", who.yaw.toFixed(2));
+    assert.ok(Math.abs(Math.atan2(Math.sin(who.yaw - angle), Math.cos(who.yaw - angle))) < .31, "faces the other way");
+    assert.ok(Math.min(...lifted) > .03 && slid < .45, `steps round: lift ${lifted}, slide ${slid}`);
+  }
+}
 { // The whole market for two minutes: everybody goes somewhere, nobody walks through anybody.
   const level = parkourYard(), people = level.objects.filter(o => o.type === "enemy" && o.position[2] < -10);
   const { world, terrain } = ground(level.objects.filter(o => o.name === "Ятка").map(o => [o.position[0] - Math.sign(o.position[0]) * .55, o.position[2], .72, 3]));

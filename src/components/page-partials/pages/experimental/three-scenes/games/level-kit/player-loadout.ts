@@ -128,6 +128,18 @@ export function selectBlade(code:"Digit6" | "Digit7") {
   return true;
 }
 
+export type WeaponKey = "Digit2" | "Digit4" | "Digit6" | "Digit7";
+/** The number keys, the same everywhere: 2 the main gun, 4 the pistol, 6 the long sword, 7 the pair.
+ * At the armoury 2 and 4 take from the rack instead (see Armory). */
+export function weaponKey(code: WeaponKey) {
+  if (code === "Digit6" || code === "Digit7") return selectBlade(code);
+  if (useLoadout.getState().near) return false;
+  const slot = code === "Digit2" ? "gun" : "side", current = useRifle.getState();
+  const there = gunSlots(current, useLoadout.getState())[slot];
+  // The same key again puts it away.
+  return chooseWeapon(current.armed && there?.weapon === current.weapon ? "none" : slot);
+}
+
 /** From a stand that never runs out. A gun goes to the holster and arrives loaded;
  * a sword is drawn over it. */
 export function takeWeapon(weapon: Weapon, look?: SwordLook) {

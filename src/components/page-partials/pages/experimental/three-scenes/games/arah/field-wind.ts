@@ -9,6 +9,8 @@ export function fieldGust(t: number) {
 
 /** Sample shelter at head height. Only solid scenery blocks the wind. */
 export class WindExposure {
+  /** Hair stops receiving gusts under a ceiling, even in a tall hall. */
+  underRoof = false;
   private readonly ray;
   private readonly filter;
   private readonly upwind;
@@ -36,8 +38,9 @@ export class WindExposure {
       this.ray.dir = this.upwind;
       const wall = this.world.castRay(this.ray, 8, true, this.filter, SCENERY_QUERY);
       this.ray.dir = this.up;
-      const roof = this.world.castRay(this.ray, 7, true, this.filter, SCENERY_QUERY);
-      this.target = MathUtils.smoothstep(wall?.timeOfImpact ?? 8, .6, 8) * (roof ? .15 : 1);
+      const roof = this.world.castRay(this.ray, 32, true, this.filter, SCENERY_QUERY);
+      this.underRoof = !!roof;
+      this.target = MathUtils.smoothstep(wall?.timeOfImpact ?? 8, .6, 8) * (roof && roof.timeOfImpact <= 7 ? .15 : 1);
     }
     this.value = reset ? this.target : MathUtils.damp(this.value, this.target, 6, dt);
     return this.value;

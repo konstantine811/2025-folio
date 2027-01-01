@@ -12,7 +12,7 @@ export type MenuItem = { id: string; name: string; state: string; actions?: Menu
 type Tab = "items" | "keys" | "settings";
 const TABS: Tab[] = ["items", "keys", "settings"];
 
-function Kbd({ children }: { children: ReactNode }) {
+export function Kbd({ children }: { children: ReactNode }) {
   return (
     <kbd className="inline-grid h-6 min-w-6 place-items-center rounded-[4px] border border-white/15 bg-white/10 px-1.5 font-mono text-[11px] font-semibold text-white">
       {children}
@@ -21,12 +21,12 @@ function Kbd({ children }: { children: ReactNode }) {
 }
 
 /** The button that opens the menu, for the HUD (and touch screens). */
-export function GameMenuButton({ onClick, open }: { onClick: () => void; open: boolean }) {
+export function GameMenuButton({ onClick, open, hotkey = "Tab" }: { onClick: () => void; open: boolean; hotkey?: string }) {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
   return (
-    <DeckButton className="game-menu-trigger" aria-expanded={open} aria-keyshortcuts="Tab"
+    <DeckButton className="game-menu-trigger" aria-expanded={open} aria-keyshortcuts={hotkey}
       aria-label={t("menu")} onClick={onClick}>
-      <Menu size={15} aria-hidden /><span>{t("menu")}</span><Kbd>Tab</Kbd>
+      <Menu size={15} aria-hidden /><span>{t("menu")}</span><Kbd>{hotkey}</Kbd>
     </DeckButton>
   );
 }

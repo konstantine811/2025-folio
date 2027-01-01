@@ -1,3 +1,5 @@
+import type { Gait } from "../character-animation/gait";
+import { readMotion, type Motion, type Source } from "../parkour/recorded";
 import { useGLTF } from "@react-three/drei";
 import { createPortal, useFrame, useLoader, useThree, type RenderCallback, type RootState } from "@react-three/fiber";
 import { CuboidCollider, interactionGroups, RigidBody, useRapier } from "@react-three/rapier";
@@ -28,13 +30,14 @@ import { usePlayerPositionStore } from "../physics-world/usePlayerPositionStore"
 import { TARGET_GROUP } from "./rifle-targets";
 import { crowdKick, groundSawTarget } from "./saw-contact";
 import { BladeTrail } from "./blade-trail";
+import { BladeClearance } from "./blade-clearance";
 import { LeadingEdge } from "./leading-edge";
 import { isBlade, CUT_TIME, muzzleOf, WEAPONS } from "./weapons";
 import { WeaponModel } from "./weapon-model";
-import { BACK_MOUNT, BackMount, HandChange } from "./back-carry";
+import { BACK_MOUNT, BackMount, HandChange, holsterOf } from "./back-carry";
 import { useTorch } from "../carry/torch";
 import { solveDualGrip, solveRifleGrip, solveSawGrip } from "./rifle-ik";
-import { RELOAD, RIFLE, RIFLE_MODEL, type RifleClipName } from "./rifle-config";
+import { EQUIP, HOLSTERS, RELOAD, RIFLE, RIFLE_MODEL, type Holster, type RifleClipName } from "./rifle-config";
 import { createRifleModel } from "./rifle-model";
 import { poseMagazine, releaseMagazine, type MagazineDrop } from "./rifle-reload";
 import { finishSwitch, rifleRuntime, stepRifle, useRifle } from "./rifle-store";
@@ -148,14 +151,17 @@ type Props = {
   isGrounded: boolean;
   /** The body faces the camera at a walk: the legs step sideways and back. */
   strafe?: boolean;
+  /** Recorded starts and turns, after which the loops go on with the same foot. */
+  gait?: Gait;
   /** Measured travel per loop for rigs calibrated in world metres. */
   travel?: Record<"walk" | "aimWalk" | "run" | "sprint", number>;
   /** extra locomotion clip speed (stairs) */
   animTimeScale?: number;
 };
 
-export function RiflePose({ stance, children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, strafe = false, travel, animTimeScale = 1, darkRoom = false }: Props) {
+export function RiflePose({ stance, children, onPrepared, onMagazineLand, corrections, isMoving, isSprinting, isGrounded, strafe = false, gait, travel, animTimeScale = 1, darkRoom = false }: Props) {
   const sources = useLoader(FBXLoader, URLS) as Group[];
+  const loops = useRef<Record<number, Motion>>({}), handoff = useRef(gait?.handoff);
   const weapon = useRifle(s => s.weapon);
   const { melee, heavy } = WEAPONS[weapon];
   const { scene } = useGLTF(RIFLE_MODEL);
@@ -194,6 +200,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
   const back = useRef<BackMount | null>(null);
   const nextSearch = useRef(0);
   const change = useMemo(() => new HandChange(), []);
+  const clearance = useMemo(() => new BladeClearance(), []);
   const serial = useRef(0);
   const standing = useRef(.95);
   const landed = useRef(new WeakSet<MagazineDrop>());
@@ -259,6 +266,10 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     equip: 0,
     equipIndex: -1,
     equipTime: 0,
+    cross: 0,
+    crossIndex: -1,
+    crossTime: 0,
+    worn: "back" as Holster,
     shots: 0,
     /** Share of the low ready kept over the legs of the directional walk. */
     carry: 0,
@@ -306,10 +317,15 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     rifleRuntime.mounted = !!mount;
     const b = blend.current;
     const torch = useTorch.getState(), duration = r.clips[NAMES.indexOf("draw")].duration;
-    const { torchOut, busy } = change.advance(wanted, { ...torch, wanted: torch.wanted && !rifleRuntime.change }, rifleRuntime.mounted, delta, duration, rifleRuntime.handsFull);
+    const { torchOut, busy } = change.advance(wanted, { ...torch, wanted: torch.wanted && !rifleRuntime.change }, rifleRuntime.mounted, delta, duration, rifleRuntime.handsFull, holsterOf(weapon));
     if (torchOut !== torch.out) useTorch.setState({ out: torchOut });
     const motion = change.moving, { progress } = change.weapon;
-    b.equipIndex = NAMES.indexOf((motion === change.weapon ? wanted : torch.wanted && !wanted) ? "draw" : "holster");
+    const worn = motion === change.weapon ? holsterOf(weapon) : "back";
+    // The arm goes over from one place to the other without coming to rest.
+    if (worn !== b.worn && b.equip > .002) Object.assign(b, { cross: 1, crossIndex: b.equipIndex, crossTime: b.equipTime });
+    else b.cross = Math.max(0, b.cross - delta / EQUIP.cross);
+    b.worn = worn;
+    b.equipIndex = NAMES.indexOf(HOLSTERS[worn][(motion === change.weapon ? wanted : torch.wanted && !wanted) ? "draw" : "stow"]);
     b.equipTime = motion.clipTime / duration * r.clips[b.equipIndex].duration;
     b.equip = motion.clipWeight;
     // The hand is still at the shoulder, and goes for the next one from there.
@@ -468,6 +484,12 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
       walkRate = MathUtils.clamp((pace * walkLength) / stride, 0.3, 1.8);
     }
     b.walkPhase = (b.walkPhase + (delta * walkRate) / walkLength) % 1;
+    if (gait && gait.handoff !== handoff.current) {
+      handoff.current = gait.handoff;
+      const i = NAMES.indexOf(run ? "sprint" : "walk"), { duration } = r.clips[i];
+      loops.current[i] ??= readMotion(sources[i] as Source);
+      b.walkPhase = gait.match(loops.current[i], walkRate * duration / walkLength);
+    }
     const blendRate = ease(travel ? 24 : 12);
     for (const name of BASE) {
       const i = NAMES.indexOf(name);
@@ -505,7 +527,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     }
     sampleRifle(r, b, fireTime, weapon === "dual", lowered);
     b.sawBlend = 0;
-    if (melee && attacking && weapon !== "sword" && (weapon === "saw" || rifleRuntime.attack !== 4) && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
+    if (melee && attacking && weapon === "saw" && !rifleRuntime.kick && rifleRuntime.sinceShot <= CUT_TIME) {
       const player = usePlayerPositionStore.getState().position;
       const locked = rifleRuntime.groundCut;
       if (player && (locked || rifleRuntime.sinceShot <= 0.15)) {
@@ -516,10 +538,10 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     if (melee && swordClips.current) {
       sword.current ??= buildSawMotion(root, swordClips.current);
       // A recorded strike covers the carry pose, so the base must not swing too.
-      const recorded = weapon === "sword" && !rifleRuntime.kick && !rifleRuntime.groundCut;
+      const recorded = isBlade(weapon) && !rifleRuntime.kick && !rifleRuntime.groundCut;
       b.sawBlend = sword.current(delta, recorded ? Infinity : rifleRuntime.sinceShot, b.armed * (1 - b.equip), isMoving ? b.move.length() : 0, b.phase, isGrounded && !isMoving, rifleRuntime, isBlade(weapon));
     }
-    if (weapon === "sword" && strikeClips.current) {
+    if (isBlade(weapon) && strikeClips.current) {
       strike.current ??= buildSwordMotion(root, strikeClips.current);
       strike.current(delta, rifleRuntime);
     }
@@ -542,7 +564,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
     }
   };
 
-  const fitHands: RenderCallback = ({ camera }) => {
+  const fitHands: RenderCallback = ({ camera }, delta) => {
     const r = rig.current;
     const b = blend.current;
     if (light.current) light.current.intensity = 0;
@@ -584,10 +606,20 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
       r.root.getWorldDirection(rifleRuntime.forward).setY(0).normalize();
       // The stance lets go of the arms while they reach over the shoulder.
       const hands = (held.current ? 1 : b.armed) * (1 - b.equip);
-      if (weapon === "dual") solveDualGrip(r.root,r.grip,rifleRuntime.sinceShot,hands,rifleRuntime);
+      const { firing, blocking } = useRifle.getState();
+      const tuck = isBlade(weapon) ? clearance.update(delta, weapon, feet, rifleRuntime.forward, firing || blocking, metres => {
+        ray.origin = vA.copy(feet).setY(feet.y + 1.15);
+        ray.dir = rifleRuntime.forward;
+        return world.castRay(ray, metres, true, undefined, AIM_FILTER)?.timeOfImpact;
+      }) : 0;
+      if (weapon === "dual") {
+        const { move, weight } = rifleRuntime.blades, clip = strikeClips.current && !move.open ? weight : 0;
+        // The formula holds the guard under a recorded strike, it must not swing as well.
+        solveDualGrip(r.root,r.grip,clip ? Infinity : rifleRuntime.sinceShot,hands,rifleRuntime,clip,tuck);
+      }
       else if (weapon === "sword" && !rifleRuntime.kick && !rifleRuntime.groundCut)
         solveSawGrip(r.root, r.grip, Infinity, hands, b.sawBlend, 0,
-          { ...rifleRuntime, attack: 0 }, true, strikeClips.current ? rifleRuntime.blades.weight : 0);
+          { ...rifleRuntime, attack: 0 }, true, strikeClips.current ? rifleRuntime.blades.weight : 0, tuck);
       else solveSawGrip(r.root, r.grip, rifleRuntime.sinceShot, hands, b.sawBlend, low, rifleRuntime, weapon==="sword");
     } else {
       const posture = low.current?.state;
@@ -660,7 +692,7 @@ export function RiflePose({ stance, children, onPrepared, onMagazineLand, correc
       {strafe && <Suspense fallback={null}><SawClips sources={strideClips} urls={STRIDE_URLS} /></Suspense>}
       {stance && <Suspense fallback={null}><SawClips sources={lowClips} urls={STANCE_URLS} /></Suspense>}
       {melee && <Suspense fallback={null}><SawClips sources={swordClips} /></Suspense>}
-      {weapon === "sword" && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
+      {isBlade(weapon) && <Suspense fallback={null}><SawClips sources={strikeClips} urls={SWORD_URLS} /></Suspense>}
       <group ref={anchor}>
         {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={offhand} blade="dual"><WeaponModel weapon="dual" /></LeadingEdge></Suspense>,offhand)}
         {weapon === "dual" && createPortal(<Suspense fallback={null}><LeadingEdge socket={holder} blade="dual"><group position-z={.06}><WeaponModel weapon="dual"/></group></LeadingEdge></Suspense>,holder)}

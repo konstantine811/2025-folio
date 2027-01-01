@@ -12,7 +12,7 @@ const SCENERY = interactionGroups(0, [1]);
 /** Look for a victim this far away and this far off the view, in radians. */
 const SEEK = 3.5, CONE = .92;
 /** Distance between the bodies at which the edge, not the hilt, lands. */
-const SPACING = 1.3;
+const SPACING = 1.3, PAIR_SPACING = 1.08;
 /** The same down to a body on the ground, where the edge meets the floor. */
 const LOW_SPACING = 1.18;
 /** The most a step can stretch past the recorded one to close a gap. */
@@ -24,7 +24,7 @@ const state = { serial: 0, moved: 0, stretch: 1, inertia: 0, speed: 0, x: 0, z: 
 
 export const swordSteps = () => {
   const { weapon, firing } = useRifle.getState();
-  return firing && weapon === "sword" && !r.kick && !r.groundCut;
+  return firing && isBlade(weapon) && !r.kick && !r.groundCut;
 };
 
 type Physics = Pick<RapierContext, "world" | "rapier">;
@@ -100,7 +100,7 @@ export function aimBlade(physics: Physics, player: Vector3Like, view: Vector3) {
     const move = b.move;
     state.moved = swordTravel(move.clip, move.start);
     const step = swordTravel(move.clip, move.hit) - state.moved;
-    const spacing = b.low ? LOW_SPACING : SPACING;
+    const spacing = b.low ? LOW_SPACING : weapon === "dual" ? PAIR_SPACING : SPACING;
     // Too close to a body on the ground, step back to bring the edge onto it.
     state.stretch = prey ? MathUtils.clamp(prey.distance - spacing, b.low ? -.55 : 0, step + EXTRA) / Math.max(.05, step) : 1;
     state.inertia = prey && prey.distance < spacing + .4 ? 0 : Math.min(4, state.speed);

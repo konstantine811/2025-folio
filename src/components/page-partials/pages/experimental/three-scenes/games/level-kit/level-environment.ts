@@ -1,4 +1,5 @@
 import type { LevelDocument } from "./level.types";
+import type { StormLook } from "./storm";
 
 /**
  * Reflection / image-based light source. "procedural" is built locally from the
@@ -60,6 +61,23 @@ export type LevelEnvironment = {
   flashlightRange?: number;
   /** Under Greenhouse 9 there is no time of day: these stay when it changes. */
   depths?: Partial<DepthsLook>;
+  /** A view of a kilometre: long camera range, layered mist, shadows across the
+   * whole land. Belongs to the land, so it stays when the time of day changes. */
+  vista?: VistaLook;
+  /** A blizzard over the whole level. Stays when the time of day changes. */
+  storm?: StormLook;
+};
+
+export type VistaLook = {
+  /** how far the camera draws (m) */
+  range: number;
+  /** mist at its level: per mille of the view lost in a metre */
+  mist: number;
+  /** height of that level, and the climb (m) over which the mist thins to a third */
+  level: number;
+  depth: number;
+  /** the land the far shadows cover: centre on the ground plane and radius (m) */
+  shade: [x: number, z: number, radius: number];
 };
 
 /** The bunker and the gorge around its lift. Numbers count from one. */
@@ -87,7 +105,7 @@ export const FLASHLIGHT_DEFAULTS = { intensity: 1, range: 40 } as const;
 export type EnvironmentPresetId = "day" | "sunset" | "night" | "overcast" | "desert";
 
 /** The tunable part of an environment (no preset bookkeeping). */
-export type EnvironmentValues = Omit<LevelEnvironment, "preset" | "saved" | "depths">;
+export type EnvironmentValues = Omit<LevelEnvironment, "preset" | "saved" | "depths" | "vista" | "storm">;
 
 const dust: LevelParticles = {
   enabled: true,
@@ -196,6 +214,8 @@ export function environmentValues(env: LevelEnvironment): EnvironmentValues {
   delete values.preset;
   delete values.saved;
   delete values.depths;
+  delete values.vista;
+  delete values.storm;
   return values as EnvironmentValues;
 }
 
@@ -224,6 +244,8 @@ export function switchEnvironmentPreset(current: LevelEnvironment, id: Environme
     preset: id,
     saved,
     ...(current.depths && { depths: current.depths }),
+    ...(current.vista && { vista: current.vista }),
+    ...(current.storm && { storm: current.storm }),
   };
 }
 
@@ -232,7 +254,8 @@ export function resetEnvironmentPreset(current: LevelEnvironment): LevelEnvironm
   const id = current.preset === "custom" ? "day" : current.preset;
   const saved = { ...current.saved };
   delete saved[id];
-  return { ...presetEnvironment(id), saved, ...(current.depths && { depths: current.depths }) };
+  return { ...presetEnvironment(id), saved, ...(current.depths && { depths: current.depths }),
+    ...(current.vista && { vista: current.vista }), ...(current.storm && { storm: current.storm }) };
 }
 
 /** The level's environment, filled in for older saves that lack (part of) it. */

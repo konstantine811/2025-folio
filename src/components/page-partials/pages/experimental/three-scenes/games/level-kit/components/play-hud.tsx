@@ -3,12 +3,17 @@ import { DeckButton } from "../../../demo-scenes/obrii/hud/deck-button";
 import { DeckLanguage } from "../../../demo-scenes/obrii/hud/deck-language";
 import { useHeaderSizeStore } from "@/storage/headerSizeStore";
 import { useControlStore } from "@/components/common/game-controller/store/control-game-store";
-import { ArrowLeft, Clapperboard, LoaderCircle, Square, Volume2, VolumeX } from "lucide-react";
+import { Backpack, ArrowLeft, Clapperboard, LoaderCircle, Rotate3D, Square, Volume2, VolumeX } from "lucide-react";
+import { HeroOrbit, HeroOrbitControls } from "./hero-orbit";
+import { isFlowCourse } from "../flow-course";
+import { FlowHud } from "./flow-hud";
 import { useSoundEnabledStore } from "@/storage/soundEnabled";
 import { useEffect, useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from "react";
 import { useCarry } from "../../../character-controller/carry/carry-store";
 import { flashlightItem, MOVE_KEYS } from "../../../character-controller/carry/flashlight-controls";
-import { GameMenu, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
+import { GameMenu, Kbd, GameMenuButton, type MenuItem, type MenuKey } from "../../../character-controller/hud/game-menu";
+import { InventoryScreen } from "../inventory/inventory-screen";
+import { useInventory } from "../inventory/inventory-store";
 import { useGameMenu } from "../../../character-controller/hud/use-game-menu";
 import { useRifle } from "../../../character-controller/rifle/rifle-store";
 import { isBlade, WEAPONS, weaponLabel } from "../../../character-controller/rifle/weapons";
@@ -71,9 +76,17 @@ const PLAY_KEYS: MenuKey[] = [
   { keys: ["M"], label: "audio" },
   { keys: ["$click"], label: "capture" },
   { keys: ["Esc"], label: "esc" },
-  { keys: ["Tab"], label: "menu" },
+  { keys: ["Tab"], label: "inventory.key" },
+  { keys: ["H"], label: "menu" },
 ];
 
+const VITER_KEYS = PLAY_KEYS.flatMap(key => key.label === "kneel" ? [
+  { keys: ["Shift", "W", "$space"], label: "flow.bank" },
+  { keys: ["Shift", "W", "C"], label: "flow.slide" },
+  { keys: ["Shift", "W", "B"], label: "flow.dive" },
+  key,
+] : [key]);
+const FLOW_KEYS = [{ keys: ["R"], label: "flow.reset" }, ...VITER_KEYS];
 const BUNKER_KEYS = PLAY_KEYS.flatMap(key => key.label === "throw" ? [
   { keys: ["Shift + G"], label: "throw" },
   { keys: ["2", "3"], label: "rackWeapons" },
@@ -214,20 +227,39 @@ function usePlayItems(): MenuItem[] {
   return pickups.filter((o) => held.includes(o.id)).map((o) => flashlightItem({ id: o.id, light, busy, toggle }));
 }
 
-/** Play: Tab opens the game menu; the character stops while it is open. */
-function PlayMenu() {
-  const [open, setOpen] = useGameMenu(true);
+/** Play: Tab opens the gear, H the game menu. The world stands still while either is open. */
+function PlayMenu({ top }: { top: number }) {
+  const [open, setOpen] = useGameMenu(true, "KeyH");
+  const [gear, setGear] = useGameMenu(true);
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
+  const { character, level } = useLevelSource();
+  const showcase = level.desertStyle === "twin-suns" && character === "viter";
+  const [inspect, setInspect] = useGameMenu(showcase, "KeyP");
+  const orbit = useMemo(() => inspect ? new HeroOrbit() : undefined, [inspect]);
   const bunker = useLoadout(s => s.enabled);
   const items = usePlayItems();
   useEffect(() => {
-    usePlaySession.setState({ playMenu: open });
-    if (open) useControlStore.getState().resetControls();
-    return () => usePlaySession.setState({ playMenu: false });
-  }, [open]);
+    usePlaySession.setState({ playMenu: open || gear || !!orbit, orbit });
+    useInventory.setState({ open: gear });
+    if (open || gear || orbit) useControlStore.getState().resetControls();
+    return () => {
+      usePlaySession.setState({ playMenu: false, orbit: undefined });
+      useInventory.setState({ open: false });
+    };
+  }, [open, gear, orbit]);
+  if (orbit) return <HeroOrbitControls orbit={orbit} close={() => setInspect(false)} top={top} />;
   return (
     <>
-      <GameMenuButton open={open} onClick={() => setOpen(!open)} />
-      <GameMenu open={open} onClose={() => setOpen(false)} items={items} keys={bunker ? BUNKER_KEYS : PLAY_KEYS} />
+      {showcase && !gear && !open && <DeckButton className="game-menu-trigger" aria-keyshortcuts="P" onClick={() => setInspect(true)}>
+        <Rotate3D size={15} aria-hidden /><span>{t("inventory.inspect")}</span><Kbd>P</Kbd>
+      </DeckButton>}
+      <DeckButton className="game-menu-trigger" aria-expanded={gear} aria-keyshortcuts="Tab" onClick={() => { setOpen(false); setGear(!gear); }}>
+        <Backpack size={15} aria-hidden /><span>{t("inventory.key")}</span><Kbd>Tab</Kbd>
+      </DeckButton>
+      {gear && <InventoryScreen top={top} dressing={character === "arah" || character === "ronin" || character === "viter"} onClose={() => setGear(false)} />}
+      <GameMenuButton open={open} hotkey="H" onClick={() => { setGear(false); setOpen(!open); }} />
+      <GameMenu open={open} onClose={() => setOpen(false)} items={items}
+        keys={bunker ? BUNKER_KEYS : character !== "viter" ? PLAY_KEYS : isFlowCourse(level) ? FLOW_KEYS : VITER_KEYS} />
     </>
   );
 }
@@ -269,7 +301,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: "game" });
   const game = !openStudio;
-  const { level, testPose, cover } = useLevelSource();
+  const { level, character, testPose, cover } = useLevelSource();
   const arah = level.id === "arah";
   const worldName = arah ? t("arah") : level.name;
   useLayoutEffect(() => {
@@ -284,6 +316,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   }, [game, t, arah, worldName]);
   const headerSize = useHeaderSizeStore((s) => game ? 0 : s.size);
   const playStatus = usePlaySession((s) => s.playStatus);
+  const inspecting = usePlaySession(s => !!s.orbit);
   const hasEnemies = level.objects.some(o => o.type === "enemy" || o.type === "foundry");
   const down = useVitals(s => s.hp === 0);
   const flashlightOn = usePlaySession((s) => s.flashlightOn && !bunkerBlackout(s.greenhouse?.stage));
@@ -331,8 +364,9 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
   );
   return (
     <>
-      {playStatus === "ready" ? <>
+      {playStatus === "ready" ? !inspecting && <>
         <ExpeditionNote />
+        {character === "viter" && isFlowCourse(level) && !down && <FlowHud armed={armed} />}
         {!down && (flashlightOn || armed) && <Crosshair top={headerSize} />}
         {!down && <PickupPrompt />}
         {level.scenery === "greenhouse" && <GreenhouseObjective top={headerSize} />}
@@ -356,7 +390,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
           )}
         </div>
       )}
-      <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" style={{ top: headerSize + 12 }}>
+      <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center" hidden={inspecting} style={{ top: headerSize + 12 }}>
         <div className={game ? "arah-bar" : "pointer-events-auto flex items-center gap-3 rounded-full border border-border/20 bg-background/85 py-1.5 pr-1.5 pl-4 font-mono text-[11px] text-foreground backdrop-blur-md"}>
           <span className="flex items-center gap-1.5 tracking-[0.15em] text-[#65e396] uppercase">
             <span className="size-1.5 animate-pulse rounded-full bg-[#65e396]" />
@@ -364,7 +398,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
           </span>
           {game && <DeckLanguage />}
           <SoundButton game={game} />
-          {playStatus === "ready" && <PlayMenu />}
+          {playStatus === "ready" && <PlayMenu top={headerSize} />}
           {debug?.(headerSize + 64, hasEnemies && playStatus === "ready")}
           {testPose && openStudio && <button className="inline-flex items-center gap-1" onClick={() => {
             if (document.pointerLockElement) document.exitPointerLock();

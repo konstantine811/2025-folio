@@ -67,8 +67,9 @@
 .kit-templates { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
 .kit-templates button { padding-block: 14px; gap: 10px; }
 .kit-templates svg { width: 19px; height: 19px; }
-.kit-templates [data-template=winter] svg { color: color-mix(in srgb, #49b1f3 67%, currentColor); }
+.kit-templates :is([data-template=winter],[data-template=flow]) svg { color: color-mix(in srgb, #49b1f3 67%, currentColor); }
 .kit-templates [data-template=basalt] svg { color: color-mix(in srgb, #956cea 65%, currentColor); }
+.kit-templates [data-template=viter] svg { color: color-mix(in srgb, #ff7950 80%, currentColor); }
 .kit-templates :is([data-template=arah],[data-template=rocks]) svg { color: color-mix(in srgb, #ec9432 75%, currentColor); }
 .kit-templates :is([data-template=stalker],[data-template=foundry],[data-template=robot],[data-template=weapons]) svg { color: color-mix(in srgb, #29b986 65%, currentColor); }
 .kit-templates button span, .kit-saved button span { min-width: 0; }

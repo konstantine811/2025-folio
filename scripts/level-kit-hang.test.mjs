@@ -47,16 +47,17 @@ function yard(blocks, at = [0, 0, -.8]) {
   world.step();
   body.setTranslation({ x: at[0], y: at[1] + SUPPORT, z: at[2] }, true);
   body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  root.rotation.y = 0;
   const hang = new Hang();
   hang.motions = poser.motions;
   hang.scale = poser.scale(root);
   const query = () => ({ physics: { rapier: RAPIER, world }, filter: SCENERY_QUERY, body, at: body.translation(), support: SUPPORT });
-  const worst = { hand: 0, jump: 0 };
+  const worst = { hand: 0, jump: 0, both: 0 };
   let before;
   /** Hold the keys for some seconds. */
   const go = (seconds, input = {}) => {
     for (let t = 0; t < seconds - 1e-6; t += dt) {
-      hang.step(dt, { ...IDLE, ...input });
+      root.rotation.y = hang.step(dt, { ...IDLE, ...input }) ?? root.rotation.y;
       world.step();
       const { x, y, z } = body.translation();
       root.position.set(x, y - SUPPORT, z);
@@ -69,6 +70,12 @@ function yard(blocks, at = [0, 0, -.8]) {
       const hips = bone("Hips");
       if (before && hang.age > .2) worst.jump = Math.max(worst.jump, hips.distanceTo(before));
       before = hips;
+      // Hand over hand: one of the two is always on an edge, and the drawn wrist is where it should be.
+      if (hang.over) worst.both = Math.max(worst.both, Math.min(...["Left", "Right"].map(side => {
+        const wrist = bone(side + "Hand");
+        return Math.min(...[hang.ledge, hang.next].map(({ point, yaw, [side.toLowerCase()]: own }) => Math.max(Math.abs(wrist.y - point.y - own.up + .12),
+          Math.abs((point.x - wrist.x) * Math.sin(yaw) + (point.z - wrist.z) * Math.cos(yaw) + own.ahead - .06))));
+      })));
       if (hang.clip === "braced" || hang.clip === "free") for (const side of ["Left", "Right"]) {
         const wrist = bone(side + "Hand"), { point, yaw } = hang.ledge, own = hang.ledge[side.toLowerCase()];
         worst.hand = Math.max(worst.hand, Math.abs(wrist.y - point.y - own.up + .12),
@@ -76,21 +83,27 @@ function yard(blocks, at = [0, 0, -.8]) {
       }
     }
   };
-  const tap = (input, wait = 1.4) => { go(.05, input); go(wait); };
+  const tap = (input, wait = 1.6) => { go(.05, input); go(wait); };
   return { world, body, hang, go, tap, query, worst, begin: (air = false) => hang.begin(query(), { yaw: 0, speed: 0, air }), at: () => body.translation() };
 }
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a.toFixed(3)} instead of ${b}`);
 const sound = (y, what, most = .06) => {
   assert.ok(y.worst.hand < most, `${what}: a hand is ${y.worst.hand.toFixed(3)} off the edge`);
+  assert.ok(y.worst.both < Math.max(.1, most * 1.6), `${what}: both hands are off the edge, by ${y.worst.both.toFixed(3)}`);
   assert.ok(y.worst.jump < .16, `${what}: the body jumps ${y.worst.jump.toFixed(3)} in a frame`);
 };
 
 // Too low and too high are left to the other moves and the plain jump.
-for (const [top, held] of [[1, false], [1.6, true], [2.2, true], [2.6, true], [3.2, false]]) assert.equal(yard([[0, top, 5]]).begin(), held, `edge at ${top}`);
+for (const [top, held] of [[1, false], [1.6, true], [2.2, true], [2.6, true], [3, true], [3.6, true], [4, false]]) assert.equal(yard([[0, top, 5]]).begin(), held, `edge at ${top}`);
+// A roof over the head keeps the hands from an edge above it.
+{ const y = yard([[0, 3.4, 5]]);
+  y.world.createCollider(RAPIER.ColliderDesc.cuboid(2, .1, .3).setTranslation(0, 2.5, -.8).setCollisionGroups(SCENERY_GROUPS));
+  y.world.step();
+  assert.equal(y.begin(), false, "through a roof"); }
 // No room for both hands.
 assert.equal(yard([[0, 2.2, .4]]).begin(), false);
 
-for (const top of [1.6, 2.2, 2.6]) {
+for (const top of [1.6, 2.2, 2.6, 3, 3.6]) {
   const y = yard([[0, top, 5]]);
   assert.ok(y.begin());
   y.go(1.3);
@@ -121,10 +134,35 @@ for (const top of [1.6, 2.2, 2.6]) {
   }
   assert.ok(stood && slid < .07, `feet slide ${slid.toFixed(3)} on top`);
 }
-{ // The end of the edge stops the hands.
-  const y = yard([[0, 2.2, 2]]);
+{ // The end of the edge stops the hands when the next face is too narrow to hold.
+  const y = yard([[0, 2.2, 2, 2.2, .4]]);
   y.begin(); y.go(1.3); y.go(5, { side: -1 });
   assert.ok(y.hang.active && y.at().x > -.8 && y.at().x < -.3, "stops at " + y.at().x);
+}
+for (const side of [1, -1]) { // Round the outer corners, all the way about the box, and up at the end.
+  const y = yard([[0, 2.4, 2.4, 2.4, 2]]), faces = new Set();
+  let inside = -9;
+  y.begin(); y.go(1.3);
+  for (let t = 0; t < 30; t += .1) {
+    y.go(.1, { side });
+    faces.add(Math.round(y.hang.ledge.yaw / (Math.PI / 2) + 8) % 4);
+    const hips = bone("Hips");
+    inside = Math.max(inside, Math.min(1.2 - Math.abs(hips.x), 1 - Math.abs(hips.z - 1)));
+  }
+  assert.ok(y.hang.active && faces.size === 4, `faces ${[...faces]}`);
+  assert.ok(inside < -.1, `the pelvis is ${inside.toFixed(2)} deep in the box`);
+  y.go(1.5);
+  sound(y, "round a box");
+  y.tap({ up: true });
+  near(y.at().y - SUPPORT, 2.4, .1, "on top of the box");
+}
+{ // And round an inner corner.
+  const y = yard([[0, 2.4, 4]]);
+  y.world.createCollider(RAPIER.ColliderDesc.cuboid(.5, 1.2, 2).setTranslation(1.7, 1.2, -1.9).setCollisionGroups(SCENERY_GROUPS), y.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()));
+  y.world.step();
+  y.begin(); y.go(1.3); y.go(6, { side: 1 }); y.go(2.2);
+  assert.ok(y.hang.active && Math.abs(y.hang.ledge.yaw - Math.PI / 2) < .01 && y.at().z < -.6, "inner corner " + y.hang.ledge.yaw + " " + y.at().z);
+  sound(y, "inner corner");
 }
 { // A leap over a gap to another height, and back.
   const y = yard([[0, 2.4, 1.6], [2, 2.65, 1.6]], [.35, 0, -.8]);
@@ -145,6 +183,25 @@ for (const top of [1.6, 2.2, 2.6]) {
   assert.equal(y.hang.clip, "braced");
   sound(y, "beam");
 }
+for (const top of [1.5, 1.7, 1.9, 2.2]) { // Under a low roof the legs are drawn up instead of going through the floor.
+  const y = yard([[0, top, 5, .3]]);
+  assert.ok(y.begin(), "low roof at " + top);
+  let low = 9, jump = 0, before;
+  const watch = (seconds, input) => { for (let t = 0; t < seconds; t += dt) {
+    y.go(dt, input);
+    if (!y.hang.active || (y.hang.clip === "jump" && y.hang.time < .64)) { before = undefined; continue; }
+    const feet = ["LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot", "LeftLeg", "RightLeg"].map(name => bone(name));
+    low = Math.min(low, ...feet.map((p, i) => p.y - (i > 1 ? .08 : 0)));
+    if (before) jump = Math.max(jump, ...feet.map((p, i) => p.distanceTo(before[i])));
+    before = feet;
+  } };
+  watch(2.6); watch(1.6, { side: 1 }); watch(1.2);
+  if (process.env.INFO) console.log("low roof", top, low.toFixed(3), jump.toFixed(3), bone("Hips").y.toFixed(2), bone("LeftLeg").y.toFixed(2));
+  assert.equal(y.hang.clip, "free");
+  assert.ok(low > .03, `roof at ${top}: the legs are at ${low.toFixed(3)}`);
+  assert.ok(jump < .16, `roof at ${top}: a foot jumps ${jump.toFixed(3)}`);
+  sound(y, "low roof at " + top);
+}
 { // Up a climbing wall, one hold down, and to the top.
   const y = yard([[0, 4.2, 6, 4.2, 1]]);
   const hold = (x, top) => y.world.createCollider(RAPIER.ColliderDesc.cuboid(.8, .07, .07).setTranslation(x, top - .07, -.07).setCollisionGroups(SCENERY_GROUPS));
@@ -154,6 +211,11 @@ for (const top of [1.6, 2.2, 2.6]) {
   const heights = [2.75, 3.45].map(top => { y.tap({ up: true }); near(y.hang.ledge.point.y, top, .01, "hold above"); });
   assert.equal(heights.length, 2);
   y.tap({ down: true }); near(y.hang.ledge.point.y, 2.75, .01, "hold below");
+  // Down with the jump key goes to a hold farther below. The key held stops at the last one, pressed again it lets go.
+  y.tap({ up: true }); y.tap({ down: true, jump: true }); near(y.hang.ledge.point.y, 2, .01, "hold farther below");
+  y.tap({ up: true }); y.tap({ up: true }); y.go(5, { down: true }); y.go(.5);
+  assert.ok(y.hang.active, "the last hold is kept"); near(y.hang.ledge.point.y, 2, .01, "last hold");
+  y.tap({ up: true });
   y.tap({ up: true }); y.tap({ up: true }); near(y.hang.ledge.point.y, 4.2, .01, "top");
   y.tap({ up: true }, 1.6);
   near(y.at().y - SUPPORT, 4.2, .1, "on the wall");
@@ -201,6 +263,29 @@ for (const top of [1.6, 2.2, 2.6]) {
   y.go(1.2);
   assert.equal(y.hang.clip, "braced");
   sound(y, "catch");
+}
+{ // From a box over a gap to a higher one: standing and on the run, the hands catch the edge.
+  const leap = (gap, top, speed = 0, from = 1, fill = 0) => {
+    const y = yard([[0, top, 4]], [0, from, -gap - .5]);
+    const slab = (h, z0, z1) => y.world.createCollider(RAPIER.ColliderDesc.cuboid(2, h / 2, (z1 - z0) / 2).setTranslation(0, h / 2, (z0 + z1) / 2).setCollisionGroups(SCENERY_GROUPS), y.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()));
+    slab(from, -gap - 3, -gap);
+    if (fill) slab(fill, -gap, 0);
+    y.world.step();
+    return { ...y, went: y.hang.begin(y.query(), { yaw: 0, speed, air: false, gap: true }) };
+  };
+  for (const [gap, top, speed] of [[1, 3, 0], [1.6, 3, 0], [1.7, 2.4, 0], [1.6, 2.1, 0], [2.4, 3, 5], [2.6, 2.6, 5.5]]) {
+    const y = leap(gap, top, speed), what = `leap over ${gap} to ${top} at ${speed}`;
+    assert.ok(y.went, what);
+    y.go(2.2);
+    assert.equal(y.hang.clip, "braced", what);
+    sound({ worst: { ...y.worst, jump: Math.max(0, y.worst.jump - .02) } }, what);
+    y.tap({ up: true });
+    near(y.at().y - SUPPORT, top, .1, what + ": on top");
+  }
+  assert.equal(leap(2.2, 3).went, false, "too far on the spot");
+  assert.equal(leap(3.4, 3, 5.5).went, false, "too far on the run");
+  assert.equal(leap(2, 4.8).went, false, "too high");
+  assert.equal(leap(2, 3, 0, 1, .8).went, false, "no gap: walk up to it");
 }
 { // Falls: nothing for a jump, a heavy landing on the spot, a roll on the move, none into a wall.
   const land = (height, moving, wall) => {

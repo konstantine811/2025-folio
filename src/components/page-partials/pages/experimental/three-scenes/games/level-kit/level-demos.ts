@@ -2,12 +2,14 @@ import { loadArah } from "../arah/level";
 import { greenhouse } from "./greenhouse/layout";
 import { industrial } from "./industrial";
 import { glacier } from "./glacier";
+import { redwall } from "./redwall";
 import { presetEnvironment } from "./level-environment";
 import { contentItemByKey, createObject } from "./level-objects";
 import { createStalkerPreview } from "./default-level";
 import { desertSettings, duneSampler } from "./landscape/desert";
 import { rockSettings, type RockSettings } from "./landscape/rocks";
 import { parkourYard } from "./parkour-yard";
+import { flowCourse } from "./flow-course";
 import type { DummyRole } from "./enemies/dummy-settings";
 import type { LevelDocument, LevelObject } from "./level.types";
 
@@ -139,6 +141,7 @@ export const LEVEL_DEMOS = {
   greenhouse,
   industrial,
   glacier,
+  redwall,
   stalker: () => createStalkerPreview("stalker"),
   robot: () => createStalkerPreview("robot"),
   weapons: robotWeapons,
@@ -162,7 +165,25 @@ export const LEVEL_DEMOS = {
   },
   dummy: trainingYard,
   crowd: () => trainingYard(true),
+  flow: flowCourse,
   parkour: parkourYard,
+  ronin: (): LevelDocument => ({ ...parkourYard(), id: "ronin-preview", name: "Ронін-07 · Смуга перешкод", hero: "ronin" }),
+  viter: (): LevelDocument => {
+    const valley = loadArah();
+    const start = valley.objects.find(o => o.type === "playerStart")!;
+    delete start.weapon;
+    start.rotation[1] = -.32;
+    return {
+      ...valley, id: "viter-preview", name: "Вітер · Два сонця", hero: "viter", scenery: "arah",
+      desertStyle: "twin-suns",
+      objects: valley.objects.filter(o => o.type !== "foundry"),
+      environment: {
+        ...valley.environment!, skyColor: "#ffad8b", fogDensity: .0084,
+        ambientSky: "#ffe6de", ambientGround: "#ebb9be", ambientIntensity: 1.62, envIntensity: .22,
+        sunColor: "#ffd29b", sunIntensity: 4.05, sunAzimuth: 5, sunElevation: 13,
+      },
+    };
+  },
   rocks: rockPass,
   snow: snowField,
   arah: loadArah,

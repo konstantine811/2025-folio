@@ -20,16 +20,8 @@ function meetEdge({edge,serial}:typeof rifleRuntime.blades, point:Vector3, feet?
   point.y = MathUtils.clamp(edge.base.y+across.y*MathUtils.clamp(t,0,1), Math.max(feet.y+.85,point.y-.4), Math.min(feet.y+2.1,point.y+.6));
 }
 
-// The turn accelerates through the first half of the Mixamo pivot.
+// The leaping turn accelerates through its first half, from the right shoulder.
 // These keys are fractions of a revolution measured at the blade tip.
-function turnProgress(t:number) {
-  const start = .18, half = .31, threeQuarters = .405;
-  if(t<half) return .5*(t-start)/(half-start);
-  if(t<threeQuarters) return .5+.25*(t-half)/(threeQuarters-half);
-  return Math.min(1,.75+.25*(t-threeQuarters)/(.63-threeQuarters));
-}
-
-// The same for the leaping turn of the long sword, from the right shoulder.
 function leapProgress(t:number) {
   const [a,b,c,d] = [.30,CUT_TIME,.54,.595];
   if(t<b) return .3*(t-a)/(b-a);
@@ -79,14 +71,16 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   weapon:Blade, r:typeof rifleRuntime, apply:(hit:Contact)=>void) {
   const b = r.blades, pair = weapon === "dual", kick = !!r.kick;
   const spin = r.attack === 4 && !kick, finisher = r.attack === 2 && !pair && !b.riposte;
-  const narrow = (r.attack === 2 && !finisher) || r.attack === 3 || b.low;
+  // Both of the pair fly apart from the middle.
+  const apart = pair && r.attack === 2 && !kick;
+  const narrow = (r.attack === 2 && !finisher && !pair) || r.attack === 3 || b.low;
   const t = r.sinceShot;
-  const slash = !narrow && !spin && !kick && !r.groundCut;
+  const slash = !narrow && !spin && !kick && !apart && !r.groundCut;
   const reverse = !b.low && (r.attack===1 || finisher);
-  const first = spin ? (pair ? .18 : .30) : slash ? (reverse ? .37 : .35) : CUT_TIME;
+  const first = spin ? .30 : slash ? (reverse ? .37 : .35) : CUT_TIME;
   if (t < first || b.swept >= 1) return;
   const prev = b.swept;
-  b.swept = spin ? (pair ? turnProgress(t) : leapProgress(t)) : slash ? Math.min(1,(t-first)/(pair ? .25 : .21)) : 1;
+  b.swept = spin ? leapProgress(t) : slash ? Math.min(1,(t-first)/(pair ? .25 : .21)) : 1;
   if (kick) {
     kickContact(world,ray,filter,player,facing);
     return;
@@ -111,7 +105,7 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
   origin.y += .21;
   const forward = facing.clone().setY(0).normalize();
   const range = (pair ? 1.52 : 1.89) + (r.attack === 2 ? .19 : spin ? .14 : 0);
-  const arc = narrow ? .35 : pair ? 1.03 : .88;
+  const arc = narrow ? .35 : apart ? 1.15 : pair ? 1.03 : .88;
   const steps = spin ? 64 : slash ? 17 : 16;
   const dir = new Vector3();
   ray.origin = origin;
@@ -135,10 +129,11 @@ export function bladeContacts(world:World, ray:Ray, filter:number, player:Vector
     // Keep the contact on the ray, but transfer momentum along the cut.
     // A return slash pulls the shoulders in the opposite direction.
     const impulse = dir.clone();
-    if (!narrow) impulse.applyAxisAngle(up,spin ? .76 : reverse ? -.62 : .62);
+    if (apart) impulse.applyAxisAngle(up,.5*Math.sign(angle));
+    else if (!narrow) impulse.applyAxisAngle(up,spin ? .76 : reverse ? -.62 : .62);
     if (r.attack===3) impulse.setY(-.56).normalize();
     const point = origin.clone().addScaledVector(dir,hit.timeOfImpact);
-    if (slash) meetEdge(b,point,victim.aim?.feet);
+    if (slash || apart) meetEdge(b,point,victim.aim?.feet);
     apply({saw:spin || r.attack===3 || b.riposte, target, damage, dir:impulse, point,
       normal:new Vector3().copy(hit.normal)});
     // The two heavy cuts drive a survivor back and break its attack.

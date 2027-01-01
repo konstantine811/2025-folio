@@ -9,6 +9,9 @@ import type { LevelObject, Vec3 } from "../level.types";
 import { Batch, pond, randomSequence } from "./geometry";
 import { banks, elevation, inYard, route, shoulders, VERGE } from "./terrain";
 import { GATE_AT } from "./layout";
+import { Spruce } from "../landscape/spruce";
+import { WallLamp } from "../landscape/wall-lamp";
+import { CragMesh } from "../landscape/crag-mesh";
 import { landmarks, roadOffset, DEPTH, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
 import { insideGorge } from "./chasm";
 import { Chasm, GorgeFinish } from "./chasm-view";
@@ -340,7 +343,13 @@ export function useDepthsView(enabled: boolean, objects: LevelObject[]) {
 }
 
 /** `selected` is given by the editor only, `gorge` when its camera is down there. */
-export function LandmarkMesh({ landmark, selected, gorge=selected===undefined }: { landmark?: Landmark; selected?: boolean; gorge?: boolean }) {
+export function LandmarkMesh({ variant, color, ...props }: { landmark?: Landmark; variant?: number; color?: string; selected?: boolean; gorge?: boolean }) {
+  if (props.landmark === "cliff") return <CragMesh selected={props.selected} variant={variant} />;
+  if (props.landmark === "lamp") return <WallLamp selected={props.selected} variant={variant} color={color} />;
+  return props.landmark === "spruce" ? <Spruce selected={props.selected} variant={variant} /> : <TrackLandmark {...props} />;
+}
+
+function TrackLandmark({ landmark, selected, gorge=selected===undefined }: { landmark?: Landmark; selected?: boolean; gorge?: boolean }) {
   const geometry = useMemo(() => buildLandmark(landmark), [landmark]);
   // Fungus, portholes and crystals light themselves in the dark of the shaft.
   const lights = useMemo(() => buildLandmark(landmark, true), [landmark]);

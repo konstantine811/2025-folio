@@ -8,6 +8,10 @@ import { EDITOR_FOG_SCALE, levelEnvironment, sunDirection, type LevelEnvironment
 import { useLevelSource } from "../play-session";
 import { DesertSky } from "../landscape/desert-sky";
 import { GlacierSky } from "../landscape/glacier-sky";
+import { isFlowCourse } from "../flow-course";
+import { VistaFog } from "../landscape/vista-fog";
+import { FlowSky } from "../landscape/flow-sky";
+import { Blizzard, StormClock } from "../landscape/blizzard";
 import { AmbientParticles } from "./ambient-particles";
 
 function GlacierFog({ density, color, editor }: { density: number; color: string; editor: boolean }) {
@@ -21,21 +25,23 @@ function GlacierFog({ density, color, editor }: { density: number; color: string
   return <fogExp2 attach="fog" args={[color, density]} />;
 }
 
-function FollowSun({ direction, mode, color, intensity }: {
+function FollowSun({ direction, mode, color, intensity, shade }: {
+  shade?: [x: number, z: number, radius: number];
   direction: [number, number, number];
   mode: "editor" | "play";
   color: string;
   intensity: number;
 }) {
   const enabled = intensity > .05;
+  const [shadeX, shadeZ, reach] = shade ?? [];
   const { light, shadows } = useMemo(() => {
     const light = new DirectionalLight();
     light.castShadow = enabled;
-    const shadows = enabled ? new SunShadows(light, mode) : null;
+    const shadows = enabled ? new SunShadows(light, mode, reach ? { x: shadeX!, z: shadeZ!, radius: reach } : undefined) : null;
     // The first render can allocate the maps before passive effects run.
     shadows?.setQuality(useRenderQuality.getState().level);
     return { light, shadows };
-  }, [mode, enabled]);
+  }, [mode, enabled, shadeX, shadeZ, reach]);
   const quality = useRenderQuality(s => s.level);
   useEffect(() => shadows?.setQuality(quality), [shadows, quality]);
   useFrame(({ camera }, delta) => shadows?.syncCamera(camera, delta));
@@ -138,14 +144,18 @@ export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" })
   return (
     <>
       <color attach="background" args={[env.skyColor]} />
-      {fogDensity > 0 && (glacier
+      {env.vista && <VistaFog env={env} vista={env.vista} editor={mode === "editor"} />}
+      {!env.vista && fogDensity > 0 && (glacier
         ? <GlacierFog key={env.preset} density={fogDensity} color={env.skyColor} editor={mode === "editor"} />
         : <fogExp2 attach="fog" args={[env.skyColor, fogDensity]} />)}
-      {env.preset === "desert" && <DesertSky env={env} arah={arah} />}
+      {env.preset === "day" && isFlowCourse(level) && <FlowSky env={env} />}
+      {env.preset === "desert" && <DesertSky env={env} arah={arah} twinSuns={level.desertStyle === "twin-suns"} />}
       {glacier && env.preset === "overcast" && <GlacierSky env={env}
         signals={mode === "play" ? level.objects.filter(o => o.type === "beacon").length : 0} />}
       <Exposure value={env.exposure} />
-      {p.enabled && (
+      <StormClock look={env.storm} />
+      {p.enabled && !!env.storm?.power && <Blizzard count={p.count} color={p.color} />}
+      {p.enabled && !env.storm?.power && (
         <AmbientParticles
           snow={glacier}
           count={p.count}
@@ -162,6 +172,7 @@ export function LevelLighting({ mode = "editor" }: { mode?: "editor" | "play" })
         intensity={env.ambientIntensity}
       />
       <FollowSun
+        shade={env.vista?.shade}
         mode={mode}
         direction={[dx, dy, dz]}
         color={env.sunColor}

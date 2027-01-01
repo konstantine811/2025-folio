@@ -16,7 +16,11 @@ import { useStableWalkAnimations } from "../three-scenes/demo-scenes/sci-fi/char
 import { ThemePalette } from "@/config/theme-colors.config";
 import { useThemeStore } from "@/storage/themeStore";
 import { ENVIRONMENT_PRESETS } from "../three-scenes/games/level-kit/level-environment";
-import { fieldModel } from "../three-scenes/games/arah/field-armor";
+import { heroModels } from "../three-scenes/games/level-kit/components/hero-models";
+import type { LevelHero } from "../three-scenes/games/level-kit/level.types";
+import { dressRonin } from "../three-scenes/games/level-kit/inventory/ronin";
+import { dressViter } from "../three-scenes/games/level-kit/inventory/viter";
+import { wardrobeOf } from "../three-scenes/games/level-kit/inventory/inventory-store";
 import { obriiPilotRig, pilotClips } from "../three-scenes/games/level-kit/components/obrii-pilot-rig";
 import type { PlayCharacter } from "../three-scenes/games/level-kit/use-level-editor-store";
 import type { LevelSfx } from "../three-scenes/games/level-kit/audio/level-sfx";
@@ -33,7 +37,7 @@ const IDLE = [encodeURI(pack.dir + "/" + pack.files.idle)];
 const PILOT_STABLE = ["Walk", "Run", "Idle"];
 type Props = {
   character: PlayCharacter;
-  field: boolean;
+  hero: LevelHero;
   pose: PoseId;
   motion?: GeneratedMotion;
   edits: PoseSet;
@@ -62,7 +66,7 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
   const { character, attachment, pose, pitch, edits, selected, focus, transport, onDuration, onTime } = props;
   const gear = gearOf(pose);
   const theme = useThemeStore(s => s.selectedTheme);
-  const asset = useGLTF(character === "hub" ? sampleHubConfig.modelPath : props.field ? fieldModel : obriiPilotRig.modelPath);
+  const asset = useGLTF(heroModels[props.hero]);
   const [prop] = useGLTF(attachment === "free" ? [] : [attachment === "rifle" ? RIFLE_MODEL : FLASHLIGHT_URL]);
   const pilotRun = character === "obrii" && gear !== "rifle" && pose.endsWith(".run");
   const fbxs = useLoader(FBXLoader, gear === "rifle" ? URLS : pilotRun ? [obriiPilotRig.runClip] : IDLE) as Group[];
@@ -74,6 +78,10 @@ function PoseRig(props: Props & { project: RefObject<ProjectFingers | null> }) {
   const rig = useMemo(() => buildPreview(character, pose, asset.scene,
     character === "hub" ? asset.animations : stable, fbxs, prop?.scene, attachment, props.motion),
   [character, pose, asset, stable, fbxs, prop, attachment, props.motion]);
+  useLayoutEffect(() => {
+    if (props.hero === "ronin") return dressRonin(rig.model, wardrobeOf("ronin").worn);
+    if (props.hero === "viter") return dressViter(rig.model, wardrobeOf("viter").worn);
+  }, [props.hero, rig]);
   const invalidate = useThree(state => state.invalidate);
   useLayoutEffect(() => { invalidate(); });
   const helper = useMemo(() => new SkeletonHelper(rig.stage), [rig]);

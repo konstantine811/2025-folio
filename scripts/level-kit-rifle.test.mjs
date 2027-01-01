@@ -39,6 +39,8 @@ const position = bone => bone.getWorldPosition(new Vector3());
 for (const [path, scale, joints] of [
   [sampleHubConfig.modelPath, sampleHubConfig.modelScale, 6],
   ["/3d-models/obrii/pilot.glb", obriiPilotRig.scale, 15],
+  ["/3d-models/ronin/human.glb", obriiPilotRig.scale, 15],
+  ["/3d-models/viter/viter.glb", obriiPilotRig.scale, 15],
 ]) {
   const { scene } = await loader.parseAsync(bytes(path), "");
   const root = new Group();
@@ -59,8 +61,8 @@ for (const [path, scale, joints] of [
   const hips = bones.get("hips");
   const rest = hips.position.clone();
   for (const [name, source] of sources) {
-    // The reach for the weapon on the back plays with the grip released.
-    if (name === "draw" || name === "holster") continue;
+    // The reach for the weapon on the back or the belt plays with the grip released.
+    if (["draw", "holster", "beltDraw", "beltStow"].includes(name)) continue;
     hips.position.copy(rest);
     const clip = adaptMixamoClip({
       source, target: scene, name, skipMissingBones: true,
@@ -312,6 +314,46 @@ for (const [path, scale, joints] of [
       assert.ok(floor<.45,"the edge stops above the body "+strikes+" "+floor.toFixed(2));
     }
   }
+  // The pair: each fist carries its own blade, and the one that cuts is out in front at the contact.
+  const drift=[];
+  for(const technique of ["light","heavy","low","riposte","spin"]) {
+    blades.reset();
+    blades.scan=technique==="low" ? () => ({distance:1.2}) : undefined;
+    if(technique==="riposte") blades.counter=.5;
+    Object.assign(r,{cooldown:0,sinceShot:Infinity,trigger:technique==="light"});
+    blades.queue(technique==="low" || technique==="riposte" ? "light" : technique,r);
+    const met=[];
+    let previous;
+    for(let i=0;i<170;i++) {
+      const before=r.sinceShot, was=blades.serial;
+      blades.step(r,"dual",false,1/60,1/60);
+      if(r.attack===2 || technique!=="light") r.trigger=false;
+      sampleRifle(rig,idle,0);
+      motion(1/60,Infinity,1,0,0,true,{...r,attack:0},true);
+      strike(1/60,r);
+      const {move}=blades, clip=move.open ? 0 : blades.weight;
+      solveDualGrip(root,rig.grip,clip ? Infinity : r.sinceShot,1,r,clip);
+      const inBody=v=>v.sub(root.position).applyQuaternion(root.quaternion.clone().invert());
+      if(was===blades.serial && before<CUT_TIME && r.sinceShot>=CUT_TIME && !move.open) {
+        const tips=[second,holder].map(socket=>inBody(socket.localToWorld(new Vector3(0,0,blades.flip>.5 ? -.72 : .72))));
+        const cutting=tips.filter((_,k)=>!move.hand || move.hand===(k ? "right" : "left"));
+        const ahead=Math.max(...cutting.map(t=>t.z)), down=Math.min(...tips.map(t=>t.y));
+        met.push(move);
+        assert.ok(ahead>.75*root.scale.x/obriiPilotRig.scale || ahead>.75,"the blade is not in front at contact "+technique+" "+met.length+" "+ahead.toFixed(2));
+        if(technique==="low") assert.ok(down<.75,"the points stay above a body on the ground "+down.toFixed(2));
+      }
+      const at=swordTravel(move.clip,swordFrame(move,r.sinceShot,blades.flow));
+      const soles=["left","right"].map(side=>inBody(position(bones.get(side+"toebase"))));
+      const down=soles[0].y<soles[1].y ? 0 : 1;
+      if(previous?.down===down && previous.serial===blades.serial && blades.weight>.99 && r.cooldown)
+        drift.push(Math.hypot(soles[down].x-previous.soles[down].x,soles[down].z-previous.soles[down].z+at-previous.at));
+      previous={soles,down,at,serial:blades.serial};
+    }
+    assert.equal(met.length,{light:4,spin:0}[technique] ?? 1,technique);
+  }
+  const pairDrift=drift.sort((a,b)=>a-b)[drift.length>>1];
+  assert.ok(pairDrift<.03,"the standing foot slides "+pairDrift);
+  console.log("PASS: recorded strikes of the pair on "+path,"median sole drift cm/frame",(100*pairDrift).toFixed(2));
   console.log("PASS: recorded sword strikes on "+path, "wrist bend", elbows.right.toFixed(2), elbows.left.toFixed(2), "median sole drift cm/frame", (100*slides.sort((a,b)=>a-b)[slides.length>>1]).toFixed(2));
   console.log("PASS: rifle grip, aim, recoil and reload on " + path);
 }
@@ -409,7 +451,7 @@ for (const [path, scale, joints] of [
           tick(draw);
           assert.ok(++frames <= 2 * hz);
         } while (motion.active);
-        assert.ok(Math.abs(frames * dt - 5 / 6) < dt + 1e-5);
+        assert.ok(Math.abs(frames * dt - 5 / 3 / EQUIP.rate) < dt + 1e-5);
         assert.equal(holder.parent, draw ? rig.grip.right.hand : mount);
       }
       // Reverse twice around the hand-off without restarting either clip.

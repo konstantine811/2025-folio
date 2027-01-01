@@ -13,7 +13,8 @@ import type { LevelObject } from "../level.types";
 import { requestField } from "./desert-loader";
 import { useLevelSource } from "../play-session";
 import { desertLayout, sandColor, type DesertField } from "./desert";
-import { GLACIER_LAKE, GLACIER_SIZE } from "./glacier-height";
+import { reliefOf, reliefShape } from "./reliefs";
+import { snowSurface } from "./snow-material";
 
 // Keep standard lighting, fog, shadows and the pilot's real spot light.
 // Let the terrain normals and height tint define the dunes without repeating stripes.
@@ -27,6 +28,8 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
   const renderer = useThree(state=>state.gl) as unknown as WebGPURenderer;
   const { level } = useLevelSource();
   const windblown = level.id === "arah" || level.scenery === "arah";
+  const painted = level.desertStyle === "twin-suns";
+  const relief = reliefOf(object);
   const sand = useMemo(() => {
     const material = new MeshStandardNodeMaterial({ color: object.color ?? sandColor, roughness: .96 });
     // Only the lee side casts terrain shadows. Sampling the sun-facing
@@ -35,25 +38,40 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     material.vertexColors = true;
     const tint = materialColor.rgb.mul(positionLocal.y.mul(.17).add(.89));
     material.colorNode = tint;
-    if (object.type === "glacier") {
+    if (relief) {
+      const { size, lake: pool } = reliefShape(relief);
       // Keep the ice, drifts and fine wind streaks on the same grid as the footsteps.
-      const x = positionLocal.x.mul(GLACIER_SIZE[0]), z = positionLocal.z.mul(GLACIER_SIZE[2]);
+      const x = positionLocal.x.mul(size[0]), z = positionLocal.z.mul(size[2]);
       const p = vec2(x, z);
       const wind = mx_noise_float(p.mul(vec2(.043, .13)));
       const grain = mx_noise_float(p.mul(vec2(.68, 4.4)).add(wind.mul(3)));
       const near = smoothstep(8, 44, positionView.z.negate()).oneMinus();
-      const { x: cx, z: cz, rx, rz } = GLACIER_LAKE;
-      const glaze = vec2(x.sub(cx).div(rx), z.sub(cz).div(rz)).length();
-      const lake = smoothstep(.76, .98, glaze.add(wind.mul(.09))).oneMinus();
-      const cells = mx_worley_noise_vec2(p.mul(vec2(.092, .167)).add(wind.mul(.075)).add(grain.mul(.004)));
-      const gap = cells.y.sub(cells.x);
-      const cracks = smoothstep(.002, .014, gap).oneMinus().mul(near.mul(.74).add(.26));
-      const ice = mix(color("#315e78"), color("#a0c8da"), wind.mul(.39).add(cracks.mul(.67)).add(.39));
       const slope = smoothstep(.48, .92, normalWorld.y.add(wind.mul(.11)));
       const rock = color("#495973").mul(wind.mul(.44).add(.89));
       const snow = materialColor.rgb.mul(near.mul(grain).mul(.104).add(wind.mul(.084)).add(.96));
-      material.colorNode = mix(mix(rock, snow, slope), ice, lake);
-      material.roughnessNode = lake.mul(wind.mul(.08).sub(.55)).add(.96);
+      const ground = mix(rock, snow, slope);
+      if (pool) {
+        const glaze = vec2(x.sub(pool.x).div(pool.rx), z.sub(pool.z).div(pool.rz)).length();
+        const lake = smoothstep(.76, .98, glaze.add(wind.mul(.09))).oneMinus();
+        const cells = mx_worley_noise_vec2(p.mul(vec2(.092, .167)).add(wind.mul(.075)).add(grain.mul(.004)));
+        const gap = cells.y.sub(cells.x);
+        const cracks = smoothstep(.002, .014, gap).oneMinus().mul(near.mul(.74).add(.26));
+        const ice = mix(color("#315e78"), color("#a0c8da"), wind.mul(.39).add(cracks.mul(.67)).add(.39));
+        material.colorNode = mix(ground, ice, lake);
+        material.roughnessNode = lake.mul(wind.mul(.08).sub(.55)).add(.96);
+      } else {
+        const surface = snowSurface(x, z, size);
+        material.colorNode = surface.color;
+        material.roughnessNode = surface.roughness;
+        material.normalNode = surface.normal;
+      }
+    } else if (painted) {
+      // Long patches of ochre and coral follow the grade of the dunes.
+      const drift = mx_noise_float(positionWorld.xz.mul(vec2(.19, .87)));
+      const wash = normalWorld.z.add(normalWorld.x.mul(.35)).add(drift.mul(.083));
+      const base = mix(color("#ca7059"), color("#f5a262"), smoothstep(-.077, -.048, wash));
+      material.colorNode = mix(base, color("#ffbd77"), smoothstep(.045, .074, wash))
+        .mul(drift.mul(.085).add(.97));
     } else if (windblown) {
       // World-space wind ripples fade out before the crests become subpixel.
       const x = positionWorld.x, z = positionWorld.z;
@@ -68,7 +86,7 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     }
     if (selected) material.emissive.setRGB(.035, .018, 0);
     return material;
-  }, [object.color, object.type, selected, windblown]);
+  }, [object.color, relief, selected, windblown, painted]);
   const gpu = useMemo(()=>trail && (renderer.backend as {isWebGPUBackend?: boolean}).isWebGPUBackend
     ? createSandCompute(renderer,sand,object.scale,field.settings) : undefined,[renderer,sand,object,field,trail]);
   const tracks = useMemo(() => trail ? new DesertTracks(field,object,gpu) : undefined,[field,object,trail,gpu]);
@@ -117,7 +135,8 @@ const Tile = memo(function Tile({ object, selected, play, layout, x, z, detail }
   const terrain=useMemo(()=>playSettings ?? {
     seed, spacing, wind, crest, warp, roughness, resolution, infinite,
   },[playSettings,seed,spacing,wind,crest,warp,roughness,resolution,infinite]);
-  const request=useMemo(()=>[width,depth,terrain,x,z,object.type === "glacier"] as const,[width,depth,terrain,x,z,object.type]);
+  const relief=reliefOf(object);
+  const request=useMemo(()=>[width,depth,terrain,x,z,relief] as const,[width,depth,terrain,x,z,relief]);
   const [loaded,setLoaded]=useState(()=>{
     const field=initial?.get(x+","+z);
     return field ? {request,field} : undefined;

@@ -8,8 +8,10 @@ import { SCENERY_GROUPS } from "../physics-layers";
 import { looseStoneCollider, rockGeometry } from "./rock-geometry";
 import { rockMaterial } from "./rock-material";
 import { rockSettings } from "./rocks";
+import { useLevelSource } from "../play-session";
 
 export function RockMesh({ object, selected, play }: { object: LevelObject; selected?: boolean; play?: boolean }) {
+  const painted = useLevelSource().level.desertStyle === "twin-suns";
   const { shape, size, seed, erosion, debris, tilt, biome, coverage } = rockSettings(object.rock);
   const rock = useMemo(() =>
     rockGeometry({ shape, size, seed, erosion, debris, tilt }), [shape, size, seed, erosion, debris, tilt]);
@@ -35,7 +37,7 @@ export function RockMesh({ object, selected, play }: { object: LevelObject; sele
   }, [geometry, coverage]);
 
   const bounds = geometry.boundingBox!;
-  const model = <mesh ref={mesh} geometry={geometry} material={rockMaterial(biome, shape === "cliff")} castShadow receiveShadow />;
+  const model = <mesh ref={mesh} geometry={geometry} material={rockMaterial(biome, shape === "cliff", painted)} castShadow receiveShadow />;
   if (!play) return <>
     {model}
     {selected && <mesh position={bounds.getCenter(new Vector3())} scale={bounds.getSize(new Vector3())} raycast={() => {}}>

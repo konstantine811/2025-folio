@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вітер · Пустельний комплект</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:radial-gradient(ellipse at 50% 46%,#fcf6ef,#e8dcd4);color:#332722;font:15px system-ui,sans-serif}
+header,footer,nav{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+header{justify-content:space-between;padding:20px clamp(12px,3vw,42px)}
+h1{font-size:26px;letter-spacing:-.04em;margin:0}
+#play{display:inline-block;margin-left:6px;padding:5px 11px;font-size:13px;letter-spacing:0;vertical-align:middle}
+#apply{background:#a53b13;color:white}
+#apply:hover{background:#842b0b}
+#apply:disabled{opacity:.65}
+#saved{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:1;width:max-content;max-width:90%;padding:7px 13px;background:#322823;color:#fff;font-size:13px;border-radius:9px}
+#saved:empty{display:none}
+small{display:block;letter-spacing:.1em;font:600 11px/1.6 system-ui;color:#795441;text-transform:uppercase}
+button,a{appearance:none;border:1px solid #664e462f;background:#fffcf982;color:inherit;border-radius:9px;padding:9px 15px;font:600 14px system-ui;text-decoration:none;cursor:pointer}
+button:hover,a:hover{background:#fff}
+button[aria-pressed=true]{background:#322823;color:#fff}
+main{position:relative;min-width:0;min-height:0}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+canvas:active{cursor:grabbing}
+output{position:absolute;top:45%;width:100%;text-align:center;pointer-events:none}
+footer{flex-direction:column;padding:10px 10px max(16px,env(safe-area-inset-bottom))}
+footer span{font-size:12px;color:#67534b;text-align:center}
+@media(max-width:620px){button,a{font-size:13px;padding:8px 10px}header{padding:14px}h1{font-size:23px}nav{gap:5px}footer span{display:none}}
+nav[aria-label="Речі"]{gap:5px;max-width:100%}
+#kit button{font-weight:500;font-size:13px;padding:6px 11px;border-radius:30px}
+#kit button[aria-pressed=true]{background:#e8d7c5;border-color:#b28d68;color:#432f21}
+#kit button::before{content:"";width:6px;height:6px;display:inline-block;background:#c05415;border-radius:50%;vertical-align:middle;margin:-2px 6px 0 0}
+#kit button[aria-pressed=false]{color:#785f51}
+#kit button[aria-pressed=false]::before{background:#b4a499}
+@media(max-height:530px) and (orientation:landscape){header{padding:4px 12px;gap:4px}header nav:last-child{width:auto}button,a,#kit button{font-size:12px;padding:4px 7px}footer{padding:3px 6px}footer span,small{display:none}}
+@media(max-width:830px){header{justify-content:center;gap:8px 16px}header div{margin-right:auto}header nav:last-child{width:100%}#kit button{padding:6px 8px;font-size:12px}}
+@media(max-width:520px){header{padding:10px 12px 3px}small{font-size:9px}h1{font-size:20px}header button,header a{font-size:12px;padding:8px}footer{padding:5px 7px max(12px,env(safe-area-inset-bottom))}}
+@media(max-width:465px){footer nav{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}#kit button{padding-inline:3px}}
+@media(max-width:620px){
+  footer nav[aria-label="Ракурс"]{display:grid;width:100%;grid-template-columns:repeat(12,minmax(0,1fr))}
+  [aria-label="Ракурс"] button{grid-column:span 4;font-size:12px;padding-inline:1px}
+  [aria-label="Ракурс"] button:nth-child(-n+8){grid-column:span 3}
+}
+@media(max-width:400px){small{display:none}header{gap:6px}header nav{gap:4px}}
+@media(max-width:345px){footer button[data-view="scarf"]{font-size:11px;letter-spacing:-.2px}}
+</style>
+<header>
+  <div><small>Level Kit · Tripo HD 3.5</small><h1>Вітер <a id="play" href="/three-level-kit?demo=viter&amp;outfit=traveller" title="Одягнути вибрані речі й відкрити «Два сонця». Решта речей залишиться в рюкзаку.">До гри в цьому образі →</a></h1></div>
+  <nav aria-label="Комплект">
+    <button id="full" aria-pressed="true">Мандрівник</button>
+    <button id="base" aria-pressed="false">Тіло</button>
+    <button id="hollow" aria-pressed="false">Без тіла</button>
+    <button id="apply" disabled title="Зберегти цей одяг для Вітра в усіх світах цього браузера. Зняті речі залишаться в рюкзаку.">Одягнути в Level Kit</button>
+  </nav>
+  <nav aria-label="Вигляд поверхні">
+    <button id="clay" aria-pressed="false">Без текстури</button>
+    <a id="body-download" href="./viter-base.glb?skin=3" download>Тіло GLB ↓</a>
+    <a id="outfit-download" href="./viter-nomad.glb?fit=shoulders-1" download>Речі GLB ↓</a>
+  </nav>
+</header>
+<main><canvas aria-label="Тривимірна модель Вітра"></canvas><output>Завантажую модель…</output><div id="saved" role="status"></div></main>
+<footer>
+  <nav aria-label="Речі" id="kit"></nav>
+  <nav aria-label="Ракурс">
+    <button data-view="front">Спереду</button>
+    <button data-view="angle" aria-label="У три чверті">¾</button>
+    <button data-view="side" title="Натисни ще раз, щоб змінити бік">Профіль</button>
+    <button data-view="back">Ззаду</button>
+    <button data-view="face">Обличчя</button>
+    <button data-view="scarf">Шарф зблизька</button>
+    <button data-view="straps" title="Натисни ще раз для огляду спереду">Лямки</button>
+    <button data-view="waist" title="Натисни ще раз для огляду знизу">Талія</button>
+    <button data-view="sleeve">Рукав</button>
+    <button data-view="gloves" title="Натискай для огляду тильного боку, отворів пальців і долоні">Кисть</button>
+    <button id="through" title="Показати лише туніку з боку рукава">Наскрізь</button>
+  </nav>
+  <span>Потягни, щоб повернути. Наближай коліщатком або двома пальцями.</span>
+</footer>
+<script type="module">
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { fitOutfit, playLink } from "./fit.mjs";
+import { saveViterFitting } from "/src/components/page-partials/pages/experimental/three-scenes/games/level-kit/inventory/inventory-kit.ts";
+
+const canvas = document.querySelector("canvas"), frame = canvas.parentElement;
+const status = document.querySelector("output"), clay = document.querySelector("#clay");
+const hollow = document.querySelector("#hollow");
+const buttons = [...document.querySelectorAll("[data-view]")];
+const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.01,25);
+const controls = new OrbitControls(camera, canvas);
+controls.minZoom = .22;
+controls.maxZoom = 24;
+const light = new T.DirectionalLight(0xfff5e8,1.85);
+light.position.set(-3,5,4);
+scene.add(light, new T.HemisphereLight(0xfffcfa,0xffe6d6,2.06));
+const solid = new T.MeshStandardMaterial({color:0xc1aea4,roughness:.85});
+const render = () => renderer.render(scene, camera);
+controls.addEventListener("change",render);
+const options = new URLSearchParams(location.search);
+const views = new Set([...buttons.map(b=>b.dataset.view), "waist-low", "straps-front", "fingers", "palm"]);
+let current = views.has(options.get("view")) ? options.get("view") : "front";
+let width = 1, depth = .46, scarfOnly = false;
+function aim(view){
+  current = view;
+  const face = view === "face", side = view === "side" || view === "right";
+  const ratio = frame.clientWidth / frame.clientHeight;
+  const framing = side ? depth : view==="angle" ? .78 : width;
+  const below = view === "waist-low", waist = view === "waist" || below;
+  const scarf = view === "scarf";
+  const straps = view === "straps" || view === "straps-front";
+  const hand = view === "gloves" || view === "palm" || view === "fingers";
+  const sleeve = view === "sleeve";
+  const through = sleeve && hollow.getAttribute("aria-pressed")==="true";
+  const span = scarf && scarfOnly ? Math.max(.246,.286/ratio)
+    : view === "fingers" ? Math.max(.089,.108/ratio)
+    : hand ? Math.max(.14,.18/ratio)
+    : straps ? Math.max(.365,.408/ratio)
+    : scarf ? Math.max(.383,.368/ratio)
+    : sleeve ? Math.max(.176,.205/ratio)
+    : waist ? Math.max(.214,.307/ratio)
+    : face ? Math.max(.212,.218/ratio)
+    : Math.max(1.06,1.06*framing/ratio);
+  camera.zoom = Math.max(controls.minZoom,1/span);
+  const yaw = hand ? (view==="fingers" ? -1.54 : -.63)
+    : straps ? (view==="straps" ? -1.88 : -.58) : scarf ? .64 : sleeve ? (through ? -Math.PI/2 : -1.11)
+    : side ? (view==="right"?1:-1)*Math.PI/2 : view==="back"?Math.PI : face ? -.43 : view==="angle" ? -.76 : below ? -.74 : waist ? -.45 : 0;
+  controls.target.set(0, face ? .91 : waist ? .588 : .5, side ? -.06 : waist ? .017 : 0);
+  if(sleeve)controls.target.set(-.201,.77,-.018);
+  if(scarf)controls.target.set(0,scarfOnly ? .764 : .828,scarfOnly ? -.01 : .016);
+  if(straps)controls.target.set(0,.73,-.055);
+  if(hand)controls.target.set(-.424,.774,-.013);
+  if(below) controls.target.set(0,.55,.015);
+  const elevation = hand ? (view==="gloves" ? .99 : view==="palm" ? -1.2 : .20)
+    : straps ? (view==="straps" ? .25 : .12) : scarf ? .26 : below ? -.94 : waist ? .59 : sleeve && !through ? -.15 : 0;
+  camera.position.copy(controls.target).add(new T.Vector3().setFromSphericalCoords(3, Math.PI / 2 - elevation, yaw));
+  camera.updateProjectionMatrix();
+  controls.update();
+  const selected = hand ? "gloves" : straps ? "straps" : below ? "waist" : view==="right" ? "side" : view;
+  for(const b of buttons)b.setAttribute("aria-pressed",String(b.dataset.view===selected));
+  render();
+}
+function resize(){
+  const w = frame.clientWidth, h = frame.clientHeight;
+  renderer.setSize(w,h,false);
+  camera.left=-.5*w/h; camera.right=.5*w/h; camera.top=.5; camera.bottom=-.5;
+  aim(current);
+}
+try{
+  const loader = new GLTFLoader();
+  const [{scene:body}, {scene:outfit}] = await Promise.all([
+    loader.loadAsync(document.querySelector("#body-download").href),
+    loader.loadAsync(document.querySelector("#outfit-download").href)
+  ]);
+  const model = new T.Group();
+  model.add(body);
+  const box=new T.Box3().setFromObject(model), size=box.getSize(new T.Vector3()), mid=box.getCenter(new T.Vector3());
+  width=size.x/size.y;
+  model.scale.setScalar(1/size.y);
+  model.position.set(-mid.x,-box.min.y,-mid.z).divideScalar(size.y);
+  scene.add(model);
+  const base = document.querySelector("#base"), full = document.querySelector("#full");
+  const kit = document.querySelector("#kit");
+  const play = document.querySelector("#play");
+  const apply = document.querySelector("#apply"), saved = document.querySelector("#saved");
+  const names = {
+    headset:"Навушники", scarf:"Шарф", tunic:"Туніка", gloves:"Рукавиці",
+    belt:"Пояс", trousers:"Штани", boots:"Черевики", cape:"Плащ", pack:"Рюкзак"
+  };
+  model.add(outfit);
+  const items = new Map();
+  const active = new Set();
+  function update(){
+    fitOutfit(outfit, active);
+    play.href = playLink(items.keys(), active);
+    saved.textContent = "";
+    if(!active.size)body.visible=true;
+    const wasHidden=hollow.getAttribute("aria-pressed")==="true";
+    const wasScarfOnly=scarfOnly;
+    scarfOnly=!body.visible && active.size===1 && active.has("scarf");
+    hollow.setAttribute("aria-pressed",String(!body.visible));
+    for(const [key,b] of items)b.setAttribute("aria-pressed",String(active.has(key)));
+    base.setAttribute("aria-pressed",String(!active.size));
+    full.setAttribute("aria-pressed",String(body.visible && active.size===items.size));
+    if(current==="sleeve" && wasHidden===body.visible)aim(current);
+    if(current==="scarf" && wasScarfOnly!==scarfOnly)aim(current);
+    render();
+  }
+  for(const [key,name] of Object.entries(names)){
+    if(!outfit.children.some(o=>o.userData.slot===key))continue;
+    const b=document.createElement("button");
+    b.textContent=name;
+    b.dataset.slot=key;
+    b.onclick=()=>{
+      if(active.has(key))active.delete(key);
+      else active.add(key);
+      update();
+    };
+    items.set(key,b);
+    kit.append(b);
+  }
+  base.onclick=()=>{ active.clear(); update() };
+  full.onclick=()=>{ body.visible=true; for(const key of items.keys()) active.add(key); update() };
+  hollow.onclick=()=>{
+    if(!active.size)for(const key of items.keys())active.add(key);
+    body.visible=!body.visible;
+    update();
+  };
+  const solo=options.get("solo");
+  function isolate(key){
+    active.clear();
+    active.add(key);
+    body.visible=false;
+    update();
+  }
+  document.querySelector("#through").onclick=()=>{
+    isolate("tunic");
+    aim("sleeve");
+  };
+  if(items.has(solo))isolate(solo);
+  else if(options.has("body"))base.click();
+  else if(options.has("without")){
+    const omitted = new Set(options.get("without").split(","));
+    for(const key of items.keys()) if(!omitted.has(key)) active.add(key);
+    update();
+  }
+  else full.click();
+  apply.disabled=false;
+  apply.onclick=()=>{
+    try{
+      const result=saveViterFitting([...items.keys()].filter(key=>!active.has(key)));
+      saved.textContent=result==="ok" ? "Образ Вітра збережено в Level Kit. Зняті речі в рюкзаку."
+        : result==="full" ? "Звільни місце в рюкзаку. Одяг залишився без змін."
+        : "В інвентарі бракує речей для цього образу.";
+    }catch{
+      saved.textContent="Браузер не зміг зберегти комплект.";
+    }
+  };
+  status.hidden=true;
+  for(const b of buttons)b.onclick=()=>{
+    const view = b.dataset.view;
+    if(view==="sleeve" && !body.visible){
+      body.visible=true;
+      active.add("tunic");
+      update();
+    }
+    if (view==="waist" && current==="waist") aim("waist-low");
+    else if(view==="gloves" && current==="gloves") aim("fingers");
+    else if(view==="gloves" && current==="fingers") aim("palm");
+    else if (view==="straps" && current==="straps") aim("straps-front");
+    else aim(view==="side" && current==="side" ? "right" : view);
+  };
+  clay.onclick=()=>{
+    scene.overrideMaterial=scene.overrideMaterial?null:solid;
+    clay.setAttribute("aria-pressed", String(!!scene.overrideMaterial));
+    render();
+  };
+  new ResizeObserver(resize).observe(frame);
+  resize();
+}catch(error){
+  status.textContent="Не вдалося відкрити модель. Можеш завантажити GLB окремо.";
+  console.error(error);
+}
+</script>
+</html>
+
+
+

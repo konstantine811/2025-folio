@@ -159,6 +159,8 @@ type Frame = {
   fire: number; reload: number; reloadTime: number;
   /** the draw or holster reach over the rifle pose: weight, clip index (-1: none) and time */
   equip?: number; equipIndex?: number; equipTime?: number;
+  /** the reach the arm still comes from, on its way between the belt and the shoulder: share, clip index and time */
+  cross?: number; crossIndex?: number; crossTime?: number;
 };
 
 /** A posture that replaces the standing body under the upper-body layers. */
@@ -207,6 +209,8 @@ export function sampleRifle(r: Rig, b: Frame, fireTime: number, pair = false, lo
     const equip = b.equip && b.equip > 0.002 && b.equipIndex !== undefined && b.equipIndex >= 0 ? (pair && c.twin || c).samples[b.equipIndex] : null;
     if (!equip) continue;
     q.fromArray(sample(equip, b.equipTime ?? 0));
+    const other = b.cross ? (pair && c.twin || c).samples[b.crossIndex!] : null;
+    if (other) q.slerp(qBlend.fromArray(sample(other, b.crossTime!)), b.cross!);
     if (pair && c.twin) q.set(q.x, -q.y, -q.z, q.w);
     c.bone.quaternion.slerp(q, b.equip! * b.armed * (low?.standing(c.bone.name, false) ?? 1));
   }

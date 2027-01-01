@@ -6,9 +6,15 @@ synchronous reads: wait for `openVault()` or `draftReady` before the first one.
 
 ## Worlds and heroes
 
-Open **Світи** to switch saved levels or create an independent copy of a template. Pick **Герой → Пілот ARAH** for the field outfit. The optional `hero` property is saved with the level and the two pilot outfits share animation edits on the Obrii rig. World Settings changes the atmosphere of the active level.
+Open **Світи** to switch saved levels or create an independent copy of a template. Pick **Герой → Пілот ARAH** for the field outfit, **Герой → Ронін-07** for the modular Human or **Герой → Вітер** for the desert explorer. The optional `hero` property is saved with the level. Both pilots, Ronin and Viter share animation edits on the Obrii rig. World Settings changes the atmosphere of the active level.
+
+Choose **Світи → Створити зі зразка → Вітер · Два сонця** to edit a copy of the [Viter style study](../../../../../../../../docs/game/README.md#вітер-і-два-сонця) with Viter selected. The level stores `desertStyle` as `twin-suns` so the painted desert survives a new level ID or a hero change. Open `/three-level-kit?demo=viter` for a quick preview without changing the draft. In Play with Viter in this desert, **P** opens the orbit camera. Drag to rotate and scroll to zoom. **P** or **Esc** resumes play. In any world, **Tab** opens Viter’s nine clothing slots. Drag or double-click items to change the outfit. The inventory is saved separately under `level-kit-inventory:viter`.
+
+Open `/three-level-kit?demo=ronin` to try Human on the parkour course. Use **Tab** to try on or remove all five items. Ronin has a separate inventory. The [Blender source and export instructions](../../../../../../../../docs/game/README.md#ронін-07-і-змінний-одяг-human) cover the body panels and the fit of the straps.
 
 Frame the viewport and select **Світи → Підключити до OBRII**. The browser stores separate library and portal snapshots in the same database under `level-kit:world:<id>` and `level-kit:portal:<id>`. The ship only sees explicit connections. **Оновити в OBRII** replaces the connected snapshot. The URL `/game?world=<id>` plays that version without editor state. For a release, export a `*.world.json` file under **Для всіх гравців** and add it to `src/worlds/` before building. The original `/game` and isolated demo links remain available.
+
+Choose **Світи → Створити зі зразка → Вітер · Висотний паркур** to edit the sky course or open `/three-level-kit?demo=flow` for a quick run. With Viter's hands free, hold **Shift + W**. Press **C** to slide, **B** to dive and roll, or **Space** to run along a nearby wall or climb a tall ledge ahead. Press **Space** again to spring away, or add **A/D** toward the wall to mount a reachable lip. On the course **R** retries a section or starts another lap after the finish. Run `scripts/level-kit-flow.test.mjs` with the command in its header.
 
 ## Viewport (like the Unreal perspective viewport)
 

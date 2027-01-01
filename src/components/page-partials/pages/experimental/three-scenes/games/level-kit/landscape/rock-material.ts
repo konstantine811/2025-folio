@@ -15,11 +15,19 @@ const palettes = {
 let tile: Texture;
 const materials = new Map<string, MeshStandardNodeMaterial>();
 
-export function rockMaterial(biome: RockSettings["biome"], cliff = false) {
+export function rockMaterial(biome: RockSettings["biome"], cliff = false, painted = false) {
   const wall = cliff && biome === "winter";
-  const key = wall ? "frozen-wall" : biome;
+  const key = painted ? "sandstone" : wall ? "frozen-wall" : biome;
   const cached = materials.get(key);
   if (cached) return cached;
+  if (painted) {
+    const mat = new MeshStandardNodeMaterial({ roughness: 1, flatShading: true });
+    const slope = normalWorld.y.add(normalWorld.x.mul(.28));
+    const facet = mix(color("#433345"), color("#955551"), smoothstep(-.05, .02, slope));
+    mat.colorNode = mix(facet, color("#ff9852"), smoothstep(.53, .62, slope)).mul(attribute("tone", "float"));
+    materials.set(key, mat);
+    return mat;
+  }
   if (!tile) {
     tile = new TextureLoader().load("/textures/rock-strata.webp");
     tile.wrapS = tile.wrapT = RepeatWrapping;

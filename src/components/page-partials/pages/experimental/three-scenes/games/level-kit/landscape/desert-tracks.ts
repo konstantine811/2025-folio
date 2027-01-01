@@ -5,7 +5,7 @@ import {
 import type { FootIKSolver, GroundQuery } from "../../../character-controller/character-animation/foot-ik-core";
 import type { LevelObject } from "../level.types";
 import type { DesertField, DesertSettings } from "./desert";
-import { GLACIER_LAKE, GLACIER_SIZE } from "./glacier-height.ts";
+import { reliefOf, reliefShape } from "./reliefs.ts";
 
 // Short-lived impacts share the terrain grid with player footprints. Positive
 // pressure compresses the surface, negative pressure raises a rim.
@@ -201,9 +201,10 @@ export class DesertTracks {
     const a = this.ankle.copy(heel).applyMatrix4(this.inverse);
     const b = this.toe.copy(toe).applyMatrix4(this.inverse);
     const [w,,d] = this.object.scale;
-    if (this.object.type === "glacier") {
-      const { x,z,rx,rz } = GLACIER_LAKE;
-      if (Math.hypot((a.x/w*GLACIER_SIZE[0]-x)/rx, (a.z/d*GLACIER_SIZE[2]-z)/rz) < .94) return false;
+    const relief = reliefOf(this.object), shape = relief && reliefShape(relief);
+    if (shape?.lake) {
+      const { x,z,rx,rz } = shape.lake;
+      if (Math.hypot((a.x/w*shape.size[0]-x)/rx, (a.z/d*shape.size[2]-z)/rz) < .94) return false;
     }
     if (!adjacent) {
       const y = this.height(a);

@@ -1,6 +1,7 @@
 import { BufferAttribute, DynamicDrawUsage, MathUtils, Matrix4, Mesh, Vector3, type SkinnedMesh } from "three";
 
 type Particle = {
+  vertex: number;
   rest: Vector3;
   position: Vector3;
   previous: Vector3;
@@ -13,7 +14,7 @@ type Link = { a: Particle; b: Particle; length: number };
 
 // Simulate the actual two folded layers from Blender. A UV split must not
 // become a split in the fabric, so coincident corners share a particle.
-function topology(source: SkinnedMesh) {
+function topology(source: SkinnedMesh, mantle: boolean) {
   const geometry = source.geometry;
   const positions = geometry.attributes.position;
   const index = geometry.index!;
@@ -27,8 +28,8 @@ function topology(source: SkinnedMesh) {
     if (id === undefined) {
       id = particles.length;
       lookup.set(key, id);
-      const drop = MathUtils.clamp((1.055 - rest.y) / .91, 0, 1);
-      particles.push({ rest, drop, front: MathUtils.smoothstep(-rest.z, .008, .084), free: MathUtils.smoothstep(drop, 0, .26),
+      const drop = MathUtils.clamp(mantle ? (1.16 - rest.y) / .76 : (1.055 - rest.y) / .91, 0, 1);
+      particles.push({ vertex: i, rest, drop, front: mantle ? 0 : MathUtils.smoothstep(-rest.z, .008, .084), free: MathUtils.smoothstep(drop, 0, .26),
         position: new Vector3(), previous: new Vector3(), target: new Vector3() });
     }
     corners.push(id);
@@ -66,9 +67,12 @@ export class HipDrape {
   private readonly offset = new Vector3();
   private time = 0;
 
-  constructor(source: SkinnedMesh) {
-    this.cloth = topology(source);
-    this.mesh = new Mesh(source.geometry.clone(), source.material);
+  constructor(private readonly source: SkinnedMesh, private readonly mantle = false) {
+    this.cloth = topology(source, mantle);
+    const geometry = source.geometry.clone();
+    // getVertexPosition already applies the current fit before the cloth solve.
+    geometry.morphAttributes = {};
+    this.mesh = new Mesh(geometry, source.material);
     this.mesh.name = "HipDrape";
     this.mesh.frustumCulled = false;
     this.mesh.userData.camExcludeCollision = true;
@@ -100,6 +104,7 @@ export class HipDrape {
     const root = this.mesh.parent!;
     root.updateWorldMatrix(true, false);
     this.hips.updateWorldMatrix(true, true);
+    if (this.mantle) this.source.updateMatrixWorld();
     this.belt.multiplyMatrices(this.hips.matrixWorld, this.bind);
     this.inverse.copy(root.matrixWorld).invert();
     const scale = this.belt.getMaxScaleOnAxis();
@@ -135,8 +140,23 @@ export class HipDrape {
       // Carry the front fold with a rising knee before solving inertia.
       // Without this transport, a fast stride can switch sides of the cloth.
       const tx = target.x, ty = target.y, tz = target.z;
-      target.copy(rest).applyMatrix4(this.belt);
-      if (free) {
+      if (this.mantle) {
+        // The upper panels are sewn into the shoulders and follow the
+        // spine. The hem hangs behind both legs in the +Z-facing bind pose.
+        this.source.getVertexPosition(p.vertex, target).applyMatrix4(this.source.matrixWorld);
+        if (free) {
+          const phase = this.time * 4.1 - drop * 5.4 + rest.x * 6;
+          const gust = wind * (.17 + .09 * Math.sin(phase) + .044 * Math.sin(phase * 1.71));
+          scratch.copy(this.centre).addScaledVector(this.side, -rest.x * scale)
+            .addScaledVector(this.rear, -rest.z * scale + .055 * drop);
+          scratch.y += (rest.y - 1.074) * scale + (.05 * wind * Math.sin(phase) + .009 * this.speed.lengthSq()) * drop * drop;
+          scratch.x += Math.cos(heading) * gust * drop;
+          scratch.z += Math.sin(heading) * gust * drop;
+          scratch.addScaledVector(this.speed, -.089 * drop * drop);
+          target.lerp(scratch, free);
+        }
+      } else target.copy(rest).applyMatrix4(this.belt);
+      if (free && !this.mantle) {
         scratch.copy(this.centre).addScaledVector(this.side, rest.x * scale).addScaledVector(this.rear, rest.z * scale);
         scratch.y -= (1.0744 - rest.y) * scale;
         const thigh = MathUtils.clamp((1.02 - rest.y) / .47, 0, 1);
@@ -194,7 +214,7 @@ export class HipDrape {
         for (const p of particles) {
           if (!p.free) continue;
           for (const leg of this.legs) {
-            this.repel(p.position, leg.top, leg.knee, .112 * scale);
+            this.repel(p.position, leg.top, leg.knee, (this.mantle ? .158 : .112) * scale);
             this.repel(p.position, leg.knee, leg.foot, .112 * scale);
           }
           if (p.front > .2) {
@@ -206,7 +226,7 @@ export class HipDrape {
               if (depth > 0) p.position.addScaledVector(this.rear, -depth * p.front);
             }
           }
-          this.repel(p.position, this.kneeGuard, right.knee, .123 * scale);
+          if (!this.mantle) this.repel(p.position, this.kneeGuard, right.knee, .123 * scale);
           p.position.y = Math.max(floor, p.position.y);
           if (p.free < 1) p.position.lerp(p.target, 1 - p.free);
         }

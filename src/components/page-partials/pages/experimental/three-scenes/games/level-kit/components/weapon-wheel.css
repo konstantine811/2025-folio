@@ -6,14 +6,14 @@
   place-items: center;
   user-select: none;
   color: #f3eee4;
-  background: radial-gradient(circle, #0a0908b0 0, #0a0908a0 34%, #0a090855 100%);
-  backdrop-filter: grayscale(.75) blur(3px) contrast(1.05);
+  /* No backdrop-filter: over the running game it is worked out for the whole screen on every frame. */
+  background: radial-gradient(circle, #0a0908c4 0, #0a0908b0 34%, #0a090880 100%);
   animation: weapon-wheel-in .14s ease-out;
 }
 .weapon-wheel-disc { --r: min(280px, 46vw, calc((100vh - var(--top, 0px)) / 2 - 62px)); position: relative; width: calc(var(--r) * 2); aspect-ratio: 1; animation: weapon-wheel-turn .16s ease-out; }
 .weapon-wheel-disc svg:not(.lucide) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.weapon-wheel .body { fill: #0d0b0ad9; transition: fill .1s; }
-.weapon-wheel .rim { fill: #0d0b0aa6; transition: fill .1s; }
+.weapon-wheel .body { fill: #0d0b0ad9; }
+.weapon-wheel .rim { fill: #0d0b0aa6; }
 .weapon-wheel .line { fill: transparent; }
 .weapon-wheel [data-now] .line { fill: #f3eee470; }
 .weapon-wheel [data-active] .body { fill: #2b2522eb; }
@@ -31,11 +31,10 @@
   opacity: .78;
   transition: scale .12s ease-out, opacity .12s;
 }
-.weapon-wheel-item img { width: 100%; filter: drop-shadow(0 3px 3px #000b); }
-.weapon-wheel-item .lucide { width: calc(var(--r) * .21); height: auto; filter: drop-shadow(0 3px 3px #000b); }
+.weapon-wheel-item img { width: 100%; }
+.weapon-wheel-item .lucide { width: calc(var(--r) * .21); height: auto; }
 .weapon-wheel-item b { min-height: 1em; font: 600 12px/1 var(--font-mono, monospace); letter-spacing: .04em; }
 .weapon-wheel-item[data-active] { opacity: 1; scale: 1.09; }
-.weapon-wheel-item[data-missing] { opacity: .32; }
 .weapon-wheel-middle { position: absolute; inset: 29%; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; }
 .weapon-wheel-middle strong { font: 600 clamp(15px, 2.6vmin, 21px)/1.1 var(--font-display, sans-serif); text-transform: uppercase; letter-spacing: .05em; text-wrap: balance; }
 .weapon-wheel-middle small { min-height: 1.2em; font: 500 11px/1.2 var(--font-mono, monospace); color: #d5c9b6; }

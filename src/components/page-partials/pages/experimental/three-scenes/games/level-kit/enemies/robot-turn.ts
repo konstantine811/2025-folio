@@ -5,9 +5,10 @@ import type { Pivot, StalkerMotion } from "./stalker-brain";
 const up = new Vector3(0, 1, 0);
 const { smoothstep } = MathUtils;
 
-/** Layer two steps on the robot's wide, crouched idle. The brain rotates
- * the model, so each planted foot must counter-rotate around its origin. */
-export function robotTurn(model: Object3D) {
+/** Layer two steps on a standing pose: the robot's wide, crouched idle, or a person at ease.
+ * The brain rotates the model, so each planted foot must counter-rotate around its origin.
+ * `size`: how far the body sways and the feet lift, `arms`: how far the elbows open. */
+export function robotTurn(model: Object3D, { size: build = 1, arms = 1 } = {}) {
   const bone = (name: string) => model.getObjectByName("mixamorig" + name)!;
   const hips = bone("Hips"), spine = bone("Spine"), neck = bone("Neck");
   const legs = ["Left", "Right"].map((side, i) => ({
@@ -19,7 +20,7 @@ export function robotTurn(model: Object3D) {
   const rest = joints.map(() => new Quaternion());
   const position = new Vector3(), origin = new Vector3(), right = new Vector3(), forward = new Vector3();
   const hip = new Vector3(), knee = new Vector3(), ankle = new Vector3(), aim = new Vector3();
-  const goal = new Vector3(), sole = new Quaternion(), q = new Quaternion();
+  const goal = new Vector3(), unit = new Vector3(), sole = new Quaternion(), q = new Quaternion();
   let adjusted = false, hasFooting = false;
 
   function restore() {
@@ -78,25 +79,26 @@ export function robotTurn(model: Object3D) {
     }
 
     // Load the supporting leg and look into the turn before the pelvis follows.
-    hips.position.x -= side * 0.105 * weight * size / model.scale.x;
-    hips.position.y -= 0.055 * weight * weight / model.scale.y;
+    hips.parent!.getWorldScale(unit);
+    hips.position.x -= side * 0.105 * weight * size * build / unit.x;
+    hips.position.y -= 0.055 * weight * weight * build / unit.y;
     const lead = angle * smoothstep(phase, 0, 0.65) - yaw;
     rotateBoneWorld(spine, q.setFromAxisAngle(up, 0.6 * lead));
     rotateBoneWorld(neck, q.setFromAxisAngle(up, 0.4 * lead));
     model.getWorldDirection(forward).applyAxisAngle(up, 0.6 * lead);
     // Open both elbows for balance and keep the long claws clear of the knees.
-    const reach = Math.sin(phase * Math.PI);
+    const reach = arms * Math.sin(phase * Math.PI);
     for (const leg of legs) {
       const { sign, arm } = leg;
       rotateBoneWorld(arm, q.setFromAxisAngle(forward, sign * 0.22 * reach));
-      rotateBoneWorld(arm, q.setFromAxisAngle(right, -0.32 * reach - sign * side * weight * size * 0.05));
+      rotateBoneWorld(arm, q.setFromAxisAngle(right, -0.32 * reach - sign * side * weight * size * arms * 0.05));
       // Open the inside foot, transfer weight, then bring the other round.
       // Lift before swinging and settle after contact to keep the sole still.
       const t = (sign === side ? phase : phase - 0.5) * 2;
       const lift = Math.sin(Math.PI * MathUtils.clamp((t - 0.1) / 0.85, 0, 1));
       q.setFromAxisAngle(up, angle * (smoothstep(t, 0.22, 0.83) - 1));
       goal.subVectors(leg.target, origin).applyQuaternion(q).add(origin);
-      goal.y += (0.07 + 0.09 * size) * lift * lift;
+      goal.y += (0.07 + 0.09 * size) * build * lift * lift;
       sole.multiplyQuaternions(q, leg.flat);
       plant(leg);
     }
