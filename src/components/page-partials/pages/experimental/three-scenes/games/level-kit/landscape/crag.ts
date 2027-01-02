@@ -16,11 +16,11 @@ function weave(step: number) {
   }
   return new Uint16Array(out);
 }
-export type Crag = { fine: BufferGeometry; coarse: BufferGeometry; vertices: Float32Array; indices: Uint32Array };
+export type Crag = { /** From every line of the grid to every fourth. */ levels: BufferGeometry[]; vertices: Float32Array; indices: Uint32Array };
 
 export function readCrags(data: ArrayBuffer): Crag[] {
   const points = new Int16Array(data), count = (COLS + 1) * (ROWS + 1);
-  const fineIndex = new BufferAttribute(weave(1), 1), coarseIndex = new BufferAttribute(weave(2), 1);
+  const index = [1, 2, 4].map(step => new BufferAttribute(weave(step), 1));
   const uv = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
     uv[2 * i] = i % (COLS + 1) / COLS;
@@ -31,13 +31,16 @@ export function readCrags(data: ArrayBuffer): Crag[] {
     const fine = new BufferGeometry();
     fine.setAttribute("position", new BufferAttribute(vertices, 3));
     fine.setAttribute("uv", new BufferAttribute(uv, 2));
-    fine.setIndex(fineIndex);
+    fine.setIndex(index[0]);
     fine.computeVertexNormals();
     fine.computeBoundingBox();
     fine.computeBoundingSphere();
-    const coarse = fine.clone();
-    for (const name of ["position", "uv", "normal"]) coarse.setAttribute(name, fine.getAttribute(name));
-    coarse.setIndex(coarseIndex);
-    return { fine, coarse, vertices, indices: Uint32Array.from(coarseIndex.array) };
+    const levels = index.map((lines, i) => {
+      if (!i) return fine;
+      const level = fine.clone();
+      for (const name of ["position", "uv", "normal"]) level.setAttribute(name, fine.getAttribute(name));
+      return level.setIndex(lines);
+    });
+    return { levels, vertices, indices: Uint32Array.from(index[1].array) };
   });
 }

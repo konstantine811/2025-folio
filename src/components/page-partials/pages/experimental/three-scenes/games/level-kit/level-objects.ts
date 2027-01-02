@@ -8,6 +8,7 @@ import { desertDefaults, desertScale, glacierDefaults, sandColor } from "./lands
 import { GLACIER_SIZE } from "./landscape/glacier-height";
 import { upgradeGreenhouse } from "./greenhouse/layout";
 import { upgradeParkour } from "./parkour-yard";
+import { upgradeRedwall } from "./redwall";
 import type { LevelDocument, LevelObject, LevelObjectType, Vec3 } from "./level.types";
 
 /** Capsule center sits this far above the PlayerStart marker (feet). */
@@ -121,6 +122,8 @@ export const CONTENT_ITEMS: ContentItem[] = [
   ].map(([key, label]): ContentItem => ({
     key: "prop-" + key, label, category: "Items", icon: "▣",
     make: () => ({ ...base, type: "glb", name: label, scale: [1, 1, 1], asset: `/3d-models/redwall/props/${key}.glb` }) })),
+  { key: "truck", label: "Всюдихід", category: "Items", icon: "🚙",
+    make: () => ({ ...base, type: "landmark", landmark: "truck", name: "Всюдихід", scale: [1, 1, 1], physics: "static" }) },
   { key: "spruce", label: "Ялинка", category: "Landscape", icon: "🌲",
     make: () => ({ ...base, type: "landmark", landmark: "spruce", name: "Ялинка", scale: [1, 1, 1], physics: "static" }) },
   { key: "beacon", label: "Маяк експедиції", category: "Items", icon: "◈",
@@ -248,7 +251,7 @@ export function spawnFromLevel(level: LevelDocument): Vec3 {
 
 /** Old drafts had no PlayerStart object — create one from `spawn`. */
 export function migrateLevel(level: LevelDocument): LevelDocument {
-  level = upgradeParkour(upgradeGreenhouse(level));
+  level = upgradeRedwall(upgradeParkour(upgradeGreenhouse(level)));
   const validBlade = (o:LevelObject) => o.blade === undefined || (o.type === "playerStart" && isBlade(o.blade));
   if (level.objects.some(o => !validBlade(o))) {
     level = {...level,objects:level.objects.map(o=>validBlade(o) ? o : {...o,blade:undefined})};

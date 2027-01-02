@@ -14,7 +14,7 @@ export const isProp = (kind?: string): kind is Prop =>
   kind === "barrel" || kind === "waterfall" || isScan(kind) || isFigure(kind) || isCarved(kind);
 
 export type Landmark = "arch" | "tower" | "gantry" | "portal" | "cutting" | "dome"
-  | "spruce" | "cliff" | "lamp" | "shaft" | "fossil" | "hull" | "crystals" | "roots"
+  | "spruce" | "cliff" | "lamp" | "truck" | "shaft" | "fossil" | "hull" | "crystals" | "roots"
   | `grove-${number}` | `wreck-${number}` | Prop;
 
 /** The bunker floor lies this far below the decks. Its lift rises beside the lookout. */

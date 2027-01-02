@@ -9,7 +9,7 @@ import { mirrorTake } from "../character-animation/mirror-take";
 import { setBoneWorldQuaternion, solveTwoBone } from "../character-animation/ik-utils";
 import { plantWrist } from "../character-animation/plant-wrist";
 import { rifleRuntime } from "../rifle/rifle-store";
-import { readMotion, type Motion, type Recorded, type Source } from "./recorded";
+import { mixamoNames, readMotion, type Motion, type Recorded, type Source } from "./recorded";
 
 /** Arms that go on holding something: a torch in the right one or a weapon in both. */
 export type Carrying = "right" | "both" | false;
@@ -36,6 +36,7 @@ type Takes = { urls: Record<string, string>; mirrored?: readonly string[]; turni
 const OVER_FLOOR = { ankle: .15, toe: .07, back: 0 };
 
 export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
+  for (const source of sources) mixamoNames(source as Source);
   const names = Object.keys(takes.urls), height = asset.getObjectByName("mixamorigHips")!.position.length();
   const turns = new Map<string, Map<string, Interpolant>>(), motions: Record<string, Motion> = {};
   const seen = new Map<string, Motion>();
@@ -123,11 +124,12 @@ export function recordedPoser(asset: Object3D, takes: Takes, sources: Group[]) {
       hips.getWorldPosition(v).lerp(move.pelvis(root.getWorldPosition(soles), goal), share);
       hips.position.copy(hips.parent!.worldToLocal(v));
       const orientation = move.orientation?.();
-      if (orientation && (orientation.bank || orientation.yaw)) {
-        const { bank, yaw } = orientation;
+      if (orientation && (orientation.bank || orientation.yaw || orientation.tilt)) {
+        const { bank, yaw, tilt } = orientation;
         hips.getWorldQuaternion(q);
         q.premultiply(turn.setFromAxisAngle(root.getWorldDirection(v), bank * share));
         q.premultiply(turn.setFromAxisAngle(v.set(0, 1, 0), yaw * share));
+        if (tilt) q.premultiply(turn.identity().slerp(tilt, share));
         setBoneWorldQuaternion(hips, q);
       } else hips.updateWorldMatrix(false, true);
       if (steps) for (const side of SIDES) {

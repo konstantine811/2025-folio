@@ -62,6 +62,8 @@ const MODEL_URL = FLASHLIGHT_URL;
 const LENS_Z = FLASHLIGHT_LENS_Z; // device-local: the lens is this far along +Z
 const BEAM_LENGTH = 7;
 const AIM_RANGE = 60;
+/** A layer nothing is on. An empty mask will not do: three then takes that of the view. */
+const NO_CASTERS = 1 << 30;
 
 /** Soft visible beam: fades along its length and toward the silhouette (TSL / WebGPU). */
 function createBeamMaterial() {
@@ -149,6 +151,7 @@ export function Flashlight({
   const lightRef = useRef<SpotLight>(null);
   const level = useRef(0); // 0..1 brightness (fade + switch-on flicker)
   const switchedAt = useRef(-1);
+  const warm = useRef(0);
 
   const solver = useMemo(() => equipped ? new HandGripSolver(side) : null, [equipped, side]);
   useLayoutEffect(() => {
@@ -187,6 +190,11 @@ export function Flashlight({
   useEffect(() => () => beamMaterial.dispose(), [beamMaterial]);
 
   useFrame((_, delta) => {
+    // Dark, the lamp keeps its shadow map but draws nothing into it. The first seconds are
+    // for the shaders of the casters, so that the first click does not stall.
+    warm.current += delta;
+    if (lightRef.current) lightRef.current.shadow.camera.layers.mask =
+      warm.current < 3 || (on && equipped) || lightRef.current.intensity > .01 ? shadowLayerMask : NO_CASTERS;
     const root = anchorRef.current?.parent;
     if (!root || !solver) return;
 

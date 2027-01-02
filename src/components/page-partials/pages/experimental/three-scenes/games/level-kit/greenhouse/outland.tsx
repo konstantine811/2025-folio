@@ -12,6 +12,7 @@ import { GATE_AT } from "./layout";
 import { Spruce } from "../landscape/spruce";
 import { WallLamp } from "../landscape/wall-lamp";
 import { CragMesh } from "../landscape/crag-mesh";
+import { TruckModel } from "../vehicle/truck-model";
 import { landmarks, roadOffset, DEPTH, DEPTH_LANDMARKS, GROUND, GROVE_LENGTH, SHORE, SHAFT, YARD, type Landmark } from "./landmarks";
 import { insideGorge } from "./chasm";
 import { Chasm, GorgeFinish } from "./chasm-view";
@@ -346,6 +347,7 @@ export function useDepthsView(enabled: boolean, objects: LevelObject[]) {
 export function LandmarkMesh({ variant, color, ...props }: { landmark?: Landmark; variant?: number; color?: string; selected?: boolean; gorge?: boolean }) {
   if (props.landmark === "cliff") return <CragMesh selected={props.selected} variant={variant} />;
   if (props.landmark === "lamp") return <WallLamp selected={props.selected} variant={variant} color={color} />;
+  if (props.landmark === "truck") return <TruckModel selected={props.selected} />;
   return props.landmark === "spruce" ? <Spruce selected={props.selected} variant={variant} /> : <TrackLandmark {...props} />;
 }
 

@@ -1,10 +1,6 @@
 import type { Vec3 } from "./level.types";
 
-// Decomposing a Y turn past 90° can give XYZ angles (π, π-yaw, π).
-// Project local +Z onto the ground to recover the full gate heading.
-export function foundryYaw([x, y]: Vec3) {
-  return Math.atan2(Math.sin(y), Math.cos(y) * Math.cos(x));
-}
+export { yawOf as foundryYaw } from "./yaw";
 
 // The gate pivot is at the front lip. Keep glass, fabric, light strips and
 // small roof details out of the collision and navigation queries.

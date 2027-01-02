@@ -16,6 +16,7 @@ import { ENEMY_BODY, ENEMY_SHOT } from "../physics-layers";
 import { BurstGun } from "./burst-gun";
 import { EnemyLife, isPlayerBody, simulating, type EnemyActorProps } from "./enemy-actor";
 import { EnemyFall } from "./enemy-fall";
+import { yawOf } from "../yaw";
 import { ENEMY_KINDS, ENEMY_WEAPONS } from "./enemy-kinds";
 import { RADIUS, type Terrain } from "./enemy-navigation";
 import { enemyPhase } from "./enemy-tactics";
@@ -81,7 +82,7 @@ function HunterEnemy({ object, deployment, index, terrain, audio, encounter, tra
   const body = useRef<RapierRigidBody>(null);
   const actor = useMemo(() => {
     const label = `${index} · ${object.name || ENEMY_KINDS[kind].name}`;
-    const brain = new StalkerBrain(new Vector3(...object.position), object.rotation[1], enemyPhase(object.id), label,
+    const brain = new StalkerBrain(new Vector3(...object.position), yawOf(object.rotation), enemyPhase(object.id), label,
       robot ? armedProfile(object.weapon) : undefined);
     if (deployment) brain.departure = deployment.exit;
     rig.model.userData.camExcludeCollision = true;

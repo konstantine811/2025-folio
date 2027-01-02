@@ -30,6 +30,23 @@ import { ClawMarks } from "./claw-marks";
 import { BloodOnScreen } from "./melee-splash";
 import { Delivery, GreenhouseObjective } from "../greenhouse/hud";
 import { bunkerBlackout } from "../greenhouse/run";
+import { useRide } from "../vehicle/ride";
+
+/** At the truck: how to get in, and on the way out once it stands. */
+function RidePrompt() {
+  const { t } = useTranslation(undefined, { keyPrefix: "game" });
+  const { near, phase, still } = useRide();
+  const label = phase === "drive" ? still && "leaveCar" : phase === "out" && near && "takeWheel";
+  if (!label) return null;
+  return (
+    <div className="arah-pickup pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center">
+      <div className="flex items-center gap-2 rounded-full border border-border/20 bg-background/85 py-1.5 pr-4 pl-1.5 font-mono text-xs text-foreground backdrop-blur-md">
+        <kbd className="grid size-6 place-items-center rounded-full bg-foreground text-[11px] font-bold text-background">E</kbd>
+        {t(label)}
+      </div>
+    </div>
+  );
+}
 
 const PICKUP_LABELS: Record<string, string> = { flashlight: "takeTorch" };
 
@@ -369,6 +386,7 @@ export function PlayHud({ onExit, onRetry, openStudio, debug }: {
         {character === "viter" && isFlowCourse(level) && !down && <FlowHud armed={armed} />}
         {!down && (flashlightOn || armed) && <Crosshair top={headerSize} />}
         {!down && <PickupPrompt />}
+        {!down && <RidePrompt />}
         {level.scenery === "greenhouse" && <GreenhouseObjective top={headerSize} />}
         {hasEnemies && <PlayerHealth top={headerSize} />}
         {!down && <RifleHud />}

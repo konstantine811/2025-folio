@@ -2,7 +2,7 @@ import { CapsuleCollider, RigidBody, useRapier } from "@react-three/rapier";
 import { ReactNode, useMemo, useRef } from "react";
 import { Group } from "three";
 
-import { useCharacterControllerPhysics, type FollowCameraConstraint, type FollowCameraStart, type GuidedMovement } from "../useCharacterControllerPhysics";
+import { useCharacterControllerPhysics, type Carried, type FollowCameraConstraint, type FollowCameraStart, type GuidedMovement } from "../useCharacterControllerPhysics";
 import { capsuleVolume } from "../physics/float-support";
 import { Component, Entity, EntityType } from "../ecs";
 import { WeaponSensor } from "../character-attachment/weapon-sensor";
@@ -73,6 +73,7 @@ type CharacterControllerProps = {
   traversal?: Traversal;
   /** Hanging on edges, and falls from a height. Each needs its RecordedPose on the model. */
   hang?: Hang;
+  carried?: Carried;
   landing?: Landing;
   leap?: Leap;
   flow?: ParkourFlow;
@@ -130,6 +131,7 @@ export function CharacterController({
   turnDriver,
   traversal,
   hang,
+  carried,
   landing,
   leap,
   flow,
@@ -185,6 +187,7 @@ export function CharacterController({
     turnDriver,
     traversal,
     hang,
+    carried,
     landing,
     leap,
     flow,

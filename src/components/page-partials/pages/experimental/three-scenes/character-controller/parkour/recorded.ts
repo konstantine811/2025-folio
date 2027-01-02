@@ -1,4 +1,4 @@
-import { AnimationMixer, Vector3, type AnimationClip, type Object3D } from "three";
+import { AnimationMixer, Vector3, type AnimationClip, type Object3D, type Quaternion } from "three";
 
 export type Source = Object3D & { animations: AnimationClip[] };
 /** The pelvis, both wrists and both ankles of a recording, in metres of an actor whose pelvis is 1.04 m up. */
@@ -10,6 +10,18 @@ export type Motion = { duration: number; hips: Track; left: Track; right: Track;
   yaw?: (time: number) => number;
 };
 const ACTOR_HIPS = 1.04, RATE = 30;
+
+/** Some downloads call the joints plain "Hips". Gives them the names every rig here has. */
+export function mixamoNames(source: Source) {
+  if (source.getObjectByName("mixamorigHips") || !source.getObjectByName("Hips")) return source;
+  source.traverse(o => { if ((o as { isBone?: boolean }).isBone) o.name = "mixamorig" + o.name; });
+  for (const clip of source.animations) {
+    // The axes of the rig itself stay as the model has them.
+    clip.tracks = clip.tracks.filter(track => !track.name.startsWith("Armature"));
+    for (const track of clip.tracks) track.name = "mixamorig" + track.name;
+  }
+  return source;
+}
 
 /** Play a recording on its own rig once and keep where the body and the hands went. */
 export function readMotion(source: Source, clip = source.animations[0], rest = source.getObjectByName("mixamorigHips")!.position.y): Motion {
@@ -48,8 +60,8 @@ export interface Recorded<Name extends string = string> {
   layers: { name: Name; time: number; weight: number; /** The legs come from this one instead, at that time. */ legs?: Name; legsAt?: number }[];
   /** `soles`: the model's origin in this frame. */
   pelvis(soles: Vector3, out: Vector3): Vector3;
-  /** Lean along a banked surface or turn into a push-off, about the pelvis. */
-  orientation?(): { bank: number; yaw: number };
+  /** Lean along a banked surface or turn into a push-off, about the pelvis. `tilt`: what the body sits in leans by this much. */
+  orientation?(): { bank: number; yaw: number; tilt?: Quaternion };
   /** Where a wrist holds on, and how firmly. */
   hand(side: "left" | "right", out: Vector3): number;
   /** Share of the recording in the arms. All of it by default. */

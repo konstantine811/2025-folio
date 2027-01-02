@@ -40,16 +40,19 @@ const useCrag = (variant: number) => {
 const kindOf = (variant: number) => Math.max(0, Math.min(2, Math.round(variant)));
 const at = new Vector3(), size = new Vector3();
 function Rock({ kind, selected }: { kind: number; selected: boolean }) {
-  const { fine, coarse } = useCrag(kind);
+  const { levels } = useCrag(kind);
   const mesh = useRef<Mesh>(null);
   useFrame(({ camera }) => {
     if (!mesh.current) return;
     mesh.current.userData.picked = selected;
-    // By the size on screen. The levels share their points, so the change does not show.
-    const wide = mesh.current.getWorldScale(size).x * fine.boundingSphere!.radius;
-    mesh.current.geometry = mesh.current.getWorldPosition(at).distanceTo(camera.position) < wide * 3.4 ? fine : coarse;
+    // By the size of a cell on screen, from the near side of the rock. The levels share their points and the
+    // carving is in the texture, so the change does not show.
+    mesh.current.getWorldPosition(at);
+    const wide = mesh.current.getWorldScale(size).x, half = levels[0].boundingBox!.max.x * wide;
+    const away = Math.max(0, Math.hypot(at.x - camera.position.x, at.z - camera.position.z) - half) / (kind === 2 ? wide / 20 : wide);
+    mesh.current.geometry = levels[away < 34 ? 0 : away < 170 ? 1 : 2];
   });
-  return <mesh ref={mesh} geometry={coarse} material={coat(kind)} castShadow receiveShadow />;
+  return <mesh ref={mesh} geometry={levels[1]} material={coat(kind)} castShadow receiveShadow />;
 }
 /** A cliff about 40 m wide and 90 m high, or a boulder of two metres. */
 export function CragMesh({ variant = 0, selected = false }: { variant?: number; selected?: boolean }) {

@@ -17,6 +17,7 @@ import { usePlaySession } from "../play-session";
 import { gardenerRoute } from "../greenhouse/layout";
 import { underground } from "../greenhouse/run";
 import { EnemyFall } from "./enemy-fall";
+import { yawOf } from "../yaw";
 import { ENEMY_KINDS } from "./enemy-kinds";
 import { RADIUS } from "./enemy-navigation";
 import { EnemyInjury } from "./enemy-injury";
@@ -52,7 +53,7 @@ export const GuardEnemy = memo(function GuardEnemy({ object, index, terrain, aud
   const actor = useMemo(() => {
     const phase = enemyPhase(object.id);
     const label = `${index} · ${object.name || ENEMY_KINDS.guard.name}`;
-    const brain = new EnemyBrain(new Vector3(...object.position), object.rotation[1], phase, label, encounter.experience);
+    const brain = new EnemyBrain(new Vector3(...object.position), yawOf(object.rotation), phase, label, encounter.experience);
     const rig = createEnemyRig(source, rifle, clips, phase);
     rig.root.rotation.y = brain.yaw;
     const life = new EnemyLife(encounter, "guard");

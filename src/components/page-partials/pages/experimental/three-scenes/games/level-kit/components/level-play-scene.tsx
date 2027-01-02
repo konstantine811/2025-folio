@@ -91,15 +91,20 @@ import { GreenhouseOutland, SurfaceWorld, LandmarkMesh } from "../greenhouse/out
 import { greenhouseDrive, isMover, railCamera } from "../greenhouse/railcar";
 import { isProp } from "../greenhouse/landmarks";
 import { RockMesh } from "../landscape/rock-mesh";
-import { useRoofs } from "../landscape/roofs";
+import { inRooms, useRoofs } from "../landscape/roofs";
+import { Rooms } from "../landscape/rooms";
 import { CragBody, CragMesh } from "../landscape/crag-mesh";
 import { TreeBrush, TRUNK } from "../landscape/spruce";
+import { ride, useRide } from "../vehicle/ride";
+import { Truck, TruckSound } from "../vehicle/truck";
 import { ExpeditionBeacon } from "./expedition-beacon";
 import { DesertWindow } from "../landscape/desert-mesh";
 import { SPAWN_CAPSULE_LIFT, spawnFromLevel } from "../level-objects";
 import { SCENERY_GROUPS, SCENERY_QUERY } from "../physics-layers";
+import { yawOf } from "../yaw";
 import type { LevelDocument, LevelObject } from "../level.types";
 import { useLevelSource, usePlaySession } from "../play-session";
+import { isStill, StillShapes } from "./still-shapes";
 import { WeaponRack } from "./weapon-rack";
 import { DeformableSurface } from "./deformable-surface";
 import { GlbModel, isShape, LevelPointLight, ShapeMesh } from "./level-object-view";
@@ -123,7 +128,8 @@ function StormSense({ walk, model, heading }: { walk: StormWalk; model: RefObjec
     const root = model.current?.parent;
     if (!head.current?.parent) head.current = root?.getObjectByName("mixamorigHead");
     if (!head.current || dt <= 0) return;
-    storm.open = exposure.update(head.current, dt);
+    // No wind behind the glass.
+    storm.open = ride.active ? 0 : exposure.update(head.current, dt);
     walk.feel({ wind: storm.power * storm.open, gust: storm.gust, x: storm.x, z: storm.z }, Math.min(dt, .1));
   }, -3.9);
   return null;
@@ -179,6 +185,7 @@ export const PlayObject = memo(function PlayObject({ object, field }: { object: 
     <group scale={scale}><CragMesh variant={object.variant} /></group>
     {physics !== "none" && <CragBody variant={object.variant} scale={scale} />}
   </group>;
+  if (object.landmark === "truck") return <Truck object={object} />;
   if (object.type === "landmark") return <group position={position} rotation={rotation} scale={scale} userData={{ camExcludeCollision: true }}>
     <LandmarkMesh landmark={object.landmark} variant={object.variant} color={object.color} />
     {object.landmark === "spruce" && physics !== "none" && <RigidBody type="fixed" colliders={false}>
@@ -254,6 +261,7 @@ export const PlayObject = memo(function PlayObject({ object, field }: { object: 
 const FLASHLIGHT_BASE = 90;
 
 const HANG_TAKES = { urls: HANG_CLIPS, mirrored: MIRRORED }, LANDING_TAKES = { urls: LANDING_CLIPS }, LEAP_TAKES = { urls: LEAP_CLIPS };
+const SEAT_TAKES = { urls: { sit: "/3d-models/render-target-model/animations/Sitting.fbx" } };
 
 // Add impact after the player's IK and remove it before the next animation
 // sample, including before restoring saved Studio adjustments at priority -3.
@@ -458,19 +466,20 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   const field = useMemo(() => review || greenhouse?.horde || level.objects.some(masonry) ? new MasonryField() : undefined, [review,greenhouse,level.objects]);
   const slab = greenhouse?.horde && level.objects.find(o => o.greenhouse === "vault");
   const scenery = useMemo(() => {
-    const surface: ReactNode[] = [], local: ReactNode[] = [];
+    const surface: ReactNode[] = [], local: ReactNode[] = [], indoor: ReactNode[] = [], still: LevelObject[] = [], roomy = inRooms(level.objects);
     for (const o of level.objects) {
       if (room?.replaced.has(o) || hall?.replaced.has(o) || (greenhouse && isMover(greenhouse,o))) continue;
       if (greenhouse?.horde && o.type === "pointLight" && o.id.startsWith("gh9-bunker-")) continue;
+      if (!greenhouse && !roomy.has(o) && isStill(o)) { still.push(o); continue; }
       // Keep physics, movable objects, shaft landmarks and lights mounted.
       // Skip the surface geometry as one subtree during the bunker fight.
       const batch = greenhouse?.horde && o.id.startsWith("gh9-") && o.position[1] >= -4
-        && (o.type === "landmark" || (o.physics === "static" && isShape(o))) ? surface : local;
+        && (o.type === "landmark" || (o.physics === "static" && isShape(o))) ? surface : roomy.has(o) ? indoor : local;
       if (o !== room?.cell && o.greenhouse && isShape(o))
         batch.push(<StaticDetails object={o} key={"trim-"+o.id} />);
       if (!isHeightfield(o)) batch.push(<PlayObject key={o.id} object={o} field={field} />);
     }
-    return {surface,local};
+    return {surface,local,indoor,still};
   },[level.objects,field,greenhouse,room,hall]);
   const drive = useMemo(() => greenhouse ? greenhouseDrive(greenhouse, sequence.drive) : sequence.drive, [greenhouse, sequence]);
   const strikeDrive = useMemo(() => swordDrive(drive, walkingInput), [drive]);
@@ -508,7 +517,10 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
     return move;
   }, [character, level]);
   const gait = useMemo(() => new Gait(), []);
-  const [hanging, setHanging] = useState(false);
+  const hasTruck = level.objects.some(o => o.landmark === "truck");
+  const [onEdge, setHanging] = useState(false);
+  // At the wheel the hands are as busy as on an edge.
+  const seated = useRide(s => s.phase !== "out"), hanging = onEdge || seated;
   const pilot = character !== "hub";
   const modelPath = heroModels[character];
   useLayoutEffect(() => selectWardrobe(character === "ronin" || character === "viter" ? character : "field"), [character]);
@@ -594,6 +606,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
   }, [hang, drop, leap]);
   useEffect(() => {
     if (!down) return;
+    ride.drop();
     hang.cancel();
     drop.cancel();
     leap.cancel();
@@ -657,6 +670,8 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           {greenhouse && <GreenhouseWorks run={greenhouse} encounter={encounter} audio={audio} blood={blood} />}
           {lines.map(line => <OperatingFoundry key={line.site.id} line={line} />)}
           {scenery.local}
+          {!!scenery.still.length && <StillShapes objects={scenery.still} />}
+          {!!scenery.indoor.length && <Rooms>{scenery.indoor}</Rooms>}
           {greenhouse && hall && field && interior && <interior.Hall hall={hall} run={greenhouse} field={field} encounter={encounter} audio={audio} objects={level.objects} />}
         </group>
 
@@ -670,8 +685,8 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           startPosition={spawn}
           cameraStart={playCamera}
           cameraCollisionGroups={flow?.retry || greenhouseOnFoot || level.id === "gh9-wall-review" || level.objects.some(o=>o.type==="glacier") ? SCENERY_QUERY : undefined}
-          constrainCamera={inspectView ?? (inventory ? portraitView : landing ? descend : riding ? chase : undefined)}
-          startModelRotationY={start?.rotation[1] ?? 0}
+          constrainCamera={inspectView ?? (inventory ? portraitView : landing ? descend : riding ? chase : seated ? ride.camera : undefined)}
+          startModelRotationY={start ? yawOf(start.rotation) : 0}
           gravityScale={3}
           // facing the sights (aiming or firing) the legs strafe at the aimed walk's pace
           moveSpeed={combatStance ? RIFLE.aimMoveSpeed : sprintSpeed}
@@ -689,6 +704,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
           turnDriver={turnDriver}
           traversal={traversal}
           hang={hang}
+          carried={ride.seat}
           landing={drop}
           leap={leap}
           flow={flow}
@@ -761,7 +777,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                     rayGroups={[1]}
                   />
                 </RiflePose>
-                {((character !== "ronin" && character !== "viter") || worn.back) && <>
+                {!seated && ((character !== "ronin" && character !== "viter") || worn.back) && <>
                   <PackedWeapons weapons={onPack} />
                   {hasTorch && <PackedTorch />}
                 </>}
@@ -777,6 +793,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
                   model={modelPath} />
                 {flow && <RecordedPose order={4} move={flow} takes={FLOW_TAKES} carrying={armed ? "both" : torchOut && "right"}
                   model={modelPath} />}
+                {hasTruck && <RecordedPose order={5} move={ride} takes={SEAT_TAKES} carrying={false} model={modelPath} />}
                 {corrections && !down && !vaulting && !armed && !equipping && !torchOut && <FreePose corrections={corrections} motion={motion} clip={practice} />}
                 {stormWalk && <StormLean walk={stormWalk} pose={stormPose} />}
                 <BracePose state={controllerState} stance={stance} torch={torchOut && (flashlightOn ? "lit" : "off")} enabled={!down && !throwing && !vaulting && !hanging} wallGroups={SCENERY_QUERY} />
@@ -842,6 +859,7 @@ function ReadyPlayScene({level,fields,liftedSpawn,interior}: {
         {level.objects.some(o => o.landmark === "spruce") && <TreeBrush actor={anchor} />}
         <PortraitRoom model={anchor} groups={SCENERY_QUERY} />
         <LevelPlaySounds audio={audio} desert={!!dune} />
+        {hasTruck && <TruckSound audio={audio} />}
         <CarryController enabled={!down && !throwing} shiftToToss={!!greenhouse?.horde} items={pickupIds} sequence={sequence} onPick={lightOff} onTaken={onTaken} onThrow={lightOff} />
         {/* world space, after the controller has posed the rig */}
         {character === "obrii" && pilotRig && <ObriiPilotCables rig={pilotRig} />}

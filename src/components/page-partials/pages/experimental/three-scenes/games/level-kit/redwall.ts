@@ -1,4 +1,4 @@
-import { Euler } from "three";
+import { Euler, Quaternion, Vector3 } from "three";
 import { alongWall, atWall, brink, fromRoad, fromWall, redwallHeight as ground, REDWALL_SIZE, ROAD, WALL } from "./landscape/redwall-height";
 import { inPost, post, POST_AT, POST_YAW } from "./redwall-post";
 import { presetEnvironment } from "./level-environment";
@@ -12,9 +12,46 @@ function turned(yaw: number, pitch: number): Vec3 {
   return [x, y, z];
 }
 const RED = ["#5f1d14", "#531811", "#6b2418"], DEEP = "#56190f", DARK = "#1d1f22";
-const STEEL = "#4b5156", LAMP = "#ff2014", SAND = "#c9b184";
+const STEEL = "#4b5156", LAMP = "#ff2014";
 /** Height of the wall and of the gate in it, in metres. */
 const HIGH = 140, GATE_HIGH = 72;
+/** The 4x4, and where the hull of its grey-box stood. */
+const TRUCK_AT = [64, 101], HULL_AT = [64 - .9 * cos(.5), 101 + .9 * sin(.5)];
+
+/** The 4x4 on the road to the gate. It stands on its four wheels, so it lies as the ground does. */
+function truck() {
+  const yaw = .5, [x, z] = TRUCK_AT, under = (side: number, ahead: number) =>
+    ground(x + side * cos(yaw) + ahead * sin(yaw), z - side * sin(yaw) + ahead * cos(yaw));
+  const corners = [under(.84, 1.77), under(-.84, 1.77), under(.84, -1.26), under(-.84, -1.26)], [fl, fr, rl, rr] = corners;
+  const nose = atan2(rl + rr - fl - fr, 2 * 3.03), lean = atan2(fl + rl - fr - rr, 2 * 1.68);
+  const turn = new Euler(nose, yaw, lean, "YXZ").reorder("XYZ");
+  return createObject({ ...contentItemByKey("truck")!.make(), rotation: [turn.x, turn.y, turn.z] },
+    [x, corners.reduce((sum, y) => sum + y) / 4 - .25 * sin(nose), z]);
+}
+
+/** Saved copies from before the 4x4 have a grey-box one of eight blocks. Put the real one in its place, wherever the author moved it. */
+export function upgradeRedwall(level: LevelDocument): LevelDocument {
+  const BLOCKS = new Set(["Кузов", "Кабіна", "Капот", "Скло", "Колесо"]);
+  const old = new Map((level.groups ?? []).filter(g => g.name === "Всюдихід").flatMap(({ id }) => {
+    const hull = level.objects.find(o => o.groupId === id && o.type === "box" && o.name === "Кузов");
+    return hull ? [[id, hull] as const] : [];
+  }));
+  if (!old.size) return level;
+  const objects = level.objects.flatMap(o => {
+    const hull = o.groupId && old.get(o.groupId);
+    if (!hull || !BLOCKS.has(o.name ?? "")) return [o];
+    if (o !== hull) return [];
+    const real = { ...truck(), id: o.id, ...(o.hidden && { hidden: true }), ...(o.locked && { locked: true }) };
+    if (hypot(o.position[0] - HULL_AT[0], o.position[2] - HULL_AT[1]) < .05) return [real];
+    // The blocks pointed along +X and the hull sat behind and above their origin. The model points along +Z.
+    const turn = new Quaternion().setFromEuler(new Euler(...o.rotation));
+    const at = new Vector3(.9, -1.75, 0).applyQuaternion(turn).add(new Vector3(...o.position));
+    const { x, y, z } = new Euler().setFromQuaternion(turn.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), PI / 2)));
+    return [{ ...real, position: at.toArray() as Vec3, rotation: [x, y, z] as Vec3 }];
+  });
+  const used = new Set(objects.map(o => o.groupId));
+  return { ...level, objects, groups: level.groups!.filter(g => !old.has(g.id) || used.has(g.id)) };
+}
 
 /** Blockout of the valley under the red wall: only scale, light and the way
  * through. Everything but the ground is an object of its own. */
@@ -109,19 +146,7 @@ export function redwall(): LevelDocument {
   part(hut, "Щогла", STEEL, inPost(7.9, 8.6, -6.6), [.22, 19, .22], [0, POST_YAW, 0], "cube", false);
   lamp(hut, "Вогонь щогли", inPost(7.9, 18.2, -6.6), 3, 0, 1);
 
-  const tx = 64, tz = 101, ty = ground(tx, tz), yaw = .5;
-  const truck = group("Всюдихід", [tx, ty, tz]);
-  const body = (name: string, color: string, x: number, y: number, z: number, scale: Vec3) =>
-    part(truck, name, color, [tx + x * cos(yaw) + z * sin(yaw), ty + y, tz - x * sin(yaw) + z * cos(yaw)], scale, [0, yaw, 0]);
-  body("Кузов", SAND, -.9, 1.75, 0, [3.9, 1.9, 2.3]);
-  body("Кабіна", SAND, 1.7, 1.6, 0, [1.5, 1.6, 2.2]);
-  body("Капот", SAND, 2.9, 1.15, 0, [1.1, .9, 2.1]);
-  body("Скло", DARK, 2.47, 1.95, 0, [.06, .6, 1.9]);
-  for (const x of [-1.9, 2.3]) for (const z of [-1.05, 1.05]) {
-    const wheel = body("Колесо", DARK, x, .55, z, [1.1, .38, 1.1]);
-    wheel.type = "cylinder";
-    wheel.rotation = turned(yaw, PI / 2);
-  }
+  objects.push(truck());
 
   // Poles lead the eye along the road and shrink with the distance.
   let previous: Vec3 | undefined, left = 12, count = 0;

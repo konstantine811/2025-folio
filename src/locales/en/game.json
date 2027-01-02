@@ -92,6 +92,8 @@
   "take": "Pick up",
   "torch": "Flashlight",
   "takeTorch": "Pick up flashlight",
+  "takeWheel": "Take the wheel",
+  "leaveCar": "Get out · WASD to drive · Space for the handbrake",
   "switchOn": "Turn on",
   "switchOff": "Turn off",
   "on": "On",

@@ -1,3 +1,4 @@
+import { yawOf } from "./yaw";
 import type { Vector3Like } from "three";
 import { presetEnvironment } from "./level-environment";
 import { contentItemByKey, createObject, spawnFromLevel } from "./level-objects";
@@ -107,7 +108,7 @@ export function flowCourse(): LevelDocument {
 export function courseRetries(level: LevelDocument, support: number) {
   const decks = level.objects.filter(o => o.id.startsWith(track) && o.physics === "static");
   const [x, y, z] = spawnFromLevel(level);
-  const spawn = { x, y, z, yaw: level.objects.find(o => o.id === "flow-start")?.rotation[1] ?? 0 };
+  const spawn = { x, y, z, yaw: yawOf(level.objects.find(o => o.id === "flow-start")?.rotation ?? [0, 0, 0]) };
   let last = spawn;
   const bottom = Math.min(y, ...decks.map(o => o.position[1] + o.scale[1] / 2)) - 4;
   return (at: Vector3Like, grounded: boolean, requested = false) => {

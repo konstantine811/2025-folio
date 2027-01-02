@@ -4,11 +4,13 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { readGlb } from "./glb-pack.mjs";
 import { inPost, POST_ROOMS } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/redwall-post.ts";
-import { redwall } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/redwall.ts";
+import { redwall, upgradeRedwall } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/redwall.ts";
 import { buildDesert, desertLayout, deviceResolution } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/desert.ts";
 import { atWall, brink, fromWall, redwallHeight, ROAD } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/redwall-height.ts";
 import { readFileSync } from "node:fs";
 import { readCrags } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/crag.ts";
+import { inRooms } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/roofs.ts";
+import { yawOf } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/yaw.ts";
 import { rockGeometry } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/rock-geometry.ts";
 
 await RAPIER.init();
@@ -83,7 +85,7 @@ function solid(o) {
 }
 const world = new RAPIER.World({ x: 0, y: 0, z: 0 }), owners = new Map();
 for (const o of level.objects) {
-  if (o.physics === "none" || !(["rocks", "box", "cylinder"].includes(o.type) || ["spruce", "cliff"].includes(o.landmark) || o.type === "stairs" || o.type === "glb")) continue;
+  if (o.physics === "none" || !(["rocks", "box", "cylinder"].includes(o.type) || ["spruce", "cliff", "truck"].includes(o.landmark) || o.type === "stairs" || o.type === "glb")) continue;
   const [sx, sy, sz] = o.scale;
   let shape = o.type === "box" ? RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2) : RAPIER.ColliderDesc.cylinder(sy / 2, sx / 2);
   if (o.landmark === "spruce") shape = RAPIER.ColliderDesc.cylinder(3 * sy, .17 * sx);
@@ -91,6 +93,7 @@ for (const o of level.objects) {
     const { vertices, indices } = crags[o.variant ?? 0];
     shape = RAPIER.ColliderDesc.trimesh(vertices.map((p, i) => p * o.scale[i % 3]), indices);
   }
+  if (o.landmark === "truck") shape = RAPIER.ColliderDesc.cuboid(.96, 1.2, 2.42);
   if (o.type === "glb") shape = solid(o);
   if (o.type === "stairs") {
     // The kit stops bodies with the hull of the steps: a wedge that climbs to -Z.
@@ -143,3 +146,45 @@ for (const [m, h] of POST_ROOMS) for (let i = -1; i <= 1; i += .1) for (let j = 
 const shell = level.objects.find(o => o.asset?.endsWith("post-shell.glb"));
 models.get(shell.asset).middle.forEach((v, i) => assert(Math.abs(v - [-6.825, -.9, .77][i]) < .01, "post.json has changed"));
 console.log("PASS the post can be walked through");
+
+// A saved copy with the grey-box 4x4 gets the real one. What else is in the copy stays as it was.
+{
+  const real = level.objects.find(o => o.landmark === "truck"), rest = level.objects.filter(o => o !== real), yaw = .5;
+  const copy = (x, z, turn) => {
+    const part = (name, type, dx, dy, dz) => ({ id: name + dx + dz, name, type, groupId: "old", physics: "static", scale: [1, 1, 1], rotation: [0, turn, 0],
+      position: [x + dx * Math.cos(turn) + dz * Math.sin(turn), real.position[1] + dy, z - dx * Math.sin(turn) + dz * Math.cos(turn)] });
+    return { ...level, groups: [...level.groups, { id: "old", name: "Всюдихід", position: [x, 0, z], rotation: [0, 0, 0], scale: [1, 1, 1] }],
+      objects: [...rest, part("Кузов", "box", -.9, 1.75, 0), part("Кабіна", "box", 1.7, 1.6, 0), part("Капот", "box", 2.9, 1.15, 0), part("Скло", "box", 2.47, 1.95, 0),
+        ...[-1.9, 2.3].flatMap(a => [-1.05, 1.05].map(b => part("Колесо", "cylinder", a, .55, b)))] };
+  };
+  for (const [x, z, turn] of [[64, 101, yaw], [20, 130, 1.2]]) {
+    const next = upgradeRedwall(copy(x, z, turn)), trucks = next.objects.filter(o => o.landmark === "truck");
+    assert.equal(trucks.length, 1);
+    assert.equal(next.objects.length, level.objects.length);
+    assert.equal(next.groups.length, level.groups.length);
+    assert(rest.every(o => next.objects.includes(o)));
+    const at = trucks[0].position;
+    assert(Math.hypot(at[0] - x, at[2] - z) < .01, "the 4x4 stands where the blocks stood");
+    if (x === 64) assert.deepEqual([at, trucks[0].rotation], [real.position, real.rotation]);
+    else {
+      const nose = new Vector3(0, 0, 1).applyEuler(new Euler(...trucks[0].rotation));
+      assert(Math.abs(nose.x - Math.cos(turn)) + Math.abs(nose.z + Math.sin(turn)) < 1e-6, "it points where the blocks pointed");
+    }
+    assert.equal(upgradeRedwall(next), next);
+  }
+  assert.equal(upgradeRedwall(level), level);
+  console.log("PASS saved copies get the real 4x4");
+}
+
+// Only what stands in the rooms is left out from afar: the building and the yard stay.
+{
+  const inside = [...inRooms(level.objects)].map(o => o.name);
+  assert(inside.length > 40 && inside.includes("Рація") && inside.includes("Сходи на антресоль"));
+  assert(!["Будівля застави", "Вікна, труби, антени", "Електрошафа", "Зовнішні сходи", "Всюдихід", "Ліхтар над брамою", "Долина під стіною", "PlayerStart"].some(n => inside.includes(n)), inside.join());
+  // The way somebody looks, out of the angles the gizmo stores.
+  for (let yaw = -3.1; yaw < 3.1; yaw += .1) {
+    const { x, y, z } = new Euler().setFromQuaternion(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw));
+    assert(Math.abs(yawOf([x, y, z]) - yaw) < 1e-6, "turn of " + yaw);
+  }
+  console.log("PASS", inside.length, "things in the rooms, and the start looks where its arrow points");
+}

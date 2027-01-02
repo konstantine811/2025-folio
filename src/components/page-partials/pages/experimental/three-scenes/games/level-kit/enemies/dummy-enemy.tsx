@@ -29,6 +29,7 @@ import { resized, STALKER_PROFILE, StalkerBrain } from "./stalker-brain";
 import { STALKER_SCALE } from "./stalker-motion";
 import { stalkerRig, STALKER_URL } from "./stalker-rig";
 import { useRobotAsset, useRobotRig } from "./use-robot-rig";
+import { yawOf } from "../yaw";
 import { ENEMY_KINDS } from "./enemy-kinds";
 import { RADIUS } from "./enemy-navigation";
 import { useHitMarker } from "./level-combat";
@@ -58,7 +59,7 @@ function GuardDummy(props: RoleProps) {
     guide(rig, stage, start) {
       const phase = enemyPhase(object.id);
       // Its own training habits, so that sparring does not teach the level's riflemen.
-      const brain = new EnemyBrain(start, object.rotation[1], phase, label);
+      const brain = new EnemyBrain(start, yawOf(object.rotation), phase, label);
       const actor = createEnemyRig(source, rifle, clips, phase);
       return guardGuide(brain, actor, bodyDouble(source, actor.root, rig), stage,
         strideRatio(source, sampleHubConfig.modelScale, rig));
@@ -75,7 +76,7 @@ function StalkerDummy(props: RoleProps) {
     guide(rig, stage, start) {
       const actor = stalkerRig(scene, animations);
       const ratio = strideRatio(scene, STALKER_SCALE, rig);
-      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label, resized(STALKER_PROFILE, ratio));
+      const brain = new StalkerBrain(start, yawOf(object.rotation), enemyPhase(object.id), label, resized(STALKER_PROFILE, ratio));
       return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage, ratio);
     },
   }), [scene, animations, object, label]);
@@ -90,7 +91,7 @@ function RobotDummy(props: RoleProps) {
   const lead = useMemo((): Lead => ({
     guide(rig, stage, start) {
       const ratio = strideRatio(scene, ROBOT_SCALE, rig);
-      const brain = new StalkerBrain(start, object.rotation[1], enemyPhase(object.id), label, resized(robotProfile, ratio));
+      const brain = new StalkerBrain(start, yawOf(object.rotation), enemyPhase(object.id), label, resized(robotProfile, ratio));
       return hunterGuide(brain, actor, bodyDouble(scene, actor.model, rig), stage, ratio);
     },
   }), [scene, actor, object, label]);
@@ -104,7 +105,7 @@ function CivilianDummy(props: RoleProps) {
   const clips = useLoader(FBXLoader, [DUMMY_URLS[0], ...CIVILIAN_URLS]) as Group[];
   const lead = useMemo((): Lead => ({
     guide: (rig, { terrain }, start) => civilianGuide(
-      new Civilian(start, object.rotation[1], role === "stroll", object.id, encounter.civilians),
+      new Civilian(start, yawOf(object.rotation), role === "stroll", object.id, encounter.civilians),
       civilianPose(scene, look, rig, clips[0], clips.slice(1)), { terrain, encounter }),
   }), [scene, clips, look, role, object, encounter]);
   return <DummyBody {...props} lead={lead} />;
@@ -158,7 +159,7 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
     const own = object.name || ENEMY_KINDS.dummy.name;
     const name = lead ? `${own} · ${DUMMY_ROLES[settings.role]}` : own;
     rig.root.position.set(...object.position);
-    rig.root.rotation.set(0, object.rotation[1], 0);
+    rig.root.rotation.set(0, yawOf(object.rotation), 0);
     rig.sample(0);
     let felt: Object3D | undefined;
 
@@ -273,7 +274,7 @@ function DummyBody({ object, terrain, audio, encounter, lead }: RoleProps) {
           brain.home.copy(start.copy(guide.current.position));
         }
       }
-      if (!lead || !peaceful) wake(start, object.rotation[1]);
+      if (!lead || !peaceful) wake(start, yawOf(object.rotation));
     }
     if (peaceful && guide.current) {
       // Out of reach a civilian is only a moving picture: a crowd costs no more than its animation.

@@ -168,6 +168,7 @@ export class LevelSfx {
     this.lastShot = -Infinity;
     this.nextGrowl = this.nextRoar = this.nextQuip = 0;
     this.flame(false);
+    this.motor();
     this.stopSaws();
     for (const source of this.voices) source.stop();
     this.voices.clear();
@@ -288,6 +289,30 @@ export class LevelSfx {
       voice.source.playbackRate.setTargetAtTime(active ? .9 : .69,this.ctx.currentTime,.08);
       voice.level.gain.setTargetAtTime(active ? .74 : .31*nearby,this.ctx.currentTime,.055);
     }
+  }
+
+  private car?: EngineVoice;
+  /** The motor of a car: the idling saw two octaves down behind a low pass. */
+  motor(drive?: { speed: number; gas: number }) {
+    const t = this.ctx.currentTime;
+    if (!drive || !this.ready()) {
+      if (this.car) this.fadeEngine(this.car);
+      this.car = undefined;
+      return;
+    }
+    if (!this.car) {
+      const idle = this.clips.get("sawIdle");
+      if (!idle) return;
+      const muffle = this.ctx.createBiquadFilter();
+      muffle.type = "lowpass";
+      muffle.frequency.value = 620;
+      muffle.connect(this.master);
+      this.car = this.engineLoop(idle, muffle);
+    }
+    // Four gears: the revs climb and fall back.
+    const gear = Math.min(3, Math.floor(drive.speed / 4.4)), revs = Math.min(1, (drive.speed - gear * 4.4) / 4.4 + (gear ? .25 : 0));
+    this.car.source.playbackRate.setTargetAtTime(.27 + .2 * revs + .05 * drive.gas, t, .12);
+    this.car.level.gain.setTargetAtTime(.3 + .24 * drive.gas + .1 * revs, t, .1);
   }
 
   private engineLoop(buffer: AudioBuffer, output: AudioNode) {

@@ -2,7 +2,7 @@
 
   Blender -b --factory-startup --python scripts/redwall-truck.py -- public/3d-models/stylized-world/car_toyota.glb public/3d-models/redwall/truck.glb [preview.png]
 
-Nodes: body, door-l, door-r (at the hinge), wheel-fl/fr/rl/rr (at the hub), steer (on its column). +Z of glTF is the front."""
+Nodes: body, door-l, door-r (at the hinge), wheel-fl/fr/rl/rr (at the hub), steer (on its column), far (all of it, 7000 faces). +Z of glTF is the front."""
 import bpy, sys, math
 from mathutils import Vector, Matrix
 src, out, *look = sys.argv[sys.argv.index("--") + 1:]
@@ -91,6 +91,10 @@ for old, tag in (("frontwheel", "f"), ("tailwheel", "r")):
         mine = halves[sign]; los, his = zip(*(box(p) for p in mine)); lo = [min(v[k] for v in los) for k in range(3)]; hi = [max(v[k] for v in his) for k in range(3)]
         made.append(join(f"wheel-{tag}{side}", mine, 5200, [(a + b) / 2 for a, b in zip(lo, hi)])); print("WHEEL", tag, side, [round((a + b) / 2, 3) for a, b in zip(lo, hi)], "radius", round((hi[2] - lo[2]) / 2, 3))
 o = bpy.data.objects["steeringwheel"]; only(o); bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM"); bpy.ops.object.transform_apply(); paint(o, "dark"); lo, hi = box(o); made.append(join("steer", [o], 2600, [(a + b) / 2 for a, b in zip(lo, hi)]))
+# The whole truck in a few thousand faces: what is seen from afar and what casts the shadow.
+twins = []
+for o in made: t = o.copy(); t.data = o.data.copy(); bpy.context.collection.objects.link(t); twins.append(t)
+only(*twins); bpy.ops.object.transform_apply(); made.append(join("far", twins, 7000))
 for o in list(bpy.data.objects):
     if o not in made: bpy.data.objects.remove(o)
 for o in made: print("PART", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons), [round(v, 2) for v in o.location], [m.name for m in o.data.materials])

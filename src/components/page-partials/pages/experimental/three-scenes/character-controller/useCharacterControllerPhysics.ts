@@ -65,6 +65,9 @@ export type GuidedMovement = (
   position: { x: number; z: number }, yaw: number, grounded: boolean, dt: number,
 ) => { vx: number; vz: number; facing: number } | undefined;
 
+/** The middle of the capsule and its facing while something else moves the body. Nothing when it is free. Gets the facing it has now. */
+export type Carried = (yaw: number) => { x: number; y: number; z: number; yaw: number; walking: boolean } | undefined;
+
 type UseCharacterControllerPhysicsParams = {
   playerRef: RefObject<EntityType | null>;
   modelRef: RefObject<Group | null>;
@@ -123,6 +126,8 @@ type UseCharacterControllerPhysicsParams = {
   traversal?: Traversal;
   /** Hanging on an edge that is too high for those, from the ground or in the air. */
   hang?: Hang;
+  /** A seat in something that drives. */
+  carried?: Carried;
   /** A roll or a heavy landing after a fall. */
   landing?: Landing;
   /** From one block to the next over a gap, tried before everything else on the jump key. */
@@ -187,6 +192,7 @@ export function useCharacterControllerPhysics({
   turnDriver,
   traversal,
   hang,
+  carried,
   landing,
   leap,
   flow,
@@ -273,6 +279,7 @@ export function useCharacterControllerPhysics({
   /** Animated turn in progress: facing when it began (null = none). */
   const animTurnRef = useRef<{ from: number } | null>(null);
   const isMovingRef = useRef(false);
+  const seatedRef = useRef(false);
   const wasSprinting = useRef(false);
 
   const pivotPosition = useMemo(() => new Vector3(), []);
@@ -417,6 +424,32 @@ export function useCharacterControllerPhysics({
       return;
     }
     setPlayerPosition(pos);
+    const seat = carried?.(currentRotation.current);
+    if (!!seat !== seatedRef.current) {
+      seatedRef.current = !!seat;
+      for (let i = 0; i < body.numColliders(); i++) body.collider(i).setSensor(!!seat);
+      for (const move of [flow, hang, traversal, leap, landing, gait]) move?.cancel();
+      stance?.reset();
+    }
+    if (seat) {
+      body.setTranslation(seat, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      landing?.settle(seat.y);
+      currentRotation.current = targetRotation.current = seat.yaw;
+      if (modelRef.current) modelRef.current.rotation.y = seat.yaw;
+      playerIntent.x = playerIntent.z = 0;
+      jumpActiveRef.current = isMovingRef.current = wasSprinting.current = false;
+      jumpPreparationRef.current = platformRef.current = null;
+      jumpHeldRef.current = controls.jump;
+      wasGroundedRef.current = true;
+      looseTimeRef.current = restTimeRef.current = catchRef.current = 0;
+      const { walking } = seat;
+      setControllerState(prev => prev.isGrounded && !prev.isSprinting && prev.isMoving === walking && !!prev.isTraversing === !walking ? prev : {
+        ...prev, isGrounded: true, isJumpPreparing: false, isMovingJump: false, isMoving: walking,
+        isSprinting: false, isTraversing: !walking, velocity: { x: 0, y: 0, z: 0 },
+      });
+      return;
+    }
     const along = forward || backward;
     if (hang?.active || traversal?.active || leap?.active) {
       flow?.rest(leap?.active && controls.run && along ? body.linvel() : undefined);
