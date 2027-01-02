@@ -72,6 +72,27 @@ node scripts/level-kit-chainsaw.mjs /tmp/chainsaw-01.wav
 
 The separate `scripts/level-kit-saw-sfx.mjs` script generates alternate ElevenLabs takes and overwrites four of these files. It is optional and uses paid generations for uncached takes.
 
+## Truck
+
+`truck.flac` (48 kHz mono) holds every sound of the 4x4, cut from CC0 recordings on Freesound. The places of the sounds are in `audio/truck-voice.ts`.
+
+| Sound | Source | Seconds of the source |
+|---|---|---|
+| Diesel at 890, 1140, 1800 and 2190 rpm, four loops | [Evilmikie, vw diesel engine](https://freesound.org/people/Evilmikie/sounds/448217/) | 69.3–74.4, 21.6–24.5, 30.1–34.4, 81.6–86.4 |
+| Starter and stop of the same engine | the same recording | 15.06–17.1, 99.55–100.75 |
+| Doors, two openings and two closings | [Nox_Sound, Peugeot Bipper doors](https://freesound.org/s/558146/) | 0.08, 1.08, 3.66, 5.66 |
+| Tyres on snow, loop | [dunebuggy, tires_snow_ice_slow](https://freesound.org/s/71099/) | 2.5–7.3, without the engine below 380 Hz |
+| Rattle of the body, loop | [blaukreuz, Toyota Hilux flatbed ride-along](https://freesound.org/s/520248/) | 64–77, without the engine below 170 Hz |
+
+The engine has four gears that the physics does not know: `vehicle/truck-engine.ts` turns speed and throttle into revs and load. Two neighbouring loops blend, each bent to the right pitch. Off the throttle a low pass leaves only the hum. Snow and rattle grow with speed.
+
+To rebuild, decode the high-quality MP3 previews named by Freesound ID and run the script.
+
+```sh
+for id in 448217 558146 71099 520248; do afconvert -f WAVE -d LEI16@48000 -c 1 $id.mp3 $id.wav; done
+node scripts/level-kit-truck-sfx.mjs <directory>
+```
+
 ## Existing assets
 
 Footsteps reuse `/sound/obrii/steps.flac`. The following files came from the Sonniss GDC Game Audio Bundle. Its license permits use in projects and prohibits redistribution of the raw sounds as a sound library.

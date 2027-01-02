@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { Euler, Quaternion, Vector3 } from "three";
 import { TRUCK, TruckDrive } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/vehicle/truck-drive.ts";
+import { readFileSync } from "node:fs";
+import { mixLoops, TruckEngine } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/vehicle/truck-engine.ts";
+import { TRUCK_TAKES } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/audio/truck-voice.ts";
 import { redwallHeight, ROAD } from "../src/components/page-partials/pages/experimental/three-scenes/games/level-kit/landscape/redwall-height.ts";
 
 await RAPIER.init();
@@ -100,5 +103,32 @@ for (const turn of [1, -1]) {
   console.log("road: point", next, "of", way.length - 1, "in", time.toFixed(0), "s, top", fast.toFixed(1), "lowest upright", worst.toFixed(2), "in the air", air.toFixed(1), "s");
   assert.equal(next, way.length - 1, "does not get along the road");
   assert(worst > .8);
+}
+{
+  // The engine one hears: revs climb in every gear, fall at each change, and come down to idle at rest.
+  const engine = new TruckEngine(), gears = [];
+  let v = 0, top = 0, last = 0, falls = 0;
+  for (let t = 0; t < 14; t += DT) {
+    v += 3.2 * (1 - (v / 17) ** 2) * DT;
+    engine.step(DT, v, 1);
+    if (gears.at(-1) !== engine.gear) gears.push(engine.gear);
+    if (engine.revs < last - 8 && !falls) falls = 1;
+    top = Math.max(top, engine.revs); last = engine.revs;
+  }
+  assert.deepEqual(gears, [0, 1, 2, 3]);
+  assert(top > 2200 && top < 2900 && falls && engine.load > .9, "revs " + top);
+  for (let t = 0; t < 6; t += DT) engine.step(DT, v = Math.max(0, v - 5 * DT), 0);
+  assert(engine.gear === 0 && Math.abs(engine.revs - 890) < 15 && engine.load < .01);
+  for (let t = 0; t < 2; t += DT) engine.step(DT, -3, -1);
+  assert(engine.gear === 0 && engine.load > .9, "backs without load");
+  // Two neighbours at most, as loud together as one alone, and never bent out of their own voice.
+  for (let revs = 890; revs <= 2850; revs += 20) {
+    const heard = mixLoops(revs).filter(loop => loop.gain > 0);
+    assert(heard.length <= 2 && Math.abs(heard.reduce((sum, { gain }) => sum + gain ** 2, 0) - 1) < 1e-6, revs + " rpm");
+    assert(heard.every(({ rate }) => rate > .6 && rate < 1.65));
+  }
+  const file = readFileSync("public/sound/level-kit/truck.flac"), info = file.readBigUInt64BE(18), seconds = Number(info & 0xfffffffffn) / Number(info >> 44n);
+  const takes = Object.values(TRUCK_TAKES).sort((a, b) => a[0] - b[0]);
+  takes.forEach(([start, size], i) => assert(start + size < (takes[i + 1]?.[0] ?? seconds), "sounds overlap in truck.flac"));
 }
 console.log("PASS truck");

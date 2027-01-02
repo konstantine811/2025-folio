@@ -48,7 +48,7 @@ export function FrameMeter({ target, mode }: { target: RefObject<HTMLSpanElement
     const elapsed = now - data.start;
     if (elapsed < 500) return;
     const ms = elapsed / data.frames;
-    target.current.textContent = (1000 / ms).toFixed(1) + " FPS  ·  " + ms.toFixed(1) + " мс  ·  Q" + useRenderQuality.getState().level;
+    target.current.textContent = (1000 / ms).toFixed(1) + " FPS  ·  " + ms.toFixed(1) + " мс  ·  Q" + useRenderQuality.getState().level + "  ·  " + useRenderQuality.getState().dpr + "×";
     data.start = now;
     data.frames = 0;
   });

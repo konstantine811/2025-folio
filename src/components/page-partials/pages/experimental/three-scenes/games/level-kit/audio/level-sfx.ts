@@ -3,6 +3,7 @@ import { CUT_TIME, SAW_BITE } from "../../../character-controller/rifle/weapons"
 import { sawThrottle } from "../../../character-controller/rifle/saw-chain";
 import { LevelMusic } from "./level-music";
 import { PILOT_LINES, QUIP } from "./pilot-lines";
+import { TRUCK_TAKES, TruckVoice, type Drive, type TruckTake } from "./truck-voice";
 import { RELOAD, RIFLE } from "../../../character-controller/rifle/rifle-config";
 
 /** Recorded takes, trimmed and levelled offline. See /sound/level-kit/README.md. */
@@ -32,6 +33,7 @@ const FILES = {
   contacts: BASE + "contacts.flac",
   equip: BASE + "equip.flac",
   grains: BASE + "grains.flac",
+  truck: BASE + "truck.flac",
   steps: "/sound/obrii/steps.flac",
   wind: BASE + "dry-wind.m4a",
 } as const;
@@ -144,7 +146,7 @@ export class LevelSfx {
     this.master.connect(limiter).connect(this.ctx.destination);
     for (const clip of Object.keys(FILES) as Clip[]) {
       if (clip==="ignition" || clip==="jet") continue;
-      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "pilot" || clip === "lines" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
+      if (preview && (clip==="slash" || clip.startsWith("saw") || clip === "pain" || clip === "truck" || clip === "pilot" || clip === "lines" || clip === "wind" || clip === "steps" || clip === "grains")) continue;
       void this.load(clip);
     }
   }
@@ -291,28 +293,29 @@ export class LevelSfx {
     }
   }
 
-  private car?: EngineVoice;
-  /** The motor of a car: the idling saw two octaves down behind a low pass. */
-  motor(drive?: { speed: number; gas: number }) {
-    const t = this.ctx.currentTime;
-    if (!drive || !this.ready()) {
-      if (this.car) this.fadeEngine(this.car);
-      this.car = undefined;
+  private truck?: TruckVoice;
+  /** The engine of the truck with somebody at the wheel. Without `drive` it stops: by the key, or at once for a pause. */
+  motor(drive?: Drive, key = false) {
+    const buffer = this.clips.get("truck");
+    if (!drive || !buffer || !this.ready()) {
+      if (this.truck && key) this.truckTake("stop", .9);
+      this.truck?.stop(!key);
+      this.truck = undefined;
       return;
     }
-    if (!this.car) {
-      const idle = this.clips.get("sawIdle");
-      if (!idle) return;
-      const muffle = this.ctx.createBiquadFilter();
-      muffle.type = "lowpass";
-      muffle.frequency.value = 620;
-      muffle.connect(this.master);
-      this.car = this.engineLoop(idle, muffle);
+    if (!this.truck) {
+      this.truck = new TruckVoice(this.ctx, buffer, this.master, key);
+      if (key) this.truckTake("start", .9);
     }
-    // Four gears: the revs climb and fall back.
-    const gear = Math.min(3, Math.floor(drive.speed / 4.4)), revs = Math.min(1, (drive.speed - gear * 4.4) / 4.4 + (gear ? .25 : 0));
-    this.car.source.playbackRate.setTargetAtTime(.27 + .2 * revs + .05 * drive.gas, t, .12);
-    this.car.level.gain.setTargetAtTime(.3 + .24 * drive.gas + .1 * revs, t, .1);
+    this.truck.step(drive);
+  }
+  truckDoor(open: boolean, at: Point) {
+    const second = Math.random() < .5;
+    this.truckTake(open ? second ? "open2" : "open" : second ? "shut2" : "shut", open ? 1.1 : 1.25, { at, rate: rand(.84, .92) });
+  }
+  private truckTake(name: TruckTake, gain: number, options?: Partial<PlayOptions>) {
+    const buffer = this.clips.get("truck"), [offset, duration] = TRUCK_TAKES[name];
+    if (buffer && this.ready()) this.play(buffer, { offset, duration, gain, ...options });
   }
 
   private engineLoop(buffer: AudioBuffer, output: AudioNode) {

@@ -11,7 +11,7 @@ import { useLoot } from "../enemies/weapon-loot";
 import type { LevelObject } from "../level.types";
 import { SCENERY_GROUPS } from "../physics-layers";
 import { usePlaySession } from "../play-session";
-import { ride, useRide, type Vehicle } from "./ride";
+import { BOARDING, ride, useRide, type Vehicle } from "./ride";
 import { TRUCK } from "./truck-drive";
 import { TruckModel } from "./truck-model";
 import { TyreTracks } from "./tyre-tracks";
@@ -92,13 +92,23 @@ export function Truck({ object }: { object: LevelObject }) {
   </>;
 }
 
-/** The engine is heard while somebody sits at the wheel. */
+/** The engine from the key to the stop, and the doors. */
 export function TruckSound({ audio }: { audio: RefObject<PlayAudio> }) {
+  const was = useRef({ on: false, doors: [0, 0] });
   useFrame(() => {
-    const { phase } = useRide.getState(), { playMenu, playStatus } = usePlaySession.getState();
-    const on = phase === "drive" && !playMenu && playStatus === "ready";
-    audio.current.sfx?.motor(on ? { speed: Math.abs(ride.speed), gas: Math.abs(pedals().gas) } : undefined);
+    const { sfx } = audio.current, { phase } = useRide.getState(), { playMenu, playStatus } = usePlaySession.getState(), { current: last } = was;
+    const play = !playMenu && playStatus === "ready";
+    // Whoever jumps out of a rolling truck brakes first, with the engine on.
+    const on = phase === "drive" || phase === "exit" && ride.time === BOARDING;
+    const { gas, brake } = pedals(), drive = phase === "drive";
+    sfx?.motor(play && on ? { speed: ride.speed, gas: drive ? gas : 0, brake: brake || !drive, ground: !!ride.truck?.drive?.wheels.some(wheel => wheel.ground) } : undefined, play && on !== last.on);
+    if (play) last.on = on;
+    ride.doors().forEach((open, i) => {
+      const before = last.doors[i], body = ride.truck?.body.translation();
+      if (body && play && (open > 0 && !before || open < .1 && before >= .1)) sfx?.truckDoor(!before, body);
+      last.doors[i] = open;
+    });
   });
-  useEffect(() => () => audio.current.sfx?.motor(undefined), [audio]);
+  useEffect(() => () => audio.current.sfx?.motor(), [audio]);
   return null;
 }

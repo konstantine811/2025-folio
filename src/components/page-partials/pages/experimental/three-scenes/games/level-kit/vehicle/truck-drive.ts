@@ -56,7 +56,8 @@ export class TruckDrive {
     this.steer += MathUtils.clamp(pedals.turn * lock - this.steer, -1.7 * dt, 1.7 * dt);
     const room = speed * pedals.gas > 0 ? 1 - Math.min(1, v / (pedals.gas > 0 ? TRUCK.top : TRUCK.back)) ** 2 : 1;
     const engine = rolling || pedals.brake ? 0 : pedals.gas * 1750 * room;
-    const brake = pedals.brake ? 60 : rolling ? 42 : pedals.gas ? 0 : 5;
+    // Left alone it does not creep down a slope.
+    const brake = pedals.brake ? 60 : rolling ? 42 : pedals.gas ? 0 : MathUtils.lerp(34, 5, MathUtils.smoothstep(v, .3, 1.8));
     for (let i = 0; i < 4; i++) {
       if (i < 2) car.setWheelSteering(i, this.steer);
       car.setWheelEngineForce(i, engine);

@@ -1,7 +1,8 @@
 import { LEVEL_SHADOW_MASK } from "../landscape/shadow-layers.ts";
-import { Quaternion, Vector3, Matrix4, type Camera, type DirectionalLight } from "three";
-import { Fn, If, positionView, smoothstep, vec4 } from "three/tsl";
-import type { NodeBuilder } from "three/webgpu";
+import { LinearFilter, Quaternion, Vector3, Matrix4, type Camera, type DepthTexture, type DirectionalLight, type LightShadow } from "three";
+import { Fn, If, positionView, reference, renderGroup, smoothstep, texture, vec2, vec4 } from "three/tsl";
+import type { Node, NodeBuilder } from "three/webgpu";
+import type { ShaderNodeObject } from "three/tsl";
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 
 const RANGE = { play: 56, editor: 88 };
@@ -11,6 +12,20 @@ const QUALITY = [
   { maps: [1024, 512], far: 1/8 },
   { maps: [1024, 512], far: 1/4 },
 ];
+
+/** The soft filter of three, 4 × 4 texels of the map, but in four samples and not in sixteen: the sampler
+ * compares and blends four texels at a time. To the eye and to the number the edge is the same. */
+export const softShadow = Fn(({ depthTexture, shadowCoord, shadow }: { depthTexture: DepthTexture; shadowCoord: ShaderNodeObject<Node>; shadow: LightShadow }) => {
+  depthTexture.minFilter = depthTexture.magFilter = LinearFilter;
+  const size = (reference("mapSize", "vec2", shadow) as unknown as { setGroup(group: unknown): ShaderNodeObject<Node> }).setGroup(renderGroup);
+  const at = shadowCoord.xy.mul(size).add(.5).toVar(), f = at.fract().toVar(), texel = at.sub(f);
+  // Along each axis the texels weigh 1-f, 1, 1, f. Two samples stand between them by those weights.
+  const a = f.oneMinus().add(1).toVar(), b = f.add(1).toVar();
+  const low = texel.sub(1.5).add(a.reciprocal()).div(size).toVar(), high = texel.add(.5).add(f.div(b)).div(size).toVar();
+  const lit = (x: ShaderNodeObject<Node>, y: ShaderNodeObject<Node>) => texture(depthTexture, vec2(x, y)).compare(shadowCoord.z) as unknown as ShaderNodeObject<Node>;
+  return lit(low.x, low.y).mul(a.x.mul(a.y)).add(lit(high.x, low.y).mul(b.x.mul(a.y)))
+    .add(lit(low.x, high.y).mul(a.x.mul(b.y))).add(lit(high.x, high.y).mul(b.x.mul(b.y))).div(9);
+});
 
 /** The land whose large shadows stay visible from anywhere on it. */
 export type Shade = { x: number; z: number; radius: number };
@@ -85,6 +100,7 @@ export class SunShadows extends CSMShadowNode {
     this.lights.forEach(({shadow}, i) => {
       if (!shadow) return;
       shadow.camera.layers.mask = LEVEL_SHADOW_MASK;
+      Object.assign(shadow, { filterNode: softShadow });
       shadow.autoUpdate = i === 0;
       shadow.needsUpdate = true;
       const size = maps[i];

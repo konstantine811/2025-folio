@@ -30,6 +30,8 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
   const windblown = level.id === "arah" || level.scenery === "arah";
   const painted = level.desertStyle === "twin-suns";
   const relief = reliefOf(object);
+  // The dearest pixels of the picture: drawn after all that may stand in front of them.
+  const land = relief && !reliefShape(relief).lake;
   const sand = useMemo(() => {
     const material = new MeshStandardNodeMaterial({ color: object.color ?? sandColor, roughness: .96 });
     // Only the lee side casts terrain shadows. Sampling the sun-facing
@@ -101,7 +103,7 @@ function DesertMesh({ object, field, detail, selected, trail }: { detail: Detail
     return () => { unregister(); tracks.clear(); };
   }, [tracks, trail, sand]);
   return (
-    <mesh ref={ground} geometry={geometry} raycast={raycast} material={sand} userData={{ snowSurface: true }} receiveShadow castShadow={!tracks}>
+    <mesh ref={ground} renderOrder={land ? 1 : 0} geometry={geometry} raycast={raycast} material={sand} userData={{ snowSurface: true }} receiveShadow castShadow={!tracks}>
       {shadowGeometry && <mesh geometry={shadowGeometry} material={sand}
         layers-mask={TERRAIN_SHADOW_MASK} castShadow userData={{ snowSurface: true }} />}
       {tracks && <primitive object={tracks.group} />}
